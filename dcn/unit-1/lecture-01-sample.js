@@ -72,10 +72,10 @@
     { show: meshKeys.concat(['pb']), hot: ['m01', 'm02', 'm03', 'm04'], on: ['d0'], dim: meshKeys.filter(k => k[1] !== '0'), key: K.c1, count: 'Ports: <b>4</b> on Counter 1 · <b>20</b> in all' },
     { show: starKeys.concat(['hub']), draw: true, key: K.star, count: 'Star · cables: <b>5</b>' },
     { show: starKeys.concat(['hub']), on: ['hub'], key: K.star, count: 'Switch fails: devices talking <b>?</b>' },
-    { show: starKeys.concat(['hub', 'hubx']), dead: starKeys, off: ['hub'], dim: ['d0', 'd1', 'd2', 'd3', 'd4'], key: K.fail, count: 'Devices talking: <b>0</b> of 5' },
+    { show: starKeys.concat(['hub', 'hubx']), dead: starKeys, off: ['hub'], dim: ['d0', 'd1', 'd2', 'd3', 'd4'], key: K.fail, count: 'Devices talking: <b style="color:var(--bad)">0</b> of 5' },
     { show: busKeys, draw: true, bus: true, key: K.bus, count: 'Bus · <b>1</b> backbone + <b>5</b> drops' },
     { show: ringKeys, draw: true, key: K.ring, count: 'Ring · cables: <b>5</b> · ports <b>2</b> each' },
-    { show: starKeys.concat(['hub']), good: starKeys, good2: ['hub'], key: K.pick, count: 'Meera picks: <b>Star</b>' }
+    { show: starKeys.concat(['hub']), good: starKeys, good2: ['hub'], key: K.pick, count: 'Meera picks: <b style="color:var(--ok)">Star</b>' }
   ];
   const keyEl = $('#shop-key');
   const drawKey = key => {
