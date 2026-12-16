@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4 · Implementation of CRC · Data Communication &amp; Networking</title>
+<meta name="description" content="DCN Unit 3 Practical 4: CRC with a step-by-step modulo-2 division simulator, C program, theory and viva questions.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css">
+<script src="../../../../assets/js/core.js"></script>
+<script src="crc-core.js"></script>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>P4 · CRC</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 4</div>
+  <h1>Did the bill arrive exactly as it was sent?</h1>
+  <p class="lede">Implementation of CRC (cyclic redundancy check). Build the codeword at the sender, damage it on the way, and catch the damage at the receiver, one XOR at a time.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Generate and check a CRC codeword in C</dd></div>
+    <div><dt>Theory link</dt><dd>Lecture 8: error detection (Unit 1)</dd></div>
+    <div><dt>Read with</dt><dd>Forouzan 5e §10.4; Tanenbaum 4e §3.2.2</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+  </dl>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- PART 1 -->
+<section class="part" id="p1" data-label="The problem" data-goal="Why the receiver needs a check, with the Surat–Delhi story.">
+  <div class="part-head"><span class="part-num">Part 1 · 0–10 min</span><span class="part-tag">Story</span></div>
+  <h2>One flipped bit, 300 wrong sarees</h2>
+  <div class="story"><span class="who">The story</span>
+    <p>Meera's Surat shop sends the Delhi godown an order: "dispatch 0011 boxes" (3 boxes). On the way, electrical noise on a line flips one bit. The godown reads 1011: 11 boxes. Nobody notices until the truck arrives.</p>
+    <p>The godown needs a way to know, <b>on its own</b>, that the bits it received are not the bits that were sent. CRC is the method almost every network uses for this, from Ethernet to the Wi-Fi on your phone.</p>
+  </div>
+  <p>The idea in one line: the sender adds a few extra bits, calculated from the data. The receiver recalculates. If the two disagree, something was damaged.</p>
+
+  <div class="defn" id="d-err" data-term="Error detection" data-short="Finding out that received bits differ from the bits that were sent.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Error detection</span><span class="defn-src">Forouzan §10.1</span></div>
+    <p class="defn-body"><b>Error detection</b> means finding out whether any bit has changed during transmission. It does not say <i>which</i> bit changed or how to fix it. That is <b>error correction</b>, a harder job.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. After detecting an error, what does a CRC receiver do with the frame?</p><button class="reveal">Show answer</button><div class="ans">It <b>discards</b> it. A retransmission is then arranged by the data link or transport protocol.</div></div>
+      <div class="check"><p class="q">2. Detection or correction: which needs more extra bits?</p><button class="reveal">Show answer</button><div class="ans"><b>Correction.</b> To fix an error you must also find its position, which needs more redundancy than just noticing it.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-red" data-term="Redundancy" data-short="Extra bits sent with the data so the receiver can detect errors.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Redundancy</span><span class="defn-src">Forouzan §10.1</span></div>
+    <p class="defn-body"><b>Redundancy</b> is extra bits that the sender adds to the data. They carry no new information; they exist only so the receiver can check the data. The sender computes them from the data, and the receiver checks that the same relationship still holds.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In CRC, which bits are the redundant ones?</p><button class="reveal">Show answer</button><div class="ans">The <b>remainder</b> bits (the CRC) appended to the end of the dataword.</div></div>
+      <div class="check"><p class="q">2. A real-life example of redundancy?</p><button class="reveal">Show answer</button><div class="ans">Writing the amount on a cheque in both figures and words. The words add no new information; they let the bank detect a mistake in the figures.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- PART 2 -->
+<section class="part" id="p2" data-label="The theory" data-goal="Dataword, codeword, generator, modulo-2, polynomials.">
+  <div class="part-head"><span class="part-num">Part 2 · 10–30 min</span><span class="part-tag">Theory behind it</span></div>
+  <h2>Division without carries</h2>
+
+  <div class="defn" id="d-crc" data-term="CRC" data-short="Cyclic redundancy check: remainder of modulo-2 division by a generator.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Cyclic redundancy check (CRC)</span><span class="defn-src">Forouzan §10.4 · Tanenbaum §3.2.2</span></div>
+    <p class="defn-body">A <b>CRC</b> is an error-detecting code. The sender treats the data bits as a binary number, appends r zeros, and divides by an agreed <b>generator</b> of r + 1 bits using <b>modulo-2 division</b>. The r-bit <b>remainder</b> replaces the zeros. The receiver divides what it receives by the same generator: a remainder of all zeros means no error was detected.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. The generator is 1011. How many zeros does the sender append?</p><button class="reveal">Show answer</button><div class="ans">The generator has 4 bits, so r = 4 − 1 = <b>3</b> zeros.</div></div>
+      <div class="check"><p class="q">2. Must the sender and receiver use the same generator?</p><button class="reveal">Show answer</button><div class="ans">Yes. The generator is agreed in advance (it is part of the standard, such as Ethernet's CRC-32). A different generator gives a different remainder.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-dw" data-term="Dataword and codeword" data-short="Dataword: k data bits. Codeword: dataword + r check bits, n = k + r.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Dataword, codeword</span><span class="defn-src">Forouzan §10.2</span></div>
+    <p class="defn-body">The <b>dataword</b> is the k bits of data to be sent. The <b>codeword</b> is the dataword followed by the r redundant bits, so its length is <b>n = k + r</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Dataword 1001, generator 1011. How long is the codeword?</p><button class="reveal">Show answer</button><div class="ans">k = 4, r = 3, so n = <b>7</b> bits (1001110).</div></div>
+      <div class="check"><p class="q">2. In CRC, does the dataword change inside the codeword?</p><button class="reveal">Show answer</button><div class="ans">No. CRC is a <b>systematic</b> code: the first k bits of the codeword are the dataword itself, unchanged.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-mod2" data-term="Modulo-2 arithmetic" data-short="Binary arithmetic without carries or borrows; adding = subtracting = XOR.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Modulo-2 arithmetic</span><span class="defn-src">Forouzan §10.2</span></div>
+    <p class="defn-body">In <b>modulo-2 arithmetic</b> there are no carries and no borrows. Addition and subtraction give the same result, which is the <b>XOR</b> of the bits: 0 ⊕ 0 = 0, 0 ⊕ 1 = 1, 1 ⊕ 0 = 1, 1 ⊕ 1 = 0.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Compute 1011 ⊕ 1110.</p><button class="reveal">Show answer</button><div class="ans"><b>0101</b>. Compare position by position: same gives 0, different gives 1.</div></div>
+      <div class="check"><p class="q">2. Why is subtraction the same as addition here?</p><button class="reveal">Show answer</button><div class="ans">Without borrows, 0 − 1 is taken as 1 and 1 − 1 as 0, which is exactly the XOR table, the same as addition.</div></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-xor">
+    <div class="lab-title"><span class="pill">Try it</span> XOR two words</div>
+    <p class="lab-sub">Tap any bit of A or B to flip it. The result updates as you tap.</p>
+    <div style="display:grid;gap:6px">
+      <div class="row" style="align-items:center"><span class="dim" style="width:22px;font-family:var(--mono)">A</span><div class="bits" id="xa"></div></div>
+      <div class="row" style="align-items:center"><span class="dim" style="width:22px;font-family:var(--mono)">B</span><div class="bits" id="xb"></div></div>
+      <div class="row" style="align-items:center"><span class="dim" style="width:22px;font-family:var(--mono)">⊕</span><div class="bits" id="xc"></div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-gen" data-term="Generator polynomial" data-short="The agreed divisor, written as a polynomial; degree r gives r check bits.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Generator (divisor) polynomial</span><span class="defn-src">Forouzan §10.4 · Tanenbaum §3.2.2</span></div>
+    <p class="defn-body">A bit pattern can be written as a <b>polynomial</b> with coefficients 0 or 1: 1011 is 1·x³ + 0·x² + 1·x + 1 = <b>x³ + x + 1</b>. The divisor is called the <b>generator</b>, g(x). Its <b>degree</b> (highest power) is r, the number of CRC bits.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write x⁴ + x + 1 as bits.</p><button class="reveal">Show answer</button><div class="ans"><b>10011</b> (powers 4, 1 and 0 present; 3 and 2 absent).</div></div>
+      <div class="check"><p class="q">2. A generator has degree 8. How many CRC bits are produced?</p><button class="reveal">Show answer</button><div class="ans"><b>8</b>. The remainder always has r = degree bits.</div></div>
+    </div>
+  </div>
+
+  <div class="lab" id="lab-poly">
+    <div class="lab-title"><span class="pill">Convert</span> Bits ⇄ polynomial</div>
+    <div class="row"><div class="field"><label for="pb">Bits</label><input type="text" id="pb" value="1011" inputmode="numeric" autocomplete="off"></div><div class="field"><label for="pp">Polynomial</label><input type="text" id="pp" value="x^3 + x + 1" autocomplete="off"></div></div>
+    <div class="msg ok" id="pmsg">Degree 3, so this generator makes 3 CRC bits.</div>
+  </div>
+
+  <div class="defn" id="d-syn" data-term="Syndrome" data-short="The receiver's remainder. All zeros: accept. Anything else: discard.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Syndrome</span><span class="defn-src">Forouzan §10.4</span></div>
+    <p class="defn-body">The <b>syndrome</b> is the remainder the receiver gets when it divides the received codeword by the generator. If the syndrome is <b>all zeros</b>, no error is detected and the dataword is accepted. Otherwise the codeword is discarded.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Syndrome 011. Accept or discard?</p><button class="reveal">Show answer</button><div class="ans"><b>Discard</b>: it is not all zeros.</div></div>
+      <div class="check"><p class="q">2. Does a zero syndrome prove there was no error?</p><button class="reveal">Show answer</button><div class="ans">No. It means no error was <b>detected</b>. An error pattern that is itself an exact multiple of the generator gives a zero syndrome and goes unnoticed. Good generators make this very unlikely.</div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Do one division on the board by hand (1001 ÷ 1011) before opening the simulator.</li>
+    <li>Stress the rule students get wrong: when the leading bit is 0, XOR with all zeros (Forouzan's method), i.e. just shift.</li>
+  </ul></aside>
+</section>
+
+<!-- PART 3 -->
+<section class="part" id="p3" data-label="Sender simulator" data-goal="Step through the long division with any input.">
+  <div class="part-head"><span class="part-num">Part 3 · 30–50 min</span><span class="part-tag">Simulator · sender</span></div>
+  <h2>Build the codeword, one XOR at a time</h2>
+  <p>Type any dataword and generator, or pick a textbook example. Then press <b>Next</b>: each step shows the window being divided, what it is XORed with, and the bit brought down.</p>
+
+  <div class="lab" id="lab-send">
+    <div class="lab-title"><span class="pill">Step through</span> CRC sender</div>
+    <div class="row">
+      <div class="field"><label for="sd">Dataword</label><input type="text" id="sd" value="1001" inputmode="numeric" autocomplete="off"></div>
+      <div class="field"><label for="sg">Generator</label><input type="text" id="sg" value="1011" inputmode="numeric" autocomplete="off"></div>
+      <div class="field"><label for="sp">Example</label><select id="sp">
+        <option value="1001|1011">Forouzan: 1001 ÷ 1011</option>
+        <option value="1101011011|10011">Tanenbaum: x⁴ + x + 1</option>
+        <option value="100100|1101">Trace Q1: 100100 ÷ 1101</option>
+        <option value="0011|1011">Story: "0011 boxes"</option>
+      </select></div>
+    </div>
+    <div class="msg bad" id="serr" style="display:none"></div>
+    <p class="dim" id="sinfo" style="margin:10px 0 0"></p>
+    <div class="stage" style="margin-top:8px"><div class="divgrid" id="sgrid"></div></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div style="margin-top:12px"><div class="dim" style="font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase">Codeword</div><div class="bits" id="scode"></div></div>
+  </div>
+
+  <div class="plain"><span class="who">How to read the division</span><p>The <b>highlighted</b> row is the current step. Teal rows are what we XOR with: the generator when the leading bit is 1, all zeros when it is 0. The orange bits at the end are the remainder, the CRC.</p></div>
+</section>
+
+<!-- PART 4 -->
+<section class="part" id="p4" data-label="Receiver simulator" data-goal="Damage bits, divide at the receiver, read the syndrome.">
+  <div class="part-head"><span class="part-num">Part 4 · 50–65 min</span><span class="part-tag">Simulator · receiver</span></div>
+  <h2>Now damage it on the way</h2>
+  <p>The codeword from Part 3 arrives here. <b>Tap any bit to flip it</b>, as noise would. Then step through the receiver's division and see whether the error is caught.</p>
+
+  <div class="lab" id="lab-recv">
+    <div class="lab-title"><span class="pill">Break &amp; check</span> CRC receiver</div>
+    <div class="bits" id="rbits"></div>
+    <div class="row" style="margin-top:10px;gap:8px" id="rtools">
+      <button class="btn alt" id="r1">Flip 1 random bit</button>
+      <button class="btn alt" id="rburst">Burst of r bits</button>
+      <button class="btn alt" id="r0">Undo all flips</button>
+    </div>
+    <div class="stage" style="margin-top:10px"><div class="divgrid" id="rgrid"></div></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div class="msg" id="rverdict" style="display:none"></div>
+  </div>
+
+  <div class="trap"><span class="who">Common lab mistakes</span><ol>
+    <li>Forgetting to append r zeros at the sender, or appending them at the receiver too. The receiver divides the codeword <b>as received</b>.</li>
+    <li>Using ordinary subtraction with borrows. Every step is <b>XOR</b>.</li>
+    <li>Writing the remainder with the wrong number of bits. Always keep <b>r</b> bits, leading zeros included (001, not 1).</li>
+  </ol></div>
+</section>
+
+<!-- PART 5 -->
+<section class="part" id="p5" data-label="Algorithm and C program" data-goal="Write the record: algorithm, program, output.">
+  <div class="part-head"><span class="part-num">Part 5 · 65–100 min</span><span class="part-tag">Lab record</span></div>
+  <h2>Algorithm and program</h2>
+
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Read the dataword D (k bits) and the generator G (r + 1 bits). Check that both contain only 0 and 1 and that G starts with 1.</li>
+    <li><b>Sender:</b> append r zeros to D to get the augmented dataword.</li>
+    <li>Take the first r + 1 bits as the current window.</li>
+    <li>If the leftmost bit of the window is 1, XOR the window with G; otherwise XOR it with r + 1 zeros.</li>
+    <li>Drop the leftmost bit and bring down the next bit of the dividend. Repeat steps 4–5 until every bit has been brought down (k steps in all).</li>
+    <li>The last r bits are the remainder. Codeword = D followed by the remainder.</li>
+    <li><b>Receiver:</b> divide the received word by G in the same way (no zeros appended).</li>
+    <li>If the syndrome is all zeros, accept the dataword; otherwise report an error and discard.</li>
+  </ol>
+
+  <div class="codebar"><span>crc.c · compile: <code>gcc -Wall -o crc crc.c</code></span><a href="crc.c" download>Download crc.c</a></div>
+  <pre class="code" id="ccode">Loading crc.c…</pre>
+
+  <h3>Output (actual run)</h3>
+  <p class="dim">Command: <code>./crc 1001 1011 1000110</code>, the Forouzan example with bit 4 of the codeword flipped.</p>
+<pre class="code">--- SENDER ---
+Dataword            : 1001
+Generator           : 1011  (r = 3)
+Augmented dataword  : 1001000
+  Step  1: 1001  XOR  1011  =  0010
+  Step  2: 0100  XOR  0000  =  0100
+  Step  3: 1000  XOR  1011  =  0011
+  Step  4: 0110  XOR  0000  =  0110
+Remainder (CRC)     : 110
+Codeword sent       : 1001110
+
+--- RECEIVER ---
+Received word       : 1000110
+  Step  1: 1000  XOR  1011  =  0011
+  Step  2: 0111  XOR  0000  =  0111
+  Step  3: 1111  XOR  1011  =  0100
+  Step  4: 1000  XOR  1011  =  0011
+Syndrome            : 011
+Result              : Error detected. Codeword discarded.</pre>
+
+  <div class="plain"><span class="who">Run it without a laptop</span><p>Open the repository in GitHub Codespaces (Code → Codespaces → Create) and type the compile and run commands in its terminal. Any online C compiler also works: paste the program and pass the inputs when it asks.</p></div>
+
+  <aside class="tnote"><span class="who">Talking points · 35 min</span><ul>
+    <li>Students type the program, compile, and run all four examples from the simulator. Their output must match the simulator's steps.</li>
+    <li>Extension for fast students: count how many of the 7 possible single-bit errors on 1001110 are caught (all 7).</li>
+  </ul></aside>
+</section>
+
+<!-- PART 6 -->
+<section class="part" id="p6" data-label="What CRC catches" data-goal="Detection properties and standard generators.">
+  <div class="part-head"><span class="part-num">Part 6 · 100–110 min</span><span class="part-tag">Theory for the exam</span></div>
+  <h2>What a good generator guarantees</h2>
+  <p>Forouzan (§10.4) lists what a CRC with generator g(x) of degree r can detect:</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Error type</th><th>Detected when…</th></tr></thead>
+    <tbody>
+      <tr><td>All single-bit errors</td><td>g(x) has at least two terms and the coefficient of x⁰ is 1</td></tr>
+      <tr><td>All odd numbers of errors</td><td>g(x) has (x + 1) as a factor</td></tr>
+      <tr><td>Burst of length L ≤ r</td><td>Always detected</td></tr>
+      <tr><td>Burst of length L = r + 1</td><td>Detected with probability 1 − (1/2)<sup>r−1</sup></td></tr>
+      <tr><td>Burst of length L &gt; r + 1</td><td>Detected with probability 1 − (1/2)<sup>r</sup></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="defn" id="d-burst" data-term="Burst error" data-short="Two or more bits changed; length is from the first changed bit to the last.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Burst error</span><span class="defn-src">Forouzan §10.1</span></div>
+    <p class="defn-body">A <b>burst error</b> means two or more bits in the data unit have changed. The <b>length</b> of the burst is counted from the first corrupted bit to the last corrupted bit; some bits in between may be unchanged.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Sent 10000000, received 10110001. Length of the burst?</p><button class="reveal">Show answer</button><div class="ans">Changed positions are the 3rd, 4th and 8th bits. From the 3rd to the 8th: <b>6</b> bits.</div></div>
+      <div class="check"><p class="q">2. With CRC-32, is every burst of length 20 detected?</p><button class="reveal">Show answer</button><div class="ans"><b>Yes.</b> r = 32, and every burst of length L ≤ r is detected.</div></div>
+    </div>
+  </div>
+
+  <h3>Standard generators</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Name</th><th>Generator</th><th>Used in</th></tr></thead>
+    <tbody>
+      <tr><td>CRC-8</td><td>x⁸ + x² + x + 1</td><td>ATM cell header</td></tr>
+      <tr><td>CRC-10</td><td>x¹⁰ + x⁹ + x⁵ + x⁴ + x + 1</td><td>ATM</td></tr>
+      <tr><td>CRC-16 (CCITT)</td><td>x¹⁶ + x¹² + x⁵ + 1</td><td>HDLC, X.25, Bluetooth</td></tr>
+      <tr><td>CRC-32</td><td>x³² + x²⁶ + x²³ + x²² + x¹⁶ + x¹² + x¹¹ + x¹⁰ + x⁸ + x⁷ + x⁵ + x⁴ + x² + x + 1</td><td>Ethernet and other LANs</td></tr>
+    </tbody>
+  </table></div>
+  <p class="dim">Polynomials generated from the standard hex forms (0x07, 0x233, 0x1021, 0x04C11DB7) by <code>tools/verify_crc.py</code> in this repository.</p>
+</section>
+
+<!-- PART 7 -->
+<section class="part" id="p7" data-label="Prove it and viva" data-goal="Numericals, viva, exam corner.">
+  <div class="part-head"><span class="part-num">Part 7 · 110–120 min</span><span class="part-tag">Prove it</span></div>
+  <h2>Work it out, then reveal</h2>
+  <p class="dim">Every answer below was recomputed by <code>tools/verify_crc.py</code>. Check yours in the simulator too.</p>
+  <div class="qlist">
+    <div class="qitem"><div class="qmeta"><span class="badge num">Numerical</span><span class="badge">3 marks</span></div><div class="qq">Find the CRC and the codeword for dataword 100100 with generator 1101.</div><button class="reveal">Show answer</button><div class="ans">r = 3, augmented 100100000. Remainder <b>001</b>. Codeword <b>100100001</b>.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge num">Numerical</span><span class="badge">3 marks</span></div><div class="qq">Dataword 110101, generator x² + 1. Find the codeword.</div><button class="reveal">Show answer</button><div class="ans">x² + 1 = 101, r = 2. Augmented 11010100. Remainder <b>11</b>. Codeword <b>11010111</b>.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge num">Numerical</span><span class="badge">3 marks</span></div><div class="qq">Dataword 10110, generator x³ + 1. Find the CRC.</div><button class="reveal">Show answer</button><div class="ans">x³ + 1 = 1001, r = 3. Augmented 10110000. Remainder <b>100</b>. Codeword 10110100.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge num">Numerical</span><span class="badge">2 marks</span></div><div class="qq">Generator 1011. The receiver gets 1001111. Is an error detected?</div><button class="reveal">Show answer</button><div class="ans">Syndrome = <b>001</b>, not all zeros, so <b>yes</b>: error detected, discard. (The sent codeword was 1001110; the last bit flipped.)</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge num">Numerical</span><span class="badge">6 marks</span></div><div class="qq">Using generator x³ + x + 1, compute the transmitted frame for the message 11010011101100. Show every step of the division.</div><button class="reveal">Show answer</button><div class="ans">Generator 1011, r = 3; append 000. After 14 division steps the remainder is <b>100</b>, so the transmitted frame is <b>11010011101100100</b>. Use the simulator with these inputs to see each step.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge num">Numerical</span><span class="badge">5 marks</span></div><div class="qq">Tanenbaum's example: frame 1101011011, generator x⁴ + x + 1. Find the transmitted frame.</div><button class="reveal">Show answer</button><div class="ans">Generator 10011, r = 4; append 0000. Remainder <b>1110</b>. Transmitted frame <b>11010110111110</b>.</div></div>
+  </div>
+
+  <h3>Viva questions</h3>
+  <div class="qlist">
+    <div class="qitem"><div class="qmeta"><span class="badge">Viva</span></div><div class="qq">Why is it called "cyclic"?</div><button class="reveal">Show answer</button><div class="ans">Because it comes from cyclic codes: if a codeword is cyclically shifted (rotated), the result is another codeword.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge">Viva</span></div><div class="qq">Why does the sender append zeros before dividing?</div><button class="reveal">Show answer</button><div class="ans">Appending r zeros multiplies the data by xʳ, making room for the r-bit remainder. Putting the remainder there makes the whole codeword exactly divisible by the generator.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge">Viva</span></div><div class="qq">At which layer is CRC used in Ethernet?</div><button class="reveal">Show answer</button><div class="ans">The <b>data link layer</b>: CRC-32 is carried in the frame check sequence (FCS) at the end of every Ethernet frame.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge">Viva</span></div><div class="qq">CRC or checksum: which is stronger, and why is checksum still used?</div><button class="reveal">Show answer</button><div class="ans">CRC detects more error patterns (all bursts up to r bits). Checksum is simpler and fast in software, so it is used at higher layers such as in IP, TCP and UDP (Practical 5).</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge">Viva</span></div><div class="qq">What happens when the leading bit of the window is 0?</div><button class="reveal">Show answer</button><div class="ans">We XOR with all zeros, which leaves the window unchanged, then drop the leading 0 and bring down the next bit. The quotient bit for that step is 0.</div></div>
+  </div>
+
+  <h3>Exam corner</h3>
+  <div class="qlist">
+    <div class="qitem"><div class="qmeta"><span class="badge m">1 mark</span></div><div class="qq">Expand CRC.</div><button class="reveal">Show answer</button><div class="ans">Cyclic Redundancy Check.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge m">2 marks</span></div><div class="qq">What is a syndrome in CRC, and how is it used?</div><button class="reveal">Show answer</button><div class="ans">The remainder the receiver obtains by dividing the received codeword by the generator. All zeros: accept the dataword. Otherwise: an error is detected and the codeword is discarded.</div></div>
+    <div class="qitem"><div class="qmeta"><span class="badge m">7 marks</span></div><div class="qq">Explain CRC encoding and decoding with a block diagram and a worked example.</div><button class="reveal">Show answer</button><div class="ans">Encoder diagram: dataword → append r zeros → modulo-2 divider with generator → remainder → codeword. Decoder diagram: received codeword → divider → syndrome → decision logic (accept or discard). Worked example: 1001 ÷ 1011 gives remainder 110 and codeword 1001110; receiving 1001110 gives syndrome 000 (accept); receiving 1000110 gives syndrome 011 (discard). Add the polynomial view (x³ + x + 1) and two detection properties.</div></div>
+  </div>
+
+  <h3>Glossary</h3>
+  <div class="gloss" id="glossary"></div>
+  <div id="glossary-extra" hidden>
+    <div data-term="Augmented dataword">The dataword with r zeros appended, before division.</div>
+    <div data-term="Remainder (CRC bits)">The r bits left after modulo-2 division at the sender.</div>
+    <div data-term="Frame check sequence (FCS)">The CRC field at the end of a frame, such as Ethernet's 32-bit CRC.</div>
+  </div>
+
+  <div class="nextup"><div class="eyebrow">Next practical</div><p style="margin:6px 0 0">Practical 5: <b>checksum</b>, the simpler cousin of CRC used by IP, TCP and UDP. <a href="../../index.html">See all 30 practicals →</a></p></div>
+</section>
+
+</main>
+</div>
+<footer class="foot wrap">Data Communication and Networking · PG-C-DSC-422 · Unit 3 Practical 4. Theory checked against Forouzan, <i>Data Communications and Networking</i> 5e, §10.1–10.4, and Tanenbaum, <i>Computer Networks</i> 4e, §3.2.2. Every number on this page is recomputed by <code>tools/verify_crc.py</code>.</footer>
+<script src="crc-page.js"></script>
+</body>
+</html>
