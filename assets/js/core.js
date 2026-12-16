@@ -161,7 +161,10 @@
       i = Math.max(0, Math.min(this.steps.length - 1, i));
       this.i = i;
       const s = this.steps[i];
-      if (this.cap) this.cap.innerHTML = s.caption || '';
+      if (this.cap) {
+        this.cap.innerHTML = s.caption || '';
+        this.cap.classList.remove('swap'); void this.cap.offsetWidth; this.cap.classList.add('swap');
+      }
       this.count.textContent = 'Step ' + (i + 1) + ' / ' + this.steps.length;
       this.bBack.disabled = i === 0;
       this.bNext.disabled = i === this.steps.length - 1;
@@ -227,6 +230,25 @@
     });
   }
 
+  /* ---------- gentle rise-in of each part as it scrolls into view ---------- */
+  function riseIn() {
+    const parts = $$('section.part');
+    const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!parts.length || calm || !('IntersectionObserver' in window)) return;
+    document.documentElement.classList.add('anim');
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }), { rootMargin: '0px 0px -8% 0px', threshold: 0.04 });
+    parts.forEach(p => io.observe(p));
+    /* a jump to a part should never land on hidden content */
+    const show = () => {
+      const t = location.hash && document.getElementById(location.hash.slice(1));
+      if (t) (t.closest('section.part') || t).classList.add('in');
+    };
+    window.addEventListener('hashchange', show); show();
+    window.addEventListener('beforeprint', () => parts.forEach(p => p.classList.add('in')));
+  }
+
   window.Cls = { $, $$, Stepper, seg, svg, scene, wireReveals, store };
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -234,5 +256,6 @@
     wireReveals(document);
     buildGlossary();
     buildFlow();
+    riseIn();
   });
 })();
