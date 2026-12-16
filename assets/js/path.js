@@ -68,7 +68,7 @@
         const fig = $('.sfig', root);
         const wide = innerWidth >= 900;
         const off = wide ? innerHeight * 0.3 : (fig ? fig.getBoundingClientRect().height + 70 : 300);
-        const y = steps[i].querySelector('.card').getBoundingClientRect().top + scrollY - off;
+        const y = steps[i].querySelector('.scard').getBoundingClientRect().top + scrollY - off;
         scrollTo({ top: y, behavior: calm ? 'auto' : 'smooth' });
       }
     };
@@ -83,7 +83,7 @@
       const fig = $('.sfig', root);
       const line = wide ? innerHeight * 0.5 : Math.min(innerHeight * 0.82, (fig ? fig.getBoundingClientRect().bottom : 0) + innerHeight * 0.22);
       let best = 0;
-      steps.forEach((s, i) => { if (s.querySelector('.card').getBoundingClientRect().top < line) best = i; });
+      steps.forEach((s, i) => { if (s.querySelector('.scard').getBoundingClientRect().top < line) best = i; });
       go(best);
     };
     let raf = 0;
