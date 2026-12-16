@@ -42,14 +42,14 @@
   /* devices */
   const devs = NAMES.map((nm, i) => {
     const g = svg('g', { class: 'dev', 'data-k': 'd' + i }, SV);
-    svg('rect', { class: 'n-body', x: -30, y: -15, width: 60, height: 30, rx: 9 }, g);
-    svg('text', { class: 'n-label', x: 0, y: 4, 'text-anchor': 'middle' }, g).textContent = nm;
+    svg('rect', { class: 'n-body', x: -32, y: -15, width: 64, height: 30, rx: 9 }, g);
+    svg('text', { class: 'n-label', x: 0, y: 4, 'text-anchor': 'middle', style: 'font-size:10px' }, g).textContent = nm;
     return g;
   });
   /* port badge on Counter 1 */
   const pb = svg('g', { 'data-k': 'pb' }, SV);
-  svg('circle', { class: 'portb', cx: PENT[0][0] + 36, cy: PENT[0][1] - 14, r: 13 }, pb);
-  svg('text', { class: 'portt', x: PENT[0][0] + 36, y: PENT[0][1] - 10, 'text-anchor': 'middle' }, pb).textContent = '4';
+  svg('circle', { class: 'portb', cx: PENT[0][0] + 38, cy: PENT[0][1] - 14, r: 13 }, pb);
+  svg('text', { class: 'portt', x: PENT[0][0] + 38, y: PENT[0][1] - 10, 'text-anchor': 'middle' }, pb).textContent = '4';
 
   const all = $$('[data-k]', SV);
   const byK = k => SV.querySelector('[data-k="' + k + '"]');
