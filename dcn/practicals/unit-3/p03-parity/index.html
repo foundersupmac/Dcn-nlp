@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.3 · Parity checker · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.3: even and odd parity, then two-dimensional parity that locates and corrects a single error. Step-by-step simulators, a C program with real output, viva questions and a record-book template.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical pages 3.1 to 3.5: byte and bit cells, colour meanings from theme.css */
+.bits.sm .bit{width:26px;height:32px;font-size:.88rem}
+.bit.fl{border-color:var(--w1);color:var(--w1);border-width:2.5px}
+.bit.es{border-color:var(--w2);color:var(--w2);border-width:2.5px}
+.bit.pb{border-color:var(--w3);color:var(--w3);border-width:2.5px}
+.bit.sp{border-style:dashed}
+.bit.cur{outline:3px solid var(--signal);outline-offset:2px}
+.bit.gone{opacity:.4;text-decoration:line-through}
+.bit.no{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.bit.yes{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.brow{margin:10px 0}
+.brow .lb{display:block;font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.phase{display:inline-block;font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--signal);border:1px solid var(--signal);border-radius:999px;padding:2px 10px;margin-top:8px}
+.cl rect{fill:var(--panel);stroke:var(--wbase);stroke-width:1.3}
+.cl text{font-family:var(--mono);font-size:13px;font-weight:700;fill:var(--ink)}
+.cl.fl rect{stroke:var(--w1);stroke-width:2.6}.cl.fl text{fill:var(--w1)}
+.cl.es rect{stroke:var(--w2);stroke-width:2.6}.cl.es text{fill:var(--w2)}
+.cl.pb rect{stroke:var(--w3);stroke-width:2.6}.cl.pb text{fill:var(--w3)}
+.cl.cur rect{stroke:var(--signal);stroke-width:3}
+.cl.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2}.cl.bad text{fill:var(--bad)}
+.cl.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}.cl.good text{fill:var(--ok)}
+.cl.gone{opacity:.45}.cl .strike{stroke:var(--w2);stroke-width:2}
+.cl-note{font-size:10px}.cl-note.bad{fill:var(--bad)}.cl-note.good{fill:var(--ok)}
+.sfig .msgline{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+.rec{font-size:.95rem}
+.rec p{margin:0 0 10px}
+.rec .blank{color:var(--muted)}
+.runlbl{font-family:var(--mono);font-size:.74rem;color:var(--muted);margin:16px 0 -6px}
+.checklist{margin:8px 0 0;padding-left:20px}
+.checklist li{margin-bottom:6px}
+</style>
+<style>
+.pgrid{display:grid;gap:3px;align-items:center;overflow-x:auto;padding:4px 0}
+.pgrid .bit{width:26px;height:30px;font-size:.86rem}
+.pgrid .gh{font-family:var(--mono);font-size:.62rem;text-align:center;color:var(--muted)}
+.pgrid .gl{font-family:var(--mono);font-size:.68rem;color:var(--muted);white-space:nowrap}
+.pgrid .gm{font-family:var(--mono);font-size:.62rem;color:var(--muted);text-align:center}
+.pgrid .gbad{color:var(--bad);font-weight:700}
+.pgrid .gq{opacity:.5}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.3 · Parity checker</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.3</div>
+  <h1>One extra bit that tells the truth</h1>
+  <p class="lede">Parity checker. Add one parity bit and catch a single flipped bit; then arrange the data in a grid and not only catch the error but find it and fix it.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Write and run a C program for even and odd parity, and for two-dimensional parity</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-08.html">Lecture 8: error detection and correction</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record write-up, program printout, output of four runs</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The stages of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-sim">Simulators</a></li>
+    <li><a href="#s-solve">Solve by hand</a></li>
+    <li><a href="#s-code">The program</a></li>
+    <li><a href="#s-output">Check your output</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Story: ₹1,250 arrives as ₹9,250. State the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>₹1,250 left the shop. ₹9,250 arrived.</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.3</span>
+    <span class="who">Meera's accounts, Surat to Ahmedabad</span>
+    <p>A bill for <b>₹1,250</b> leaves Meera's shop and reaches the Ahmedabad branch as <b>₹9,250</b>. In binary, 1 is 0001 and 9 is 1001: one single bit was flipped by noise on the line.</p>
+    <p>Framing (Practicals 3.1 and 3.2) put the bill in a neat frame, but nothing checked whether the bits inside were still right.</p>
+    <p class="ask">Can one extra bit tell the receiver that something went wrong? Can a few more bits even fix it?</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To write a C program that (a) adds an <b>even or odd parity bit</b> at the sender and checks it at the receiver, and (b) builds a <b>two-dimensional even parity</b> block, then detects, locates and corrects a single-bit error at the receiver.</p>
+  </div>
+  <div class="plain"><span class="who">What you will submit</span>
+    <ul class="checklist">
+      <li>The record-book write-up (template in Stage 10).</li>
+      <li>A printout of <code>parity.c</code>.</li>
+      <li>The output of four runs: even parity on 1100101, odd parity with a damaged word, a clean 2D block, and a 2D block with one flipped bit.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Write 0001 and 1001 on the board. Ask which bit changed. One bit turned ₹1,250 into ₹9,250.</li>
+    <li>Link to Lecture 8: this is the simplest error-detecting code. CRC (3.4) and checksum (3.5) come next.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: six words needed before the scene.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Single-bit error</b><span>Tap to flip</span></span><span class="b">Only <b>one bit</b> of the data unit changed, from 0 to 1 or from 1 to 0.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Burst error</b><span>Tap to flip</span></span><span class="b"><b>Two or more bits</b> changed. Its length runs from the first changed bit to the last.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Redundancy</b><span>Tap to flip</span></span><span class="b">Extra bits sent with the data, only so the receiver can <b>check</b> it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Parity bit</b><span>Tap to flip</span></span><span class="b">One extra bit chosen so that the <b>count of 1s</b> in the word is even (even parity) or odd (odd parity).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Codeword</b><span>Tap to flip</span></span><span class="b">The data plus its redundant bits: here <b>k data bits + 1 parity bit</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>2D parity</b><span>Tap to flip</span></span><span class="b">Data in a <b>grid</b>, with a parity bit for every row and every column. It can find and fix a single error.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "Is a single-bit error or a burst more common on a real cable?" Bursts: noise usually lasts longer than one bit time.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: simple parity check, even and odd parity, 2D parity; what each detects.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Counting 1s, in a line and in a grid</h2>
+
+  <div class="defn" id="d-parity" data-term="Simple parity check" data-short="Add one bit so the number of 1s is even (or odd); the receiver checks the count.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Simple parity check</span><span class="defn-src">Forouzan 5e, ch 10 Error Detection and Correction</span></div>
+    <p class="defn-body">In a <b>simple parity-check code</b>, a k-bit dataword becomes a (k + 1)-bit codeword. The extra <b>parity bit</b> is chosen to make the total number of 1s in the codeword <b>even</b> (even parity) or <b>odd</b> (odd parity). The receiver counts the 1s; if the count has the wrong kind, an error is detected.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Data 1100101. Even parity bit? Odd parity bit?</p><button class="reveal">Show answer</button><div class="ans">The data has four 1s. Even parity bit <b>0</b>; odd parity bit <b>1</b>.</div></div>
+      <div class="check"><p class="q">2. In XOR terms, what is the even parity bit?</p><button class="reveal">Show answer</button><div class="ans">The <b>XOR of all data bits</b>: a₁ ⊕ a₂ ⊕ … ⊕ aₖ. It is 1 exactly when the number of 1s is odd.</div></div>
+    </div>
+  </div>
+
+  <div class="plain guess" id="g-theory"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Even parity. Noise flips <b>two</b> bits of the codeword. Will the receiver notice?</p>
+    <div class="gopts"><button>Yes, always</button><button data-right="1">No, never</button><button>Only sometimes</button></div>
+    <div class="gfb">Two flips change the count of 1s by 0 or by 2, so the count stays even. Simple parity detects any <b>odd</b> number of errors and misses every <b>even</b> number.</div>
+  </div>
+
+  <div class="defn" id="d-evenodd" data-term="Even and odd parity" data-short="Even: total 1s even. Odd: total 1s odd. Sender and receiver must agree.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Even parity and odd parity</span><span class="defn-src">Forouzan 5e, ch 10 · Tanenbaum, ch 3</span></div>
+    <p class="defn-body">With <b>even parity</b> the codeword always has an even number of 1s; with <b>odd parity</b>, an odd number. Both detect the same errors. Sender and receiver must use the same kind. Serial links (RS-232, Practical 3.11) can be set to 7 data bits with even or odd parity.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Odd parity. Received 11001010. Accept?</p><button class="reveal">Show answer</button><div class="ans">It has four 1s, which is even. Odd parity expects odd, so <b>no</b>: error detected.</div></div>
+      <div class="check"><p class="q">2. The data is all 0s. What is the odd parity bit, and why is that useful?</p><button class="reveal">Show answer</button><div class="ans"><b>1</b>. A codeword of all 0s can never be sent, so a dead line that reads all 0s is caught as an error.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-2d" data-term="Two-dimensional parity" data-short="Grid of data with row and column parity; a single error is found where an odd row meets an odd column.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Two-dimensional parity check</span><span class="defn-src">Forouzan 5e, ch 10</span></div>
+    <p class="defn-body">The data is written as a table of rows. A parity bit is added to <b>each row</b>, and then a <b>parity row</b> is added in which each bit is the parity of its column. The receiver checks every row and every column. A single flipped bit makes exactly <b>one row and one column</b> odd; the bit where they cross is the error, and flipping it back <b>corrects</b> it.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Row 3 and column 5 are odd; everything else is even. What does the receiver do?</p><button class="reveal">Show answer</button><div class="ans">Flips the bit at <b>row 3, column 5</b>, and the block is correct.</div></div>
+      <div class="check"><p class="q">2. Two bits in the same row flip. What does the receiver see?</p><button class="reveal">Show answer</button><div class="ans">That row stays even, but <b>two columns</b> are odd. The error is <b>detected</b> but cannot be located, so the data is sent again.</div></div>
+      <div class="check"><p class="q">3. Which 4-bit error does 2D parity miss?</p><button class="reveal">Show answer</button><div class="ans">Four flips at the <b>corners of a rectangle</b>: every row and every column has two flips, so all stay even.</div></div>
+    </div>
+  </div>
+
+  <h3>What each method can do</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Method</th><th>Detects</th><th>Misses</th><th>Corrects</th></tr></thead>
+    <tbody>
+      <tr><td>Simple parity</td><td>Any odd number of flipped bits</td><td>Any even number (2, 4, …)</td><td>Nothing</td></tr>
+      <tr><td>Two-dimensional parity</td><td>All 1-, 2- and 3-bit errors; most longer ones</td><td>Some 4-bit errors (rectangle corners)</td><td>Any single-bit error</td></tr>
+    </tbody>
+  </table></div>
+  <p>In coding terms, simple parity has a minimum Hamming distance <span class="math">d<sub>min</sub> = 2</span>, so it detects <span class="math">d<sub>min</sub> − 1 = 1</span> error for sure. Its code rate is <span class="math">k / (k + 1)</span>: for 7 data bits, 7/8.</p>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Parity says <b>that</b> an error happened, not <b>where</b>. Only the 2D version locates one.</li>
+    <li>"Even parity" means the whole codeword, parity bit included, has an even number of 1s, not the data alone.</li>
+    <li>The 2D corner bit is the parity of the parity row; with even parity it also equals the parity of the parity column.</li>
+  </ol></div>
+
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Run the guess as a show of hands; most say "yes, always". Then flip two bits of 11001010 on the board.</li>
+    <li>Board sketch: a 4 × 7 grid with a parity column and parity row; draw a cross through the odd row and odd column.</li>
+    <li>Mention dmin = 2 and that Lecture 8 extends this to Hamming codes.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. SCROLL SCENE -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: parity catches one error, misses two; the grid locates and corrects one.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Caught, missed, then found and fixed</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+
+  <div class="scrolly" id="pa-scrolly">
+    <figure class="sfig" aria-label="Parity bits on a codeword and on a grid">
+      <svg id="pa-svg" viewBox="0 0 360 224" role="img" aria-label="Bit boxes for the sent and received words, then a block with row and column parity"></svg>
+      <div class="wkey" id="pa-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="pa-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The data</span>
+        <p>Seven data bits: <b>1100101</b>. Count the 1s: there are <b>4</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Even parity</span>
+        <p>With even parity the codeword must have an even number of 1s. Four is already even, so the parity bit is <b>0</b>.</p>
+        <p><span class="math">codeword = 1100101 0</span></p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-one"><span class="k">Guess first</span>
+        <p>Noise flips bit 3. Will the receiver catch it?</p>
+        <div class="gopts"><button data-right="1">Yes</button><button>No</button></div>
+        <div class="gfb">Scroll on and count the 1s.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Caught</span>
+        <p>The receiver gets <b>11101010</b>: five 1s, which is odd. Even parity expected even, so the word is <b>discarded</b>.</p>
+        <p>It knows something is wrong, but not which bit.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-two"><span class="k">Guess first</span>
+        <p>Now bit 4 flips too, so two bits are wrong. Caught?</p>
+        <div class="gopts"><button>Yes</button><button data-right="1">No</button></div>
+        <div class="gfb">Scroll on to see the count.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Missed</span>
+        <p>The receiver gets <b>11111010</b>: six 1s, even. It <b>accepts</b> a wrong word. Two errors cancel each other.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">A grid</span>
+        <p>Put the data in rows: <b>1100111, 1011101, 0111001, 0101001</b>. Each row gets an even parity bit (purple column).</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Parity row</span>
+        <p>Add one more row: each of its bits makes its <b>column</b> even. Now 28 data bits travel as 40 bits.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Noise again</span>
+        <p>One bit flips: row 2, column 3. Before you scroll, say which row and which column the receiver will find odd.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Located</span>
+        <p>Row 2 has an odd number of 1s. So does column 3. Only one bit is in both: <b>row 2, column 3</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Corrected</span>
+        <p>The receiver flips that bit back. Every row and every column is even again. The error is <b>corrected without resending</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">The limit</span>
+        <p>Two flips in the same row: the row stays even, two columns go odd. The receiver knows there is an error but cannot say where, so it asks again.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>At "Noise again", insist on a spoken prediction before scrolling.</li>
+    <li>Ask: "What if the flipped bit is a parity bit itself?" One row and one column still go odd, and the parity bit is corrected.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SIMULATORS -->
+<section class="part tp" id="s-sim" data-label="Simulators" data-goal="Simulator A: even or odd parity with taps for noise. Simulator B: 2D grid that locates and corrects.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Simulators</span></div>
+  <h2>Count, flip, check</h2>
+
+  <div class="plain guess" id="g-sim"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The letter <b>A</b> is 1000001 in 7-bit ASCII. What is its <b>odd</b> parity bit?</p>
+    <div class="gopts"><button>0</button><button data-right="1">1</button></div>
+    <div class="gfb">A has two 1s (even), so odd parity needs one more 1. Type A in the letter box below and choose Odd to check.</div>
+  </div>
+
+  <div class="lab" id="lab-a">
+    <div class="lab-title"><span class="pill">A · Step through</span> Simple parity</div>
+    <p class="lab-sub">Type bits, or one letter to use its 7-bit ASCII code. Press <b>Next</b>. When the codeword is on the wire, <b>tap bits to flip them</b>.</p>
+    <div class="row">
+      <div class="field" style="flex:2 1 160px"><label for="a-data">Data bits</label><input type="text" id="a-data" value="1100101" maxlength="16" inputmode="numeric" autocomplete="off" spellcheck="false"></div>
+      <div class="field" style="flex:1 1 90px"><label for="a-letter">Or a letter</label><input type="text" id="a-letter" maxlength="1" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label>Parity</label><div class="seg" id="a-kind"><button data-v="even">Even</button><button data-v="odd">Odd</button></div></div>
+    </div>
+    <div class="msg bad" id="a-err" style="display:none"></div>
+    <div class="brow"><span class="lb">Data · 1s counted: <b id="a-count">0</b></span><div class="bits" id="a-drow"></div></div>
+    <div class="brow"><span class="lb">Codeword on the wire (tap to flip)</span><div class="bits" id="a-wrow"></div></div>
+    <div class="wkey"><span><i style="--c:var(--w3)"></i>Purple: parity bit</span><span><i style="--c:var(--signal)"></i>Outline: this step</span><span><i style="--c:var(--bad)"></i>Red: flipped by noise, or an error</span><span><i style="--c:var(--ok)"></i>Green: right decision on a clean word</span></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div class="msg" id="a-verdict" style="display:none"></div>
+    <div class="row" style="margin-top:10px"><button class="btn alt" type="button" id="a-clear">Remove all noise</button></div>
+    <dl class="readout">
+      <div><dt>Parity bit</dt><dd id="a-p">0</dd></div>
+      <div><dt>Bits flipped</dt><dd id="a-n">0</dd></div>
+      <div><dt>1s received</dt><dd id="a-rx">?</dd></div>
+    </dl>
+  </div>
+
+  <div class="lab" id="lab-b">
+    <div class="lab-title"><span class="pill">B · Step through</span> Two-dimensional parity</div>
+    <p class="lab-sub">Type a short word (up to 6 characters). Each character becomes a row of 7 bits. Step to the wire, <b>tap bits to flip them</b>, and watch the receiver check rows and columns.</p>
+    <div class="row">
+      <div class="field" style="flex:2 1 160px"><label for="b-text">Characters</label><input type="text" id="b-text" value="SILK" maxlength="6" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div class="msg bad" id="b-err" style="display:none"></div>
+    <div class="pgrid" id="b-grid" aria-live="polite"></div>
+    <div class="wkey"><span><i style="--c:var(--w3)"></i>Purple: parity bits (last column, last row)</span><span><i style="--c:var(--bad)"></i>Red: flipped bit, odd row or odd column</span><span><i style="--c:var(--ok)"></i>Green: bit corrected by the receiver</span></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div class="msg" id="b-verdict" style="display:none"></div>
+    <div class="row" style="margin-top:10px"><button class="btn alt" type="button" id="b-clear">Remove all noise</button></div>
+    <dl class="readout">
+      <div><dt>Bits sent</dt><dd id="b-bits">40</dd></div>
+      <div><dt>Bits flipped</dt><dd id="b-n">0</dd></div>
+    </dl>
+  </div>
+
+  <div class="plain"><span class="who">Try these in B</span>
+    <ul class="checklist">
+      <li>One flip anywhere, even in a purple parity bit: located and corrected.</li>
+      <li>Two flips in the same row: detected, not located.</li>
+      <li>Two flips in different rows and columns: two odd rows and two odd columns, four possible places. Detected, not corrected.</li>
+      <li>Four flips at the corners of a rectangle: every row and column is even. Missed.</li>
+    </ul>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>In A, ask each bench to find a 2-bit flip that slips through, then a 3-bit flip that is caught.</li>
+    <li>In B, give a "rectangle challenge": first bench to make an undetected error explains why it works.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE BY HAND -->
+<section class="part tp" id="s-solve" data-label="Solve by hand" data-goal="Watch one, finish one, do one: simple parity and a 2D block.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Find the even and odd parity codewords for 1100101.</h3>
+    <ol>
+      <li>Count the 1s in 1100101: 1 + 1 + 0 + 0 + 1 + 0 + 1 = <b>4</b>.</li>
+      <li>Even parity: 4 is even already, so the bit is 0. Codeword <code>11001010</code>.</li>
+      <li>Odd parity: we need an odd total, so the bit is 1. Codeword <code>11001011</code>.</li>
+      <li>Check: 11001010 has four 1s (even), 11001011 has five (odd).</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Data 1011011.</h3>
+    <ol>
+      <li>Count the 1s: there are 5.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Even parity bit?
+        <div class="ans-in" data-ans="1" data-why="5 is odd, so add a 1 to make 6."><input inputmode="numeric" aria-label="Even parity bit"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Even parity is used. The receiver gets 10010111. How many 1s does it count?
+        <div class="ans-in" data-ans="5" data-why="1+0+0+1+0+1+1+1 = 5: odd, so an error is detected."><input inputmode="numeric" aria-label="Number of 1s received"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Then ask: is the count even, as even parity expects?</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Rows 1011, 0110, 1100 with two-dimensional even parity.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Sender</span><br>Parity bit of row 1 (1011)?
+        <div class="ans-in" data-ans="1" data-why="Three 1s, so add 1."><input inputmode="numeric" aria-label="Parity bit of row 1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Sender</span><br>Type the parity row, all 5 bits (4 columns and the corner).
+        <div class="ans-in" data-ans="00011" data-why="Block: 10111, 01100, 11000, parity row 00011."><input inputmode="numeric" aria-label="Parity row" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3a">Show a hint</button><div class="hint" id="h-3a">Write the row parity bits first (1, 0, 0), then make each of the 5 columns even.</div></li>
+      <li class="yours"><span class="tag">Receiver</span><br>The receiver gets 10111, 01100, 10000, 00011. Which row is odd?
+        <div class="ans-in" data-ans="3" data-why="10000 has one 1."><input inputmode="numeric" aria-label="Odd row"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Receiver</span><br>Which column is odd? (So the error is at that row and column.)
+        <div class="ans-in" data-ans="2" data-why="Column 2 reads 0, 1, 0, 0: one 1. The error is row 3, column 2; flip it back to 1."><input inputmode="numeric" aria-label="Odd column"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Example 3 is a typical 3-mark numerical. Students should draw the grid, not compute in their heads.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-code" data-label="The program" data-goal="Algorithm, full C source, compile and run; outputs from real runs.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">The program</span></div>
+  <h2>Algorithm and C program</h2>
+
+  <h3>Algorithm A: simple parity</h3>
+  <ol>
+    <li>Read the kind of parity (even or odd) and the data bits.</li>
+    <li>Count the 1s in the data.</li>
+    <li>Even parity: parity bit = 1 if the count is odd, else 0. Odd parity: parity bit = 0 if the count is odd, else 1.</li>
+    <li>Codeword = data + parity bit. Print it.</li>
+    <li><b>Receiver:</b> count the 1s in the received word. If the count is even (for even parity) or odd (for odd parity), accept; otherwise report an error.</li>
+  </ol>
+  <h3>Algorithm B: two-dimensional even parity</h3>
+  <ol>
+    <li>Read k rows of m bits each.</li>
+    <li>For each row, append its even parity bit.</li>
+    <li>Build the parity row: for each of the m + 1 columns, the bit that makes the column even.</li>
+    <li>Apply the requested bit flips (the noise).</li>
+    <li><b>Receiver:</b> list the rows with an odd number of 1s and the columns with an odd number of 1s.</li>
+    <li>No odd row or column: accept. Exactly one odd row and one odd column: flip the bit where they cross and accept. Otherwise: error detected, ask for the data again.</li>
+  </ol>
+
+  <div class="codebar"><span>parity.c</span><span><a href="parity.c" download>Download</a> · <button class="btn alt" type="button" data-copy="src" style="min-height:34px;padding:4px 12px">Copy</button></span></div>
+  <pre class="code" id="src"><code><span class="c">/*
+ * Practical 3.3 (Unit 3): Parity checker
+ * Course: PG-C-DSC-422 Data Communication and Networking
+ *
+ * Part A, simple parity (one dimension)
+ *   Sender  : count the 1s in the data and add one parity bit so that the
+ *             total number of 1s is even (even parity) or odd (odd parity).
+ *   Receiver: count the 1s in the whole word. Even parity expects an even
+ *             count; odd parity expects an odd count. Otherwise: error.
+ *
+ * Part B, two-dimensional parity (even parity)
+ *   Sender  : write the data as rows. Add an even parity bit to each row,
+ *             then a parity row whose bits make every column even.
+ *   Receiver: check every row and every column. One failed row and one
+ *             failed column point to the single wrong bit, which is then
+ *             corrected by flipping it.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 parity.c -o parity
+ * Run     : ./parity                                   (menu)
+ *           ./parity even 1100101                      (sender)
+ *           ./parity odd 1100101 11001010              (sender + check)
+ *           ./parity grid 1100111 1011101 0111001 0101001
+ *           ./parity grid 1100111 1011101 0111001 0101001 flip 2 3
+ *                     (flip the bit in row 2, column 3 on the way)
+ */</span>
+<span class="k">#include &lt;stdio.h&gt;</span>
+<span class="k">#include &lt;string.h&gt;</span>
+
+<span class="k">#define MAXB 64     /* bits in one word or row */</span>
+<span class="k">#define MAXR 16     /* rows in the 2D block    */</span>
+
+<span class="c">/* Returns 1 if s is a non-empty string of only '0' and '1'. */</span>
+<span class="k">int</span> is_binary(<span class="k">const</span> <span class="k">char</span> *s)
+{
+    <span class="k">if</span> (*s == <span class="s">'\0'</span>)
+        <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (; *s; s++)
+        <span class="k">if</span> (*s != <span class="s">'0'</span> &amp;&amp; *s != <span class="s">'1'</span>)
+            <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">return</span> <span class="n">1</span>;
+}
+
+<span class="k">int</span> count_ones(<span class="k">const</span> <span class="k">char</span> *s)
+{
+    <span class="k">int</span> c = <span class="n">0</span>;
+    <span class="k">for</span> (; *s; s++)
+        <span class="k">if</span> (*s == <span class="s">'1'</span>)
+            c++;
+    <span class="k">return</span> c;
+}
+
+<span class="c">/* ---------------- Part A: simple parity ---------------- */</span>
+
+<span class="c">/* even = 1 for even parity, 0 for odd parity */</span>
+<span class="k">char</span> parity_bit(<span class="k">const</span> <span class="k">char</span> *data, <span class="k">int</span> even)
+{
+    <span class="k">int</span> odd_count = count_ones(data) % <span class="n">2</span>;      <span class="c">/* 1 if the count is odd */</span>
+    <span class="k">if</span> (even)
+        <span class="k">return</span> odd_count ? <span class="s">'1'</span> : <span class="s">'0'</span>;
+    <span class="k">return</span> odd_count ? <span class="s">'0'</span> : <span class="s">'1'</span>;
+}
+
+<span class="c">/* Returns 1 if the received word passes the check. */</span>
+<span class="k">int</span> parity_ok(<span class="k">const</span> <span class="k">char</span> *word, <span class="k">int</span> even)
+{
+    <span class="k">int</span> odd_count = count_ones(word) % <span class="n">2</span>;
+    <span class="k">return</span> even ? !odd_count : odd_count;
+}
+
+<span class="k">void</span> simple_parity(<span class="k">const</span> <span class="k">char</span> *data, <span class="k">int</span> even, <span class="k">const</span> <span class="k">char</span> *received)
+{
+    <span class="k">char</span> word[MAXB + <span class="n">2</span>];
+    <span class="k">char</span> p = parity_bit(data, even);
+
+    printf(<span class="s">"--- SENDER (%s parity) ---\n"</span>, even ? <span class="s">"even"</span> : <span class="s">"odd"</span>);
+    printf(<span class="s">"Data            : %s  (number of 1s = %d)\n"</span>, data, count_ones(data));
+    printf(<span class="s">"Parity bit      : %c\n"</span>, p);
+    strcpy(word, data);
+    word[strlen(data)] = p;
+    word[strlen(data) + <span class="n">1</span>] = <span class="s">'\0'</span>;
+    printf(<span class="s">"Codeword sent   : %s  (number of 1s = %d)\n"</span>, word, count_ones(word));
+
+    <span class="k">if</span> (received == <span class="k">NULL</span>)
+        received = word;
+    printf(<span class="s">"\n--- RECEIVER ---\n"</span>);
+    printf(<span class="s">"Word received   : %s  (number of 1s = %d, %s)\n"</span>, received,
+           count_ones(received), count_ones(received) % <span class="n">2</span> ? <span class="s">"odd"</span> : <span class="s">"even"</span>);
+    <span class="k">if</span> (parity_ok(received, even))
+        printf(<span class="s">"Result          : Parity correct. No error detected.\n"</span>);
+    <span class="k">else</span>
+        printf(<span class="s">"Result          : Parity wrong. Error detected, word discarded.\n"</span>);
+}
+
+<span class="c">/* ---------------- Part B: two-dimensional parity ---------------- */</span>
+
+<span class="c">/* Prints the block: k data rows, then the parity row. */</span>
+<span class="k">void</span> print_block(<span class="k">char</span> blk[][MAXB + <span class="n">2</span>], <span class="k">int</span> k, <span class="k">int</span> m)
+{
+    <span class="k">int</span> r;
+    <span class="k">for</span> (r = <span class="n">0</span>; r &lt;= k; r++) {
+        <span class="k">if</span> (r &lt; k)
+            printf(<span class="s">"  row %2d   : "</span>, r + <span class="n">1</span>);
+        <span class="k">else</span>
+            printf(<span class="s">"  parity   : "</span>);
+        printf(<span class="s">"%.*s | %c\n"</span>, m, blk[r], blk[r][m]);
+    }
+}
+
+<span class="k">void</span> two_d_parity(<span class="k">char</span> rows[][MAXB + <span class="n">1</span>], <span class="k">int</span> k, <span class="k">int</span> flips[][<span class="n">2</span>], <span class="k">int</span> nf)
+{
+    <span class="k">char</span> blk[MAXR + <span class="n">1</span>][MAXB + <span class="n">2</span>];
+    <span class="k">int</span> m = (<span class="k">int</span>)strlen(rows[<span class="n">0</span>]);
+    <span class="k">int</span> r, c, i, bad_r[MAXR + <span class="n">1</span>], bad_c[MAXB + <span class="n">1</span>], nr = <span class="n">0</span>, nc = <span class="n">0</span>;
+
+    <span class="c">/* sender: row parity bits, then the parity row (column parity) */</span>
+    <span class="k">for</span> (r = <span class="n">0</span>; r &lt; k; r++) {
+        strcpy(blk[r], rows[r]);
+        blk[r][m] = parity_bit(rows[r], <span class="n">1</span>);
+        blk[r][m + <span class="n">1</span>] = <span class="s">'\0'</span>;
+    }
+    <span class="k">for</span> (c = <span class="n">0</span>; c &lt;= m; c++) {
+        <span class="k">int</span> ones = <span class="n">0</span>;
+        <span class="k">for</span> (r = <span class="n">0</span>; r &lt; k; r++)
+            <span class="k">if</span> (blk[r][c] == <span class="s">'1'</span>)
+                ones++;
+        blk[k][c] = (ones % <span class="n">2</span>) ? <span class="s">'1'</span> : <span class="s">'0'</span>;
+    }
+    blk[k][m + <span class="n">1</span>] = <span class="s">'\0'</span>;
+
+    printf(<span class="s">"--- SENDER (two-dimensional even parity) ---\n"</span>);
+    printf(<span class="s">"Data rows       : %d rows of %d bits\n"</span>, k, m);
+    print_block(blk, k, m);
+
+    <span class="c">/* the channel: flip the requested bits (1-based row and column) */</span>
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; nf; i++) {
+        r = flips[i][<span class="n">0</span>] - <span class="n">1</span>;
+        c = flips[i][<span class="n">1</span>] - <span class="n">1</span>;
+        blk[r][c] = (blk[r][c] == <span class="s">'1'</span>) ? <span class="s">'0'</span> : <span class="s">'1'</span>;
+        printf(<span class="s">"Noise           : bit in row %d, column %d flipped\n"</span>, r + <span class="n">1</span>, c + <span class="n">1</span>);
+    }
+
+    <span class="c">/* receiver: every row and every column must have an even number of 1s */</span>
+    printf(<span class="s">"\n--- RECEIVER ---\n"</span>);
+    print_block(blk, k, m);
+    <span class="k">for</span> (r = <span class="n">0</span>; r &lt;= k; r++)
+        <span class="k">if</span> (count_ones(blk[r]) % <span class="n">2</span>)
+            bad_r[nr++] = r;
+    <span class="k">for</span> (c = <span class="n">0</span>; c &lt;= m; c++) {
+        <span class="k">int</span> ones = <span class="n">0</span>;
+        <span class="k">for</span> (r = <span class="n">0</span>; r &lt;= k; r++)
+            <span class="k">if</span> (blk[r][c] == <span class="s">'1'</span>)
+                ones++;
+        <span class="k">if</span> (ones % <span class="n">2</span>)
+            bad_c[nc++] = c;
+    }
+    printf(<span class="s">"Failed rows     : "</span>);
+    <span class="k">if</span> (nr == <span class="n">0</span>) printf(<span class="s">"none"</span>);
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; nr; i++) printf(i ? <span class="s">" %d"</span> : <span class="s">"%d"</span>, bad_r[i] + <span class="n">1</span>);
+    printf(<span class="s">"\nFailed columns  : "</span>);
+    <span class="k">if</span> (nc == <span class="n">0</span>) printf(<span class="s">"none"</span>);
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; nc; i++) printf(i ? <span class="s">" %d"</span> : <span class="s">"%d"</span>, bad_c[i] + <span class="n">1</span>);
+    printf(<span class="s">"\n"</span>);
+
+    <span class="k">if</span> (nr == <span class="n">0</span> &amp;&amp; nc == <span class="n">0</span>) {
+        printf(<span class="s">"Result          : All rows and columns even. No error detected.\n"</span>);
+    } <span class="k">else</span> <span class="k">if</span> (nr == <span class="n">1</span> &amp;&amp; nc == <span class="n">1</span>) {
+        r = bad_r[<span class="n">0</span>];
+        c = bad_c[<span class="n">0</span>];
+        blk[r][c] = (blk[r][c] == <span class="s">'1'</span>) ? <span class="s">'0'</span> : <span class="s">'1'</span>;
+        printf(<span class="s">"Result          : Single error at row %d, column %d. Corrected.\nCorrected block :\n"</span>, r + <span class="n">1</span>, c + <span class="n">1</span>);
+        print_block(blk, k, m);
+    } <span class="k">else</span> {
+        printf(<span class="s">"Result          : Error detected but it cannot be located. Ask for the data again.\n"</span>);
+    }
+}
+
+<span class="k">int</span> main(<span class="k">int</span> argc, <span class="k">char</span> *argv[])
+{
+    <span class="k">char</span> rows[MAXR][MAXB + <span class="n">1</span>];
+    <span class="k">int</span> flips[<span class="n">8</span>][<span class="n">2</span>], nf = <span class="n">0</span>, k = <span class="n">0</span>, i, even, choice;
+    <span class="k">char</span> data[MAXB + <span class="n">1</span>], recv[MAXB + <span class="n">2</span>], kind[<span class="n">8</span>];
+
+    <span class="k">if</span> (argc &gt;= <span class="n">3</span> &amp;&amp; (strcmp(argv[<span class="n">1</span>], <span class="s">"even"</span>) == <span class="n">0</span> || strcmp(argv[<span class="n">1</span>], <span class="s">"odd"</span>) == <span class="n">0</span>)) {
+        <span class="k">if</span> (!is_binary(argv[<span class="n">2</span>]) || strlen(argv[<span class="n">2</span>]) &gt; MAXB - <span class="n">1</span>) {
+            printf(<span class="s">"Data must be 1 to %d bits of 0 and 1.\n"</span>, MAXB - <span class="n">1</span>);
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+        <span class="k">if</span> (argc &gt;= <span class="n">4</span> &amp;&amp; !is_binary(argv[<span class="n">3</span>])) {
+            printf(<span class="s">"The received word must contain only 0 and 1.\n"</span>);
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+        simple_parity(argv[<span class="n">2</span>], strcmp(argv[<span class="n">1</span>], <span class="s">"even"</span>) == <span class="n">0</span>, argc &gt;= <span class="n">4</span> ? argv[<span class="n">3</span>] : <span class="k">NULL</span>);
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="k">if</span> (argc &gt;= <span class="n">3</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"grid"</span>) == <span class="n">0</span>) {
+        <span class="k">for</span> (i = <span class="n">2</span>; i &lt; argc &amp;&amp; strcmp(argv[i], <span class="s">"flip"</span>) != <span class="n">0</span>; i++) {
+            <span class="k">if</span> (k == MAXR || !is_binary(argv[i]) || strlen(argv[i]) &gt; MAXB - <span class="n">1</span> ||
+                (k &gt; <span class="n">0</span> &amp;&amp; strlen(argv[i]) != strlen(rows[<span class="n">0</span>]))) {
+                printf(<span class="s">"Rows must be bits of equal length (at most %d rows).\n"</span>, MAXR);
+                <span class="k">return</span> <span class="n">1</span>;
+            }
+            strcpy(rows[k++], argv[i]);
+        }
+        <span class="k">while</span> (i + <span class="n">2</span> &lt; argc &amp;&amp; strcmp(argv[i], <span class="s">"flip"</span>) == <span class="n">0</span> &amp;&amp; nf &lt; <span class="n">8</span>) {
+            <span class="k">int</span> r, c;
+            <span class="k">if</span> (sscanf(argv[i + <span class="n">1</span>], <span class="s">"%d"</span>, &amp;r) != <span class="n">1</span> || sscanf(argv[i + <span class="n">2</span>], <span class="s">"%d"</span>, &amp;c) != <span class="n">1</span> ||
+                r &lt; <span class="n">1</span> || r &gt; k + <span class="n">1</span> || c &lt; <span class="n">1</span> || c &gt; (<span class="k">int</span>)strlen(rows[<span class="n">0</span>]) + <span class="n">1</span>) {
+                printf(<span class="s">"flip needs a row from 1 to %d and a column from 1 to %d.\n"</span>,
+                       k + <span class="n">1</span>, (<span class="k">int</span>)strlen(rows[<span class="n">0</span>]) + <span class="n">1</span>);
+                <span class="k">return</span> <span class="n">1</span>;
+            }
+            flips[nf][<span class="n">0</span>] = r;
+            flips[nf][<span class="n">1</span>] = c;
+            nf++;
+            i += <span class="n">3</span>;
+        }
+        two_d_parity(rows, k, flips, nf);
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="c">/* no arguments: a small menu */</span>
+    printf(<span class="s">"1. Simple parity\n2. Two-dimensional parity\nChoice: "</span>);
+    <span class="k">if</span> (scanf(<span class="s">"%d"</span>, &amp;choice) != <span class="n">1</span>)
+        <span class="k">return</span> <span class="n">1</span>;
+    <span class="k">if</span> (choice == <span class="n">1</span>) {
+        printf(<span class="s">"even or odd: "</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%7s"</span>, kind) != <span class="n">1</span>) <span class="k">return</span> <span class="n">1</span>;
+        even = strcmp(kind, <span class="s">"odd"</span>) != <span class="n">0</span>;
+        printf(<span class="s">"Data bits: "</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%63s"</span>, data) != <span class="n">1</span> || !is_binary(data)) <span class="k">return</span> <span class="n">1</span>;
+        printf(<span class="s">"Received word (type - if there was no error): "</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%64s"</span>, recv) != <span class="n">1</span>) <span class="k">return</span> <span class="n">1</span>;
+        printf(<span class="s">"\n"</span>);
+        simple_parity(data, even, (strcmp(recv, <span class="s">"-"</span>) == <span class="n">0</span> || !is_binary(recv)) ? <span class="k">NULL</span> : recv);
+    } <span class="k">else</span> {
+        printf(<span class="s">"Number of rows (1 to %d): "</span>, MAXR);
+        <span class="k">if</span> (scanf(<span class="s">"%d"</span>, &amp;k) != <span class="n">1</span> || k &lt; <span class="n">1</span> || k &gt; MAXR) <span class="k">return</span> <span class="n">1</span>;
+        <span class="k">for</span> (i = <span class="n">0</span>; i &lt; k; i++) {
+            printf(<span class="s">"Row %d: "</span>, i + <span class="n">1</span>);
+            <span class="k">if</span> (scanf(<span class="s">"%63s"</span>, rows[i]) != <span class="n">1</span> || !is_binary(rows[i]) ||
+                strlen(rows[i]) != strlen(rows[<span class="n">0</span>])) {
+                printf(<span class="s">"Rows must be bits of equal length.\n"</span>);
+                <span class="k">return</span> <span class="n">1</span>;
+            }
+        }
+        printf(<span class="s">"How many bits should the noise flip (0 to 8)? "</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%d"</span>, &amp;nf) != <span class="n">1</span> || nf &lt; <span class="n">0</span> || nf &gt; <span class="n">8</span>) <span class="k">return</span> <span class="n">1</span>;
+        <span class="k">for</span> (i = <span class="n">0</span>; i &lt; nf; i++) {
+            printf(<span class="s">"Row and column of flip %d: "</span>, i + <span class="n">1</span>);
+            <span class="k">if</span> (scanf(<span class="s">"%d %d"</span>, &amp;flips[i][<span class="n">0</span>], &amp;flips[i][<span class="n">1</span>]) != <span class="n">2</span> ||
+                flips[i][<span class="n">0</span>] &lt; <span class="n">1</span> || flips[i][<span class="n">0</span>] &gt; k + <span class="n">1</span> ||
+                flips[i][<span class="n">1</span>] &lt; <span class="n">1</span> || flips[i][<span class="n">1</span>] &gt; (<span class="k">int</span>)strlen(rows[<span class="n">0</span>]) + <span class="n">1</span>)
+                <span class="k">return</span> <span class="n">1</span>;
+        }
+        printf(<span class="s">"\n"</span>);
+        two_d_parity(rows, k, flips, nf);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre>
+
+  <h3>Compile and run</h3>
+<pre class="code"><code>gcc -Wall -Wextra -std=c99 parity.c -o parity
+./parity even 1100101
+./parity odd 1100101 11001010
+./parity grid 1100111 1011101 0111001 0101001
+./parity grid 1100111 1011101 0111001 0101001 flip 2 3</code></pre>
+  <p class="dim">After <code>flip</code>, give a row and a column counted from 1. Row k + 1 is the parity row and column m + 1 is the parity column. You can give several <code>flip r c</code> groups. Run with no arguments for a menu.</p>
+
+  <h3>Real output</h3>
+  <p class="runlbl">Run 1: even parity on 1100101 (no noise)</p>
+<pre class="code"><code><span class="c">$ ./parity even 1100101</span>
+--- SENDER (even parity) ---
+Data            : 1100101  (number of 1s = 4)
+Parity bit      : 0
+Codeword sent   : 11001010  (number of 1s = 4)
+
+--- RECEIVER ---
+Word received   : 11001010  (number of 1s = 4, even)
+Result          : Parity correct. No error detected.</code></pre>
+  <p class="runlbl">Run 2: odd parity; the receiver gets 11001010</p>
+<pre class="code"><code><span class="c">$ ./parity odd 1100101 11001010</span>
+--- SENDER (odd parity) ---
+Data            : 1100101  (number of 1s = 4)
+Parity bit      : 1
+Codeword sent   : 11001011  (number of 1s = 5)
+
+--- RECEIVER ---
+Word received   : 11001010  (number of 1s = 4, even)
+Result          : Parity wrong. Error detected, word discarded.</code></pre>
+  <p class="runlbl">Run 3: two-dimensional parity, clean block</p>
+<pre class="code"><code><span class="c">$ ./parity grid 1100111 1011101 0111001 0101001</span>
+--- SENDER (two-dimensional even parity) ---
+Data rows       : 4 rows of 7 bits
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+
+--- RECEIVER ---
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Failed rows     : none
+Failed columns  : none
+Result          : All rows and columns even. No error detected.</code></pre>
+  <p class="runlbl">Run 4: one bit flipped at row 2, column 3</p>
+<pre class="code"><code><span class="c">$ ./parity grid 1100111 1011101 0111001 0101001 flip 2 3</span>
+--- SENDER (two-dimensional even parity) ---
+Data rows       : 4 rows of 7 bits
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Noise           : bit in row 2, column 3 flipped
+
+--- RECEIVER ---
+  row  1   : 1100111 | 1
+  row  2   : 1001101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Failed rows     : 2
+Failed columns  : 3
+Result          : Single error at row 2, column 3. Corrected.
+Corrected block :
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1</code></pre>
+  <p class="runlbl">Run 5: two bits flipped in the same row</p>
+<pre class="code"><code><span class="c">$ ./parity grid 1100111 1011101 0111001 0101001 flip 2 3 flip 2 5</span>
+--- SENDER (two-dimensional even parity) ---
+Data rows       : 4 rows of 7 bits
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Noise           : bit in row 2, column 3 flipped
+Noise           : bit in row 2, column 5 flipped
+
+--- RECEIVER ---
+  row  1   : 1100111 | 1
+  row  2   : 1001001 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Failed rows     : none
+Failed columns  : 3 5
+Result          : Error detected but it cannot be located. Ask for the data again.</code></pre>
+
+  <div class="plain"><span class="who">No laptop at home?</span><p>Any online C compiler works: run with no arguments and answer the menu. The lab PCs have gcc installed.</p></div>
+
+  <aside class="tnote"><span class="who">Talking points · 30 min</span><ul>
+    <li>Point out that <code>parity_bit</code> handles both kinds with one line each; students often write two separate programs.</li>
+    <li>Fast students: add Hamming(7,4) as Part C, using Lecture 8.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Check your output" data-goal="Test table and checklist to verify a student's program.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to know your program is right</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Input</th><th>Expected</th></tr></thead>
+    <tbody>
+      <tr><td>even 1100101</td><td>Parity bit 0, codeword 11001010, no error</td></tr>
+      <tr><td>odd 1100101</td><td>Parity bit 1, codeword 11001011</td></tr>
+      <tr><td>odd 1100101 11001010</td><td>Four 1s, even: error detected</td></tr>
+      <tr><td>even 1011011 10010111</td><td>Five 1s, odd: error detected</td></tr>
+      <tr><td>grid 1100111 1011101 0111001 0101001</td><td>Row parity 1, 1, 0, 1; parity row 0101010 | 1; no error</td></tr>
+      <tr><td>same grid, flip 2 3</td><td>Failed row 2, failed column 3; corrected</td></tr>
+      <tr><td>same grid, flip 2 3 flip 2 5</td><td>No failed row, failed columns 3 and 5; cannot be located</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="checklist">
+    <li>Every codeword printed has an even count of 1s for even parity and an odd count for odd parity.</li>
+    <li>After a single flip, the "corrected block" is identical to the block the sender printed.</li>
+    <li>Flipping the corner bit (row k + 1, column m + 1) is also located and corrected.</li>
+  </ul>
+  <div class="trap"><span class="who">Common lab mistakes</span><ol>
+    <li>Computing the parity row only for the data columns and forgetting the corner bit.</li>
+    <li>Reading the bits with <code>%d</code>, so 1100101 becomes the number one million one hundred thousand one hundred and one. Read them as a string.</li>
+    <li>Comparing characters with numbers: <code>s[i] == 1</code> instead of <code>s[i] == '1'</code>.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Check the last two table rows on each screen; they show whether the 2D logic is right.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Questions the examiner asks</h2>
+  <p class="dim">Say your answer aloud first, then open the model answer.</p>
+  <div class="exam">
+<div class="eq"><span class="mk">Viva 1</span><p>What is a parity bit?</p><button class="reveal">Show answer</button><div class="ans">One redundant bit added to a dataword so that the total number of 1s in the codeword is <b>even</b> (even parity) or <b>odd</b> (odd parity).</div></div>
+<div class="eq"><span class="mk">Viva 2</span><p>Find the even and odd parity bits for 1100101.</p><button class="reveal">Show answer</button><div class="ans">It has four 1s. Even parity bit <b>0</b> (codeword 11001010); odd parity bit <b>1</b> (codeword 11001011).</div></div>
+<div class="eq"><span class="mk">Viva 3</span><p>How does the receiver check even parity?</p><button class="reveal">Show answer</button><div class="ans">It counts the 1s in the received codeword, parity bit included. An <b>even</b> count means no error detected; an odd count means an error, and the word is discarded.</div></div>
+<div class="eq"><span class="mk">Viva 4</span><p>Why can simple parity not detect a 2-bit error?</p><button class="reveal">Show answer</button><div class="ans">Two flips change the number of 1s by 0 or 2, so the count keeps its kind (even stays even). Simple parity detects only an <b>odd number</b> of flipped bits.</div></div>
+<div class="eq"><span class="mk">Viva 5</span><p>Can simple parity correct an error?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> It only says that the word is wrong, not which bit is wrong. The receiver must ask for the data again.</div></div>
+<div class="eq"><span class="mk">Viva 6</span><p>What is the minimum Hamming distance of a simple parity-check code?</p><button class="reveal">Show answer</button><div class="ans"><b>2.</b> So it can detect dmin − 1 = 1 error for sure and correct none.</div></div>
+<div class="eq"><span class="mk">Viva 7</span><p>How does two-dimensional parity locate a single-bit error?</p><button class="reveal">Show answer</button><div class="ans">A single flip makes exactly <b>one row and one column</b> odd. The bit where that row and column cross is the wrong bit, and flipping it back corrects the block.</div></div>
+<div class="eq"><span class="mk">Viva 8</span><p>What happens in 2D parity when two bits in the same row flip?</p><button class="reveal">Show answer</button><div class="ans">The row stays even, but <b>two columns</b> become odd. The error is detected but cannot be located, so the block is sent again.</div></div>
+<div class="eq"><span class="mk">Viva 9</span><p>Which error does two-dimensional parity miss?</p><button class="reveal">Show answer</button><div class="ans">Four flipped bits at the <b>corners of a rectangle</b>: every row and every column changes twice, so all stay even.</div></div>
+<div class="eq"><span class="mk">Viva 10</span><p>How many bits are sent for 4 rows of 7 data bits with 2D parity?</p><button class="reveal">Show answer</button><div class="ans">Each row becomes 8 bits, and one parity row of 8 bits is added: 5 × 8 = <b>40 bits</b> for 28 data bits.</div></div>
+<div class="eq"><span class="mk">Viva 11</span><p>Where is parity used in practice?</p><button class="reveal">Show answer</button><div class="ans">In serial communication (UART, RS-232) as 7 data bits plus even or odd parity, and in memory chips. Networks mostly use the stronger <b>CRC</b> and <b>checksum</b>.</div></div>
+<div class="eq"><span class="mk">Viva 12</span><p>Why must the program read the bits as a string and not as an int?</p><button class="reveal">Show answer</button><div class="ans">Because %d would read 1100101 as the decimal number one million one hundred thousand one hundred and one, and leading 0s would be lost. As a <b>string</b>, each character is one bit.</div></div>
+</div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Questions 4, 7 and 9 test real understanding; ask them to everyone.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, algorithm, program, output, result.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up in your record book</h2>
+  <div class="plain rec">
+    <span class="who">Record-book template</span>
+    <p><b>Practical 3.3: Parity checker.</b> <span class="blank">Date: ________</span></p>
+    <p><b>Aim:</b> To write a C program for even and odd parity generation and checking, and for two-dimensional parity that detects and corrects a single-bit error.</p>
+    <p><b>Software:</b> PC with Linux or Windows, gcc compiler (C99), a text editor.</p>
+    <p><b>Theory</b> (about one page): types of errors (single-bit, burst); redundancy; simple parity check with even and odd parity; why an even number of errors is missed; two-dimensional parity, how a single error is located and corrected, and what it misses. Draw the 4 × 7 block with its parity row and column, and mark the bit at row 2, column 3.</p>
+    <p><b>Algorithm:</b> copy algorithms A and B from Stage 7.</p>
+    <p><b>Program:</b> attach the printout of parity.c.</p>
+    <p><b>Output:</b> paste the output of the four runs: <code>even 1100101</code>, <code>odd 1100101 11001010</code>, the clean grid, and the grid with <code>flip 2 3</code>.</p>
+    <p><b>Result:</b> Simple parity detected a single-bit error and missed a double error. Two-dimensional even parity on four 7-bit rows located the error at row 2, column 3 and corrected it.</p>
+  </div>
+  <pre id="rec-plain" hidden>Practical 3.3: Parity checker        Date: ________
+
+Aim: To write a C program for even and odd parity generation and checking, and for two-dimensional parity that detects and corrects a single-bit error.
+
+Software: PC with Linux or Windows, gcc compiler (C99), a text editor.
+
+Theory: Types of errors (single-bit, burst). Redundancy. Simple parity check: even and odd parity. Why an even number of errors is missed. Two-dimensional parity: locating and correcting one error; what it misses. Diagram of the 4 x 7 block with parity row and column.
+
+Algorithm A (simple parity):
+1. Read the kind of parity and the data bits.
+2. Count the 1s.
+3. Even: parity = 1 if the count is odd. Odd: parity = 0 if the count is odd.
+4. Codeword = data + parity bit.
+5. Receiver: count 1s in the received word; accept if the count has the right kind.
+
+Algorithm B (two-dimensional even parity):
+1. Read k rows of m bits.
+2. Append each row's even parity bit.
+3. Build the parity row for all m + 1 columns.
+4. Apply the bit flips (noise).
+5. Receiver: list odd rows and odd columns.
+6. None: accept. One row and one column: flip that bit. Otherwise: ask again.
+
+Program: (attach printout of parity.c)
+
+Output: (paste four runs)
+
+Result: Simple parity detected a single-bit error and missed a double error. Two-dimensional even parity on four 7-bit rows located the error at row 2, column 3 and corrected it.</pre>
+  <button class="btn alt" type="button" data-copy="rec-plain">Copy template as text</button>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The result must state both what was caught and what was missed.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to the next practical, the theory lecture and the practical list.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p04-crc/index.html"><span class="tag">Next practical · 3.4</span><b>CRC</b><span>A stronger check that catches every burst up to r bits long.</span></a>
+    <a href="../p02-bit-stuffing/index.html"><span class="tag">Previous · 3.2</span><b>Bit stuffing</b><span>Frames with clear edges, but no check on the bits inside.</span></a>
+    <a href="../../../unit-1/lecture-08.html"><span class="tag">Theory · Lecture 8</span><b>Catching and fixing errors</b><span>Hamming distance, parity, CRC, checksum, Hamming code.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Unit 3 and Unit 4 practicals in order.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan 5e, ch 10 Error Detection and Correction (block coding, parity-check code, two-dimensional parity). Tanenbaum, ch 3 The Data Link Layer (error-detecting codes).</p>
+</section>
+
+</main>
+</div>
+</body>
+</html>

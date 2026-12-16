@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.6 · Pure and slotted ALOHA · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.6: pure and slotted ALOHA simulator with a seeded random run, throughput against G e^(-2G) and G e^(-G), C program with real output, viva and record-book template.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical page: shared bits (only theme variables) */
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.codehead .btn{min-height:36px;padding:6px 14px;font-size:.85rem}
+pre.code.out{box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+pre.code.scroll{max-height:440px}
+.record{counter-reset:rec}
+.record h3{margin-top:18px}
+.record .box{border:1.5px dashed var(--rule-hard);border-radius:var(--radius-s);padding:10px 14px;background:var(--panel)}
+.tlwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px;background:var(--panel-2);padding:4px}
+.tlwrap svg{display:block;max-width:none;height:auto}
+.vq .qq{margin-bottom:6px}
+.grid{stroke:var(--rule);stroke-width:1}
+.lab .row{margin-bottom:10px}
+.field input[type=number]{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:1rem;min-height:44px;width:100%}
+.fr .fbody{fill:var(--panel);stroke:var(--wbase);stroke-width:1.4}
+.fr.good .fbody{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}
+.fr.bad .fbody{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2}
+.slotline{stroke:var(--wbase);stroke-width:1;stroke-dasharray:3 4;opacity:.6}
+.vband{fill:var(--bad-soft);stroke:var(--bad);stroke-dasharray:4 4}
+.olap{fill:var(--bad);opacity:.22}
+.arr{fill:var(--wbase)}
+.mdot{fill:var(--panel);stroke-width:1.6}
+.gnow{stroke:var(--muted);stroke-width:1.4;stroke-dasharray:4 4}
+#al-curve{display:block;width:100%;max-width:560px;margin-top:10px}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.6 · ALOHA</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.6</div>
+  <h1>Everyone talks at once: pure and slotted ALOHA</h1>
+  <p class="lede">Ten staff phones share one Wi-Fi channel on sale day. Simulate the oldest random access method, count which frames survive, and check your count against the formulas S = G·e<sup>−2G</sup> and S = G·e<sup>−G</sup>.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Simulate pure and slotted ALOHA in C and compare measured throughput with theory</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-09.html">Lecture 9: Who talks next? Random access</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours (one lab session)</dd></div>
+    <div><dt>Submit in the record book</dt><dd>Aim, theory, algorithm, program, output for G = 0.5, 1 and 2, result table, conclusion</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-prog">The program</a></li>
+    <li><a href="#s-expect">Expected output</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Hook with the sale-day story; state the aim and what students will submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>Sale day, one channel, ten phones</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.9</span>
+    <span class="who">Meera's shop, Surat · Diwali sale</span>
+    <p>Ten staff phones send billing updates over the same shop Wi-Fi channel. Nobody waits for anyone: when a phone has a frame, it sends it. When two frames overlap on the air, both are garbled and both must be sent again. At 7 pm, the busiest hour, the billing app slows to a crawl even though the phones are sending more than ever.</p>
+    <p class="ask">Today you will build that channel in C, push the load up and down, and find the load at which the most bills actually get through.</p>
+  </div>
+  <p>This is exactly the ALOHA protocol, built at the University of Hawaii in the early 1970s so that islands could share one radio channel. It is the starting point of every random access method, including the CSMA family used in Ethernet and Wi-Fi.</p>
+  <div class="plain"><span class="who">What you will do in this lab</span>
+    <ol>
+      <li>Watch how frames collide, and learn the two rules (pure and slotted).</li>
+      <li>Play with the simulator: change the load G and watch the frames.</li>
+      <li>Type, compile and run <code>aloha.c</code> for three loads.</li>
+      <li>Compare your measured throughput with the formulas, and explain the gap.</li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "If more people send, should more bills get through?" Most will say yes. The lab shows that beyond a point the answer is no.</li>
+    <li>Tell students the C program and the simulator use the same random numbers: if they type the same seed, they get the same run. This lets you check every student's output against the screen.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-teach the six words used in the scene and the program.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Random access</b><span>Tap to flip</span></span><span class="b">No station is in charge and no station has a turn. Any station may send <b>whenever it has data</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Collision</b><span>Tap to flip</span></span><span class="b">Two frames on the shared channel <b>overlap in time</b>. Both are garbled and both are lost.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Frame time</b><span>Tap to flip</span></span><span class="b">T<sub>fr</sub>: the time to put one whole frame on the channel. <b>Frame size ÷ bit rate</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Offered load G</b><span>Tap to flip</span></span><span class="b">Average number of frames <b>sent</b> (new and repeated) in one frame time.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Throughput S</b><span>Tap to flip</span></span><span class="b">Average number of frames that <b>get through</b> in one frame time. Always between 0 and 1.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Vulnerable time</b><span>Tap to flip</span></span><span class="b">The stretch of time in which <b>another start</b> would destroy your frame.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Stress the difference between G (what is offered, including retries) and S (what succeeds). Students often mix them up in the exam.</li>
+    <li>Board sketch: a time axis with one frame drawn as a box of width T<sub>fr</sub>.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: collision, vulnerable time for pure and slotted ALOHA, the throughput curves.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>How frames collide</h2>
+  <p class="dim">Scroll slowly. The picture stays put and changes with each card. The arrows under the picture also move one step.</p>
+
+  <div class="scrolly" id="al-scrolly">
+    <figure class="sfig" aria-label="Frames on one shared channel">
+      <svg id="al-scene" viewBox="0 0 360 200" role="img" aria-label="A time line of frames on one shared channel"></svg>
+      <div class="wkey" id="al-scene-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="al-scene-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">One channel</span>
+        <p>All stations share one channel. Time runs to the right; the numbers count <b>frame times</b>. Every frame takes exactly one frame time to send.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Pure ALOHA rule</span>
+        <p>Station A has a frame, so A sends it <b>at once</b>. It does not listen first. It is alone, so it gets through: green.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A second sender</span>
+        <p>Station B gets a frame 0.6 frame time after A started. B also sends at once. A is still on the air.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>A and B overlap for 0.4 frame time. What happens?</p>
+        <div class="gopts"><button>Only A survives</button><button>Only B survives</button><button data-right="1">Both are lost</button></div>
+        <div class="gfb">Any overlap, even one bit, garbles <b>both</b> frames. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Collision</span>
+        <p>Both frames are lost, shown in red. Neither station knows at once: each waits for an acknowledgement, times out, waits a <b>random back-off time</b> and sends again.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A lonely frame</span>
+        <p>Station C sends at time 2.6. Nothing else is on the air from 1.6 to 3.6, so C gets through.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Vulnerable time, pure</span>
+        <p>C is destroyed by any frame that starts up to one frame time <b>before</b> it (that frame is still on the air) or up to one frame time <b>after</b> it (C is still on the air).</p>
+        <p><span class="math">vulnerable time = 2 × T<sub>fr</sub></span></p></div></div>
+      <div class="step"><div class="scard"><span class="k">Slotted ALOHA</span>
+        <p>Now cut time into <b>slots</b> one frame time long. A station may start only at the beginning of a slot. All stations need a shared clock for this.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>With slots, how long is the vulnerable time of a frame?</p>
+        <div class="gopts"><button>0.5 T<sub>fr</sub></button><button data-right="1">1 T<sub>fr</sub></button><button>2 T<sub>fr</sub></button><button>4 T<sub>fr</sub></button></div>
+        <div class="gfb">Only frames that become ready in the same slot can hit you. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Waiting for the slot</span>
+        <p>The dot shows when each frame became ready; the box shows the slot it is sent in. A and B were both ready during slot 0 to 1, so both go in slot 1 to 2 and collide. C and D are alone in their slots.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Vulnerable time, slotted</span>
+        <p>Frames that start in different slots never overlap. C is hit only by a frame that becomes ready in the same slot as C.</p>
+        <p><span class="math">vulnerable time = T<sub>fr</sub></span>, half of pure ALOHA.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">What this buys</span>
+        <p>Half the vulnerable time doubles the best throughput:</p>
+        <p><span class="math">pure: S = G·e<sup>−2G</sup>, best 0.184 at G = 0.5</span></p>
+        <p><span class="math">slotted: S = G·e<sup>−G</sup>, best 0.368 at G = 1</span></p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Stop at both guess cards and take a show of hands before anyone scrolls.</li>
+    <li>On the vulnerable time card, draw C's frame on the board and shade one frame time on each side. Ask: "Why does a frame that started 0.9 frame time before C still hurt C?" (It is still on the air when C starts.)</li>
+    <li>Common error: students think slotted ALOHA removes collisions. It only removes <i>partial</i> overlaps; frames in the same slot still collide completely.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY YOU NEED -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions, the throughput derivation and the back-off procedure.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The rules and the formulas</h2>
+
+  <div class="defn" id="d-pure" data-term="Pure ALOHA" data-short="Send as soon as a frame is ready; resend after a random back-off if no acknowledgement arrives.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Pure ALOHA</span><span class="defn-src">Forouzan 5e, ch 12 Media Access Control</span></div>
+    <p class="defn-body">In <b>pure ALOHA</b> a station sends a frame <b>whenever it has one</b>. It then waits for an acknowledgement. If none arrives within a time-out (normally 2 × the maximum propagation time T<sub>p</sub>), it assumes a collision, waits a random <b>back-off time</b> T<sub>B</sub> and sends again. After too many tries (K<sub>max</sub>, usually 15) it gives up.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Does a pure ALOHA station listen to the channel before sending?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Listening first is the idea of CSMA, the next method in Lecture 9.</div></div>
+      <div class="check"><p class="q">2. Why is the back-off time random?</p><button class="reveal">Show answer</button><div class="ans">If both stations waited the same fixed time, they would resend together and collide again, for ever. A random wait makes them pick different times.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-slot" data-term="Slotted ALOHA" data-short="Time divided into slots of one frame time; frames start only at slot boundaries.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Slotted ALOHA</span><span class="defn-src">Forouzan 5e, ch 12; Tanenbaum 4e, ch 4</span></div>
+    <p class="defn-body">In <b>slotted ALOHA</b> time is divided into <b>slots</b> of T<sub>fr</sub> seconds, and a station may start sending only at the <b>beginning of a slot</b>. A frame that becomes ready in the middle of a slot waits for the next slot. Stations need a shared clock (for example a short pulse sent at the start of every slot).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What extra thing does slotted ALOHA need that pure ALOHA does not?</p><button class="reveal">Show answer</button><div class="ans">Synchronisation: all stations must agree when each slot begins.</div></div>
+      <div class="check"><p class="q">2. Can two frames still collide in slotted ALOHA?</p><button class="reveal">Show answer</button><div class="ans"><b>Yes</b>, if they are sent in the same slot. Then they overlap completely.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-vul" data-term="Vulnerable time" data-short="Time during which another start destroys the frame: 2 Tfr pure, Tfr slotted.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Vulnerable time</span><span class="defn-src">Forouzan 5e, ch 12</span></div>
+    <p class="defn-body">The <b>vulnerable time</b> is the length of time in which there is a possibility of collision with a given frame. For pure ALOHA it is <span class="math">2 × T<sub>fr</sub></span>; for slotted ALOHA it is <span class="math">T<sub>fr</sub></span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Frames are 200 bits on a 200 kbps channel. Find the pure ALOHA vulnerable time.</p><button class="reveal">Show answer</button><div class="ans">T<sub>fr</sub> = 200 / 200 000 = 1 ms. Vulnerable time = 2 × 1 = <b>2 ms</b>.</div></div>
+      <div class="check"><p class="q">2. For the same channel, what is the slotted ALOHA vulnerable time?</p><button class="reveal">Show answer</button><div class="ans"><b>1 ms</b>, one frame time.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-gs" data-term="Offered load G and throughput S" data-short="G: frames attempted per frame time. S: frames delivered per frame time.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Offered load G and throughput S</span><span class="defn-src">Tanenbaum 4e, ch 4; Forouzan 5e, ch 12</span></div>
+    <p class="defn-body"><b>G</b> is the average number of frames generated by all stations (new frames and retransmissions) during one frame time. <b>S</b> is the average number of frames successfully sent during one frame time. S is also the fraction of time the channel carries a good frame, so it is the channel <b>efficiency</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Frame time 1 ms, stations offer 500 frames per second. What is G?</p><button class="reveal">Show answer</button><div class="ans">500 frames per second × 0.001 s = <b>G = 0.5</b>.</div></div>
+      <div class="check"><p class="q">2. Can S be larger than G?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> You cannot deliver more frames than you send. S = G × (chance of success), and a chance is at most 1.</div></div>
+      <div class="check"><p class="q">3. How do you turn S into frames per second?</p><button class="reveal">Show answer</button><div class="ans">Divide by the frame time, which is the same as multiplying S by the number of frame times in one second. With T<sub>fr</sub> = 1 ms, S = 0.135 means 135 frames per second.</div></div>
+    </div>
+  </div>
+
+  <h3>Where the formulas come from</h3>
+  <ol>
+    <li>Assume frames are offered at random (a Poisson process) with mean G per frame time. The chance of exactly k frames in one frame time is <span class="math">Pr[k] = G<sup>k</sup> e<sup>−G</sup> / k!</span>, so the chance of <b>no</b> frame is <span class="math">e<sup>−G</sup></span>.</li>
+    <li><b>Pure:</b> a frame survives if no other frame starts in its vulnerable time of 2 frame times. The mean number there is 2G, so <span class="math">P<sub>0</sub> = e<sup>−2G</sup></span> and <span class="math">S = G × P<sub>0</sub> = G·e<sup>−2G</sup></span>.</li>
+    <li><b>Slotted:</b> the vulnerable time is 1 frame time, so <span class="math">P<sub>0</sub> = e<sup>−G</sup></span> and <span class="math">S = G·e<sup>−G</sup></span>.</li>
+    <li><b>Maximum:</b> set dS/dG = 0. For pure, <span class="math">e<sup>−2G</sup>(1 − 2G) = 0</span>, so G = 1/2 and <span class="math">S<sub>max</sub> = 1/(2e) ≈ 0.184</span>. For slotted, <span class="math">e<sup>−G</sup>(1 − G) = 0</span>, so G = 1 and <span class="math">S<sub>max</sub> = 1/e ≈ 0.368</span>.</li>
+  </ol>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Quantity</th><th>Pure ALOHA</th><th>Slotted ALOHA</th></tr></thead>
+    <tbody>
+      <tr><td>When a station may send</td><td>Any time</td><td>Only at the start of a slot</td></tr>
+      <tr><td>Vulnerable time</td><td>2 × T<sub>fr</sub></td><td>T<sub>fr</sub></td></tr>
+      <tr><td>Throughput</td><td>S = G·e<sup>−2G</sup></td><td>S = G·e<sup>−G</sup></td></tr>
+      <tr><td>Best G</td><td>0.5</td><td>1</td></tr>
+      <tr><td>Best S</td><td>1/(2e) ≈ 0.184 (18.4%)</td><td>1/e ≈ 0.368 (36.8%)</td></tr>
+      <tr><td>Needs a shared clock</td><td>No</td><td>Yes</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The vulnerable time of pure ALOHA is <b>2 × T<sub>fr</sub></b>, not T<sub>fr</sub>. Draw the frame and one frame time on each side.</li>
+    <li>S is a fraction of one frame time. To get frames per second, multiply by the number of frame times per second (1000 when T<sub>fr</sub> = 1 ms).</li>
+    <li>The best G is 0.5 for pure and <b>1</b> for slotted. Do not swap them.</li>
+    <li>G counts retransmissions too, not only new frames.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Do the derivation on the board; it is the 7-mark exam question from Lecture 9.</li>
+    <li>Ask a student to explain e<sup>−2G</sup> in words: "the chance that nobody else starts in my danger zone".</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Explore G, the seed and the mode; see measured S approach the formulas.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The ALOHA simulator</h2>
+
+  <div class="plain guess" id="g-load"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Compare G = 0.5 with G = 2 in <b>pure</b> ALOHA. At G = 2 the stations send four times as many frames. Do more of them get through?</p>
+    <div class="gopts"><button>Yes, about 4 times as many</button><button>About the same</button><button data-right="1">No, far fewer</button></div>
+    <div class="gfb">Set G to 0.5, read the long-run S, then set G to 2. S drops from about 0.18 to about 0.04.</div>
+  </div>
+
+  <div class="lab" id="lab-aloha">
+    <div class="lab-title"><span class="pill">Simulate</span> Pure and slotted ALOHA</div>
+    <p class="lab-sub">K = G × T frames become ready at random times. Each belongs to one of five stations, A to E. The same arrivals are used for pure and slotted ALOHA, so you can compare the two fairly.</p>
+    <div class="row">
+      <div class="field"><label for="al-g">Offered load G = <b id="al-gv">1.0</b></label><input type="range" id="al-g" min="0.1" max="3" step="0.1" value="1"></div>
+      <div class="field"><label for="al-seed">Seed (same seed, same run)</label><input type="number" id="al-seed" min="1" value="7" inputmode="numeric"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Show on the time line</label><div class="seg" id="al-mode"><button data-v="pure">Pure</button><button data-v="slotted">Slotted</button></div></div>
+      <div class="field"><label>Frame times watched, T</label><div class="seg" id="al-t"><button data-v="12">12</button><button data-v="20">20</button></div></div>
+      <div class="field"><label>&nbsp;</label><button class="btn alt" id="al-new" type="button">New random run</button></div>
+    </div>
+    <div class="tlwrap"><svg id="al-tl" viewBox="0 0 660 200" role="img" aria-label="Time line of frames from five stations, green for success and red for collision"></svg></div>
+    <div class="wkey" id="al-tl-key" aria-live="polite"></div>
+    <p class="dim" style="font-size:.82rem;margin:4px 0 0">Frames that overlap are stacked so you can see them. Tap or hover a frame to read its station and time. In slotted mode the small grey dot shows when the frame became ready.</p>
+    <dl class="readout" aria-live="polite">
+      <div><dt>Frames sent, K</dt><dd id="al-k">0</dd></div>
+      <div><dt>Pure: got through</dt><dd id="al-sp">0</dd></div>
+      <div><dt>Slotted: got through</dt><dd id="al-ss">0</dd></div>
+      <div><dt>This run: S pure</dt><dd id="al-msp">0</dd></div>
+      <div><dt>This run: S slotted</dt><dd id="al-mss">0</dd></div>
+    </dl>
+    <h3 style="margin-top:16px">Long run: 2000 frame times, same G and seed</h3>
+    <div class="tablewrap"><table class="t" style="min-width:300px">
+      <thead><tr><th></th><th>Measured S</th><th>Formula S</th></tr></thead>
+      <tbody>
+        <tr><td>Pure ALOHA</td><td id="al-lp"></td><td id="al-fp"></td></tr>
+        <tr><td>Slotted ALOHA</td><td id="al-ls"></td><td id="al-fs"></td></tr>
+      </tbody>
+    </table></div>
+    <svg id="al-curve" viewBox="0 0 360 210" role="img" aria-label="Throughput S against offered load G with the measured points"></svg>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue: pure ALOHA, line = formula, dot = measured</span><span><i style="--c:var(--w2)"></i>Orange: slotted ALOHA, line = formula, dot = measured</span><span><i class="dash" style="--c:var(--muted)"></i>Dashed: your G</span></div>
+    <div class="controls"><button class="btn sig" id="al-sweep" type="button">Measure every G from 0.1 to 3</button><span class="dim" id="al-sweep-out" aria-live="polite" style="font-size:.88rem"></span></div>
+    <p class="dim" style="font-size:.85rem">In C, the same run is: <code>./aloha</code> then type <code id="al-cmd">1, 20, 7</code> (G, T, seed).</p>
+    <div class="insight" id="al-insight" aria-live="polite"></div>
+  </div>
+
+  <div class="plain"><span class="who">Try these</span>
+    <ol>
+      <li>G = 1, T = 20, seed 7: count the green boxes in pure mode, then switch to slotted. (3 and 10.)</li>
+      <li>Find the G that gives the highest long-run S for each method. Press the sweep button to check.</li>
+      <li>Change only the seed. The short run jumps about; the long run hardly moves. Why?</li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Project the simulator. Ask the class to call out the number of green boxes before you switch modes.</li>
+    <li>Answer to question 3: a short run has few frames, so chance dominates; with 2000 frame times the law of large numbers pulls the measured S close to the formula.</li>
+    <li>Point at G = 2: frames are everywhere, but most are red. More offered load does not mean more throughput.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Standard numericals: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A pure ALOHA network sends 200-bit frames on a shared 200 kbps channel. The stations produce 1000 frames per second. Find the throughput.</h3>
+    <ol>
+      <li>Frame time: <span class="math">T<sub>fr</sub> = 200 bits / 200 kbps = 1 ms</span>.</li>
+      <li>Offered load: 1000 frames per second × 1 ms = <span class="math">G = 1</span>.</li>
+      <li>Pure ALOHA: <span class="math">S = G·e<sup>−2G</sup> = 1 × e<sup>−2</sup> = 0.135</span>.</li>
+      <li>Frames per second: 0.135 × 1000 = <b>135 frames</b> get through out of 1000.</li>
+      <li>Slotted ALOHA on the same channel: <span class="math">S = 1 × e<sup>−1</sup> = 0.368</span>, so <b>368 frames</b> per second.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Same channel, but the stations produce 500 frames per second.</h3>
+    <ol>
+      <li>T<sub>fr</sub> = 1 ms, so <span class="math">G = 500 × 0.001 = 0.5</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Pure ALOHA throughput S (three decimals)?
+        <div class="ans-in" data-ans="0.184|.184" data-why="S = 0.5 × e^(−1) = 0.184, the maximum for pure ALOHA."><input inputmode="decimal" aria-label="Pure ALOHA throughput"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-a2a">Show a hint</button><div class="hint" id="h-a2a">e<sup>−2G</sup> with G = 0.5 is e<sup>−1</sup> ≈ 0.368.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Frames per second that get through?
+        <div class="ans-in" data-ans="184" data-why="0.184 × 1000 = 184."><input inputmode="numeric" aria-label="Frames per second"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Same channel, 250 frames per second. Answer for both methods.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Load</span><br>G?
+        <div class="ans-in" data-ans="0.25|.25|1/4" data-why="250 × 0.001 = 0.25."><input inputmode="decimal" aria-label="G"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Pure</span><br>Frames per second that get through (whole number)?
+        <div class="ans-in" data-ans="152" data-why="S = 0.25 × e^(−0.5) = 0.152, so 152 frames per second."><input inputmode="numeric" aria-label="Pure frames per second"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Slotted</span><br>Frames per second that get through (whole number)?
+        <div class="ans-in" data-ans="195" data-why="S = 0.25 × e^(−0.25) = 0.195, so 195 frames per second."><input inputmode="numeric" aria-label="Slotted frames per second"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 4 · trace the program</span>
+    <h3>In the sample run below (G = 1, T = 20, seed 7), frames 2 and 3 arrive at 2.65 and 2.76. Why do both fail in pure ALOHA, and which slot are they sent in under slotted ALOHA?</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Gap between their start times, in frame times (two decimals)?
+        <div class="ans-in" data-ans="0.11|.11" data-why="2.76 − 2.65 = 0.11, less than 1 frame time, so they overlap."><input inputmode="decimal" aria-label="Gap"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Slot number they are sent in?
+        <div class="ans-in" data-ans="3" data-why="Both are ready between 2 and 3, so both wait for the slot that starts at 3: slot = 2 + 1 = 3."><input inputmode="numeric" aria-label="Slot"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Examples 1 to 3 are the standard Forouzan numerical with three loads: 135, 184 and 152 frames per second. Point out that 500 frames per second gives the most.</li>
+    <li>Students often forget to multiply S by 1000. Ask "S is out of what?"</li>
+  </ul></aside>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-prog" data-label="The program" data-goal="Algorithm, full C source, compile and run with the real output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">The program</span></div>
+  <h2>aloha.c</h2>
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Read G, T (frame times to simulate) and a seed.</li>
+    <li>Let one frame time be 100 ticks. Compute K = G × T rounded to a whole number.</li>
+    <li>For each of the K frames, pick a random start time from 0 to 100T − 1 ticks and a random station from A to E.</li>
+    <li>Sort the frames by start time.</li>
+    <li><b>Pure ALOHA:</b> a frame succeeds if the frame before it started at least 100 ticks earlier and the frame after it starts at least 100 ticks later.</li>
+    <li><b>Slotted ALOHA:</b> the frame is sent in slot = start / 100 + 1 (integer division). It succeeds if no neighbour has the same slot.</li>
+    <li>Count successes. Measured S = successes / T. Print it beside G·e<sup>−2G</sup> and G·e<sup>−G</sup>.</li>
+  </ol>
+  <p>Random numbers come from the Park-Miller generator <span class="math">x ← 16807 × x mod (2<sup>31</sup> − 1)</span>. It is written out in the program so the result does not depend on your compiler's <code>rand()</code>, and so the web simulator can use the very same numbers.</p>
+
+  <div class="codehead"><span>aloha.c · compile: <code>gcc -Wall -Wextra -std=c99 aloha.c -o aloha -lm</code></span><span><a href="aloha.c" download>Download</a> <button class="btn alt copy" type="button" data-copy="code-aloha">Copy</button></span></div>
+  <pre class="code scroll" id="code-aloha">/*
+ * DCN Practical 3.6 : Pure ALOHA and slotted ALOHA
+ * ------------------------------------------------
+ * K = G x T frames arrive at random times during T frame times.
+ * Each frame belongs to one of 5 stations (A to E).
+ * Pure ALOHA   : a frame is sent the moment it arrives. It succeeds only if
+ *                no other frame starts less than one frame time before or
+ *                after it (vulnerable time = 2 frame times).
+ * Slotted ALOHA: a frame waits for the start of the next slot. It succeeds
+ *                only if no other frame is sent in the same slot
+ *                (vulnerable time = 1 frame time).
+ * The same random arrivals are used for both, so the two can be compared.
+ * Throughput S = successful frames per frame time.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 aloha.c -o aloha -lm
+ * Run     : ./aloha        then type G, T and the seed when asked
+ */
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;math.h&gt;
+
+#define FT 100          /* one frame time = 100 ticks                   */
+#define MAXF 20000      /* most frames we can hold                      */
+#define STATIONS 5      /* stations A, B, C, D, E                       */
+
+struct frame {
+    long start;         /* arrival time in ticks                        */
+    int station;        /* 0 = A ... 4 = E                              */
+    int id;             /* order in which the frame was made            */
+    long slot;          /* slot it is sent in (slotted ALOHA)           */
+    int okPure, okSlot; /* 1 = got through, 0 = collided                */
+};
+
+static struct frame f[MAXF];
+static unsigned long long state = 1;
+
+/* Park-Miller "minimal standard" random numbers: the web simulator uses the
+   same formula, so the same seed gives the same run in both. */
+static long nextRandom(void)
+{
+    state = (state * 16807ULL) % 2147483647ULL;
+    return (long)state;
+}
+
+static int byStart(const void *a, const void *b)
+{
+    const struct frame *x = a, *y = b;
+    if (x-&gt;start != y-&gt;start) return x-&gt;start &lt; y-&gt;start ? -1 : 1;
+    return x-&gt;id - y-&gt;id;
+}
+
+int main(void)
+{
+    double G;
+    int T, k, i, succPure = 0, succSlot = 0;
+    long seed;
+
+    printf("Offered load G (frames per frame time, 0 to 6): ");
+    if (scanf("%lf", &amp;G) != 1 || G &lt; 0 || G &gt; 6) { printf("Bad G\n"); return 1; }
+    printf("Frame times to simulate T (1 to 2000): ");
+    if (scanf("%d", &amp;T) != 1 || T &lt; 1 || T &gt; 2000) { printf("Bad T\n"); return 1; }
+    printf("Seed (any whole number 1 to 2147483646): ");
+    if (scanf("%ld", &amp;seed) != 1) { printf("Bad seed\n"); return 1; }
+    if (seed &lt;= 0 || seed &gt;= 2147483647L) seed = 1;
+    state = (unsigned long long)seed;
+
+    k = (int)floor(G * T + 0.5);            /* number of frames to send */
+    if (k &gt; MAXF) k = MAXF;
+
+    for (i = 0; i &lt; k; i++) {               /* random arrival + station */
+        f[i].start = nextRandom() % ((long)T * FT);
+        f[i].station = (int)(nextRandom() % STATIONS);
+        f[i].id = i;
+    }
+    qsort(f, (size_t)k, sizeof f[0], byStart);
+
+    for (i = 0; i &lt; k; i++)                 /* sent at next slot start  */
+        f[i].slot = f[i].start / FT + 1;
+
+    for (i = 0; i &lt; k; i++) {
+        /* pure: neighbours in time must be at least one frame time away */
+        int clashBefore = (i &gt; 0) &amp;&amp; (f[i].start - f[i - 1].start &lt; FT);
+        int clashAfter = (i &lt; k - 1) &amp;&amp; (f[i + 1].start - f[i].start &lt; FT);
+        f[i].okPure = !(clashBefore || clashAfter);
+        /* slotted: nobody else in the same slot */
+        f[i].okSlot = !((i &gt; 0 &amp;&amp; f[i - 1].slot == f[i].slot) ||
+                        (i &lt; k - 1 &amp;&amp; f[i + 1].slot == f[i].slot));
+        succPure += f[i].okPure;
+        succSlot += f[i].okSlot;
+    }
+
+    printf("\nG = %.2f, T = %d frame times, seed = %ld: %d frames sent\n", G, T, seed, k);
+    if (k &lt;= 40) {
+        printf("\n  #  Stn  Arrives   Pure ALOHA   Slot  Slotted ALOHA\n");
+        for (i = 0; i &lt; k; i++)
+            printf("%3d   %c   %3ld.%02ld   %-11s  %4ld  %s\n", i + 1,
+                   'A' + f[i].station, f[i].start / FT, f[i].start % FT,
+                   f[i].okPure ? "success" : "COLLISION", f[i].slot,
+                   f[i].okSlot ? "success" : "COLLISION");
+    }
+    printf("\n                 Successes   Measured S   Formula S\n");
+    printf("Pure ALOHA    : %8d     %8.4f     %8.4f  (G e^-2G)\n",
+           succPure, (double)succPure / T, G * exp(-2 * G));
+    printf("Slotted ALOHA : %8d     %8.4f     %8.4f  (G e^-G)\n",
+           succSlot, (double)succSlot / T, G * exp(-G));
+    return 0;
+}
+</pre>
+  <div class="plain"><span class="who">Compile and run</span>
+    <p><code>gcc aloha.c -o aloha -lm</code> then <code>./aloha</code> (on Windows: <code>aloha.exe</code>). The <code>-lm</code> links the maths library for <code>exp()</code>. No laptop? Any online C compiler works: paste the program and type the three inputs.</p>
+  </div>
+
+  <h3>Output 1 (actual run): G = 1, T = 20, seed = 7</h3>
+  <pre class="code out">Offered load G (frames per frame time, 0 to 6): 1
+Frame times to simulate T (1 to 2000): 20
+Seed (any whole number 1 to 2147483646): 7
+
+G = 1.00, T = 20 frame times, seed = 7: 20 frames sent
+
+  #  Stn  Arrives   Pure ALOHA   Slot  Slotted ALOHA
+  1   D     1.71   COLLISION       2  success
+  2   D     2.65   COLLISION       3  COLLISION
+  3   A     2.76   COLLISION       3  COLLISION
+  4   C     4.35   success         5  success
+  5   E     5.86   COLLISION       6  success
+  6   A     6.85   COLLISION       7  success
+  7   D     8.08   COLLISION       9  COLLISION
+  8   A     8.27   COLLISION       9  COLLISION
+  9   B     8.73   COLLISION       9  COLLISION
+ 10   E     9.37   COLLISION      10  success
+ 11   E    12.09   success        13  success
+ 12   C    13.75   COLLISION      14  success
+ 13   C    14.18   COLLISION      15  success
+ 14   C    15.69   COLLISION      16  success
+ 15   D    16.49   COLLISION      17  COLLISION
+ 16   D    16.93   COLLISION      17  COLLISION
+ 17   D    17.01   COLLISION      18  COLLISION
+ 18   E    17.86   COLLISION      18  COLLISION
+ 19   C    17.97   COLLISION      18  COLLISION
+ 20   A    19.09   success        20  success
+
+                 Successes   Measured S   Formula S
+Pure ALOHA    :        3       0.1500       0.1353  (G e^-2G)
+Slotted ALOHA :       10       0.5000       0.3679  (G e^-G)
+</pre>
+  <h3>Output 2 (actual runs): long runs for the record book</h3>
+  <pre class="code out">Offered load G (frames per frame time, 0 to 6): 0.5
+Frame times to simulate T (1 to 2000): 2000
+Seed (any whole number 1 to 2147483646): 7
+
+G = 0.50, T = 2000 frame times, seed = 7: 1000 frames sent
+
+                 Successes   Measured S   Formula S
+Pure ALOHA    :      402       0.2010       0.1839  (G e^-2G)
+Slotted ALOHA :      636       0.3180       0.3033  (G e^-G)
+</pre>
+  <pre class="code out">Offered load G (frames per frame time, 0 to 6): 1
+Frame times to simulate T (1 to 2000): 2000
+Seed (any whole number 1 to 2147483646): 7
+
+G = 1.00, T = 2000 frame times, seed = 7: 2000 frames sent
+
+                 Successes   Measured S   Formula S
+Pure ALOHA    :      259       0.1295       0.1353  (G e^-2G)
+Slotted ALOHA :      724       0.3620       0.3679  (G e^-G)
+</pre>
+  <pre class="code out">Offered load G (frames per frame time, 0 to 6): 2
+Frame times to simulate T (1 to 2000): 2000
+Seed (any whole number 1 to 2147483646): 7
+
+G = 2.00, T = 2000 frame times, seed = 7: 4000 frames sent
+
+                 Successes   Measured S   Formula S
+Pure ALOHA    :       76       0.0380       0.0366  (G e^-2G)
+Slotted ALOHA :      575       0.2875       0.2707  (G e^-G)
+</pre>
+  <aside class="tnote"><span class="who">Talking points · 30 min</span><ul>
+    <li>Students type the program and run the three long runs (G = 0.5, 1, 2 with T = 2000 and seed 7). Their numbers must match the outputs above exactly.</li>
+    <li>Explain why sorting makes the collision test easy: after sorting, only the frames just before and just after can overlap.</li>
+    <li>Extension: add a loop over G from 0.1 to 3.0 and print a table, then draw the curve on graph paper.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-expect" data-label="Expected output" data-goal="How to check a run: three tests a correct program must pass.">
+  <div class="part-head"><span class="part-num">Stage 8 · 5 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to check your output</h2>
+  <ol>
+    <li><b>Same seed, same answer.</b> G = 1, T = 20, seed 7 must give 20 frames, 3 pure successes and 10 slotted successes, exactly as in Output 1 and in the simulator.</li>
+    <li><b>Slotted never loses to pure on the same arrivals.</b> If two frames are in different slots they cannot overlap, so every pure success is also a slotted success. Check: slotted successes ≥ pure successes in every run.</li>
+    <li><b>Long runs match the formulas.</b> With T = 2000 the measured S should be within about 0.02 of the formula. Seed 7 gives 0.2010 against 0.1839 for pure at G = 0.5, and 0.3620 against 0.3679 for slotted at G = 1.</li>
+  </ol>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>G</th><th>Pure: formula</th><th>Pure: seed 7</th><th>Slotted: formula</th><th>Slotted: seed 7</th></tr></thead>
+    <tbody>
+      <tr><td>0.5</td><td>0.1839</td><td>0.2010</td><td>0.3033</td><td>0.3180</td></tr>
+      <tr><td>1</td><td>0.1353</td><td>0.1295</td><td>0.3679</td><td>0.3620</td></tr>
+      <tr><td>2</td><td>0.0366</td><td>0.0380</td><td>0.2707</td><td>0.2875</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>If a student's numbers differ, first check the seed and the <code>%</code> line; most mistakes are a wrong neighbour test (<code>&lt;=</code> instead of <code>&lt;</code>).</li>
+  </ul></aside>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Ten viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud first, then reveal.</p>
+  <div class="qlist">
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q1</span></div><div class="qq">What is ALOHA, and where was it developed?</div><button class="reveal">Show answer</button><div class="ans">ALOHA is the earliest <b>random access</b> protocol: any station sends whenever it has data, on one shared channel. It was developed at the <b>University of Hawaii</b> in the early 1970s for a radio network that joined the islands.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q2</span></div><div class="qq">What is the difference between pure and slotted ALOHA?</div><button class="reveal">Show answer</button><div class="ans">In pure ALOHA a station sends at <b>any time</b>. In slotted ALOHA time is divided into slots of one frame time and a station may send only at the <b>start of a slot</b>, so stations need a shared clock.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q3</span></div><div class="qq">What is vulnerable time? Give its value for both methods.</div><button class="reveal">Show answer</button><div class="ans">The time during which another frame starting would collide with a given frame. Pure ALOHA: <b>2 × Tfr</b>. Slotted ALOHA: <b>Tfr</b>.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q4</span></div><div class="qq">What is the maximum throughput of each, and at what load?</div><button class="reveal">Show answer</button><div class="ans">Pure: S = G·e^(−2G), maximum <b>0.184</b> (18.4%) at <b>G = 0.5</b>. Slotted: S = G·e^(−G), maximum <b>0.368</b> (36.8%) at <b>G = 1</b>.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q5</span></div><div class="qq">Define offered load G and throughput S.</div><button class="reveal">Show answer</button><div class="ans"><b>G</b> is the average number of frames sent (new and retransmitted) per frame time. <b>S</b> is the average number of frames that get through per frame time.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q6</span></div><div class="qq">What does a pure ALOHA station do when its frame collides?</div><button class="reveal">Show answer</button><div class="ans">It gets no acknowledgement, so after a time-out (2 × the maximum propagation time) it waits a <b>random back-off time</b> and sends again. After K<sub>max</sub> tries (usually 15) it gives up.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q7</span></div><div class="qq">Why does throughput fall when G becomes large?</div><button class="reveal">Show answer</button><div class="ans">More frames mean more overlaps. Beyond the best load, almost every frame collides with another, so fewer frames get through even though more are sent.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q8</span></div><div class="qq">Why is your measured S not exactly equal to the formula?</div><button class="reveal">Show answer</button><div class="ans">The run is random and finite. With few frames chance dominates; with T = 2000 frame times the measured value comes within about 0.02 of the formula. The formula is the average over an endless run.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q9</span></div><div class="qq">Why does the program use its own random number generator and a seed?</div><button class="reveal">Show answer</button><div class="ans">So that a run can be <b>repeated</b>: the same seed gives the same arrivals on every computer, and the web simulator uses the same Park-Miller generator, so outputs can be checked against each other.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q10</span></div><div class="qq">How does your program decide that a pure ALOHA frame has collided?</div><button class="reveal">Show answer</button><div class="ans">It sorts the frames by start time. A frame collides if the frame just before it started less than one frame time (100 ticks) earlier, or the frame just after it starts less than one frame time later.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q11</span></div><div class="qq">Which protocol improves on ALOHA by listening to the channel first?</div><button class="reveal">Show answer</button><div class="ans"><b>CSMA</b> (carrier sense multiple access), and its versions CSMA/CD (Ethernet) and CSMA/CA (Wi-Fi).</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Pick two questions per student at random while checking record books.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp record" id="s-record" data-label="Record book" data-goal="Write-up template for the record book.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>What to write in your record book</h2>
+  <div class="box">
+    <h3>Practical 3.6 · Pure and slotted ALOHA</h3>
+    <p><b>Aim.</b> To simulate the pure ALOHA and slotted ALOHA random access protocols in C and compare the measured throughput with the theoretical values.</p>
+    <p><b>Software.</b> GCC C compiler on Linux or Windows (or any online C compiler).</p>
+    <p><b>Theory.</b> Define random access, pure ALOHA and slotted ALOHA. Draw the vulnerable time diagram for each (2T<sub>fr</sub> and T<sub>fr</sub>). Write S = G·e<sup>−2G</sup> and S = G·e<sup>−G</sup> with the maxima 0.184 at G = 0.5 and 0.368 at G = 1.</p>
+    <p><b>Algorithm.</b> Copy the seven steps from Stage 7.</p>
+    <p><b>Program.</b> Paste or write <code>aloha.c</code>.</p>
+    <p><b>Output.</b> Paste the runs for G = 0.5, 1 and 2 with T = 2000 and seed 7.</p>
+    <p><b>Result table.</b> G, measured S (pure), formula S (pure), measured S (slotted), formula S (slotted), as in Stage 8.</p>
+    <p><b>Conclusion.</b> Measured throughput agrees with theory to within about 0.02. Slotted ALOHA halves the vulnerable time and doubles the maximum throughput (36.8% against 18.4%). Beyond the best load, offering more frames lowers throughput.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Sign the record only if the output matches the seed-7 table.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to the theory lecture and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-09.html"><span class="tag">Theory</span><b>Lecture 9 · Random access</b><span>ALOHA, then CSMA, CSMA/CD and CSMA/CA: listen before you talk.</span></a>
+    <a href="../p07-bitmap/index.html"><span class="tag">Next practical</span><b>3.7 Bitmap protocol</b><span>No collisions at all: stations reserve a turn first.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Units 3 and 4.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan, <i>Data Communications and Networking</i> 5e, ch 12 Media Access Control (random access); Tanenbaum, <i>Computer Networks</i> 4e, ch 4 The Medium Access Control Sublayer (ALOHA).</p>
+</section>
+
+</main>
+</div>
+<footer class="foot wrap">Data Communication and Networking · PG-C-DSC-422 · Practical 3.6. Every number on this page is recomputed by <code>tools/verify/dcn-p3-06-10.py</code>; the simulator is checked against <code>aloha.c</code> on many runs.</footer>
+</body>
+</html>

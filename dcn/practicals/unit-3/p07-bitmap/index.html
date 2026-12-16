@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.7 · Bitmap protocol · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.7: the bitmap reservation protocol with a slot-by-slot simulator, efficiency d/(d+N) and d/(d+1), C program with real output, viva and record-book template.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical page: shared bits (only theme variables) */
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.codehead .btn{min-height:36px;padding:6px 14px;font-size:.85rem}
+pre.code.out{box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+pre.code.scroll{max-height:440px}
+.record{counter-reset:rec}
+.record h3{margin-top:18px}
+.record .box{border:1.5px dashed var(--rule-hard);border-radius:var(--radius-s);padding:10px 14px;background:var(--panel)}
+.tlwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px;background:var(--panel-2);padding:4px}
+.tlwrap svg{display:block;max-width:none;height:auto}
+.vq .qq{margin-bottom:6px}
+.grid{stroke:var(--rule);stroke-width:1}
+.lab .row{margin-bottom:10px}
+.field input[type=number]{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:1rem;min-height:44px;width:100%}
+.cslot rect{fill:var(--panel);stroke:var(--w3);stroke-width:1.6}
+.cslot.one rect{fill:color-mix(in srgb,var(--w3) 32%,var(--panel))}
+.dframe rect{fill:color-mix(in srgb,var(--w1) 16%,var(--panel));stroke:var(--w1);stroke-width:2}
+.cslot.cur rect,.dframe.cur rect{stroke:var(--story);stroke-width:3.2}
+.stns{display:flex;flex-wrap:wrap;gap:6px}
+.stn{min-width:48px;min-height:44px;border:1.5px solid var(--rule-hard);border-radius:10px;background:var(--panel);display:inline-flex;flex-direction:column;align-items:center;justify-content:center;padding:3px 6px;font-family:var(--mono);line-height:1.15;color:var(--ink);cursor:default;transition:background .25s,border-color .25s}
+button.stn{cursor:pointer}
+.stn b{font-size:.95rem}
+.stn small{font-size:.58rem;color:var(--muted)}
+.stn.has{border-color:var(--w3);background:var(--def-soft)}
+.stn.now{outline:3px solid var(--story);outline-offset:1px}
+.stns.small .stn{min-width:36px;min-height:34px;padding:1px 4px}
+.stns.small{padding:4px 4px 6px;justify-content:center}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.7 · Bitmap protocol</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.7</div>
+  <h1>Raise your hand first: the bitmap protocol</h1>
+  <p class="lede">A reservation protocol with no collisions at all. Every station gets one bit to say "I have a frame", then the ready stations send in order. Simulate it in C, step through every slot, and measure how much of the channel carries data.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Simulate the bitmap (reservation) protocol in C and find its efficiency</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-10.html">Lecture 10: Taking turns, controlled access</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours (one lab session)</dd></div>
+    <div><dt>Submit in the record book</dt><dd>Aim, theory, algorithm, program, output for three cases, efficiency table, conclusion</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-prog">The program</a></li>
+    <li><a href="#s-expect">Expected output</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Hook: the morning roll call; state the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>The morning roll call</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.10</span>
+    <span class="who">Meera's shop, Surat · the 10 am meeting</span>
+    <p>After the chaos of sale day, Meera tries a new rule for the morning meeting. She reads out the staff numbers, 0 to 7. Each person answers in one word: "yes" if they have something to report, "no" if not. Then the people who said yes speak, in number order. Nobody ever talks over anybody else.</p>
+    <p class="ask">The roll call costs a few seconds every round. When is that price worth paying, and when is it a waste?</p>
+  </div>
+  <p>This is the <b>bitmap protocol</b>, one of the <b>controlled access</b> (collision-free) methods. Each "yes" or "no" is one bit; the eight answers together form the <b>bitmap</b>.</p>
+  <div class="plain"><span class="who">What you will do in this lab</span>
+    <ol>
+      <li>Watch one contention period and the transmissions that follow.</li>
+      <li>Use the simulator: change which stations are ready, the number of stations N and the frame length d.</li>
+      <li>Type, compile and run <code>bitmap.c</code> for three cases.</li>
+      <li>Work out the efficiency at low and high load and compare with d/(d + N) and d/(d + 1).</li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Act it out: call numbers 0 to 7 and let eight students answer yes or no, then let the yes students "send" one word each, in order.</li>
+    <li>Contrast with Practical 3.6: in ALOHA everyone talks at once; here nobody ever collides, but the roll call itself takes time.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-teach six words used in the scene and the program.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Controlled access</b><span>Tap to flip</span></span><span class="b">Stations <b>agree first</b> on who may send, so two stations never send together.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Reservation</b><span>Tap to flip</span></span><span class="b">A station <b>books</b> a turn before it sends its data.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Contention period</b><span>Tap to flip</span></span><span class="b">The roll call: <b>N one-bit slots</b>, one for each station, at the start of every cycle.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Bitmap</b><span>Tap to flip</span></span><span class="b">The N bits written in the contention period. Bit j = 1 means <b>station j has a frame</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Overhead</b><span>Tap to flip</span></span><span class="b">Time spent on <b>control</b>, not data. Here: N slots per cycle.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Efficiency</b><span>Tap to flip</span></span><span class="b"><b>Data time ÷ total time.</b> The fraction of the channel's time that carries data.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "In the roll call, what is the overhead?" (The eight yes or no answers.)</li>
+  </ul></aside>
+</section>
+
+<!-- 3. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: bitmap, ordered sending, second cycle, efficiency at high and low load.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One roll call, then everyone in order</h2>
+  <p class="dim">8 stations; a data frame takes d = 4 slots. Scroll slowly; the picture changes with each card.</p>
+
+  <div class="scrolly" id="bm-scrolly">
+    <figure class="sfig" aria-label="Bitmap protocol time line">
+      <div class="stns small" id="bm-scene-st" aria-live="polite"></div>
+      <svg id="bm-scene" viewBox="0 0 360 76" role="img" aria-label="Contention slots and data frames, one row per cycle"></svg>
+      <div class="wkey" id="bm-scene-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="bm-scene-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The stations</span>
+        <p>Eight stations, numbered 0 to 7, share one channel. Station 1 has two frames waiting, stations 3 and 7 have one each. The others are idle.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Contention slots</span>
+        <p>A cycle starts with N = 8 tiny slots. In slot j only station j may speak: it sends a <b>1</b> if it has a frame, a <b>0</b> if not. Slots 0 to 3 give 0 1 0 1.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The bitmap</span>
+        <p>After all 8 slots the channel has carried the bitmap <b>0 1 0 1 0 0 0 1</b>. <b>Every</b> station has heard it, so every station knows who is ready.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Which station sends the first data frame?</p>
+        <div class="gopts"><button>0</button><button data-right="1">1</button><button>3</button><button>7</button></div>
+        <div class="gfb">Ready stations send in increasing number order. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Sending in order</span>
+        <p>Station 1 has the lowest number with a 1, so it sends first, in slots 8 to 11. Nobody else sends now.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">No collisions</span>
+        <p>Station 3 sends next, then station 7. Each station knows its turn from the bitmap, so frames <b>never collide</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Next cycle</span>
+        <p>A new contention period begins at slot 20. Station 1 still has one frame, so the bitmap is 0 1 0 0 0 0 0 0. A frame that arrives in the middle of a cycle waits for the next roll call.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Done</span>
+        <p>Station 1 sends its second frame in slots 28 to 31. Four frames needed <b>32</b> slots in all.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Efficiency</span>
+        <p>Data: 4 frames × 4 = 16 slots. Overhead: 2 cycles × 8 = 16 slots.</p>
+        <p><span class="math">efficiency = 16 / 32 = 0.5</span></p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Now <b>all 8</b> stations have one frame each. What is the efficiency of the cycle?</p>
+        <div class="gopts"><button>0.33</button><button>0.5</button><button data-right="1">0.8</button><button>1.0</button></div>
+        <div class="gfb">8 bits of overhead buy 8 frames. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">High load</span>
+        <p>8 contention slots, then 8 frames of 4 slots: 40 slots, 32 of them data.</p>
+        <p><span class="math">32 / 40 = 0.8 = d / (d + 1)</span></p>
+        <p>Each frame pays only <b>one</b> bit of overhead.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Low load</span>
+        <p>Only station 5 is ready. 8 contention slots buy just 1 frame:</p>
+        <p><span class="math">4 / (8 + 4) = 0.33 = d / (d + N)</span></p>
+        <p>The roll call is wasted on idle stations.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Stop at both guess cards for a show of hands.</li>
+    <li>Board sketch: one row of 8 small boxes (the bitmap), then wide boxes for frames. This is the diagram for the exam.</li>
+    <li>Ask: "Station 0 gets a frame just after its slot has passed. How long must it wait?" (Until the next contention period: the rest of this cycle.)</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions, efficiency formulas, waiting time, comparison with other methods.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Rules, formulas and trade-offs</h2>
+
+  <div class="defn" id="d-ctrl" data-term="Controlled access" data-short="Stations consult one another to decide who sends; no collisions.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Controlled access</span><span class="defn-src">Forouzan 5e, ch 12 Media Access Control</span></div>
+    <p class="defn-body">In <b>controlled access</b> the stations consult one another to find which station has the right to send. A station cannot send unless it has been authorised by the other stations. The three methods in Forouzan are <b>reservation</b>, <b>polling</b> and <b>token passing</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the three controlled access methods.</p><button class="reveal">Show answer</button><div class="ans">Reservation, polling and token passing.</div></div>
+      <div class="check"><p class="q">2. Can frames collide under controlled access?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Only the authorised station sends, which is why Tanenbaum calls these collision-free protocols.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-bitmap" data-term="Bitmap protocol" data-short="Reservation by one bit per station in a contention period, then sending in station order.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bitmap (reservation) protocol</span><span class="defn-src">Tanenbaum 4e, ch 4 (collision-free protocols); Forouzan 5e, ch 12</span></div>
+    <p class="defn-body">Each cycle starts with a <b>contention period of N slots</b>. Station j announces that it has a frame by sending a 1 in slot j. When all N slots have passed, the stations that sent a 1 transmit their frames <b>in numerical order</b>. Then the next contention period begins. Because everyone agrees on who goes next, there are never collisions. Protocols like this, where the wish to send is broadcast before the actual sending, are called <b>reservation protocols</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many contention slots does each cycle have with 12 stations?</p><button class="reveal">Show answer</button><div class="ans"><b>12</b>, one per station, whether or not the station has a frame.</div></div>
+      <div class="check"><p class="q">2. Bitmap 0 0 1 0 1 1 for stations 0 to 5. In what order do they send?</p><button class="reveal">Show answer</button><div class="ans">Station <b>2</b>, then <b>4</b>, then <b>5</b>.</div></div>
+      <div class="check"><p class="q">3. A station's frame arrives just after its bit slot has passed. When can it send?</p><button class="reveal">Show answer</button><div class="ans">Not in this cycle. It must wait for its bit in the <b>next</b> contention period.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-eff" data-term="Channel efficiency (bitmap)" data-short="Data slots over total slots: d/(d+N) at low load, d/(d+1) at high load.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Channel efficiency</span><span class="defn-src">Tanenbaum 4e, ch 4</span></div>
+    <p class="defn-body">Measure time in contention slots and let a data frame take d slots. A cycle with k ready stations lasts <span class="math">N + k·d</span> slots and carries <span class="math">k·d</span> slots of data, so its efficiency is <span class="math">k·d / (N + k·d)</span>.<br>
+    <b>Low load</b> (k = 1): <span class="math">d / (d + N)</span>. <b>High load</b> (k = N): <span class="math">N·d / (N + N·d) = d / (d + 1)</span>, because the N bits of overhead are shared by N frames.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. N = 8, d = 4, all stations busy. Efficiency?</p><button class="reveal">Show answer</button><div class="ans">4 / 5 = <b>0.8</b>.</div></div>
+      <div class="check"><p class="q">2. Why is the protocol poor when there are many stations but little traffic?</p><button class="reveal">Show answer</button><div class="ans">Every cycle still spends N slots on the roll call, but only a few frames follow, so d/(d + N) is small.</div></div>
+    </div>
+  </div>
+
+  <h3>Waiting time</h3>
+  <p>Tanenbaum's reasoning for low load: a station that becomes ready must wait for the current roll call to pass, then for its own bit in the next one. Low-numbered stations wait longer on average (about 1.5N slots) than high-numbered ones (about 0.5N slots), because a high-numbered station's bit comes soon after the scan reaches it. The protocol is not quite fair to low numbers.</p>
+
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Method</th><th>Collisions?</th><th>Overhead</th><th>Weak point</th></tr></thead>
+    <tbody>
+      <tr><td>Pure or slotted ALOHA</td><td>Yes</td><td>None, but lost frames</td><td>At most 18.4% or 36.8% useful</td></tr>
+      <tr><td>Bitmap (reservation)</td><td>No</td><td>N bits per cycle</td><td>Wasted when N is large and few are ready</td></tr>
+      <tr><td>Binary countdown</td><td>No</td><td>log₂N bits per frame</td><td>High addresses always win</td></tr>
+      <tr><td>Polling</td><td>No</td><td>Poll and reply messages</td><td>The primary is a single point of failure</td></tr>
+      <tr><td>Token passing</td><td>No</td><td>Passing the token</td><td>A lost token must be recovered</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The contention period has <b>N</b> slots every cycle, even for idle stations. Do not count only the 1s.</li>
+    <li>High-load efficiency is <b>d/(d + 1)</b>, not d/(d + N): N frames share the N bits.</li>
+    <li>Stations send in <b>station number order</b>, not in the order their frames arrived.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Derive both efficiency formulas from the general k·d / (N + k·d) on the board; students remember one formula better than two.</li>
+    <li>Link forward: binary countdown (Practical 3.8) cuts the overhead from N bits to log₂N bits.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Step through any bitmap run; see efficiency change with N, d and load.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The bitmap simulator</h2>
+
+  <div class="plain guess" id="g-low"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>N = 8, d = 4, and only station 5 has a frame. What is the efficiency?</p>
+    <div class="gopts"><button>0.8</button><button>0.5</button><button data-right="1">0.33</button><button>0.11</button></div>
+    <div class="gfb">4 / (8 + 4) = 0.33. Press "Only station 5" below and check the readout.</div>
+  </div>
+
+  <div class="lab" id="lab-bitmap">
+    <div class="lab-title"><span class="pill">Simulate</span> Bitmap protocol</div>
+    <p class="lab-sub">Tap a station to change how many frames it has waiting (0, 1, 2, 3, then back to 0). Then press Next to go slot by slot.</p>
+    <div class="row">
+      <div class="field"><label for="bm-n">Stations N = <b id="bm-nv">8</b></label><input type="range" id="bm-n" min="2" max="16" value="8"></div>
+      <div class="field"><label for="bm-d">Frame length d = <b id="bm-dv">4</b> slots</label><input type="range" id="bm-d" min="1" max="12" value="4"></div>
+    </div>
+    <div class="field"><label>Presets</label><div class="seg" id="bm-pre"><button data-p="tan">1, 3, 7 then 1</button><button data-p="all">Everyone busy</button><button data-p="one">Only station 5</button><button data-p="none">Clear</button></div></div>
+    <div class="stns" id="bm-st" aria-live="polite" style="margin-top:12px"></div>
+    <div id="bm-player">
+      <div class="tlwrap" style="margin-top:10px"><svg id="bm-tl" viewBox="0 0 640 80" role="img" aria-label="Contention slots and data frames, one row per cycle"></svg></div>
+      <div class="wkey" id="bm-key"></div>
+      <div class="caption" aria-live="polite"></div>
+      <div class="controls"></div>
+    </div>
+    <dl class="readout" aria-live="polite">
+      <div><dt>Cycles</dt><dd id="bm-cycles">0</dd></div>
+      <div><dt>Frames sent</dt><dd id="bm-frames">0</dd></div>
+      <div><dt>Total slots</dt><dd id="bm-time">0</dd></div>
+      <div><dt>Overhead slots</dt><dd id="bm-over">0</dd></div>
+      <div><dt>Efficiency</dt><dd id="bm-eff">0</dd></div>
+      <div><dt>d/(d+N), low</dt><dd id="bm-low">0</dd></div>
+      <div><dt>d/(d+1), high</dt><dd id="bm-high">0</dd></div>
+    </dl>
+    <p class="dim" style="font-size:.85rem">In C, the same run is: <code>./bitmap</code> then type <code id="bm-cmd"></code> (N, d, then the frames waiting at each station).</p>
+    <div class="insight" id="bm-insight" aria-live="polite"></div>
+  </div>
+  <div class="plain"><span class="who">Try these</span>
+    <ol>
+      <li>Everyone busy, then slide N from 2 to 16. The efficiency stays at d/(d + 1). Why?</li>
+      <li>Only station 5, then slide d up to 12. How does the low-load efficiency change?</li>
+      <li>Give station 0 three frames and nobody else any. How many cycles does it take?</li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Answers: (1) each frame always pays exactly one bit; (2) it rises, as long frames hide the fixed roll call; (3) three cycles: a station sends only one frame per cycle.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Numericals on cycle length and efficiency: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>N = 8 stations, d = 4. Station 1 has 2 frames, stations 3 and 7 have 1 frame each. Find the total time and the efficiency.</h3>
+    <ol>
+      <li>Cycle 1 bitmap: 0 1 0 1 0 0 0 1. Length = 8 + 3 × 4 = <b>20</b> slots.</li>
+      <li>Cycle 2 bitmap: 0 1 0 0 0 0 0 0. Length = 8 + 1 × 4 = <b>12</b> slots.</li>
+      <li>Total time = 20 + 12 = <b>32</b> slots. Data = 4 frames × 4 = 16 slots.</li>
+      <li>Efficiency = 16 / 32 = <b>0.5</b>. (Cycle 1 alone: 12/20 = 0.6; cycle 2 alone: 4/12 = 0.33.)</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A bitmap LAN has N = 10 stations and each data frame takes d = 40 slots. Find the efficiency at low load and at high load.</h3>
+    <ol>
+      <li>Low load means one ready station per cycle: <span class="math">d / (d + N)</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Low-load efficiency (two decimals)?
+        <div class="ans-in" data-ans="0.80|0.8|.8|.80" data-why="40 / (40 + 10) = 0.80."><input inputmode="decimal" aria-label="Low-load efficiency"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>High-load efficiency (three decimals)?
+        <div class="ans-in" data-ans="0.976|.976" data-why="40 / 41 = 0.976."><input inputmode="decimal" aria-label="High-load efficiency"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-b2">Show a hint</button><div class="hint" id="h-b2">At high load each frame pays one bit: d/(d + 1).</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>N = 16, d = 8. Stations 2, 5 and 9 each have one frame. The cycle starts at slot 0.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Timing</span><br>In which slot does station 9 start sending?
+        <div class="ans-in" data-ans="32" data-why="16 contention slots, then station 2 (16 to 23), station 5 (24 to 31), so station 9 starts at 32."><input inputmode="numeric" aria-label="Start slot of station 9"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Total</span><br>Length of the cycle in slots?
+        <div class="ans-in" data-ans="40" data-why="16 + 3 × 8 = 40."><input inputmode="numeric" aria-label="Cycle length"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Efficiency</span><br>Efficiency of the cycle?
+        <div class="ans-in" data-ans="0.6|.6|0.60" data-why="24 / 40 = 0.6."><input inputmode="decimal" aria-label="Efficiency"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Check Example 3 in the simulator: N = 16, d = 8, tap stations 2, 5 and 9 once each. It is also Output 4 of the program.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-prog" data-label="The program" data-goal="Algorithm, full C source, compile and run with the real output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">The program</span></div>
+  <h2>bitmap.c</h2>
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Read N, d and the number of frames waiting at each station, q[0] to q[N − 1].</li>
+    <li>Set the clock t = 0.</li>
+    <li>While some station has a frame: start a new cycle.</li>
+    <li>Contention period: for j = 0 to N − 1, write bit j = 1 if q[j] &gt; 0, else 0. Add N to t.</li>
+    <li>For j = 0 to N − 1: if q[j] &gt; 0, station j sends one frame in slots t to t + d − 1; add d to t; decrease q[j] by 1.</li>
+    <li>Print the cycle's efficiency k·d / (N + k·d).</li>
+    <li>At the end print total time, data slots, overhead slots, overall efficiency and the two formulas.</li>
+  </ol>
+  <p class="dim">Note: the bitmap is taken at the start of the cycle. A station with two frames sends only one per cycle; its second frame waits for the next roll call.</p>
+
+  <div class="codehead"><span>bitmap.c · compile: <code>gcc -Wall -Wextra -std=c99 bitmap.c -o bitmap</code></span><span><a href="bitmap.c" download>Download</a> <button class="btn alt copy" type="button" data-copy="code-bitmap">Copy</button></span></div>
+  <pre class="code scroll" id="code-bitmap">/*
+ * DCN Practical 3.7 : Bitmap (reservation) protocol
+ * --------------------------------------------------
+ * N stations, numbered 0 to N-1, share one channel.
+ * Each cycle starts with a contention period of N one-bit slots.
+ * In slot j, station j sends a 1 if it has a frame waiting, else a 0.
+ * After the N slots every station knows who has frames, so the ready
+ * stations send one frame each, in station order (0 first). Then a new
+ * contention period starts. There are never any collisions.
+ * Times are counted in contention slots; one data frame takes d slots.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 bitmap.c -o bitmap
+ * Run     : ./bitmap
+ */
+#include &lt;stdio.h&gt;
+
+#define MAXN 16
+
+int main(void)
+{
+    int n, d, q[MAXN], i, cycle = 0, frames = 0, more;
+    long t = 0, overhead = 0;
+
+    printf("Number of stations N (2 to 16): ");
+    if (scanf("%d", &amp;n) != 1 || n &lt; 2 || n &gt; MAXN) { printf("Bad N\n"); return 1; }
+    printf("Frame length d, in contention slots (1 to 50): ");
+    if (scanf("%d", &amp;d) != 1 || d &lt; 1 || d &gt; 50) { printf("Bad d\n"); return 1; }
+    printf("Frames waiting at stations 0 to %d (%d numbers, 0 to 9): ", n - 1, n);
+    for (i = 0; i &lt; n; i++)
+        if (scanf("%d", &amp;q[i]) != 1 || q[i] &lt; 0 || q[i] &gt; 9) { printf("Bad count\n"); return 1; }
+
+    do {
+        int k = 0;
+        more = 0;
+        for (i = 0; i &lt; n; i++) if (q[i] &gt; 0) more = 1;
+        if (!more) break;
+        cycle++;
+        printf("\nCycle %d\n", cycle);
+        printf("  Contention slots %ld to %ld, bitmap: ", t, t + n - 1);
+        for (i = 0; i &lt; n; i++) printf("%d ", q[i] &gt; 0 ? 1 : 0);
+        printf("\n");
+        t += n;
+        overhead += n;
+        for (i = 0; i &lt; n; i++) {
+            if (q[i] &gt; 0) {
+                printf("  Station %2d sends a frame in slots %ld to %ld\n", i, t, t + d - 1);
+                t += d;
+                q[i]--;
+                k++;
+                frames++;
+            }
+        }
+        printf("  Frames this cycle: %d, cycle efficiency = %d / (%d + %d) = %.4f\n",
+               k, k * d, n, k * d, (double)(k * d) / (n + k * d));
+    } while (more);
+
+    printf("\nTotal: %d frames in %d cycles\n", frames, cycle);
+    printf("Time used      : %ld slots\n", t);
+    printf("Data slots     : %d (frames x d)\n", frames * d);
+    printf("Overhead slots : %ld (cycles x N)\n", overhead);
+    if (t &gt; 0)
+        printf("Efficiency     : %.4f\n", (double)frames * d / t);
+    printf("Formula, low load  (one ready station) : d/(d+N) = %.4f\n", (double)d / (d + n));
+    printf("Formula, high load (all stations ready): d/(d+1) = %.4f\n", (double)d / (d + 1));
+    return 0;
+}
+</pre>
+  <div class="plain"><span class="who">Compile and run</span>
+    <p><code>gcc bitmap.c -o bitmap</code> then <code>./bitmap</code>. Type the frame counts on one line separated by spaces. No laptop? Any online C compiler works.</p>
+  </div>
+
+  <h3>Output 1 (actual run): the example from the scene</h3>
+  <pre class="code out">Number of stations N (2 to 16): 8
+Frame length d, in contention slots (1 to 50): 4
+Frames waiting at stations 0 to 7 (8 numbers, 0 to 9): 0 2 0 1 0 0 0 1
+
+Cycle 1
+  Contention slots 0 to 7, bitmap: 0 1 0 1 0 0 0 1 
+  Station  1 sends a frame in slots 8 to 11
+  Station  3 sends a frame in slots 12 to 15
+  Station  7 sends a frame in slots 16 to 19
+  Frames this cycle: 3, cycle efficiency = 12 / (8 + 12) = 0.6000
+
+Cycle 2
+  Contention slots 20 to 27, bitmap: 0 1 0 0 0 0 0 0 
+  Station  1 sends a frame in slots 28 to 31
+  Frames this cycle: 1, cycle efficiency = 4 / (8 + 4) = 0.3333
+
+Total: 4 frames in 2 cycles
+Time used      : 32 slots
+Data slots     : 16 (frames x d)
+Overhead slots : 16 (cycles x N)
+Efficiency     : 0.5000
+Formula, low load  (one ready station) : d/(d+N) = 0.3333
+Formula, high load (all stations ready): d/(d+1) = 0.8000
+</pre>
+  <h3>Output 2 (actual run): high load, every station busy</h3>
+  <pre class="code out">Number of stations N (2 to 16): 8
+Frame length d, in contention slots (1 to 50): 4
+Frames waiting at stations 0 to 7 (8 numbers, 0 to 9): 1 1 1 1 1 1 1 1
+
+Cycle 1
+  Contention slots 0 to 7, bitmap: 1 1 1 1 1 1 1 1 
+  Station  0 sends a frame in slots 8 to 11
+  Station  1 sends a frame in slots 12 to 15
+  Station  2 sends a frame in slots 16 to 19
+  Station  3 sends a frame in slots 20 to 23
+  Station  4 sends a frame in slots 24 to 27
+  Station  5 sends a frame in slots 28 to 31
+  Station  6 sends a frame in slots 32 to 35
+  Station  7 sends a frame in slots 36 to 39
+  Frames this cycle: 8, cycle efficiency = 32 / (8 + 32) = 0.8000
+
+Total: 8 frames in 1 cycles
+Time used      : 40 slots
+Data slots     : 32 (frames x d)
+Overhead slots : 8 (cycles x N)
+Efficiency     : 0.8000
+Formula, low load  (one ready station) : d/(d+N) = 0.3333
+Formula, high load (all stations ready): d/(d+1) = 0.8000
+</pre>
+  <h3>Output 3 (actual run): low load, one station</h3>
+  <pre class="code out">Number of stations N (2 to 16): 8
+Frame length d, in contention slots (1 to 50): 4
+Frames waiting at stations 0 to 7 (8 numbers, 0 to 9): 0 0 0 0 0 1 0 0
+
+Cycle 1
+  Contention slots 0 to 7, bitmap: 0 0 0 0 0 1 0 0 
+  Station  5 sends a frame in slots 8 to 11
+  Frames this cycle: 1, cycle efficiency = 4 / (8 + 4) = 0.3333
+
+Total: 1 frames in 1 cycles
+Time used      : 12 slots
+Data slots     : 4 (frames x d)
+Overhead slots : 8 (cycles x N)
+Efficiency     : 0.3333
+Formula, low load  (one ready station) : d/(d+N) = 0.3333
+Formula, high load (all stations ready): d/(d+1) = 0.8000
+</pre>
+  <h3>Output 4 (actual run): Example 3 of Solve it</h3>
+  <pre class="code out">Number of stations N (2 to 16): 16
+Frame length d, in contention slots (1 to 50): 8
+Frames waiting at stations 0 to 15 (16 numbers, 0 to 9): 0 0 1 0 0 1 0 0 0 1 0 0 0 0 0 0
+
+Cycle 1
+  Contention slots 0 to 15, bitmap: 0 0 1 0 0 1 0 0 0 1 0 0 0 0 0 0 
+  Station  2 sends a frame in slots 16 to 23
+  Station  5 sends a frame in slots 24 to 31
+  Station  9 sends a frame in slots 32 to 39
+  Frames this cycle: 3, cycle efficiency = 24 / (16 + 24) = 0.6000
+
+Total: 3 frames in 1 cycles
+Time used      : 40 slots
+Data slots     : 24 (frames x d)
+Overhead slots : 16 (cycles x N)
+Efficiency     : 0.6000
+Formula, low load  (one ready station) : d/(d+N) = 0.3333
+Formula, high load (all stations ready): d/(d+1) = 0.8889
+</pre>
+  <aside class="tnote"><span class="who">Talking points · 30 min</span><ul>
+    <li>Students run Outputs 1 to 3 and copy them into the record book; fast students do Output 4 and then their own case.</li>
+    <li>Extension: add average waiting time per station, measured from the start of the run to the start of each frame.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-expect" data-label="Expected output" data-goal="Checks a correct output must pass.">
+  <div class="part-head"><span class="part-num">Stage 8 · 5 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to check your output</h2>
+  <ol>
+    <li><b>The bitmap matches the queues.</b> Bit j is 1 exactly when station j still has a frame at the start of that cycle.</li>
+    <li><b>Frames never overlap.</b> Each frame starts one slot after the previous frame (or the last contention slot) ends.</li>
+    <li><b>Time adds up.</b> Total time = cycles × N + frames × d. Output 1: 2 × 8 + 4 × 4 = 32.</li>
+    <li><b>Efficiency is right at the extremes.</b> All busy (Output 2) gives d/(d + 1) = 0.8000; one station (Output 3) gives d/(d + N) = 0.3333.</li>
+    <li><b>It matches the simulator.</b> The same N, d and frame counts give the same slots in the simulator's caption.</li>
+  </ol>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>A common bug: decreasing q[j] before the bitmap is printed, which makes the second cycle's bitmap wrong.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud first, then reveal.</p>
+  <div class="qlist">
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q1</span></div><div class="qq">What is the bitmap protocol?</div><button class="reveal">Show answer</button><div class="ans">A collision-free <b>reservation</b> protocol. Each cycle begins with N one-bit contention slots; station j sends a 1 in slot j if it has a frame. Then the stations that sent a 1 transmit in numerical order.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q2</span></div><div class="qq">Why is it called a reservation protocol?</div><button class="reveal">Show answer</button><div class="ans">Because a station <b>announces</b> (reserves) its wish to send in the contention period before it actually sends its frame.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q3</span></div><div class="qq">Can collisions happen in the bitmap protocol? Why?</div><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Every station hears the whole bitmap, so all agree on the order. Only one station sends at a time.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q4</span></div><div class="qq">How many contention slots are there in a cycle?</div><button class="reveal">Show answer</button><div class="ans">Exactly <b>N</b>, one per station, even when most stations are idle.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q5</span></div><div class="qq">Write the efficiency at low load and at high load.</div><button class="reveal">Show answer</button><div class="ans">Low load (one ready station): <b>d/(d + N)</b>. High load (all ready): <b>d/(d + 1)</b>, because N frames share the N bits of overhead.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q6</span></div><div class="qq">N = 8, d = 4, all stations busy. What is the efficiency?</div><button class="reveal">Show answer</button><div class="ans">4 / (4 + 1) = <b>0.8</b>. One cycle: 8 + 8 × 4 = 40 slots, 32 of data.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q7</span></div><div class="qq">Is the bitmap protocol fair to every station?</div><button class="reveal">Show answer</button><div class="ans">Not quite. At low load low-numbered stations wait longer on average (about 1.5N slots) than high-numbered ones (about 0.5N), because of where their bit falls in the scan.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q8</span></div><div class="qq">What is the main drawback of the bitmap protocol?</div><button class="reveal">Show answer</button><div class="ans">Its overhead is <b>one bit per station per cycle</b>, so with thousands of stations and little traffic most of the time is spent on the roll call.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q9</span></div><div class="qq">Name the three controlled access methods in Forouzan.</div><button class="reveal">Show answer</button><div class="ans">Reservation, polling and token passing.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q10</span></div><div class="qq">How does your program keep the order of sending?</div><button class="reveal">Show answer</button><div class="ans">After the contention period it scans j from 0 to N − 1 and lets every station with q[j] &gt; 0 send one frame, so lower numbers always go first.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q11</span></div><div class="qq">Which protocol reduces the overhead to log₂N bits?</div><button class="reveal">Show answer</button><div class="ans"><b>Binary countdown</b>, where stations broadcast their binary addresses bit by bit (Practical 3.8).</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Pick two questions per student while checking record books.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp record" id="s-record" data-label="Record book" data-goal="Write-up template for the record book.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>What to write in your record book</h2>
+  <div class="box">
+    <h3>Practical 3.7 · Bitmap protocol</h3>
+    <p><b>Aim.</b> To simulate the bitmap (reservation) protocol in C and calculate its channel efficiency.</p>
+    <p><b>Software.</b> GCC C compiler on Linux or Windows (or any online C compiler).</p>
+    <p><b>Theory.</b> Define controlled access and the bitmap protocol. Draw one cycle: N contention slots followed by the frames of the ready stations in order. Write the efficiency k·d/(N + k·d), and the two limits d/(d + N) and d/(d + 1).</p>
+    <p><b>Algorithm.</b> Copy the seven steps from Stage 7.</p>
+    <p><b>Program.</b> Paste or write <code>bitmap.c</code>.</p>
+    <p><b>Output.</b> Outputs 1, 2 and 3 (and your own case).</p>
+    <p><b>Result table.</b> Case, N, d, frames, total slots, efficiency measured, formula.</p>
+    <p><b>Conclusion.</b> The bitmap protocol never has collisions. Its efficiency is d/(d + 1) when every station is busy and falls to d/(d + N) when only one station is busy, so it suits small N or heavy load.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Sign the record only if the outputs match Stage 8.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to theory and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-10.html"><span class="tag">Theory</span><b>Lecture 10 · Controlled access</b><span>Reservation, polling, token passing, channelization and connecting devices.</span></a>
+    <a href="../p08-binary-countdown/index.html"><span class="tag">Next practical</span><b>3.8 Binary countdown</b><span>Cut the roll call from N bits to log₂N bits.</span></a>
+    <a href="../p06-aloha/index.html"><span class="tag">Compare</span><b>3.6 Pure and slotted ALOHA</b><span>The random access method with collisions.</span></a>
+  </div>
+  <p class="dim">Read more: Tanenbaum, <i>Computer Networks</i> 4e, ch 4 The Medium Access Control Sublayer (collision-free protocols); Forouzan, <i>Data Communications and Networking</i> 5e, ch 12 Media Access Control (controlled access).</p>
+</section>
+
+</main>
+</div>
+<footer class="foot wrap">Data Communication and Networking · PG-C-DSC-422 · Practical 3.7. Every number on this page is recomputed by <code>tools/verify/dcn-p3-06-10.py</code>; the simulator is checked against <code>bitmap.c</code> on many runs.</footer>
+</body>
+</html>

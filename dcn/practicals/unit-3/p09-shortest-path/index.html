@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.9 · Shortest path (Dijkstra) · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.9: Dijkstra shortest path simulator on preset or student-built graphs, distance table filled step by step, shortest path tree, C program with real output, viva and record-book template.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical page: shared bits (only theme variables) */
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.codehead .btn{min-height:36px;padding:6px 14px;font-size:.85rem}
+pre.code.out{box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+pre.code.scroll{max-height:440px}
+.record{counter-reset:rec}
+.record h3{margin-top:18px}
+.record .box{border:1.5px dashed var(--rule-hard);border-radius:var(--radius-s);padding:10px 14px;background:var(--panel)}
+.tlwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px;background:var(--panel-2);padding:4px}
+.tlwrap svg{display:block;max-width:none;height:auto}
+.vq .qq{margin-bottom:6px}
+.grid{stroke:var(--rule);stroke-width:1}
+.lab .row{margin-bottom:10px}
+.field input[type=number]{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:1rem;min-height:44px;width:100%}
+#dj-g,#dj-scene{display:block;width:100%;max-width:520px;margin:0 auto}
+.link.thin{stroke-width:2;opacity:.55}
+.link.tree{stroke-width:4.4}
+.link.tent{stroke-dasharray:7 5;stroke-width:3}
+.link.rel{stroke-width:3.4}
+.wlab rect{fill:var(--panel);stroke:var(--rule-hard)}
+.wlab{cursor:pointer}
+.node .n-body{fill:var(--panel)}
+.node.tent .n-body{stroke:var(--w2);stroke-width:2.4}
+.node.perm .n-body{fill:var(--signal-soft);stroke:var(--w1);stroke-width:2.6}
+.dlab rect{fill:var(--panel-2);stroke:var(--rule-hard)}
+.dwrap{margin:6px 0 4px;box-shadow:none}
+table.dtab{min-width:0;font-family:var(--mono);font-size:.8rem}
+table.dtab th,table.dtab td{padding:5px 7px;text-align:center}
+table.dtab td.p{font-weight:700;color:var(--w1)}
+table.dtab td.f{background:var(--signal-soft)}
+table.dtab td.ch{color:var(--w2);font-weight:700}
+table.dtab tr.cur td{border-bottom:2px solid var(--signal)}
+.sfig .dwrap{max-height:22vh;overflow:auto}
+select{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);min-height:44px}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.9 · Shortest path</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.9</div>
+  <h1>The cheapest road: shortest path routing</h1>
+  <p class="lede">Every router must know the least-cost path to every other router. Run Dijkstra's algorithm on a graph you can change, fill the distance table one step at a time, and draw the shortest path tree, then do the same in C.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Find least-cost paths from one router with Dijkstra's algorithm in C</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-13.html">Lecture 13: Finding the path, routing</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours (one lab session)</dd></div>
+    <div><dt>Submit in the record book</dt><dd>Aim, theory, algorithm, program, step table and tree for two graphs, conclusion</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-prog">The program</a></li>
+    <li><a href="#s-expect">Expected output</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Hook: the saree truck needs the cheapest route; state the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>The saree truck and six cities</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.13</span>
+    <span class="who">Meera's branches · Surat to everywhere</span>
+    <p>Meera's truck carries sarees from Surat to her branches. Each road has a cost: fuel and toll together. The direct road is not always the cheapest; sometimes going through Vadodara first saves money. Meera wants one table that gives the cheapest route from Surat to <b>every</b> branch.</p>
+    <p class="ask">Routers face the same question for packets. How does a router find the least-cost path to every other router, without trying every possible route?</p>
+  </div>
+  <p>The answer is <b>Dijkstra's algorithm</b>. In <b>link state routing</b> (for example OSPF) every router learns the whole map of links and costs, then runs Dijkstra with itself as the source to build its own <b>shortest path tree</b> and its routing table.</p>
+  <div class="plain"><span class="who">What you will do in this lab</span>
+    <ol>
+      <li>Watch Dijkstra fix one node per step on the Lecture 13 graph.</li>
+      <li>Use the simulator: change costs, add or remove links, pick the source.</li>
+      <li>Type, compile and run <code>dijkstra.c</code> on two graphs.</li>
+      <li>Draw the shortest path tree and write the routing table.</li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "With 6 cities, how many different routes could the truck take from Surat to Pune?" Many. Dijkstra never lists them; it grows a tree of best answers.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-teach six words used in the scene and the program.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Graph</b><span>Tap to flip</span></span><span class="b"><b>Nodes</b> (routers) joined by <b>edges</b> (links), each edge with a cost.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Least-cost path</b><span>Tap to flip</span></span><span class="b">The path between two nodes whose link costs add up to the <b>smallest total</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Tentative</b><span>Tap to flip</span></span><span class="b">A distance that is the <b>best found so far</b> and may still get smaller.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Permanent</b><span>Tap to flip</span></span><span class="b">A distance that is <b>final</b>: no path can beat it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Relax</b><span>Tap to flip</span></span><span class="b">Check if going <b>through</b> a node gives a shorter path to its neighbour, and update if so.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Shortest path tree</b><span>Tap to flip</span></span><span class="b">The tree of best paths from the source to every node. It has <b>n − 1</b> links.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Explain "relax" with a road: "I thought Pune was 9 away, but via Mumbai it is 5 + 3 = 8. Update."</li>
+  </ul></aside>
+</section>
+
+<!-- 3. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: Dijkstra on the Lecture 13 graph, table filled step by step, tree at the end.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Dijkstra from A, one node per step</h2>
+  <p class="dim">Graph: A-B 2, A-C 5, B-C 1, B-D 4, C-D 1, C-E 3, D-E 1. Scroll slowly.</p>
+  <div class="scrolly" id="dj-scrolly">
+    <figure class="sfig" aria-label="Graph and distance table">
+      <svg id="dj-scene" viewBox="0 0 360 260" role="img" aria-label="Five routers A to E with link costs and current distances"></svg>
+      <div class="wkey" id="dj-scene-key" aria-live="polite"></div>
+      <div class="tablewrap dwrap" id="dj-scene-tab"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="dj-scene-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Start</span>
+        <p>The source A has distance 0. Every other node is ∞: we know no path to it yet. Nothing is permanent.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 1</span>
+        <p>The smallest tentative distance is A = 0, so A becomes <b>permanent</b>. Relax A's links: B = 0 + 2 = 2, C = 0 + 5 = 5. Both are tentative, shown by orange links.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Tentative: B = 2, C = 5, D = ∞, E = ∞. Which node becomes permanent next?</p>
+        <div class="gopts"><button data-right="1">B</button><button>C</button><button>D</button></div>
+        <div class="gfb">Always the smallest tentative distance. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 2</span>
+        <p>B = 2 becomes permanent. Relax B's links: C via B is 2 + 1 = 3 &lt; 5, so C <b>improves</b> to 3 and now comes via B. D = 2 + 4 = 6.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 3</span>
+        <p>C = 3 is the smallest, so C becomes permanent. D via C is 3 + 1 = 4 &lt; 6, so D improves to 4. E = 3 + 3 = 6.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Tentative: D = 4, E = 6. Which is fixed next, and can its distance still change later?</p>
+        <div class="gopts"><button data-right="1">D, and 4 is final</button><button>E, and 6 is final</button><button>D, but 4 may still drop</button></div>
+        <div class="gfb">All costs are positive, so any other path to D would pass a node that is already at least 4 away. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 4</span>
+        <p>D = 4 becomes permanent. E via D is 4 + 1 = 5 &lt; 6, so E improves to 5.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 5</span>
+        <p>E = 5 becomes permanent. Every node is permanent, so the algorithm stops after n = 5 steps.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The tree</span>
+        <p>The blue links A-B, B-C, C-D, D-E form the <b>shortest path tree</b>. Read each path backwards from the "via" column: E ← D ← C ← B ← A. Routing table at A: B 2, C 3, D 4, E 5, every next hop is B.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Stop at both guess cards for a show of hands.</li>
+    <li>On step 2, stress that a tentative distance can go <b>down</b> (C from 5 to 3). On the second guess card, explain why a permanent one never can: all link costs are positive.</li>
+    <li>Board: draw the table with one row per step. In the exam, a permanent value is usually shown circled or in brackets.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions, the algorithm, why it is correct, cost, link state routing.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The algorithm and why it works</h2>
+
+  <div class="defn" id="d-lcp" data-term="Least-cost path" data-short="The path whose link costs add to the smallest total.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Least-cost path</span><span class="defn-src">Forouzan 5e, ch 20 Unicast Routing</span></div>
+    <p class="defn-body">A network is modelled as a <b>weighted graph</b>: routers are nodes, links are edges, and each edge has a <b>cost</b> (for example delay, distance or a value set by the administrator). The <b>least-cost path</b> between two routers is the path whose total cost is the minimum among all possible paths.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In the Lecture 13 graph, what is the cost of the path A-C-E?</p><button class="reveal">Show answer</button><div class="ans">5 + 3 = <b>8</b>. It is not least-cost: A-B-C-D-E costs 5.</div></div>
+      <div class="check"><p class="q">2. Is the least-cost path always the one with fewest hops?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> A-E needs 4 hops for cost 5, while A-C-E has 2 hops but cost 8.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-dij" data-term="Dijkstra's algorithm" data-short="Repeatedly make the smallest tentative node permanent and relax its links.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Dijkstra's algorithm</span><span class="defn-src">Tanenbaum 4e, ch 5 (shortest path algorithm); Forouzan 5e, ch 20</span></div>
+    <p class="defn-body">Dijkstra's algorithm (1959) finds the least-cost path from one <b>source</b> to every node of a graph with non-negative costs. It keeps a set of <b>permanent</b> nodes. At each step it makes permanent the tentative node with the <b>smallest</b> distance, then <b>relaxes</b> each link to a tentative neighbour: if <span class="math">D(u) + c(u, v) &lt; D(v)</span>, it sets <span class="math">D(v) = D(u) + c(u, v)</span> and remembers u as v's previous node.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many steps does Dijkstra take for n nodes, if all can be reached?</p><button class="reveal">Show answer</button><div class="ans"><b>n</b>: one node becomes permanent in each step.</div></div>
+      <div class="check"><p class="q">2. Why does Dijkstra fail with negative costs?</p><button class="reveal">Show answer</button><div class="ans">A node made permanent could later be reached more cheaply through a negative link, so "permanent" would no longer mean final.</div></div>
+      <div class="check"><p class="q">3. What does the "previous node" of each node give you?</p><button class="reveal">Show answer</button><div class="ans">The <b>shortest path tree</b>: follow previous nodes back to the source to read the path.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ls" data-term="Link state routing" data-short="Every router learns the whole topology and runs Dijkstra from itself.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Link state routing</span><span class="defn-src">Forouzan 5e, ch 20; Tanenbaum 4e, ch 5</span></div>
+    <p class="defn-body">In <b>link state routing</b> each router sends the state of its own links (neighbours and costs) to all routers by flooding. Every router then holds the same map of the network, the <b>link state database</b>, and runs Dijkstra with itself as the source to build its shortest path tree and routing table. OSPF works this way.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which algorithm does distance vector routing use instead?</p><button class="reveal">Show answer</button><div class="ans"><b>Bellman-Ford</b>: each router shares its distance vector only with its neighbours.</div></div>
+      <div class="check"><p class="q">2. Name a protocol that uses link state routing.</p><button class="reveal">Show answer</button><div class="ans"><b>OSPF</b> (Open Shortest Path First).</div></div>
+    </div>
+  </div>
+
+  <h3>The algorithm in steps</h3>
+  <ol>
+    <li>Set D(source) = 0 and D(v) = ∞ for every other node. All nodes are tentative.</li>
+    <li>Pick the tentative node u with the smallest D(u). If none has a finite distance, stop.</li>
+    <li>Make u permanent.</li>
+    <li>For every tentative neighbour v of u: if D(u) + c(u, v) &lt; D(v), set D(v) = D(u) + c(u, v) and prev(v) = u.</li>
+    <li>Go back to step 2.</li>
+  </ol>
+  <p>With a simple array the search in step 2 takes n checks, done n times, so the cost is about <span class="math">n²</span> operations. With a priority queue (heap) it falls to about <span class="math">(n + m) log n</span> for m links.</p>
+  <p><b>Ties.</b> When two tentative nodes have the same smallest distance, either may go first; the final distances are the same. This lab always picks the earlier letter, so the C program and the simulator give the same table.</p>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Pick the smallest <b>tentative</b> distance in the whole table, not the cheapest link from the last fixed node.</li>
+    <li>Update a neighbour only when the new distance is <b>strictly smaller</b>. Copy the old value forward otherwise.</li>
+    <li>A permanent node's distance never changes again. Do not relax links back into permanent nodes.</li>
+    <li>The tree has n − 1 links. If you have more, you have drawn a non-tree link.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>This is the 7-mark question in Lecture 13: "Run Dijkstra on a given graph and draw the shortest path tree." Insist on the full table.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Run Dijkstra on a graph students change; table and tree update.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The Dijkstra simulator</h2>
+
+  <div class="plain guess" id="g-dj"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In the Lecture 13 graph, the link B-C goes up from 1 to 4. What is the new least cost from A to E?</p>
+    <div class="gopts"><button>5</button><button>6</button><button data-right="1">7</button><button>8</button></div>
+    <div class="gfb">Select the link B-C (tap its cost), type 4, press Set link and run to the end: E = 7 via A-B-D-E.</div>
+  </div>
+
+  <div class="lab" id="lab-dj">
+    <div class="lab-title"><span class="pill">Simulate</span> Dijkstra's algorithm</div>
+    <p class="lab-sub">Pick a graph, change it, then press Next to make one node permanent per step. Tap a cost on the graph to select that link.</p>
+    <div class="field"><label>Graph</label><div class="seg" id="dj-pre"><button data-v="l13">Lecture 13 graph</button><button data-v="meera">Meera's branches</button><button data-v="own">Draw your own</button></div></div>
+    <div class="row" style="margin-top:10px">
+      <div class="field"><label for="dj-a">From</label><select id="dj-a"></select></div>
+      <div class="field"><label for="dj-b">To</label><select id="dj-b"></select></div>
+      <div class="field"><label for="dj-w">Cost (1 to 99)</label><input type="number" id="dj-w" min="1" max="99" value="3" inputmode="numeric"></div>
+    </div>
+    <div class="controls" style="margin-top:0"><button class="btn sig" id="dj-set" type="button">Set link</button><button class="btn alt" id="dj-del" type="button">Remove link</button>
+      <span class="field" style="flex-direction:row;align-items:center;gap:8px;margin-left:auto"><label for="dj-src" style="margin:0">Source</label><select id="dj-src" style="width:auto"></select></span></div>
+    <div class="msg" id="dj-msg" style="display:none" aria-live="polite"></div>
+    <div id="dj-player">
+      <svg id="dj-g" viewBox="0 0 360 285" role="img" aria-label="The graph with link costs, distances and the tree"></svg>
+      <div class="wkey" id="dj-key" aria-live="polite"></div>
+      <div class="tablewrap dwrap" id="dj-tab"></div>
+      <div class="caption" aria-live="polite"></div>
+      <div class="controls"></div>
+    </div>
+    <h3>Result: least-cost paths</h3>
+    <div class="tablewrap"><table class="t" style="min-width:300px"><thead><tr><th>Router</th><th>Cost</th><th>Path</th></tr></thead><tbody id="dj-final"></tbody></table></div>
+    <p class="dim" style="font-size:.85rem">In C, the same run is: <code>./dijkstra</code> then type <code id="dj-cmd"></code> (n, number of links, each link, source).</p>
+    <div class="insight" id="dj-insight" aria-live="polite"></div>
+  </div>
+  <div class="plain"><span class="who">Try these</span>
+    <ol>
+      <li>Meera's branches from Surat (A): C and D are both 5 after step 2. Which is fixed first, and does it matter?</li>
+      <li>Remove the link D-E in the Lecture 13 graph. What is the new path to E?</li>
+      <li>Draw your own: join the six routers in a ring with cost 1 and add one shortcut of cost 2. Predict the tree before you run it.</li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Answers: (1) C first, by the earlier-letter rule; the final distances are the same either way; (2) A-B-C-E with cost 6.</li>
+    <li>Ask pairs to build a graph for each other and swap phones.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Dijkstra numericals: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Lecture 13 graph: A-B 2, A-C 5, B-C 1, B-D 4, C-D 1, C-E 3, D-E 1. Find least-cost paths from A.</h3>
+    <ol>
+      <li>Fix A (0). B = 2 via A, C = 5 via A.</li>
+      <li>Fix B (2). C: 2 + 1 = 3 &lt; 5, so C = 3 via B. D = 2 + 4 = 6 via B.</li>
+      <li>Fix C (3). D: 3 + 1 = 4 &lt; 6, so D = 4 via C. E = 3 + 3 = 6 via C.</li>
+      <li>Fix D (4). E: 4 + 1 = 5 &lt; 6, so E = 5 via D. Fix E (5).</li>
+      <li>Answer: <b>B 2, C 3 (via B), D 4 (via C), E 5 (via D)</b>. Tree links A-B, B-C, C-D, D-E.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Meera's branches from Surat (A): A-B 3, A-D 5, B-C 2, C-F 4, B-D 7, D-E 3, A-E 9, B-F 8.</h3>
+    <ol>
+      <li>Fix A: B = 3, D = 5, E = 9. Fix B (3): C = 5, F = 11; D stays 5 (3 + 7 = 10 is not smaller).</li>
+      <li>Fix C (5, earlier letter than D): F = 5 + 4 = 9 &lt; 11. Fix D (5): E = 5 + 3 = 8 &lt; 9.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Least cost from Surat to Pune (E)?
+        <div class="ans-in" data-ans="8" data-why="A-D-E: 5 + 3 = 8."><input inputmode="numeric" aria-label="Cost to E"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Least cost from Surat to Rajkot (F)?
+        <div class="ans-in" data-ans="9" data-why="A-B-C-F: 3 + 2 + 4 = 9."><input inputmode="numeric" aria-label="Cost to F"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-d2">Show a hint</button><div class="hint" id="h-d2">Compare B-F (3 + 8) with C-F (5 + 4).</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>The Lecture 13 graph, but B-C now costs 4. Source A.</h3>
+    <ol>
+      <li class="yours"><span class="tag">C</span><br>Least cost to C?
+        <div class="ans-in" data-ans="5" data-why="Direct A-C = 5 beats A-B-C = 6."><input inputmode="numeric" aria-label="Cost to C"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">D</span><br>Least cost to D?
+        <div class="ans-in" data-ans="6" data-why="A-B-D = 2 + 4 = 6; A-C-D = 5 + 1 = 6 too, but B is fixed first and 6 is not smaller than 6."><input inputmode="numeric" aria-label="Cost to D"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">E</span><br>Least cost to E?
+        <div class="ans-in" data-ans="7" data-why="A-B-D-E = 2 + 4 + 1 = 7."><input inputmode="numeric" aria-label="Cost to E"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Example 3 shows a tie (two paths of cost 6 to D). Ask: "Does the tie change the cost? Does it change the tree?" (Cost no, tree possibly.)</li>
+  </ul></aside>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-prog" data-label="The program" data-goal="Algorithm, full C source, compile and run with the real output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">The program</span></div>
+  <h2>dijkstra.c</h2>
+  <h3>How the program stores the graph</h3>
+  <p>An <b>adjacency matrix</b> <code>cost[u][v]</code>: 0 means no link, otherwise the cost. Links are two-way, so the program sets both <code>cost[u][v]</code> and <code>cost[v][u]</code>. Routers are typed as letters; <code>'C' − 'A'</code> gives index 2.</p>
+  <ol>
+    <li>Read n, m, the m links and the source.</li>
+    <li>Set dist[v] = ∞ (a large number), prev[v] = none and done[v] = 0 for every v; set dist[source] = 0.</li>
+    <li>Repeat: find the node best with done = 0 and the smallest finite dist (earlier letter on a tie). If there is none, stop.</li>
+    <li>Set done[best] = 1. For every v with done[v] = 0 and a link to best: if dist[best] + cost[best][v] &lt; dist[v], update dist[v] and prev[v] = best.</li>
+    <li>Print the table row for this step.</li>
+    <li>At the end, print each router's cost and its path, found by following prev back to the source.</li>
+  </ol>
+
+  <div class="codehead"><span>dijkstra.c · compile: <code>gcc -Wall -Wextra -std=c99 dijkstra.c -o dijkstra</code></span><span><a href="dijkstra.c" download>Download</a> <button class="btn alt copy" type="button" data-copy="code-dj">Copy</button></span></div>
+  <pre class="code scroll" id="code-dj">/*
+ * DCN Practical 3.9 : Shortest path (Dijkstra's algorithm)
+ * --------------------------------------------------------
+ * Nodes are routers named A, B, C ... Links are two-way and have a cost.
+ * From the source router, Dijkstra's algorithm makes one node permanent at
+ * each step: the tentative node with the smallest distance (ties go to the
+ * earlier letter). It then relaxes the links out of that node:
+ *     if dist[u] + cost(u, v) &lt; dist[v]  then  dist[v] = dist[u] + cost,
+ *                                               prev[v] = u
+ * The table printed after every step shows d/P = distance d via node P,
+ * [d] = permanent, inf = not reached yet.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 dijkstra.c -o dijkstra
+ * Run     : ./dijkstra
+ */
+#include &lt;stdio.h&gt;
+#include &lt;ctype.h&gt;
+
+#define MAXN 10
+#define INF 1000000
+
+static int n, cost[MAXN][MAXN], dist[MAXN], prev[MAXN], done[MAXN];
+
+static void printRow(int step, int fixed)
+{
+    int v;
+    char cell[16];
+    printf("%4d   %c    ", step, fixed &lt; 0 ? '-' : 'A' + fixed);
+    for (v = 0; v &lt; n; v++) {
+        if (done[v]) sprintf(cell, "[%d]", dist[v]);
+        else if (dist[v] &gt;= INF) sprintf(cell, "inf");
+        else sprintf(cell, "%d/%c", dist[v], prev[v] &lt; 0 ? '-' : 'A' + prev[v]);
+        printf("%-7s", cell);
+    }
+    printf("\n");
+}
+
+static void printPath(int v)
+{
+    if (prev[v] &gt;= 0) { printPath(prev[v]); printf(" -&gt; "); }
+    printf("%c", 'A' + v);
+}
+
+int main(void)
+{
+    int m, i, u, v, c, step;
+    char a, b, s;
+
+    printf("Number of routers n (2 to 10): ");
+    if (scanf("%d", &amp;n) != 1 || n &lt; 2 || n &gt; MAXN) { printf("Bad n\n"); return 1; }
+    printf("Number of links m: ");
+    if (scanf("%d", &amp;m) != 1 || m &lt; 0 || m &gt; n * (n - 1) / 2) { printf("Bad m\n"); return 1; }
+    printf("Each link as: router router cost (example: A B 2)\n");
+    for (i = 0; i &lt; m; i++) {
+        printf("Link %d: ", i + 1);
+        if (scanf(" %c %c %d", &amp;a, &amp;b, &amp;c) != 3) { printf("Bad link\n"); return 1; }
+        u = toupper((unsigned char)a) - 'A';
+        v = toupper((unsigned char)b) - 'A';
+        if (u &lt; 0 || u &gt;= n || v &lt; 0 || v &gt;= n || u == v || c &lt; 1 || c &gt; 999) { printf("Bad link\n"); return 1; }
+        cost[u][v] = cost[v][u] = c;      /* two-way link */
+    }
+    printf("Source router: ");
+    if (scanf(" %c", &amp;s) != 1) { printf("Bad source\n"); return 1; }
+    u = toupper((unsigned char)s) - 'A';
+    if (u &lt; 0 || u &gt;= n) { printf("Bad source\n"); return 1; }
+
+    for (v = 0; v &lt; n; v++) { dist[v] = INF; prev[v] = -1; done[v] = 0; }
+    dist[u] = 0;
+
+    printf("\nStep Fixed  ");
+    for (v = 0; v &lt; n; v++) printf("%-7c", 'A' + v);
+    printf("\n");
+    printRow(0, -1);
+
+    for (step = 1; step &lt;= n; step++) {
+        int best = -1;
+        for (v = 0; v &lt; n; v++)            /* smallest tentative distance */
+            if (!done[v] &amp;&amp; dist[v] &lt; INF &amp;&amp; (best &lt; 0 || dist[v] &lt; dist[best]))
+                best = v;
+        if (best &lt; 0) break;               /* the rest cannot be reached */
+        done[best] = 1;
+        for (v = 0; v &lt; n; v++)            /* relax links out of best */
+            if (!done[v] &amp;&amp; cost[best][v] &amp;&amp; dist[best] + cost[best][v] &lt; dist[v]) {
+                dist[v] = dist[best] + cost[best][v];
+                prev[v] = best;
+            }
+        printRow(step, best);
+    }
+
+    printf("\nShortest paths from %c\n", 'A' + u);
+    printf("Router  Cost  Path\n");
+    for (v = 0; v &lt; n; v++) {
+        printf("  %c     ", 'A' + v);
+        if (dist[v] &gt;= INF) { printf("inf   not reachable\n"); continue; }
+        printf("%-5d ", dist[v]);
+        printPath(v);
+        printf("\n");
+    }
+    return 0;
+}
+</pre>
+  <div class="plain"><span class="who">Compile and run</span>
+    <p><code>gcc dijkstra.c -o dijkstra</code> then <code>./dijkstra</code>. Type one link per line, like <code>A B 2</code>. In the table, <code>6/B</code> means "distance 6, reached via B", <code>[4]</code> means permanent with distance 4.</p>
+  </div>
+
+  <h3>Output 1 (actual run): the Lecture 13 graph</h3>
+  <pre class="code out">Number of routers n (2 to 10): 5
+Number of links m: 7
+Each link as: router router cost (example: A B 2)
+Link 1: A B 2
+Link 2: A C 5
+Link 3: B C 1
+Link 4: B D 4
+Link 5: C D 1
+Link 6: C E 3
+Link 7: D E 1
+Source router: A
+
+Step Fixed  A      B      C      D      E      
+   0   -    0/-    inf    inf    inf    inf    
+   1   A    [0]    2/A    5/A    inf    inf    
+   2   B    [0]    [2]    3/B    6/B    inf    
+   3   C    [0]    [2]    [3]    4/C    6/C    
+   4   D    [0]    [2]    [3]    [4]    5/D    
+   5   E    [0]    [2]    [3]    [4]    [5]    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     2     A -&gt; B
+  C     3     A -&gt; B -&gt; C
+  D     4     A -&gt; B -&gt; C -&gt; D
+  E     5     A -&gt; B -&gt; C -&gt; D -&gt; E
+</pre>
+  <h3>Output 2 (actual run): Meera's branches</h3>
+  <pre class="code out">Number of routers n (2 to 10): 6
+Number of links m: 8
+Each link as: router router cost (example: A B 2)
+Link 1: A B 3
+Link 2: A D 5
+Link 3: B C 2
+Link 4: C F 4
+Link 5: B D 7
+Link 6: D E 3
+Link 7: A E 9
+Link 8: B F 8
+Source router: A
+
+Step Fixed  A      B      C      D      E      F      
+   0   -    0/-    inf    inf    inf    inf    inf    
+   1   A    [0]    3/A    inf    5/A    9/A    inf    
+   2   B    [0]    [3]    5/B    5/A    9/A    11/B   
+   3   C    [0]    [3]    [5]    5/A    9/A    9/C    
+   4   D    [0]    [3]    [5]    [5]    8/D    9/C    
+   5   E    [0]    [3]    [5]    [5]    [8]    9/C    
+   6   F    [0]    [3]    [5]    [5]    [8]    [9]    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     3     A -&gt; B
+  C     5     A -&gt; B -&gt; C
+  D     5     A -&gt; D
+  E     8     A -&gt; D -&gt; E
+  F     9     A -&gt; B -&gt; C -&gt; F
+</pre>
+  <h3>Output 3 (actual run): B-C costs 4 (Example 3)</h3>
+  <pre class="code out">Number of routers n (2 to 10): 5
+Number of links m: 7
+Each link as: router router cost (example: A B 2)
+Link 1: A B 2
+Link 2: A C 5
+Link 3: B C 4
+Link 4: B D 4
+Link 5: C D 1
+Link 6: C E 3
+Link 7: D E 1
+Source router: A
+
+Step Fixed  A      B      C      D      E      
+   0   -    0/-    inf    inf    inf    inf    
+   1   A    [0]    2/A    5/A    inf    inf    
+   2   B    [0]    [2]    5/A    6/B    inf    
+   3   C    [0]    [2]    [5]    6/B    8/C    
+   4   D    [0]    [2]    [5]    [6]    7/D    
+   5   E    [0]    [2]    [5]    [6]    [7]    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     2     A -&gt; B
+  C     5     A -&gt; C
+  D     6     A -&gt; B -&gt; D
+  E     7     A -&gt; B -&gt; D -&gt; E
+</pre>
+  <h3>Output 4 (actual run): a router that cannot be reached</h3>
+  <pre class="code out">Number of routers n (2 to 10): 4
+Number of links m: 2
+Each link as: router router cost (example: A B 2)
+Link 1: A B 1
+Link 2: B C 2
+Source router: A
+
+Step Fixed  A      B      C      D      
+   0   -    0/-    inf    inf    inf    
+   1   A    [0]    1/A    inf    inf    
+   2   B    [0]    [1]    3/B    inf    
+   3   C    [0]    [1]    [3]    inf    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     1     A -&gt; B
+  C     3     A -&gt; B -&gt; C
+  D     inf   not reachable
+</pre>
+  <aside class="tnote"><span class="who">Talking points · 30 min</span><ul>
+    <li>Students run Outputs 1 and 2 and copy the tables; then they draw the tree by hand from the "via" letters.</li>
+    <li>Ask why the path is printed with recursion (printPath): prev gives the path backwards, and recursion prints it forwards.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-expect" data-label="Expected output" data-goal="Checks a correct output must pass.">
+  <div class="part-head"><span class="part-num">Stage 8 · 5 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to check your output</h2>
+  <ol>
+    <li><b>Lecture 13 graph from A:</b> B 2, C 3, D 4, E 5, and the fixing order A, B, C, D, E.</li>
+    <li><b>Distances only go down.</b> In each column a tentative value never increases from one row to the next.</li>
+    <li><b>Fixed values grow.</b> The distances of the nodes fixed at steps 1, 2, 3 ... never decrease: 0, 2, 3, 4, 5.</li>
+    <li><b>Every path adds up.</b> The cost of each printed path equals the sum of its link costs. A-B-C-D-E: 2 + 1 + 1 + 1 = 5.</li>
+    <li><b>Unreachable routers stay at inf</b> and the program stops early, as in Output 4.</li>
+  </ol>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Common bugs: forgetting the second line <code>cost[v][u] = c</code> (one-way links), and relaxing into permanent nodes.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud first, then reveal.</p>
+  <div class="qlist">
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q1</span></div><div class="qq">What problem does Dijkstra's algorithm solve?</div><button class="reveal">Show answer</button><div class="ans">It finds the <b>least-cost path</b> from one source node to every other node in a graph whose link costs are not negative.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q2</span></div><div class="qq">What is the difference between a tentative and a permanent node?</div><button class="reveal">Show answer</button><div class="ans">A tentative node has the best distance found so far, which may still decrease. A permanent node's distance is final and never changes.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q3</span></div><div class="qq">Which node is made permanent at each step?</div><button class="reveal">Show answer</button><div class="ans">The tentative node with the <b>smallest</b> distance in the whole table (in this program, the earlier letter on a tie).</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q4</span></div><div class="qq">Write the relaxation rule.</div><button class="reveal">Show answer</button><div class="ans">If D(u) + c(u, v) &lt; D(v), then D(v) = D(u) + c(u, v) and prev(v) = u.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q5</span></div><div class="qq">Why does Dijkstra not work with negative link costs?</div><button class="reveal">Show answer</button><div class="ans">A permanent node could later be reached more cheaply through a negative link, so its "final" distance would be wrong.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q6</span></div><div class="qq">What is a shortest path tree?</div><button class="reveal">Show answer</button><div class="ans">The tree formed by the links from each node to its previous node. It holds the least-cost path from the source to every node and has n − 1 links.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q7</span></div><div class="qq">Which routing method uses Dijkstra? Name a protocol.</div><button class="reveal">Show answer</button><div class="ans"><b>Link state routing</b>: each router learns the full topology and runs Dijkstra from itself. <b>OSPF</b> is an example.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q8</span></div><div class="qq">How is distance vector routing different?</div><button class="reveal">Show answer</button><div class="ans">Distance vector routers share their whole distance table only with neighbours and use <b>Bellman-Ford</b>; link state routers flood their own link costs to everyone and use Dijkstra.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q9</span></div><div class="qq">What is the time complexity of your program?</div><button class="reveal">Show answer</button><div class="ans">About <b>n²</b>: n steps, and each step scans all n nodes to find the minimum and to relax links. A heap reduces it to about (n + m) log n.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q10</span></div><div class="qq">How does the program store the graph, and why both cost[u][v] and cost[v][u]?</div><button class="reveal">Show answer</button><div class="ans">In an adjacency matrix. Links are two-way, so the cost is stored in both directions.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q11</span></div><div class="qq">How does the program print a path?</div><button class="reveal">Show answer</button><div class="ans">It follows prev[] from the node back to the source and prints it in forward order using recursion.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q12</span></div><div class="qq">What happens to a router that is not connected to the source?</div><button class="reveal">Show answer</button><div class="ans">Its distance stays infinite; the loop stops when no tentative node has a finite distance, and the program prints "not reachable".</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Pick two questions per student while checking record books.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp record" id="s-record" data-label="Record book" data-goal="Write-up template for the record book.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>What to write in your record book</h2>
+  <div class="box">
+    <h3>Practical 3.9 · Shortest path routing (Dijkstra)</h3>
+    <p><b>Aim.</b> To find the least-cost paths from a source router to all routers using Dijkstra's algorithm in C.</p>
+    <p><b>Software.</b> GCC C compiler on Linux or Windows (or any online C compiler).</p>
+    <p><b>Theory.</b> Define least-cost path, Dijkstra's algorithm and link state routing. Write the relaxation rule D(v) = min(D(v), D(u) + c(u, v)).</p>
+    <p><b>Algorithm.</b> Copy the five steps from Stage 4.</p>
+    <p><b>Program.</b> Paste or write <code>dijkstra.c</code>.</p>
+    <p><b>Output.</b> Outputs 1 and 2. Below each, draw the graph and mark the shortest path tree.</p>
+    <p><b>Result.</b> The routing table from the source: router, cost, path, next hop.</p>
+    <p><b>Conclusion.</b> Dijkstra's algorithm fixes one router per step and finds all least-cost paths from the source in n steps; the previous-node links form the shortest path tree used by link state routing.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Sign the record only if the tree has n − 1 links and matches the table.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to theory and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-13.html"><span class="tag">Theory</span><b>Lecture 13 · Routing</b><span>Distance vector, link state, path vector and multicast trees.</span></a>
+    <a href="../p10-encryption/index.html"><span class="tag">Next practical</span><b>3.10 Encryption</b><span>Keep the order secret on its way: Caesar, substitution and XOR.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Units 3 and 4.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan, <i>Data Communications and Networking</i> 5e, ch 20 Unicast Routing; Tanenbaum, <i>Computer Networks</i> 4e, ch 5 The Network Layer (shortest path routing, link state routing); RFC 2328, OSPF Version 2.</p>
+</section>
+
+</main>
+</div>
+<footer class="foot wrap">Data Communication and Networking · PG-C-DSC-422 · Practical 3.9. Every number on this page is recomputed by <code>tools/verify/dcn-p3-06-10.py</code>; the simulator is checked against <code>dijkstra.c</code> on many graphs.</footer>
+</body>
+</html>

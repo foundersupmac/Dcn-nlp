@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.16 · Wireshark (Ethereal) packet capture · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.16: Ethereal / Wireshark on Windows and Linux, capture and display filters, and a byte-accurate annotated capture of DNS, the TCP handshake and HTTP, with a live filter bar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+.pin-card,.lineout{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--rule);font-size:.93rem;min-height:3em}
+.pin-card b{color:var(--signal)}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:10px 0;font-family:var(--mono);font-size:.78rem;line-height:1.45;overflow-x:auto}
+.term .os{display:block;padding:0 12px 6px;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--code-ink) 62%,var(--code-bg))}
+.term button.ln{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;white-space:pre;padding:1px 12px;cursor:pointer;min-height:22px}
+.term button.ln:hover{background:color-mix(in srgb,var(--code-ink) 8%,transparent)}
+.term button.ln.on{background:color-mix(in srgb,var(--code-ink) 18%,transparent);outline:1px solid var(--code-ink)}
+.term .cmd{color:var(--code-ink);font-weight:700}
+.samp{display:inline-block;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--story);border:1px solid var(--story);border-radius:999px;padding:1px 8px;margin-bottom:6px}
+.vtable td,.vtable th{font-size:.86rem}
+.cklist{list-style:none;padding:0;margin:10px 0}
+.cklist li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed var(--rule)}
+.cklist input{width:22px;height:22px;flex:none;accent-color:var(--ok);margin-top:3px}
+.cklist li.done span{color:var(--muted);text-decoration:line-through}
+.tree{display:grid;gap:8px;margin-top:10px}
+.tree .q{font-weight:700}
+.tree .opts{display:flex;gap:8px;flex-wrap:wrap}
+.copybtn{min-height:36px;padding:4px 14px;font-size:.8rem}
+.recbook{white-space:pre-wrap;font-family:var(--mono);font-size:.8rem;background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;padding:12px;max-height:340px;overflow:auto}
+.bitrow{display:flex;flex-wrap:wrap;gap:3px;font-family:var(--mono);margin:8px 0}
+.bitrow .bit{width:26px;height:32px;font-size:.9rem}
+.bit.nb{background:var(--signal-soft);border-color:var(--w1);color:var(--ink)}
+.bit.hb{background:var(--story-soft);border-color:var(--w2);color:var(--ink)}
+.bit.sep{border:0;width:8px;background:none}
+svg .tlab{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .tval{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--ink)}
+svg .cell{fill:var(--panel-2);stroke:var(--rule-hard);stroke-width:1}
+svg .cell.hl{fill:var(--signal-soft);stroke:var(--signal);stroke-width:1.6}
+svg .mark{stroke:var(--story);stroke-width:1.4;stroke-dasharray:3 3}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .pinc{fill:var(--panel);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.5;cursor:pointer;transition:fill .25s,stroke .25s}
+svg .pinc.on{fill:var(--signal);stroke:var(--signal)}
+svg .shell{fill:var(--panel-2);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.6}
+svg .zone-ok{fill:var(--signal-soft)}
+svg .zone-bad{fill:var(--bad-soft)}
+svg .tap{cursor:pointer}
+svg .tap:hover .n-body{stroke:var(--signal)}
+</style><style>
+.dfbar{display:grid;gap:4px;margin:6px 0 10px}
+#df-in{font-family:var(--mono);border:2px solid var(--rule-hard);border-radius:10px;padding:8px 10px;font-size:.9rem;background:var(--panel);color:var(--ink)}
+#df-in.df-ok{border-color:var(--ok);background:var(--ok-soft)}
+#df-in.df-bad{border-color:var(--bad);background:var(--bad-soft)}
+.wslist{max-height:260px;overflow:auto}
+.wslist table td,.wslist table th{font-family:var(--mono);font-size:.74rem;white-space:nowrap;padding:4px 8px}
+.wslist tr[data-no]{cursor:pointer}
+.wslist tr.sel td{background:var(--signal-soft)}
+.wstree{font-size:.82rem;display:grid;gap:6px}
+.wstree .lyr{border-left:5px solid var(--c);padding:4px 0 4px 8px;background:var(--panel-2);border-radius:0 8px 8px 0}
+.wstree .lyr>b{display:block;font-size:.8rem;margin-bottom:2px}
+.wstree button.fld{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);font:inherit;font-family:var(--mono);font-size:.74rem;padding:3px 4px;min-height:26px;cursor:pointer;border-radius:4px;overflow-wrap:anywhere}
+.wstree button.fld.on{background:var(--signal-soft);outline:1px solid var(--signal)}
+.wshex{font-family:var(--mono);font-size:.74rem;line-height:1.6;background:var(--panel-2);border:1px solid var(--rule);border-radius:10px;padding:8px;overflow-x:auto}
+.wshex .hxr{white-space:nowrap}
+.wshex .off{color:var(--muted);margin-right:8px}
+.wshex .hx{display:inline-block;padding:0 2px;margin-right:1px;border-radius:3px;cursor:pointer;border-bottom:2px solid var(--c)}
+.wshex .hx.w1{--c:var(--w1)}.wshex .hx.w2{--c:var(--w2)}.wshex .hx.w3{--c:var(--w3)}.wshex .hx.w4{--c:var(--w4)}.wshex .hx.wbase{--c:var(--wbase)}
+.wshex .hx.on{background:color-mix(in srgb,var(--c) 30%,transparent);outline:1px solid var(--c)}
+.wshex .asc{margin-left:10px;color:var(--muted)}
+@media(max-width:560px){.wshex .asc{display:none}}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.16 · Wireshark</b>">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.16</div>
+  <h1>See every packet your PC sends</h1>
+  <p class="lede">Use Wireshark (formerly Ethereal) on Windows or Linux to capture traffic, filter it, and read it layer by layer. Practise on a real, byte-accurate capture of a DNS lookup, a TCP handshake and an HTTP request.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>Study and demonstrate the packet capture tool Ethereal / Wireshark</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-03.html">L3 OSI and TCP/IP</a>, <a href="../../../unit-2/lecture-14.html">L14 Transport layer</a>, <a href="../../../unit-2/lecture-16.html">L16 Application layer</a></dd></div><div><dt>Lab time</dt><dd>2 hours</dd></div><div><dt>Submit</dt><dd>Screens of your own capture, five filters with results, one handshake and one HTTP request explained field by field</dd></div></dl>
+  <ol class="lpath" aria-label="The path of this practical"><li><a href="#s-aim">Aim</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch a page load</a></li><li><a href="#s-capture">Read a capture</a></li><li><a href="#s-filter">Filters</a></li><li><a href="#s-lab">Capture yourself</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What next</a></li></ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook and aim; Ethereal and Wireshark.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>What does the browser really send?</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.16</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>A supplier's old stock website asks for Meera's login on a plain <b>http://</b> page. Her nephew says, "Anyone on the network could read that password." Meera does not believe him. So he opens Wireshark, loads a page, and shows her every byte the PC sent, in readable text.</p>
+    <p class="ask">Today you capture and read real packets, layer by layer, exactly as the theory lectures draw them.</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To study and demonstrate the internet packet capturing tool Ethereal / Wireshark on Windows or Linux: capture traffic, apply capture and display filters, and analyse Ethernet, IP, TCP, UDP, DNS and HTTP headers.</p>
+  </div>
+  <div class="plain"><span class="who">Ethereal or Wireshark?</span>
+    <p>The same program. It was released as <b>Ethereal</b> in 1998 and renamed <b>Wireshark</b> in 2006. The syllabus uses the old name; every current download is called Wireshark.</p>
+  </div>
+  <div class="plain"><span class="who">Capture only your own network</span>
+    <p>Capture traffic only on the lab network, your own PC or VM, with permission. Capturing other people's traffic without permission is not allowed.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Set the ethics rule on day one: capture only with permission, in the lab.</li>
+    <li>The capture used on this page was built for teaching, byte by byte, with correct checksums. Addresses are documentation addresses.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: words of packet capture.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Packet capture</b><span>Tap to flip</span></span><span class="b">Copying every frame that passes a network card into a file, to study it later. Saved as <b>.pcap / .pcapng</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Interface</b><span>Tap to flip</span></span><span class="b">The network card you capture on: <b>Ethernet</b>, <b>Wi-Fi</b>, loopback.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Promiscuous mode</b><span>Tap to flip</span></span><span class="b">The card passes <b>all</b> frames it sees, not only frames for its own MAC.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Packet list</b><span>Tap to flip</span></span><span class="b">Top pane: <b>one line per frame</b> with time, addresses, protocol, length, info.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Packet details</b><span>Tap to flip</span></span><span class="b">Middle pane: the <b>protocol tree</b>, one block per layer.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Packet bytes</b><span>Tap to flip</span></span><span class="b">Bottom pane: the raw bytes in <b>hex and ASCII</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Capture filter</b><span>Tap to flip</span></span><span class="b">Set <b>before</b> capturing; decides what is saved. BPF syntax: <code>tcp port 80</code>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Display filter</b><span>Tap to flip</span></span><span class="b">Set <b>after</b>; hides frames from view. Wireshark syntax: <code>tcp.port == 80</code>.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The two filter kinds are the most common viva confusion. Write both syntaxes side by side on the board.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="Definitions: how capture works, encapsulation, the TCP handshake, filters; traps.">
+  <div class="part-head"><span class="part-num">Stage 3 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>What Wireshark shows you</h2>
+  <div class="defn" id="d-cap" data-term="Packet capture" data-short="Recording copies of frames from a network interface using a capture library (libpcap on Linux, Npcap on Windows).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Packet capture</span><span class="defn-src">Wireshark User's Guide</span></div>
+    <p class="defn-body">Wireshark does not capture by itself. It uses a capture library: <b>libpcap</b> on Linux and macOS, <b>Npcap</b> on Windows (installed with Wireshark). The library takes a copy of each frame from the network driver, with a timestamp. Wireshark then <b>dissects</b> it: it reads each header, names each field and checks checksums where it can. Capturing normally needs administrator rights (on Ubuntu: membership of the <b>wireshark</b> group).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which library does Wireshark use to capture on Windows?</p><button class="reveal">Show answer</button><div class="ans"><b>Npcap</b> (WinPcap in older versions).</div></div>
+      <div class="check"><p class="q">2. Does capturing change the packets?</p><button class="reveal">Show answer</button><div class="ans">No. Wireshark only reads copies.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-enc" data-term="Encapsulation" data-short="Each layer wraps the data from the layer above in its own header.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Encapsulation</span><span class="defn-src">Forouzan 5e, TCP/IP protocol suite</span></div>
+    <p class="defn-body">An HTTP request (application) is carried in a TCP segment (transport), inside an IP packet (network), inside an Ethernet frame (data link). Wireshark's details pane shows exactly this nesting, outermost first: <b>Frame, Ethernet II, Internet Protocol, TCP, HTTP</b>. Header sizes without options: Ethernet 14 bytes, IPv4 20, TCP 20, UDP 8.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In what order does the details pane list the layers?</p><button class="reveal">Show answer</button><div class="ans">Outermost first: Frame, Ethernet, IP, TCP/UDP, then the application.</div></div>
+      <div class="check"><p class="q">2. Bytes of headers before HTTP data in a frame with no options?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">14 + 20 + 20 = 54</span>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-hs" data-term="TCP three-way handshake" data-short="SYN, SYN-ACK, ACK: the three segments that open a TCP connection and agree starting sequence numbers.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">TCP connection establishment</span><span class="defn-src">Forouzan 5e, Transport layer; RFC 793</span></div>
+    <p class="defn-body">The client sends <b>SYN</b> with its initial sequence number (ISN). The server answers <b>SYN, ACK</b> with its own ISN and Ack = client ISN + 1. The client sends <b>ACK</b> with Ack = server ISN + 1. A SYN uses up one sequence number. After that, each Ack number says "the next byte I expect". Wireshark shows numbers <b>relative</b> to the ISN, so they start at 0.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Client Seq is 1 and it sends 109 bytes. What Ack does the server send?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">1 + 109 = 110</span>.</div></div>
+      <div class="check"><p class="q">2. Which flags does the second handshake segment carry?</p><button class="reveal">Show answer</button><div class="ans"><b>SYN and ACK</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-filt" data-term="Capture and display filters" data-short="Capture filters (BPF) limit what is recorded; display filters (Wireshark language) limit what is shown.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Capture filter and display filter</span><span class="defn-src">Wireshark User's Guide; pcap-filter(7)</span></div>
+    <p class="defn-body">  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Goal</th><th>Capture filter (BPF)</th><th>Display filter</th></tr></thead>
+    <tbody>
+      <tr><td>One host</td><td><code>host 192.168.1.10</code></td><td><code>ip.addr == 192.168.1.10</code></td></tr>
+      <tr><td>Web traffic</td><td><code>tcp port 80</code></td><td><code>tcp.port == 80</code> or <code>http</code></td></tr>
+      <tr><td>DNS</td><td><code>udp port 53</code></td><td><code>dns</code></td></tr>
+      <tr><td>A subnet</td><td><code>net 192.168.1.0/24</code></td><td><code>ip.addr == 192.168.1.0/24</code></td></tr>
+      <tr><td>Everything except SSH</td><td><code>not port 22</code></td><td><code>!(tcp.port == 22)</code></td></tr>
+    </tbody>
+  </table></div></p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which kind of filter can you change after capturing?</p><button class="reveal">Show answer</button><div class="ans">The <b>display</b> filter.</div></div>
+      <div class="check"><p class="q">2. Is <code>tcp port 80</code> a display filter?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> It is BPF capture syntax; as a display filter Wireshark marks it red.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>On a switch you see only your own PC's traffic plus broadcasts. That is normal, not a fault.</li>
+    <li>Most websites use HTTPS, so their content shows as encrypted TLS. Use a plain HTTP test server (Stage 7) to see readable HTTP.</li>
+    <li>Display-filter fields use dots and ==; capture filters use words. Do not mix them.</li>
+    <li>A red display-filter bar means a syntax error; green means valid. Green does not mean any frame matched.</li>
+    <li>Long captures grow fast. Stop the capture as soon as you have what you need.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Draw a frame as nested boxes (Ethernet around IP around TCP around HTTP) and keep it on the board.</li>
+    <li>Ask: "Which header does a router change at every hop?" The Ethernet header (and the IP TTL and checksum).</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch a page load" data-goal="Scroll scene: DNS, the TCP handshake and the HTTP exchange as a ladder diagram, with the encapsulation of each frame.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Nine frames for one web page</h2>
+  <p class="dim">Scroll slowly. Time runs downwards. The bar at the bottom is the newest frame, split into its layers.</p>
+  <div class="scrolly" id="ladder-scrolly">
+    <figure class="sfig" aria-label="Ladder diagram of the DNS lookup, TCP handshake and HTTP exchange">
+      <svg id="ladder" viewBox="0 0 360 250" role="img" aria-label="Ladder diagram of the DNS lookup, TCP handshake and HTTP exchange"></svg>
+      <div class="wkey" id="ladder-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ladder-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Three machines</span><p>The PC (192.168.1.10), its router, which is also its DNS server (192.168.1.1), and the web server of example.com (203.0.113.10). We type <b>http://example.com</b> and capture.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 1: DNS query</span><p>First the PC needs the server's address. It sends a <b>DNS query</b> over UDP to port 53: "A record of example.com?" The bar at the bottom shows how the 71-byte frame is built.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 2: DNS answer</span><p>The router answers: example.com is <b>203.0.113.10</b>, and the answer may be cached for 3600 seconds.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 3: SYN</span><p>The browser opens a TCP connection to port 80. The <b>SYN</b> carries options (MSS 1460, window scale, SACK), so its TCP header is 32 bytes, not 20.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-synack"><span class="k">Guess first</span>
+        <p>The server accepts the connection. Which flags are set in its reply?</p>
+        <div class="gopts"><button>ACK only</button><button data-right="1">SYN and ACK</button><button>FIN</button><button>PSH and ACK</button></div>
+        <div class="gfb">It must send its own SYN and acknowledge ours. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 4: SYN, ACK</span><p>The server sends its own SYN and acknowledges ours: <b>Ack = 1</b> (relative), because our SYN used up sequence number 0.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 5: ACK</span><p>The client acknowledges the server's SYN. The handshake is complete: <b>three frames</b>, no data yet.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 6: HTTP GET</span><p>Now the request: <b>GET / HTTP/1.1</b> with the Host header. 109 bytes of HTTP inside a 163-byte frame: 14 + 20 + 20 + 109.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-ack"><span class="k">Guess first</span>
+        <p>The GET started at Seq = 1 and carried 109 bytes. What Ack number does the server send back?</p>
+        <div class="gopts"><button>109</button><button data-right="1">110</button><button>1</button><button>163</button></div>
+        <div class="gfb">Ack = the next byte expected: 1 + 109. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Frames 7 and 8: ACK and 200 OK</span><p>The server acknowledges with <b>Ack = 110</b> (a short frame, padded to 60 bytes), then sends <b>HTTP/1.1 200 OK</b> with the page: 146 bytes of HTTP.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 9: ACK</span><p>The client acknowledges: <b>Ack = 1 + 146 = 147</b>. Nine frames for one tiny page. Now open them yourself in Stage 5.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>This is Wireshark's Statistics, Flow Graph view in simple form. Show the real one in Wireshark after this stage.</li>
+    <li>Stop at both guesses. The Ack guess is the one students get wrong most often.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-capture" data-label="Read a capture" data-goal="Annotated capture: packet list, details tree and hex bytes; tap a field to see its bytes, or a byte to see its field.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Wireshark's three panes, live</h2>
+  <div class="lab" id="ws">
+    <div class="lab-title"><span class="pill">Explore</span> Annotated capture</div>
+    <p class="lab-sub">A real capture in Wireshark's layout, built byte by byte for teaching. Every checksum is correct. Tap a row, then a field or a byte. A display filter typed in Stage 6 also hides rows here.</p>
+    <div class="tablewrap wslist"><table class="t" id="ws-list"></table></div>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Ethernet</span><span><i style="--c:var(--w2)"></i>IPv4</span><span><i style="--c:var(--w3)"></i>TCP / UDP</span><span><i style="--c:var(--w4)"></i>HTTP / DNS</span><span><i style="--c:var(--wbase)"></i>Padding</span></div>
+    <div class="cols2">
+      <div class="wstree" id="ws-tree" aria-label="Packet details"></div>
+      <div><div class="wshex" id="ws-hex" aria-label="Packet bytes"></div><div class="pin-card" id="ws-info" aria-live="polite"></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Project and walk one frame from top to bottom: Ethernet, IP, TCP, HTTP. Tap each field and read its meaning aloud.</li>
+    <li>Frame 7 shows Ethernet padding. Frame 1 shows DNS name encoding. Frame 3 shows TCP options.</li>
+    <li>Ask students to find the TTL in frames 3 and 4: 64 from our PC, 56 from the server (8 routers away).</li>
+    <li>Frames 5 and 9 are only 54 bytes: Wireshark sees outgoing frames before the network card pads them. Frame 7 arrived already padded to 60.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-filter" data-label="Filters" data-goal="Display-filter practice on the same capture: green when valid, red when not; example filters to try.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Use it</span></div>
+  <h2>Filter like an analyst</h2>
+  <div class="plain guess" id="g-filt"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Which of these is a valid <b>display</b> filter for web traffic on port 80?</p>
+    <div class="gopts"><button>tcp port 80</button><button data-right="1">tcp.port == 80</button><button>port=80</button><button>http:80</button></div>
+    <div class="gfb">Display filters use field names with dots. Type the others into the bar below to see them go red.</div>
+  </div>
+  <div class="lab"><div class="lab-title"><span class="pill">Try</span> Display filter bar</div>
+  <p class="lab-sub">Type a filter, or tap an example. The bar turns <b>green</b> for a valid filter and <b>red</b> for an error, as in Wireshark. It filters the same nine frames as Stage 5.</p>
+  <div class="dfbar"><label for="df-in" class="dim">Apply a display filter</label><input type="text" id="df-in" placeholder="for example: tcp.flags.syn == 1" autocomplete="off" spellcheck="false"></div>
+  <div class="controls" id="df-ex">
+    <button class="btn alt" type="button" data-f="dns">dns</button>
+    <button class="btn alt" type="button" data-f="tcp.flags.syn == 1">tcp.flags.syn == 1</button>
+    <button class="btn alt" type="button" data-f="tcp.flags.syn == 1 and tcp.flags.ack == 0">only the first SYN</button>
+    <button class="btn alt" type="button" data-f="http.request.method == &quot;GET&quot;">GET requests</button>
+    <button class="btn alt" type="button" data-f="ip.src == 203.0.113.10">from the server</button>
+    <button class="btn alt" type="button" data-f="tcp.len &gt; 0">TCP with data</button>
+    <button class="btn alt" type="button" data-f="frame.len &lt; 61">short frames</button>
+    <button class="btn alt" type="button" data-f="ip.ttl == 56">TTL 56</button>
+    <button class="btn alt" type="button" data-f="tcp port 80">tcp port 80 (wrong kind)</button>
+    <button class="btn alt" type="button" data-f="">clear</button>
+  </div>
+  <div class="msg" id="df-out" aria-live="polite"></div>
+  <div class="tablewrap wslist"><table class="t" id="df-list"></table></div></div>
+  <p class="dim">This page understands a teaching subset of the display-filter language: protocol names, about 40 common fields, == != &gt; &lt; &gt;= &lt;=, contains, and, or, not, brackets, and IP networks like 192.168.1.0/24. Real Wireshark knows thousands of fields.</p>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Give a challenge: "Show only frames from the server that carry data." Answer: <code>ip.src == 203.0.113.10 and tcp.len &gt; 0</code> (frame 8).</li>
+    <li>Then: "Show everything except DNS": <code>!dns</code> or <code>not dns</code>.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-lab" data-label="Capture yourself" data-goal="Step-by-step: install, capture, generate traffic, filter, follow a stream, save; Windows and Linux.">
+  <div class="part-head"><span class="part-num">Stage 7 · 25 min</span><span class="part-tag">Your turn</span></div>
+  <h2>Capture your own traffic</h2>
+  <div class="cols2">
+    <div class="plain"><span class="who">Windows</span><ol>
+      <li>Download Wireshark from wireshark.org and run the installer. Accept the offer to install <b>Npcap</b>.</li>
+      <li>Open Wireshark. The start screen lists interfaces with small live traffic graphs. Double-click the one with traffic (Ethernet or Wi-Fi).</li>
+    </ol></div>
+    <div class="plain"><span class="who">Linux (Ubuntu)</span><ol>
+      <li><code>sudo apt install wireshark</code>. When asked whether non-superusers may capture, choose <b>Yes</b>.</li>
+      <li><code>sudo usermod -aG wireshark $USER</code>, then log out and in. Start Wireshark from the menu and double-click an interface (enp0s3 in a VM).</li>
+    </ol></div>
+  </div>
+  <ol>
+    <li><b>Make readable traffic.</b> Most sites use HTTPS (encrypted). For plain HTTP, on a second lab PC or your VM run <code>python3 -m http.server 8000</code> in any folder, then on your PC browse to <code>http://&lt;that PC's IP&gt;:8000/</code>. Or capture DNS and ping, which are not encrypted: <code>nslookup example.com</code>, <code>ping example.com</code>.</li>
+    <li><b>Stop</b> the capture (red square) after a few seconds of traffic.</li>
+    <li>Type <code>http</code> in the display filter bar and press Enter. Select the GET request.</li>
+    <li>Expand each layer in the details pane. Note the MAC addresses, IP addresses, TTL, ports, sequence and ack numbers.</li>
+    <li>Right-click the GET, <b>Follow, TCP Stream</b>: the whole request and response as text.</li>
+    <li>Find the handshake: filter <code>tcp.flags.syn == 1</code>. You should see SYN and SYN-ACK pairs.</li>
+    <li>Look at <b>Statistics, Conversations</b> and <b>Statistics, Protocol Hierarchy</b>.</li>
+    <li>Save with File, Save As (.pcapng). Attach two screenshots to your record.</li>
+  </ol>
+  <div class="plain"><span class="who">No capture rights in the lab?</span><p>Download this page's capture and open it in Wireshark with File, Open. All nine frames load with correct checksums, so every step above except capturing works.</p>
+    <div class="controls"><button class="btn sig" type="button" id="pcap-dl">Download sample capture (.pcap)</button></div>
+    <p class="dim" id="pcap-msg" aria-live="polite"></p></div>
+  <aside class="tnote"><span class="who">Talking points · 25 min</span><ul>
+    <li>If students cannot install Wireshark, the downloaded pcap still lets them practise filters and Follow TCP Stream.</li>
+    <li>Run python3 -m http.server on the teacher PC and let the whole class browse to it: everyone captures readable HTTP.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Frame arithmetic: header sizes, payload sizes, sequence and ack numbers.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Frame 3 (SYN) is 66 bytes. Account for every byte.</h3>
+    <ol>
+      <li>Ethernet header: <b>14</b> bytes (two MAC addresses and the EtherType).</li>
+      <li>IPv4 header: <b>20</b> bytes (IHL = 5 words).</li>
+      <li>TCP header: the header-length field says 8 words = <b>32</b> bytes: 20 fixed + 12 of options (MSS, SACK permitted, window scale, NOPs).</li>
+      <li><span class="math">14 + 20 + 32 = 66</span>. No data: a SYN carries none.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Frame 8 (HTTP 200 OK) is 200 bytes; its TCP header has no options.</h3>
+    <ol>
+      <li>Headers: <span class="math">14 + 20 + 20 = 54</span> bytes.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Bytes of HTTP (header lines + body)?
+        <div class="ans-in" data-ans="146" data-why="200 − 54 = 146."><input aria-label="Bytes of HTTP (header lines + body)?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-16a">Show a hint</button><div class="hint" id="h-16a">Frame length minus all headers.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Use frames 7 to 9.</h3>
+    <ol>
+      <li class="yours"><span class="tag">IP length</span><br>The IP Total length field of frame 7 (an ACK with no data and no options)?
+        <div class="ans-in" data-ans="40" data-why="20 (IP) + 20 (TCP) = 40. The frame is 60 only because of 6 padding bytes."><input aria-label="The IP Total length field of frame 7 (an ACK with no data an"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-16b">Show a hint</button><div class="hint" id="h-16b">Padding is not part of the IP packet.</div></li>
+      <li class="yours"><span class="tag">Ack</span><br>Server Seq = 1 and frame 8 carried 146 bytes. What Ack does frame 9 send?
+        <div class="ans-in" data-ans="147" data-why="1 + 146 = 147."><input aria-label="Server Seq = 1 and frame 8 carried 146 bytes. What Ack does "><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Window</span><br>Frame 9 shows window field 501 and the client's scale is 128. Real window in bytes?
+        <div class="ans-in" data-ans="64128" data-why="501 × 128 = 64,128 bytes."><input aria-label="Frame 9 shows window field 501 and the client's scale is 128"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>These numbers come straight from the capture in Stage 5. Students can check each one by tapping the field.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 8 min</span><span class="part-tag">Viva questions</span></div>
+  <h2>Questions the examiner may ask</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is Wireshark, and what was it called before?</p><button class="reveal">Answer</button><div class="ans">A free, open-source network protocol analyser (packet capture tool). It was called <b>Ethereal</b> until 2006, when the project was renamed.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Name the three panes of the Wireshark main window.</p><button class="reveal">Answer</button><div class="ans"><b>Packet list</b> (one line per frame), <b>packet details</b> (the protocol tree of the selected frame) and <b>packet bytes</b> (hex and ASCII).</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What is the difference between a capture filter and a display filter?</p><button class="reveal">Answer</button><div class="ans">A <b>capture filter</b> (BPF syntax, such as <code>tcp port 80</code>) decides what is saved at all; it is set before capture. A <b>display filter</b> (Wireshark syntax, such as <code>tcp.port == 80</code>) only hides frames already captured and can be changed at any time.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Write a display filter for all traffic to or from 192.168.1.10.</p><button class="reveal">Answer</button><div class="ans"><code>ip.addr == 192.168.1.10</code></div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Write a display filter for only the first packet of each TCP handshake.</p><button class="reveal">Answer</button><div class="ans"><code>tcp.flags.syn == 1 and tcp.flags.ack == 0</code></div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Describe the TCP three-way handshake as seen in Wireshark.</p><button class="reveal">Answer</button><div class="ans">Client sends SYN (Seq=0). Server replies SYN, ACK (Seq=0, Ack=1). Client sends ACK (Seq=1, Ack=1). Wireshark shows relative sequence numbers starting at 0.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is promiscuous mode?</p><button class="reveal">Answer</button><div class="ans">A network card mode in which it passes every frame it sees to the capture program, not only frames addressed to its own MAC address.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>On a switched network you see only your own traffic. Why?</p><button class="reveal">Answer</button><div class="ans">A switch forwards each frame only to the port of its destination MAC. To see other PCs' traffic you need a port mirror (SPAN), a hub or a network tap.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Why can you read the HTTP request but not an HTTPS one?</p><button class="reveal">Answer</button><div class="ans">HTTPS runs HTTP inside TLS, which encrypts it. Wireshark shows TLS records; the request inside is unreadable without the session keys.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>A frame is 163 bytes and carries an HTTP GET. How many bytes is the HTTP request?</p><button class="reveal">Answer</button><div class="ans"><span class="math">163 − 14 (Ethernet) − 20 (IP) − 20 (TCP) = 109</span> bytes.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>Why does a 54-byte TCP ACK appear as 60 bytes?</p><button class="reveal">Answer</button><div class="ans">Ethernet frames have a minimum size of 64 bytes including the 4-byte FCS, so 60 bytes without it. The sender adds 6 bytes of padding.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>What does "Follow TCP Stream" do?</p><button class="reveal">Answer</button><div class="ans">It collects all the data of one TCP connection, in order, and shows the two directions as one readable conversation (for example the whole HTTP request and response).</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Q3 (two kinds of filter) and Q6 (handshake) are asked almost every time.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Record-book write-up template.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up</h2>
+  <p>Copy this outline into your record book. Fill the blanks from your own lab work, in your own words.</p>
+  <div class="codebar"><span>Record-book template</span><button class="btn alt copybtn" type="button" data-copy="rec-text">Copy template</button></div>
+  <div class="recbook" id="rec-text">Practical 3.16: Packet capture with Ethereal / Wireshark
+Date: ____________    Roll no: ____________
+
+AIM
+To study and demonstrate the internet packet capturing tool Ethereal / Wireshark (Windows / Linux).
+
+REQUIREMENTS
+PC with Wireshark (Npcap on Windows; wireshark group on Linux), network access. Write the versions you used.
+
+THEORY
+1. Packet capture, libpcap / Npcap, promiscuous mode.
+2. The three panes.
+3. Encapsulation and header sizes.
+4. Capture filter (BPF) vs display filter, with examples.
+5. TCP three-way handshake with relative sequence numbers.
+
+PROCEDURE
+1. Select the interface and start capture.
+2. Generate DNS, ping and HTTP traffic.
+3. Stop; apply display filters.
+4. Analyse one DNS query, the handshake and one HTTP GET field by field.
+5. Follow TCP stream; view statistics.
+6. Save the capture.
+
+OBSERVATIONS
+Table: filter used, number of frames shown. For one GET: source and destination MAC, IP, TTL, ports, Seq, Ack, Host header.
+
+RESULT
+Packets were captured and analysed layer by layer with Wireshark, and the TCP handshake and an HTTP request were identified.</div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Accept the sample capture for students whose PCs could not capture, but ask them to say so in the record.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What next" data-goal="Links to theory and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">What next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p15-linux-install/index.html"><span class="tag">Before this</span><b>3.15 Linux installation</b><span>Install Wireshark in that VM.</span></a>
+    <a href="../../../unit-2/lecture-14.html"><span class="tag">Theory · Lecture 14</span><b>The transport layer</b><span>TCP sequence numbers, windows and the handshake you just watched.</span></a>
+    <a href="../../../unit-2/lecture-16.html"><span class="tag">Theory · Lecture 16</span><b>The application layer</b><span>DNS and HTTP messages in full.</span></a>
+    <a href="../p17-packet-tracer/index.html"><span class="tag">Next practical</span><b>3.17 Cisco Packet Tracer</b><span>Build a network and watch packets move in simulation mode.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Wireshark User's Guide (wireshark.org, Documentation).</li>
+    <li>Forouzan, Data Communications and Networking 5e: chapters on the transport layer (TCP) and the application layer (DNS, HTTP).</li>
+  </ul>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>3.17 shows the same ARP, ICMP and TCP events in Packet Tracer's simulation mode.</li>
+  </ul></aside>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

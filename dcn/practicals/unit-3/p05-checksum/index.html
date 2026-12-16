@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.5 · Checksum · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.5: the one's complement checksum used by IP, TCP and UDP. Step-by-step sender and receiver simulator with noise, 8-bit and 16-bit words, a C program with real output, viva questions and a record-book template.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical pages 3.1 to 3.5: byte and bit cells, colour meanings from theme.css */
+.bits.sm .bit{width:26px;height:32px;font-size:.88rem}
+.bit.fl{border-color:var(--w1);color:var(--w1);border-width:2.5px}
+.bit.es{border-color:var(--w2);color:var(--w2);border-width:2.5px}
+.bit.pb{border-color:var(--w3);color:var(--w3);border-width:2.5px}
+.bit.sp{border-style:dashed}
+.bit.cur{outline:3px solid var(--signal);outline-offset:2px}
+.bit.gone{opacity:.4;text-decoration:line-through}
+.bit.no{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.bit.yes{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.brow{margin:10px 0}
+.brow .lb{display:block;font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.phase{display:inline-block;font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--signal);border:1px solid var(--signal);border-radius:999px;padding:2px 10px;margin-top:8px}
+.cl rect{fill:var(--panel);stroke:var(--wbase);stroke-width:1.3}
+.cl text{font-family:var(--mono);font-size:13px;font-weight:700;fill:var(--ink)}
+.cl.fl rect{stroke:var(--w1);stroke-width:2.6}.cl.fl text{fill:var(--w1)}
+.cl.es rect{stroke:var(--w2);stroke-width:2.6}.cl.es text{fill:var(--w2)}
+.cl.pb rect{stroke:var(--w3);stroke-width:2.6}.cl.pb text{fill:var(--w3)}
+.cl.cur rect{stroke:var(--signal);stroke-width:3}
+.cl.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2}.cl.bad text{fill:var(--bad)}
+.cl.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}.cl.good text{fill:var(--ok)}
+.cl.gone{opacity:.45}.cl .strike{stroke:var(--w2);stroke-width:2}
+.cl-note{font-size:10px}.cl-note.bad{fill:var(--bad)}.cl-note.good{fill:var(--ok)}
+.sfig .msgline{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+.rec{font-size:.95rem}
+.rec p{margin:0 0 10px}
+.rec .blank{color:var(--muted)}
+.runlbl{font-family:var(--mono);font-size:.74rem;color:var(--muted);margin:16px 0 -6px}
+.checklist{margin:8px 0 0;padding-left:20px}
+.checklist li{margin-bottom:6px}
+</style>
+<style>
+.bits.xs{gap:2px}
+.bits.xs .bit{width:19px;height:26px;font-size:.76rem;border-radius:5px}
+.bits.xs .bit:nth-child(4n){margin-right:5px}
+.addsum{font-family:var(--mono);font-size:.95rem;line-height:1.5;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:10px 14px;overflow-x:auto;white-space:pre;margin:10px 0}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.5 · Checksum</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.5</div>
+  <h1>Add it all up, send the complement</h1>
+  <p class="lede">Checksum. The sender adds the data words with one's complement addition and sends the complement of the sum. The receiver adds everything, checksum included, and expects all 1s. This is the check inside every IP, TCP and UDP packet.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Write and run a C program for the one's complement checksum (sender and receiver)</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-08.html">Lecture 8: error detection and correction</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record write-up, program printout, output of three runs</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The stages of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve by hand</a></li>
+    <li><a href="#s-code">The program</a></li>
+    <li><a href="#s-output">Check your output</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Story: a total line on a bill; the receiver re-adds. State the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>The total at the bottom of the bill</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.5</span>
+    <span class="who">Meera's accounts, Surat to Ahmedabad</span>
+    <p>Meera's clerk writes a <b>total</b> at the bottom of every bill. At the branch, the accountant adds the items again. If the two totals differ, something on the bill was changed, and the bill goes back.</p>
+    <p>Internet routers do the same with every packet. The sender adds the data in 16-bit pieces and puts a number called the <b>checksum</b> in the header. Each receiver adds everything again.</p>
+    <p class="ask">Why send the complement of the sum instead of the sum? And can the total ever be fooled?</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To write a C program that computes the <b>one's complement checksum</b> of a list of words at the sender, and checks it at the receiver, using 16-bit words (as in IP, TCP and UDP) and 8-bit words (for practice by hand).</p>
+  </div>
+  <div class="plain"><span class="who">What you will submit</span>
+    <ul class="checklist">
+      <li>The record-book write-up (template in Stage 10).</li>
+      <li>A printout of <code>checksum.c</code>.</li>
+      <li>The output of three runs: the 8-bit textbook example, the IPv4 header at the sender, and a damaged header at the receiver.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "How does a shopkeeper check a long bill quickly?" Re-add it. That is a checksum.</li>
+    <li>Link to Practical 3.4: CRC is used by Ethernet in hardware; the checksum is used by IP, TCP and UDP in software.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: six words needed before the scene.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Word</b><span>Tap to flip</span></span><span class="b">A fixed-size piece of the data that is added: <b>16 bits</b> in the Internet checksum, 8 bits in our hand examples.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Carry</b><span>Tap to flip</span></span><span class="b">The extra bit that comes out of the <b>top</b> when a sum needs one bit more than a word holds.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Wrap-around</b><span>Tap to flip</span></span><span class="b">Taking the carry off the top and <b>adding it back at the right</b> (the lowest bit).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>One's complement sum</b><span>Tap to flip</span></span><span class="b">Ordinary binary addition in which every carry is <b>wrapped around</b>, so the result always fits in one word.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Complement</b><span>Tap to flip</span></span><span class="b"><b>Flip every bit</b>: 0 becomes 1 and 1 becomes 0. In hex, each digit d becomes f − d.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Checksum</b><span>Tap to flip</span></span><span class="b">The <b>complement of the one's complement sum</b> of the data, sent along with the data.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Do one carry on the board in decimal first: 7 + 5 on a one-digit display. Then in binary.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: one's complement sum, checksum at sender and receiver, what it misses.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Sum, wrap, complement</h2>
+
+  <div class="defn" id="d-sum" data-term="One's complement sum" data-short="Binary addition where each carry out of the top bit is added back at the right.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">One's complement addition</span><span class="defn-src">Forouzan 5e, ch 10 Error Detection and Correction</span></div>
+    <p class="defn-body">Add two n-bit words as ordinary binary numbers. If the result needs <b>n + 1</b> bits, remove the carry bit from the top and <b>add 1</b> to the lower n bits. This is called <b>wrapping the carry around</b>. The result always fits in n bits.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Add 10110011 and 10101011 in one's complement.</p><button class="reveal">Show answer</button><div class="ans">Plain sum 101011110 (9 bits). Drop the carry and add 1: 01011110 + 1 = <b>01011111</b>.</div></div>
+      <div class="check"><p class="q">2. 16-bit: ffff + 0001?</p><button class="reveal">Show answer</button><div class="ans">Plain sum 1 0000. Wrap the carry: 0000 + 1 = <b>0001</b>.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-cks" data-term="Checksum" data-short="Sender sends the complement of the one's complement sum; receiver's sum of everything must be all 1s.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Internet checksum</span><span class="defn-src">Forouzan 5e, ch 10 · RFC 1071</span></div>
+    <p class="defn-body"><b>Sender:</b> divide the data into 16-bit words, set the checksum field to 0, add all words with one's complement addition, and send the <b>complement</b> of the sum as the checksum. <b>Receiver:</b> add all the words <b>and the checksum</b> the same way. If the sum is <b>all 1s</b> (its complement is 0), no error is detected; otherwise the data is discarded.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. The sender's sum is 10111001. What is the checksum?</p><button class="reveal">Show answer</button><div class="ans">Flip every bit: <b>01000110</b>.</div></div>
+      <div class="check"><p class="q">2. Why does the receiver's sum come to all 1s when nothing changed?</p><button class="reveal">Show answer</button><div class="ans">It adds the data sum S and the checksum, which is the complement of S. A number plus its complement has a 1 in every place: <b>11111111</b>, with no carry.</div></div>
+    </div>
+  </div>
+
+  <div class="plain guess" id="g-theory"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A sender sends four 16-bit words and their checksum. On the way, words 2 and 3 swap places. Does the receiver notice?</p>
+    <div class="gopts"><button>Yes, the sum changes</button><button data-right="1">No, the sum is the same</button></div>
+    <div class="gfb">Addition does not care about order: a + b = b + a. The checksum <b>cannot detect reordered words</b>. CRC can.</div>
+  </div>
+
+  <div class="defn" id="d-limit" data-term="Checksum limits" data-short="Misses reordered words and errors that cancel in the sum; catches every single-bit error.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">What the checksum catches and misses</span><span class="defn-src">Forouzan 5e, ch 10 · Tanenbaum, ch 3</span></div>
+    <p class="defn-body">A one's complement checksum detects <b>every single-bit error</b> and most bursts. It <b>misses</b> errors that leave the sum unchanged: words in a different order, or one word going up by some amount while another goes down by the same amount (for example a 0 to 1 flip and a 1 to 0 flip in the same bit position of two words).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Bit worth 4 flips 0 to 1 in word 1, and bit worth 4 flips 1 to 0 in the checksum. Detected?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Word 1 gains 4 and the checksum loses 4, so the receiver's sum is unchanged: still all 1s.</div></div>
+      <div class="check"><p class="q">2. Why do IP, TCP and UDP still use it?</p><button class="reveal">Show answer</button><div class="ans">It is <b>cheap in software</b>: a few additions per word, on any processor. The link layer below already runs a strong CRC in hardware.</div></div>
+    </div>
+  </div>
+
+  <h3>Checksum or CRC?</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th></th><th>Checksum</th><th>CRC</th></tr></thead>
+    <tbody>
+      <tr><td>Operation</td><td>One's complement addition</td><td>Modulo-2 (XOR) division</td></tr>
+      <tr><td>Where</td><td>IPv4 header, TCP, UDP, ICMP (software)</td><td>Ethernet, Wi-Fi, HDLC (hardware)</td></tr>
+      <tr><td>Reordered words</td><td>Missed</td><td>Detected</td></tr>
+      <tr><td>Bursts</td><td>Most detected</td><td>All bursts up to r bits detected</td></tr>
+      <tr><td>Cost</td><td>Very low, easy in software</td><td>Shift registers in hardware</td></tr>
+    </tbody>
+  </table></div>
+  <p>For 16-bit words, the order of adding and wrapping does not matter: you may add all words first and fold the carries in at the end (add the bits above 16 back to the lower 16, repeat until nothing is left). The C program wraps after each word, which is easier to follow by hand.</p>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The checksum is the <b>complement</b> of the sum, not the sum itself.</li>
+    <li>The receiver adds the checksum too, and expects <b>all 1s</b>, not 0. (Its complement is 0.)</li>
+    <li>Do not forget the wrap-around: a 9-bit or 17-bit result is never the answer.</li>
+  </ol></div>
+
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Ask why the sender sends the complement: so the receiver only has to check for one fixed pattern (all 1s), instead of comparing two numbers.</li>
+    <li>Do the guess card as a show of hands, then write a + b = b + a on the board.</li>
+    <li>Mention that IPv6 has no header checksum; it relies on the link layer and on TCP and UDP.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. SCROLL SCENE -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: 8-bit textbook example, sender, receiver, one flip detected, swap missed.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Three words, one checksum</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+
+  <div class="scrolly" id="ck-scrolly">
+    <figure class="sfig" aria-label="One's complement addition of three 8-bit words">
+      <svg id="ck-svg" viewBox="0 0 360 190" role="img" aria-label="Rows of bit boxes being added, with the carry and the checksum marked"></svg>
+      <div class="wkey" id="ck-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ck-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The data</span>
+        <p>Three 8-bit words: <b>10110011, 10101011, 01011010</b>. The sender will add them.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Add two words</span>
+        <p>10110011 + 10101011 = <b>101011110</b>. That is 9 bits. The leftmost 1 is a carry out of the top (orange).</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Wrap it around</span>
+        <p>Drop the carry from the left and add it back at the right: 01011110 + 1 = <b>01011111</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Add the third</span>
+        <p>01011111 + 01011010 = <b>10111001</b>. No carry this time. This is the sum of the data.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-cks"><span class="k">Guess first</span>
+        <p>The checksum is the complement of 10111001. Which is it?</p>
+        <div class="gopts"><button>10111001</button><button data-right="1">01000110</button><button>11111111</button></div>
+        <div class="gfb">Flip every bit of 10111001. Scroll on to check.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Send all four</span>
+        <p>The three data words and the checksum <b>01000110</b> (purple) go on the wire.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Receiver</span>
+        <p>The receiver adds all four words. Data sum 10111001 + checksum 01000110 = <b>11111111</b>. All 1s: accepted.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-flip"><span class="k">Guess first</span>
+        <p>Noise flips one bit of word 1: 10110011 becomes 10110111. Will the receiver still get all 1s?</p>
+        <div class="gopts"><button>Yes</button><button data-right="1">No</button></div>
+        <div class="gfb">Word 1 grew by 4, so the sum cannot be all 1s any more. Scroll on.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Caught</span>
+        <p>11111111 + 4 needs a wrap: 1 00000011, then 00000011 + 1 = <b>00000100</b>. Not all 1s: error detected.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">The limit</span>
+        <p>Now words 1 and 2 arrive in the wrong order. The sum is the same, <b>11111111</b>, so the receiver accepts wrong data. Order is invisible to a sum.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>At "Add two words", ask the class to do the column addition on paper before scrolling.</li>
+    <li>At the end, ask for another error that would be missed (a +4 in one word and a −4 in another).</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Simulator: 8-bit, 16-bit or text; step the sender, flip bits or swap words, step the receiver.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Simulator</span></div>
+  <h2>Add, complement, check</h2>
+
+  <div class="plain guess" id="g-sim"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>16-bit words <b>ffff</b> and <b>0001</b>. What is the checksum?</p>
+    <div class="gopts"><button>0000</button><button data-right="1">fffe</button><button>ffff</button></div>
+    <div class="gfb">ffff + 0001 = 1 0000; wrap gives 0001; the complement is fffe. Pick the "ffff 0001" example below to watch it.</div>
+  </div>
+
+  <div class="lab" id="lab-sim">
+    <div class="lab-title"><span class="pill">Step through</span> Sender, wire, receiver</div>
+    <p class="lab-sub">Choose a word size, type words or pick an example, and press <b>Next</b>. On the wire, <b>tap bits to flip them</b> or swap two words, then step through the receiver.</p>
+    <div class="row">
+      <div class="field"><label>Words</label><div class="seg" id="sim-mode"><button data-v="8">8-bit binary</button><button data-v="16">16-bit hex</button><button data-v="text">Text</button></div></div>
+      <div class="field" style="flex:1 1 180px"><label for="sim-preset">Examples</label>
+        <select id="sim-preset">
+          <option value="">Choose an example</option>
+          <option value="0">8-bit: textbook, 3 words</option>
+          <option value="1">8-bit: 11001100 10101010 11110000</option>
+          <option value="2">8-bit: 11111111 00000001</option>
+          <option value="3">16-bit: an IPv4 header</option>
+          <option value="4">16-bit: ffff 0001</option>
+          <option value="5">Text: Silk saree</option>
+        </select></div>
+    </div>
+    <div class="field"><label for="sim-data" id="sim-hint">Words of 8 binary digits, separated by spaces (up to 6)</label><input type="text" id="sim-data" value="10110011 10101011 01011010" autocomplete="off" spellcheck="false"></div>
+    <div class="msg bad" id="sim-err" style="display:none"></div>
+    <span class="phase" id="sim-phase">Sender: adding</span>
+    <div id="sim-words" aria-live="polite"></div>
+    <div class="brow" id="sim-sum"></div>
+    <div class="wkey"><span><i style="--c:var(--w3)"></i>Purple: checksum</span><span><i style="--c:var(--w2)"></i>Orange: carry out of the top</span><span><i style="--c:var(--signal)"></i>Outline: word being added</span><span><i style="--c:var(--bad)"></i>Red: flipped by noise, or an error</span><span><i style="--c:var(--ok)"></i>Green: all 1s, accepted correctly</span></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div class="msg" id="sim-verdict" style="display:none"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn alt" type="button" id="sim-swap">Swap words 1 and 2</button>
+      <button class="btn alt" type="button" id="sim-clear">Remove all noise</button>
+    </div>
+    <dl class="readout">
+      <div><dt>Data words</dt><dd id="ro-w">3</dd></div>
+      <div><dt>Sender sum</dt><dd id="ro-s">?</dd></div>
+      <div><dt>Checksum</dt><dd id="ro-c">?</dd></div>
+      <div><dt>Receiver sum</dt><dd id="ro-r">?</dd></div>
+      <div><dt>Noise</dt><dd id="ro-n">0</dd></div>
+    </dl>
+  </div>
+
+  <div class="plain"><span class="who">Try these</span>
+    <ul class="checklist">
+      <li>Flip any one bit: always detected.</li>
+      <li>Swap words 1 and 2: never detected.</li>
+      <li>Textbook example: flip the 3rd bit from the right of word 1 (0 to 1) and of the checksum (1 to 0). Missed.</li>
+      <li>Pick the IPv4 header and check that the checksum is b861.</li>
+    </ul>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Challenge: "Find two flips that are missed." The trick is the same bit position, one 0 to 1 and one 1 to 0.</li>
+    <li>Text mode shows how real data becomes 16-bit words: two ASCII characters per word.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE BY HAND -->
+<section class="part tp" id="s-solve" data-label="Solve by hand" data-goal="Watch one, finish one, do one: 8-bit sender and receiver.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Find the checksum of 10110011, 10101011, 01011010.</h3>
+    <ol>
+      <li>10110011 + 10101011 = 101011110: 9 bits, so there is a carry.</li>
+      <li>Wrap it: 01011110 + 1 = 01011111.</li>
+      <li>01011111 + 01011010 = 10111001: no carry. Sum = 10111001.</li>
+      <li>Complement: checksum = <code>01000110</code>. Check: 10111001 + 01000110 = 11111111.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Find the checksum of 11001100, 10101010, 11110000.</h3>
+    <ol>
+      <li>11001100 + 10101010 = 101110110: a carry.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Wrap it. Sum so far (8 bits)?
+        <div class="ans-in" data-ans="01110111" data-why="01110110 + 1 = 01110111."><input inputmode="numeric" aria-label="Sum after wrap" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Add 11110000 and wrap again. Final sum?
+        <div class="ans-in" data-ans="01101000" data-why="01110111 + 11110000 = 101100111; wrap: 01100111 + 1 = 01101000."><input inputmode="numeric" aria-label="Final sum" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Checksum?
+        <div class="ans-in" data-ans="10010111" data-why="Flip every bit of 01101000."><input inputmode="numeric" aria-label="Checksum" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Complement: every 0 becomes 1 and every 1 becomes 0.</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>The receiver gets 11001101, 10101010, 11110000, 10010111.</h3>
+    <p>These are the words of Example 2 with its checksum, but the first word has changed by one bit.</p>
+    <ol>
+      <li class="yours"><span class="tag">Receiver</span><br>Sum of all four words (8 bits)?
+        <div class="ans-in" data-ans="00000001" data-why="Word 1 is 1 more, so the data sum is 01101001. Add 10010111: 100000000; wrap: 00000000 + 1 = 00000001."><input inputmode="numeric" aria-label="Receiver sum" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3a">Show a hint</button><div class="hint" id="h-3a">Word 1 is one more than before, so the data sum is 01101000 + 1. Then add the checksum.</div></li>
+      <li class="yours"><span class="tag">Receiver</span><br>Accept the data? (yes or no)
+        <div class="ans-in" data-ans="no|reject|discard" data-why="The sum is not all 1s, so an error is detected."><input aria-label="Accept or not" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Example 3 shows a trap: the sum is 00000001, very close to 00000000. Only all 1s means accept.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-code" data-label="The program" data-goal="Algorithm, full C source, compile and run; outputs from real runs.">
+  <div class="part-head"><span class="part-num">Stage 7 · 35 min</span><span class="part-tag">The program</span></div>
+  <h2>Algorithm and C program</h2>
+
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Read the data words (16-bit hex, or 8-bit binary with <code>-8</code>).</li>
+    <li>Set sum = 0, mask = 2<sup>n</sup> − 1 (ffff for 16 bits, 11111111 for 8 bits).</li>
+    <li>For each word: raw = sum + word. If raw &gt; mask, a carry came out: sum = (raw AND mask) + 1. Otherwise sum = raw.</li>
+    <li>Checksum = NOT sum AND mask (the complement). Send the words and the checksum.</li>
+    <li><b>Receiver:</b> add all the received words, checksum included, in the same way.</li>
+    <li>If the sum equals the mask (all 1s), no error is detected. Otherwise report an error and discard the data.</li>
+  </ol>
+  <p>The C operators: <code>&amp;</code> is bitwise AND, <code>~</code> is bitwise NOT. <code>~sum &amp; mask</code> flips the bits and keeps only the lower n.</p>
+
+  <div class="codebar"><span>checksum.c</span><span><a href="checksum.c" download>Download</a> · <button class="btn alt" type="button" data-copy="src" style="min-height:34px;padding:4px 12px">Copy</button></span></div>
+  <pre class="code" id="src"><code><span class="c">/*
+ * Practical 3.5 (Unit 3): Checksum (one's complement, as in IP, TCP, UDP)
+ * Course: PG-C-DSC-422 Data Communication and Networking
+ *
+ * Sender  : add all the words with one's complement addition: a carry out
+ *           of the top bit is wrapped around and added back at the right.
+ *           The checksum is the complement of the sum (flip every bit).
+ * Receiver: add all the words AND the checksum the same way. A sum of all
+ *           1s (complement 0) means no error was detected.
+ *
+ * Words are 16 bits (the Internet checksum, RFC 1071) written in hex,
+ * or 8 bits written in binary for practice by hand.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 checksum.c -o checksum
+ * Run     : ./checksum                         (asks for 16-bit hex words)
+ *           ./checksum 4500 0073 0000 4000 4011 0000 c0a8 0001 c0a8 00c7
+ *           ./checksum -r 4500 0073 0000 4000 4011 b861 c0a8 0001 c0a8 00c7
+ *           ./checksum -t "Silk saree"         (text: 2 characters per word)
+ *           ./checksum -8 10110011 10101011 01011010
+ *           ./checksum -8r 10110011 10101011 01011010 01000110
+ */</span>
+<span class="k">#include &lt;stdio.h&gt;</span>
+<span class="k">#include &lt;stdlib.h&gt;</span>
+<span class="k">#include &lt;string.h&gt;</span>
+
+<span class="k">#define MAXW 64</span>
+
+<span class="k">int</span> bits = <span class="n">16</span>;                 <span class="c">/* word size: 16 or 8 */</span>
+
+<span class="c">/* Print a word in hex (16-bit) or binary (8-bit). Width grows by one
+   digit when the value has a carry bit. */</span>
+<span class="k">void</span> show(<span class="k">unsigned</span> v, <span class="k">int</span> carry_digit)
+{
+    <span class="k">int</span> i;
+    <span class="k">if</span> (bits == <span class="n">16</span>) {
+        printf(carry_digit ? <span class="s">"%05x"</span> : <span class="s">"%04x"</span>, v);
+    } <span class="k">else</span> {
+        <span class="k">for</span> (i = bits - <span class="n">1</span> + carry_digit; i &gt;= <span class="n">0</span>; i--)
+            putchar((v &gt;&gt; i) &amp; <span class="n">1</span> ? <span class="s">'1'</span> : <span class="s">'0'</span>);
+    }
+}
+
+<span class="c">/* One's complement addition of all words, printing every step. */</span>
+<span class="k">unsigned</span> ones_sum(<span class="k">const</span> <span class="k">unsigned</span> *w, <span class="k">int</span> n)
+{
+    <span class="k">unsigned</span> mask = (<span class="n">1u</span> &lt;&lt; bits) - <span class="n">1</span>, sum = <span class="n">0</span>;
+    <span class="k">int</span> i;
+
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; n; i++) {
+        <span class="k">unsigned</span> raw = sum + w[i];
+        printf(<span class="s">"  + "</span>);
+        show(w[i], <span class="n">0</span>);
+        <span class="k">if</span> (raw &gt; mask) {                      <span class="c">/* a carry came out of the top */</span>
+            sum = (raw &amp; mask) + <span class="n">1</span>;            <span class="c">/* wrap it around */</span>
+            printf(<span class="s">"   = "</span>);
+            show(raw, <span class="n">1</span>);
+            printf(<span class="s">"  carry 1, wrap it:  sum = "</span>);
+        } <span class="k">else</span> {
+            sum = raw;
+            printf(<span class="s">"   sum = "</span>);
+        }
+        show(sum, <span class="n">0</span>);
+        printf(<span class="s">"\n"</span>);
+    }
+    <span class="k">return</span> sum;
+}
+
+<span class="c">/* Read a word: hex for 16-bit, binary for 8-bit. Returns 0 if invalid. */</span>
+<span class="k">int</span> parse(<span class="k">const</span> <span class="k">char</span> *s, <span class="k">unsigned</span> *out)
+{
+    <span class="k">char</span> *end;
+    <span class="k">unsigned</span> <span class="k">long</span> v;
+    <span class="k">size_t</span> len = strlen(s);
+
+    <span class="k">if</span> (len == <span class="n">0</span>)
+        <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (bits == <span class="n">8</span>) {
+        <span class="k">if</span> (len != <span class="n">8</span> || strspn(s, <span class="s">"01"</span>) != len)
+            <span class="k">return</span> <span class="n">0</span>;
+        v = strtoul(s, &amp;end, <span class="n">2</span>);
+    } <span class="k">else</span> {
+        <span class="k">if</span> (len &gt; <span class="n">4</span> || strspn(s, <span class="s">"0123456789abcdefABCDEF"</span>) != len)
+            <span class="k">return</span> <span class="n">0</span>;
+        v = strtoul(s, &amp;end, <span class="n">16</span>);
+    }
+    *out = (<span class="k">unsigned</span>)v;
+    <span class="k">return</span> <span class="n">1</span>;
+}
+
+<span class="k">int</span> main(<span class="k">int</span> argc, <span class="k">char</span> *argv[])
+{
+    <span class="k">unsigned</span> w[MAXW + <span class="n">1</span>], mask, sum, cks;
+    <span class="k">int</span> n = <span class="n">0</span>, i, first = <span class="n">1</span>, receiver = <span class="n">0</span>;
+    <span class="k">char</span> text[<span class="n">2</span> * MAXW + <span class="n">1</span>];
+
+    <span class="k">if</span> (argc &gt;= <span class="n">2</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"-8"</span>) == <span class="n">0</span>)  { bits = <span class="n">8</span>; first = <span class="n">2</span>; }
+    <span class="k">if</span> (argc &gt;= <span class="n">2</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"-8r"</span>) == <span class="n">0</span>) { bits = <span class="n">8</span>; first = <span class="n">2</span>; receiver = <span class="n">1</span>; }
+    <span class="k">if</span> (argc &gt;= <span class="n">2</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"-r"</span>) == <span class="n">0</span>)  { first = <span class="n">2</span>; receiver = <span class="n">1</span>; }
+    mask = (<span class="n">1u</span> &lt;&lt; bits) - <span class="n">1</span>;
+
+    <span class="k">if</span> (argc &gt;= <span class="n">3</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"-t"</span>) == <span class="n">0</span>) {
+        <span class="c">/* text: two characters make one 16-bit word; pad an odd byte with 0 */</span>
+        strncpy(text, argv[<span class="n">2</span>], <span class="n">2</span> * MAXW);
+        text[<span class="n">2</span> * MAXW] = <span class="s">'\0'</span>;
+        <span class="k">for</span> (i = <span class="n">0</span>; text[i] != <span class="s">'\0'</span>; i += <span class="n">2</span>) {
+            <span class="k">unsigned</span> hi = (<span class="k">unsigned</span> <span class="k">char</span>)text[i];
+            <span class="k">unsigned</span> lo = text[i + <span class="n">1</span>] ? (<span class="k">unsigned</span> <span class="k">char</span>)text[i + <span class="n">1</span>] : <span class="n">0</span>;
+            w[n++] = (hi &lt;&lt; <span class="n">8</span>) | lo;
+            <span class="k">if</span> (!text[i + <span class="n">1</span>])
+                <span class="k">break</span>;
+        }
+        printf(<span class="s">"Text            : %s\n"</span>, text);
+    } <span class="k">else</span> <span class="k">if</span> (argc &gt; first) {
+        <span class="k">for</span> (i = first; i &lt; argc &amp;&amp; n &lt; MAXW; i++) {
+            <span class="k">if</span> (!parse(argv[i], &amp;w[n])) {
+                printf(<span class="s">"Invalid word \"%s\": use %s.\n"</span>, argv[i],
+                       bits == <span class="n">8</span> ? <span class="s">"8 binary digits"</span> : <span class="s">"1 to 4 hex digits"</span>);
+                <span class="k">return</span> <span class="n">1</span>;
+            }
+            n++;
+        }
+    } <span class="k">else</span> {
+        <span class="k">char</span> buf[<span class="n">16</span>];
+        printf(<span class="s">"How many %d-bit words (1 to %d)? "</span>, bits, MAXW);
+        <span class="k">if</span> (scanf(<span class="s">"%d"</span>, &amp;n) != <span class="n">1</span> || n &lt; <span class="n">1</span> || n &gt; MAXW)
+            <span class="k">return</span> <span class="n">1</span>;
+        <span class="k">for</span> (i = <span class="n">0</span>; i &lt; n; i++) {
+            printf(<span class="s">"Word %d in %s: "</span>, i + <span class="n">1</span>, bits == <span class="n">8</span> ? <span class="s">"binary"</span> : <span class="s">"hex"</span>);
+            <span class="k">if</span> (scanf(<span class="s">"%15s"</span>, buf) != <span class="n">1</span> || !parse(buf, &amp;w[i])) {
+                printf(<span class="s">"Use %s.\n"</span>, bits == <span class="n">8</span> ? <span class="s">"8 binary digits"</span> : <span class="s">"1 to 4 hex digits"</span>);
+                <span class="k">return</span> <span class="n">1</span>;
+            }
+        }
+    }
+    <span class="k">if</span> (n == <span class="n">0</span>) {
+        printf(<span class="s">"No words to add.\n"</span>);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+
+    printf(bits == <span class="n">16</span> ? <span class="s">"Words (16-bit)  :"</span> : <span class="s">"Words (8-bit)   :"</span>);
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; n; i++) {
+        putchar(<span class="s">' '</span>);
+        show(w[i], <span class="n">0</span>);
+    }
+    printf(<span class="s">"\n"</span>);
+
+    <span class="k">if</span> (receiver) {
+        printf(<span class="s">"\n--- RECEIVER: add every word, checksum included ---\n"</span>);
+        sum = ones_sum(w, n);
+        printf(<span class="s">"Sum             : "</span>);
+        show(sum, <span class="n">0</span>);
+        printf(<span class="s">"\nComplement      : "</span>);
+        show(~sum &amp; mask, <span class="n">0</span>);
+        <span class="k">if</span> (sum == mask)
+            printf(<span class="s">"\nResult          : Sum is all 1s (complement is 0). No error detected.\n"</span>);
+        <span class="k">else</span>
+            printf(<span class="s">"\nResult          : Sum is not all 1s. Error detected, data discarded.\n"</span>);
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    printf(<span class="s">"\n--- SENDER ---\n"</span>);
+    sum = ones_sum(w, n);
+    cks = ~sum &amp; mask;
+    printf(<span class="s">"Sum             : "</span>);
+    show(sum, <span class="n">0</span>);
+    printf(<span class="s">"\nChecksum        : "</span>);
+    show(cks, <span class="n">0</span>);
+    printf(<span class="s">"  (complement of the sum)\n"</span>);
+
+    printf(<span class="s">"\n--- RECEIVER (nothing changed on the way) ---\n"</span>);
+    w[n] = cks;
+    sum = ones_sum(w, n + <span class="n">1</span>);
+    printf(<span class="s">"Sum             : "</span>);
+    show(sum, <span class="n">0</span>);
+    printf(<span class="s">"\nResult          : %s\n"</span>, sum == mask
+           ? <span class="s">"Sum is all 1s (complement is 0). No error detected."</span>
+           : <span class="s">"Sum is not all 1s. Error detected."</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre>
+
+  <h3>Compile and run</h3>
+<pre class="code"><code>gcc -Wall -Wextra -std=c99 checksum.c -o checksum
+./checksum -8 10110011 10101011 01011010
+./checksum 4500 0073 0000 4000 4011 0000 c0a8 0001 c0a8 00c7
+./checksum -r 4500 0073 0000 4000 4011 b861 c0a8 0001 c0a8 00c8
+./checksum -t "Silk saree"</code></pre>
+  <p class="dim"><code>-8</code> uses 8-bit binary words, <code>-r</code> and <code>-8r</code> run the receiver only (give the checksum among the words), <code>-t</code> turns text into 16-bit words. Run with no arguments to type the words.</p>
+
+  <h3>Real output</h3>
+  <p class="runlbl">Run 1: the 8-bit textbook example (sender, then receiver)</p>
+<pre class="code"><code><span class="c">$ ./checksum -8 10110011 10101011 01011010</span>
+Words (8-bit)   : 10110011 10101011 01011010
+
+--- SENDER ---
+  + 10110011   sum = 10110011
+  + 10101011   = 101011110  carry 1, wrap it:  sum = 01011111
+  + 01011010   sum = 10111001
+Sum             : 10111001
+Checksum        : 01000110  (complement of the sum)
+
+--- RECEIVER (nothing changed on the way) ---
+  + 10110011   sum = 10110011
+  + 10101011   = 101011110  carry 1, wrap it:  sum = 01011111
+  + 01011010   sum = 10111001
+  + 01000110   sum = 11111111
+Sum             : 11111111
+Result          : Sum is all 1s (complement is 0). No error detected.</code></pre>
+  <p class="runlbl">Run 2: an IPv4 header, checksum field set to 0000</p>
+<pre class="code"><code><span class="c">$ ./checksum 4500 0073 0000 4000 4011 0000 c0a8 0001 c0a8 00c7</span>
+Words (16-bit)  : 4500 0073 0000 4000 4011 0000 c0a8 0001 c0a8 00c7
+
+--- SENDER ---
+  + 4500   sum = 4500
+  + 0073   sum = 4573
+  + 0000   sum = 4573
+  + 4000   sum = 8573
+  + 4011   sum = c584
+  + 0000   sum = c584
+  + c0a8   = 1862c  carry 1, wrap it:  sum = 862d
+  + 0001   sum = 862e
+  + c0a8   = 146d6  carry 1, wrap it:  sum = 46d7
+  + 00c7   sum = 479e
+Sum             : 479e
+Checksum        : b861  (complement of the sum)
+
+--- RECEIVER (nothing changed on the way) ---
+  + 4500   sum = 4500
+  + 0073   sum = 4573
+  + 0000   sum = 4573
+  + 4000   sum = 8573
+  + 4011   sum = c584
+  + 0000   sum = c584
+  + c0a8   = 1862c  carry 1, wrap it:  sum = 862d
+  + 0001   sum = 862e
+  + c0a8   = 146d6  carry 1, wrap it:  sum = 46d7
+  + 00c7   sum = 479e
+  + b861   sum = ffff
+Sum             : ffff
+Result          : Sum is all 1s (complement is 0). No error detected.</code></pre>
+  <p class="runlbl">Run 3: receiver only; the last word changed from 00c7 to 00c8</p>
+<pre class="code"><code><span class="c">$ ./checksum -r 4500 0073 0000 4000 4011 b861 c0a8 0001 c0a8 00c8</span>
+Words (16-bit)  : 4500 0073 0000 4000 4011 b861 c0a8 0001 c0a8 00c8
+
+--- RECEIVER: add every word, checksum included ---
+  + 4500   sum = 4500
+  + 0073   sum = 4573
+  + 0000   sum = 4573
+  + 4000   sum = 8573
+  + 4011   sum = c584
+  + b861   = 17de5  carry 1, wrap it:  sum = 7de6
+  + c0a8   = 13e8e  carry 1, wrap it:  sum = 3e8f
+  + 0001   sum = 3e90
+  + c0a8   sum = ff38
+  + 00c8   = 10000  carry 1, wrap it:  sum = 0001
+Sum             : 0001
+Complement      : fffe
+Result          : Sum is not all 1s. Error detected, data discarded.</code></pre>
+  <p class="runlbl">Run 4: receiver only; the header arrived unchanged</p>
+<pre class="code"><code><span class="c">$ ./checksum -r 4500 0073 0000 4000 4011 b861 c0a8 0001 c0a8 00c7</span>
+Words (16-bit)  : 4500 0073 0000 4000 4011 b861 c0a8 0001 c0a8 00c7
+
+--- RECEIVER: add every word, checksum included ---
+  + 4500   sum = 4500
+  + 0073   sum = 4573
+  + 0000   sum = 4573
+  + 4000   sum = 8573
+  + 4011   sum = c584
+  + b861   = 17de5  carry 1, wrap it:  sum = 7de6
+  + c0a8   = 13e8e  carry 1, wrap it:  sum = 3e8f
+  + 0001   sum = 3e90
+  + c0a8   sum = ff38
+  + 00c7   sum = ffff
+Sum             : ffff
+Complement      : 0000
+Result          : Sum is all 1s (complement is 0). No error detected.</code></pre>
+  <p class="runlbl">Run 5: text, two characters per 16-bit word</p>
+<pre class="code"><code><span class="c">$ ./checksum -t "Silk saree"</span>
+Text            : Silk saree
+Words (16-bit)  : 5369 6c6b 2073 6172 6565
+
+--- SENDER ---
+  + 5369   sum = 5369
+  + 6c6b   sum = bfd4
+  + 2073   sum = e047
+  + 6172   = 141b9  carry 1, wrap it:  sum = 41ba
+  + 6565   sum = a71f
+Sum             : a71f
+Checksum        : 58e0  (complement of the sum)
+
+--- RECEIVER (nothing changed on the way) ---
+  + 5369   sum = 5369
+  + 6c6b   sum = bfd4
+  + 2073   sum = e047
+  + 6172   = 141b9  carry 1, wrap it:  sum = 41ba
+  + 6565   sum = a71f
+  + 58e0   sum = ffff
+Sum             : ffff
+Result          : Sum is all 1s (complement is 0). No error detected.</code></pre>
+
+  <div class="plain"><span class="who">About the IPv4 header</span><p>The ten words in run 2 are a real IPv4 header (version 4, length 0x73 = 115 bytes, protocol 0x11 = UDP, from 192.168.0.1 to 192.168.0.199). Word 6 is the checksum field, set to 0000 while the sender adds. The sender then puts <b>b861</b> there. In run 3 the last byte of the destination address changed from c7 to c8, and the receiver's sum is 0001 instead of ffff.</p></div>
+
+  <aside class="tnote"><span class="who">Talking points · 35 min</span><ul>
+    <li>Show the line <code>sum = (raw &amp; mask) + 1;</code>: that one line is the wrap-around.</li>
+    <li>Fast students: add a <code>-f</code> mode that adds all words first and folds the carries at the end, and check that the checksum is the same.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Check your output" data-goal="Test table and checklist to verify a student's program.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to know your program is right</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Input</th><th>Sum</th><th>Checksum or result</th></tr></thead>
+    <tbody>
+      <tr><td>-8 10110011 10101011 01011010</td><td>10111001</td><td>01000110</td></tr>
+      <tr><td>-8 11001100 10101010 11110000</td><td>01101000</td><td>10010111</td></tr>
+      <tr><td>-8 11111111 00000001</td><td>00000001</td><td>11111110</td></tr>
+      <tr><td>4500 0073 0000 4000 4011 0000 c0a8 0001 c0a8 00c7</td><td>479e</td><td>b861</td></tr>
+      <tr><td>ffff 0001</td><td>0001</td><td>fffe</td></tr>
+      <tr><td>-t "Silk saree"</td><td>a71f</td><td>58e0</td></tr>
+      <tr><td>-r (header with b861, last word 00c8)</td><td>0001</td><td>Error detected</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="checklist">
+    <li>The sender's own receiver check always ends in all 1s (ffff or 11111111).</li>
+    <li>No printed sum is ever wider than one word after "wrap it".</li>
+    <li>Changing any one digit of a word in a <code>-r</code> run gives "Error detected".</li>
+  </ul>
+  <div class="trap"><span class="who">Common lab mistakes</span><ol>
+    <li>Printing <code>~sum</code> without <code>&amp; mask</code>: on a 32-bit int you get ffffb861 instead of b861.</li>
+    <li>Adding all words and wrapping only once at the end, when the carry itself can make a new carry (repeat the fold until nothing is left).</li>
+    <li>Reading hex with <code>%d</code>. Use <code>%x</code> or <code>strtoul(s, NULL, 16)</code>.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Check the IPv4 row on each screen: b861 is easy to see at a glance.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Questions the examiner asks</h2>
+  <p class="dim">Say your answer aloud first, then open the model answer.</p>
+  <div class="exam">
+<div class="eq"><span class="mk">Viva 1</span><p>What is a checksum?</p><button class="reveal">Show answer</button><div class="ans">A redundant value sent with the data, computed from the data. In the Internet checksum it is the <b>complement of the one's complement sum</b> of the data words.</div></div>
+<div class="eq"><span class="mk">Viva 2</span><p>What is one's complement addition?</p><button class="reveal">Show answer</button><div class="ans">Binary addition in which a <b>carry out of the top bit is wrapped around</b>: it is removed and added back at the right. The result always fits in one word.</div></div>
+<div class="eq"><span class="mk">Viva 3</span><p>Find the checksum of 10110011, 10101011 and 01011010.</p><button class="reveal">Show answer</button><div class="ans">Sum with wrap-around: 10111001. Complement: <b>01000110</b>.</div></div>
+<div class="eq"><span class="mk">Viva 4</span><p>How does the receiver check the data?</p><button class="reveal">Show answer</button><div class="ans">It adds all the words <b>and the checksum</b> with one's complement addition. If the sum is <b>all 1s</b> (complement 0) it accepts the data; otherwise it discards it.</div></div>
+<div class="eq"><span class="mk">Viva 5</span><p>Why does the sender send the complement of the sum and not the sum?</p><button class="reveal">Show answer</button><div class="ans">So that the receiver can simply add everything and compare with one fixed pattern, <b>all 1s</b>. A number plus its complement is always all 1s.</div></div>
+<div class="eq"><span class="mk">Viva 6</span><p>What word size does the Internet checksum use, and where is it used?</p><button class="reveal">Show answer</button><div class="ans"><b>16-bit</b> words. It is used in the IPv4 header, TCP, UDP and ICMP. IPv6 has no header checksum.</div></div>
+<div class="eq"><span class="mk">Viva 7</span><p>Give an error that the checksum cannot detect.</p><button class="reveal">Show answer</button><div class="ans">Words that arrive in a <b>different order</b> (addition does not depend on order), or one word increased and another decreased by the same amount, such as a 0 to 1 and a 1 to 0 flip in the same bit position of two words.</div></div>
+<div class="eq"><span class="mk">Viva 8</span><p>Does the checksum detect every single-bit error?</p><button class="reveal">Show answer</button><div class="ans"><b>Yes.</b> One flipped bit changes the sum by a power of two, so the receiver's sum cannot stay all 1s.</div></div>
+<div class="eq"><span class="mk">Viva 9</span><p>Compare checksum and CRC.</p><button class="reveal">Show answer</button><div class="ans">Checksum uses <b>addition</b> and is cheap in software; CRC uses <b>modulo-2 division</b> and is done in hardware. CRC is stronger: it detects all bursts up to r bits and reordered data. Ethernet uses CRC-32; IP, TCP and UDP use the checksum.</div></div>
+<div class="eq"><span class="mk">Viva 10</span><p>What is the checksum of the 16-bit words ffff and 0001?</p><button class="reveal">Show answer</button><div class="ans">ffff + 0001 = 1 0000; wrap the carry: 0001. Complement: <b>fffe</b>.</div></div>
+<div class="eq"><span class="mk">Viva 11</span><p>In the program, what does ~sum &amp; mask do?</p><button class="reveal">Show answer</button><div class="ans"><b>~</b> flips every bit of the unsigned int (32 bits), and <b>&amp; mask</b> keeps only the lower 8 or 16 bits. Without the mask, 479e would give ffffb861 instead of b861.</div></div>
+<div class="eq"><span class="mk">Viva 12</span><p>What is the value of the checksum field while the sender computes the checksum?</p><button class="reveal">Show answer</button><div class="ans">It is set to <b>0</b>, so that it adds nothing. The computed checksum is then written into that field.</div></div>
+</div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Questions 5, 7 and 9 test real understanding; ask them to everyone.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, algorithm, program, output, result.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up in your record book</h2>
+  <div class="plain rec">
+    <span class="who">Record-book template</span>
+    <p><b>Practical 3.5: Checksum.</b> <span class="blank">Date: ________</span></p>
+    <p><b>Aim:</b> To write a C program that computes the one's complement checksum of data words at the sender and checks it at the receiver.</p>
+    <p><b>Software:</b> PC with Linux or Windows, gcc compiler (C99), a text editor.</p>
+    <p><b>Theory</b> (about one page): one's complement addition with wrap-around; the checksum at the sender (complement of the sum); the check at the receiver (sum of everything must be all 1s); where it is used (IPv4 header, TCP, UDP); what it cannot detect (reordered words, changes that cancel). Show the 8-bit worked example 10110011, 10101011, 01011010 giving checksum 01000110.</p>
+    <p><b>Algorithm:</b> copy the algorithm from Stage 7.</p>
+    <p><b>Program:</b> attach the printout of checksum.c.</p>
+    <p><b>Output:</b> paste the output of three runs: <code>-8 10110011 10101011 01011010</code>, the IPv4 header at the sender, and the damaged header with <code>-r</code>.</p>
+    <p><b>Result:</b> The checksum of the 8-bit words was 01000110 and of the IPv4 header was b861. The receiver's sum was all 1s for correct data and 0001 for the damaged header, so the error was detected.</p>
+  </div>
+  <pre id="rec-plain" hidden>Practical 3.5: Checksum        Date: ________
+
+Aim: To write a C program that computes the one's complement checksum of data words at the sender and checks it at the receiver.
+
+Software: PC with Linux or Windows, gcc compiler (C99), a text editor.
+
+Theory: One's complement addition with wrap-around. Checksum at the sender: complement of the sum. Check at the receiver: the sum of all words and the checksum must be all 1s. Used in the IPv4 header, TCP and UDP. Cannot detect reordered words or changes that cancel. Worked example: 10110011, 10101011, 01011010 give sum 10111001 and checksum 01000110.
+
+Algorithm:
+1. Read the data words.
+2. sum = 0, mask = 2^n - 1.
+3. For each word: raw = sum + word; if raw > mask then sum = (raw AND mask) + 1, else sum = raw.
+4. Checksum = NOT sum AND mask. Send words and checksum.
+5. Receiver: add all received words and the checksum the same way.
+6. If the sum is all 1s, accept; otherwise report an error.
+
+Program: (attach printout of checksum.c)
+
+Output: (paste three runs)
+
+Result: The checksum of the 8-bit words was 01000110 and of the IPv4 header was b861. The receiver's sum was all 1s for correct data and 0001 for the damaged header, so the error was detected.</pre>
+  <button class="btn alt" type="button" data-copy="rec-plain">Copy template as text</button>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The theory page must state at least one error the checksum misses.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to the related practicals, the theory lecture and the practical list.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p04-crc/index.html"><span class="tag">Previous · 3.4</span><b>CRC</b><span>The stronger check used by Ethernet; it does catch reordered data.</span></a>
+    <a href="../p03-parity/index.html"><span class="tag">Practical 3.3</span><b>Parity checker</b><span>The simplest check: one bit, and a grid that corrects.</span></a>
+    <a href="../../../unit-1/lecture-08.html"><span class="tag">Theory · Lecture 8</span><b>Catching and fixing errors</b><span>Hamming distance, parity, CRC, checksum, Hamming code.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Unit 3 and Unit 4 practicals in order.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan 5e, ch 10 Error Detection and Correction (checksum, one's complement arithmetic, Internet checksum). Tanenbaum, ch 3 The Data Link Layer (error-detecting codes). RFC 1071, Computing the Internet Checksum.</p>
+</section>
+
+</main>
+</div>
+</body>
+</html>

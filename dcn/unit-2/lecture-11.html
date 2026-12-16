@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L11 · The network layer · DCN Unit 2</title>
+<meta name="description" content="DCN Unit 2, Lecture 11: the network layer. Services (packetizing, routing, forwarding), packet switching (datagram and virtual-circuit approaches), performance (delay, throughput, packet loss, congestion), the IPv4 datagram format and fragmentation numericals.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-11.js?v=1" defer></script>
+<style>
+/* Lecture 11 pieces. Only theme variables are used, so light and dark both work. */
+.math{font-family:var(--mono);font-size:.93em;background:var(--signal-soft);border-radius:6px;padding:1px 6px}
+.tl-ax{stroke:var(--rule-hard);stroke-width:1.2}
+.tl-grid{stroke:var(--rule-hard);stroke-width:1;stroke-dasharray:3 4}
+.fr{fill:var(--panel-2);stroke:var(--wbase);stroke-width:2}
+.fr.c1{stroke:var(--w1)}.fr.c2{stroke:var(--w2)}.fr.c3{stroke:var(--w3)}.fr.c4{stroke:var(--w4)}.fr.c5{stroke:var(--w5)}
+.fr.ok{fill:var(--ok-soft);stroke:var(--ok)}.fr.bad{fill:var(--bad-soft);stroke:var(--bad)}
+.fr.sel{fill:var(--signal-soft);stroke:var(--signal)}.fr.hi{fill:var(--story-soft);stroke:var(--story)}
+.fr.def{fill:var(--def-soft);stroke:var(--def)}
+.seg1{stroke:none}.seg1.c1{fill:var(--w1)}.seg1.c2{fill:var(--w2)}.seg1.c3{fill:var(--w3)}.seg1.c4{fill:var(--w4)}.seg1.c5{fill:var(--w5)}
+.tx{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+.tx.m{fill:var(--muted)}.tx.ok{fill:var(--ok);font-weight:700}.tx.bad{fill:var(--bad);font-weight:700}
+.tx.sig{fill:var(--signal);font-weight:700}.tx.st{fill:var(--story);font-weight:700}
+.tx.c1{fill:var(--w1);font-weight:700}.tx.c2{fill:var(--w2);font-weight:700}.tx.c3{fill:var(--w3);font-weight:700}.tx.c4{fill:var(--w4);font-weight:700}.tx.c5{fill:var(--w5);font-weight:700}
+.tx.big{font-family:var(--display);font-size:15px;font-weight:800}
+.tx.sm{font-size:8.5px}
+.tx.inv{fill:var(--panel);font-weight:700}
+.stn{fill:var(--panel);stroke:var(--ink);stroke-width:1.4}
+.stn.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.stn.off{fill:var(--bad-soft);stroke:var(--bad)}
+.stn.good{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2.2}
+.rtr{fill:var(--panel);stroke:var(--ink);stroke-width:1.4}
+.rtr.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.crv{fill:none;stroke-width:2.4}.crv.c1{stroke:var(--w1)}.crv.c2{stroke:var(--w2)}
+.xmark{stroke:var(--bad);stroke-width:3;stroke-linecap:round}
+/* header grid and hex bytes */
+.hf{fill:var(--panel-2);stroke:var(--rule-hard);stroke-width:1}
+.hf.c1{fill:var(--panel-2);stroke:var(--w1);stroke-width:2.2}.hf.c2{stroke:var(--w2);stroke-width:2.2}.hf.c3{stroke:var(--w3);stroke-width:2.2}.hf.c4{stroke:var(--w4);stroke-width:2.2}
+.hexgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-family:var(--mono);font-size:.9rem;margin:10px 0;max-width:340px}
+.hexgrid span{text-align:center;border:1.5px solid var(--rule-hard);border-radius:7px;padding:5px 0;background:var(--panel);transition:background .25s,border-color .25s}
+.hexgrid span.on{background:var(--signal-soft);border-color:var(--signal);color:var(--signal);font-weight:700}
+.fbtns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.fbtns button{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:10px;padding:6px 10px;font-weight:600;cursor:pointer;min-height:40px;color:var(--ink);font-size:.84rem}
+.fbtns button[aria-pressed="true"]{background:var(--signal);border-color:var(--signal);color:#fff}
+html[data-theme="dark"] .fbtns button[aria-pressed="true"]{color:#0c161d}
+.ftab{font-family:var(--mono);font-size:.84rem;border-collapse:collapse;margin-top:10px;width:100%;max-width:620px}
+.ftab td,.ftab th{border:1px solid var(--rule-hard);padding:4px 6px;text-align:center}
+.ftab th{font-size:.66rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.ftab td.last{background:var(--ok-soft);color:var(--ok);font-weight:700}
+.tabwrap{overflow-x:auto}
+.chk{display:flex;align-items:center;gap:8px;font-weight:600;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--signal)}
+.lab .stage{margin-top:10px}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 2 / <b>L11 · The network layer</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 2 · Lecture 11</div>
+  <h1>The network layer</h1>
+  <p class="lede">So far every frame stayed on one link or one LAN. Today Meera's order leaves Surat and crosses routers it has never seen to reach the Mumbai branch. We ask what the network layer promises that packet, how packets are switched, how long the trip takes, and what the IPv4 packet looks like on the wire.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>Network layer: introduction, network layer services, packet switching, network layer performance</dd></div>
+    <div><dt>Time</dt><dd>About 60 minutes</dd></div>
+    <div><dt>Read with</dt><dd>Forouzan 5e ch 18 Introduction to Network Layer (18.1 to 18.3) and ch 19 Network-Layer Protocols (IPv4 datagram); Tanenbaum 4e ch 5</dd></div>
+    <div><dt>You will be able to</dt><dd>Tell routing from forwarding, compare datagram and virtual-circuit switching, compute end-to-end delay and throughput, and fragment an IPv4 datagram</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-svc">Services and switching</a></li>
+    <li><a href="#s-perf">Performance</a></li>
+    <li><a href="#s-ip">The IPv4 datagram</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: an order leaves the Surat shop for the Mumbai branch and must cross routers.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>An order crosses routers to the Mumbai branch</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>11</span>
+    <span class="who">Meera's shop and branches</span>
+    <p>A customer in Surat wants a silk saree that only the Mumbai branch has in stock. Meera's billing PC sends the order to the Mumbai server. The shop switch from Lecture 10 can only pass frames inside the shop. Mumbai is 280 km away, behind several routers owned by different companies.</p>
+    <p>Ravi asks: "Who decides which road the order takes? Will all the pieces arrive, and in order? How long will it take, and why is the shop line so slow at 7 pm?"</p>
+    <p class="ask">By the end of this page you will answer all four questions with numbers.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Compare with a courier: the parcel gets a label (packetizing), each sorting hub looks at the city and sends it on (forwarding), and someone planned which hub serves which city (routing).</li>
+    <li>Ask: "Does a courier hub open your parcel?" No. Routers do not read the payload either.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Climb from the data link layer to the network layer: from one link to host-to-host delivery.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>Meera's business goes online</h3>
+    <p class="sub">Each lecture follows one order further up the stack. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Ten phones fight for the shop Wi-Fi" data-topic="MAC: random access: ALOHA, CSMA, CSMA/CD, CSMA/CA" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Random access</span></button>
+      <button class="unode" data-n="10" data-story="A talking stick, a roll call, and a share for each branch" data-topic="MAC: controlled access, channelization, connecting devices" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Taking turns</span></button>
+      <button class="unode here" data-n="11" data-story="An order crosses routers to the Mumbai branch" data-topic="Network layer: services, packet switching, performance" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Network layer</span></button>
+      <button class="unode" data-n="12" data-story="Every branch gets its own block of addresses" data-topic="IPv4 addressing, forwarding of IP packets" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">Addresses</span></button>
+      <button class="unode" data-n="13" data-story="The cheapest route for the saree truck" data-topic="Unicast routing algorithms, multicast routing" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">Routing</span></button>
+      <button class="unode" data-n="14" data-story="The order reaches the server once, in full" data-topic="Transport service, primitives, connection set-up and release" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">Transport</span></button>
+      <button class="unode" data-n="15" data-story="Do not drown the Mumbai server on sale day" data-topic="Flow control, multiplexing, buffering" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Flow control</span></button>
+      <button class="unode" data-n="16" data-story="Orders by email, a website, catalogues by FTP" data-topic="Email, World Wide Web, HTTP, FTP, SMTP" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Email and web</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <div class="plain"><span class="who">One step up the stack</span>
+    <p>The <b>data link layer</b> delivers a frame <b>node to node</b>, across one link. The <b>network layer</b> delivers a packet <b>host to host</b>, from the source computer to the destination computer, across many links and routers. In the Internet the network-layer packet is called a <b>datagram</b>, and the main protocol is <b>IP</b>.</p>
+    <p>Lectures 11 to 13 are the network layer: today the services and the packet, Lecture 12 the addresses, Lecture 13 the routing algorithms.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Draw the five layers and mark "hop by hop" against layer 2 and "end to end across the internet" against layer 3.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words for the network layer.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Packetizing</b><span>Tap to flip</span></span><span class="b">The source <b>wraps the data in a packet</b> with a network-layer header (source and destination address). The destination unwraps it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Routing</b><span>Tap to flip</span></span><span class="b">Finding the <b>best path</b> to each destination and building the tables. Done ahead of time by routing protocols.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Forwarding</b><span>Tap to flip</span></span><span class="b">What a router does <b>with one arriving packet</b>: look up the table and send it out of the right interface.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Forwarding table</b><span>Tap to flip</span></span><span class="b">A router's table that maps a <b>destination</b> (or a label) to an <b>output interface</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Datagram approach</b><span>Tap to flip</span></span><span class="b"><b>Connectionless</b> switching: each packet is routed on its own and may take a different path. The Internet works this way.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Virtual circuit</b><span>Tap to flip</span></span><span class="b"><b>Connection-oriented</b> switching: a path is set up first; every packet carries a label (VCI) and follows the same path.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Delay</b><span>Tap to flip</span></span><span class="b">Time from source to destination: <b>transmission + propagation + processing + queuing</b>, added up over every hop.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Throughput</b><span>Tap to flip</span></span><span class="b">Bits per second actually passing a point. On a path it is the rate of the <b>slowest link</b>, the bottleneck.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Routing vs forwarding is the most asked one-mark question in this unit. Plan vs act: routing is drawing the map, forwarding is following the signboard at one junction.</li>
+    <li>Packet loss and congestion come in Stage 5; they did not fit on a card.</li>
+  </ul></aside>
+</section>
+
+<!-- 4a. SERVICES AND SWITCHING -->
+<section class="part tp" id="s-svc" data-label="Services and switching" data-goal="Scroll scene: packetizing, routing and forwarding, other services, then datagram and virtual-circuit packet switching with tables.">
+  <div class="part-head"><span class="part-num">Stage 4 · 11 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>What the network layer does, and two ways to switch packets</h2>
+  <p class="dim">The Surat PC (S) talks to the Mumbai server (M) through four routers. Scroll slowly.</p>
+
+  <div class="scrolly" id="svc-scrolly">
+    <figure class="sfig" aria-label="Surat to Mumbai through four routers">
+      <svg id="sv-sv" viewBox="0 0 360 240" role="img" aria-label="Packets crossing routers"></svg>
+      <div class="wkey" id="sv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="sv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Packetizing</span>
+        <p>The order comes down from the transport layer as a <b>payload</b>. The network layer at S <b>encapsulates</b> it: it adds a header with the source address, the destination address and a few other fields. This is <b>packetizing</b>.</p>
+        <p>Routers on the way may read and change the header, but they must not change the payload. Only M <b>decapsulates</b> it.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Routing</span>
+        <p>There are two roads from R1 to R4: through R2 or through R3. Somebody must decide which is best. <b>Routing</b> is that decision, made ahead of time.</p>
+        <p>Routers run <b>routing protocols</b> and talk to their neighbours (the dashed lines) to fill their tables. The algorithms are Lecture 13.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Forwarding</span>
+        <p>Now one packet arrives at R1. R1 does not think about the whole map. It reads the destination address, looks in its <b>forwarding table</b>, and sends the packet out of interface 2. That one action is <b>forwarding</b>.</p>
+        <p>Routing is done once, for all packets. Forwarding is done for every packet, at every router.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Other services</span>
+        <p>Forouzan lists more services the network layer could give. In IPv4 they are thin:</p>
+        <p><b>Error control</b>: a checksum on the <b>header only</b>. <b>Flow control</b>: none. <b>Congestion control</b>: routers drop packets when full. <b>Quality of service</b> and <b>security</b>: added later as extras.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Packet switching</span>
+        <p>A long order is cut into packets, here 1, 2 and 3. A router is a <b>packet switch</b>: it takes a packet in on one interface and sends it out on another.</p>
+        <p>There are two ways to do it: the <b>datagram approach</b> and the <b>virtual-circuit approach</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Datagram approach</span>
+        <p>Each packet is treated <b>independently</b>. R1 forwards each one using only its <b>destination address</b>, and the best choice can change from moment to moment. Packets 1 and 3 go through R2; packet 2 finds R2 busy and goes through R3.</p>
+        <p>No set-up, no state kept for the connection: this is <b>connectionless</b> service.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-order"><span class="k">Guess first</span>
+        <p>The road through R3 is slower. In what order do the packets reach M?</p>
+        <div class="gopts"><button>1, 2, 3</button><button data-right="1">1, 3, 2</button><button>3, 2, 1</button></div>
+        <div class="gfb">Scroll on to see them arrive.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Out of order</span>
+        <p>They arrive as <b>1, 3, 2</b>. In the datagram approach packets may arrive <b>out of order</b>, be lost, or even be duplicated. The network layer does not fix this; an upper layer (TCP, Lecture 14) puts them back in order.</p>
+        <p>The Internet uses the datagram approach: IP is connectionless.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Virtual circuit: set-up</span>
+        <p>In the <b>virtual-circuit approach</b> a path is fixed first. S sends a <b>set-up request</b> that travels to M; M sends back an <b>acknowledgment</b>.</p>
+        <p>On the way, each router writes one row in its table: <b>incoming interface and label → outgoing interface and label</b>. The label is the <b>virtual-circuit identifier (VCI)</b>.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-vci"><span class="k">Guess first</span>
+        <p>A data packet arrives at R3 on interface 1 with VCI 66. R3's row says <span class="math">1, 66 → 2, 22</span>. With which VCI does it leave R3?</p>
+        <div class="gopts"><button>66</button><button data-right="1">22</button><button>14</button></div>
+        <div class="gfb">Scroll on: the label is swapped at every hop.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Virtual circuit: data transfer</span>
+        <p>It leaves with <b>22</b>. A VCI has meaning on one link only, so each router <b>swaps the label</b>: 14 → 66 → 22 → 41. All packets follow the <b>same path</b> and arrive <b>in order</b>.</p>
+        <p>Forwarding is fast: a short label lookup instead of a full address search.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Virtual circuit: teardown</span>
+        <p>When the order is complete, S sends a <b>teardown</b> request. Each router deletes its row, and M confirms. Three phases in all: <b>set-up, data transfer, teardown</b>.</p>
+        <p>Weak point: if a router on the path fails, the circuit breaks and must be set up again.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 11 min</span><ul>
+    <li>Board table, two columns, datagram vs virtual circuit: set-up phase, what the packet carries (full destination address vs short VCI), table indexed by, path, order, state in routers, effect of a router failure.</li>
+    <li>Datagram forwarding is based on the destination address alone. Forouzan also notes that some modern routers look at source and destination; for the exam, say destination address.</li>
+    <li>Real examples of virtual circuits: X.25, Frame Relay, ATM, and MPLS labels inside many ISP networks.</li>
+  </ul></aside>
+</section>
+
+<!-- 4b. PERFORMANCE -->
+<section class="part tp" id="s-perf" data-label="Performance" data-goal="Scroll scene: four delays on one hop, end-to-end delay, throughput and the bottleneck, packet loss, congestion curves.">
+  <div class="part-head"><span class="part-num">Stage 5 · 11 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>How fast is the trip? Delay, throughput, loss</h2>
+  <p class="dim">A 10,000-bit packet from S to M over three links of 1 Mbps, 2,000 km each, through two routers.</p>
+
+  <div class="scrolly" id="perf-scrolly">
+    <figure class="sfig" aria-label="Delays and throughput on a three-link path">
+      <svg id="pf-sv" viewBox="0 0 360 240" role="img" aria-label="Delay bars and throughput pipes"></svg>
+      <div class="wkey" id="pf-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="pf-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Four delays on one hop</span>
+        <p>A packet going over one link and through one router meets four kinds of delay: <b>transmission</b>, <b>propagation</b>, <b>processing</b> and <b>queuing</b>.</p>
+        <p>The bar shows them in the order they happen to one packet.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Transmission delay</span>
+        <p>The time to <b>push all the bits</b> of the packet onto the link: <span class="math">delay_tr = L / R</span>, packet length over link rate.</p>
+        <p><span class="math">10,000 bits ÷ 1,000,000 bps = 0.01 s = 10 ms</span>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Propagation delay</span>
+        <p>The time for <b>one bit to travel</b> the length of the link: <span class="math">delay_pg = d / s</span>, distance over propagation speed.</p>
+        <p><span class="math">2,000 km ÷ 2 × 10⁸ m/s = 2 × 10⁶ m ÷ 2 × 10⁸ m/s = 10 ms</span>. It does not depend on the packet size.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Processing and queuing</span>
+        <p><b>Processing delay</b>: the router reads the header, checks it and finds the output interface. Here 1 ms.</p>
+        <p><b>Queuing delay</b>: the packet waits behind others in the output queue. It changes with the load. Here 2 ms.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-total"><span class="k">Guess first</span>
+        <p>Three links and two routers. Each node that receives the packet (R1, R2 and M) spends 1 ms processing; each router adds 2 ms queuing. What is the total delay?</p>
+        <div class="gopts"><button>21 ms</button><button>63 ms</button><button data-right="1">67 ms</button></div>
+        <div class="gfb">Scroll on to add it up.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">End-to-end delay</span>
+        <p>With <b>n routers</b> there are <b>n + 1 links</b>. Forouzan writes the total as</p>
+        <p><span class="math">(n + 1)(delay_tr + delay_pg + delay_pr) + n × delay_qu</span></p>
+        <p><span class="math">3 × (10 + 10 + 1) + 2 × 2 = 63 + 4 = 67 ms</span>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Throughput and the bottleneck</span>
+        <p>Now think of the path as pipes. The links run at <b>200</b>, <b>100</b> and <b>150 kbps</b>. Data cannot leave the middle pipe faster than 100 kbps, however fast the others are.</p>
+        <p><span class="math">Throughput = min(TR₁, TR₂, …, TRₙ) = 100 kbps</span>. The slowest link is the <b>bottleneck</b>.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-up"><span class="k">Guess first</span>
+        <p>The ISP upgrades the 100 kbps link to 300 kbps. What is the new throughput of the path?</p>
+        <div class="gopts"><button>300 kbps</button><button>200 kbps</button><button data-right="1">150 kbps</button></div>
+        <div class="gfb">Scroll on: find the new slowest pipe.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">A new bottleneck</span>
+        <p>Now the slowest link is the <b>150 kbps</b> one. Upgrading one link only helps up to the next bottleneck.</p>
+        <p>A 1 MB order file (8,000,000 bits) takes <span class="math">8,000,000 ÷ 100,000 = 80 s</span> before, and <span class="math">8,000,000 ÷ 150,000 ≈ 53.3 s</span> after.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Packet loss</span>
+        <p>A router keeps waiting packets in a <b>buffer</b>. If packets arrive faster than they leave, the buffer fills. The next packet that arrives has nowhere to go and is <b>dropped</b>.</p>
+        <p>That is <b>packet loss</b>. The sender must send it again, which adds more load.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Congestion</span>
+        <p><b>Congestion</b> is when the load (packets sent into the network) is more than the network can carry. As load passes the capacity, <b>delay rises without limit</b> and <b>throughput falls</b>, because routers spend their effort on packets that are later dropped.</p>
+        <p>That is why the shop line crawls at 7 pm. Congestion control is a job for routers and for TCP (Lecture 15).</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 11 min</span><ul>
+    <li>Units trap: bits vs bytes, kbps = 1,000 bps, km to m. Write every quantity in base units before dividing.</li>
+    <li>Ask: "Which delay would a bigger packet change?" Transmission only. "Which would a longer cable change?" Propagation only.</li>
+    <li>Forouzan also defines the delay × bandwidth product: the number of bits that fill the link. For one link here: 10 ms × 1 Mbps = 10,000 bits.</li>
+  </ul></aside>
+</section>
+
+<!-- 4c. IPv4 DATAGRAM -->
+<section class="part tp" id="s-ip" data-label="The IPv4 datagram" data-goal="Scroll scene: the IPv4 header field by field, MTU, fragmentation into three fragments and reassembly with offsets.">
+  <div class="part-head"><span class="part-num">Stage 6 · 9 min</span><span class="part-tag">Going deeper</span></div>
+  <h2>The IPv4 datagram and fragmentation</h2>
+  <p class="dim">Not in the syllabus line by name, but every network-layer numerical in the exam uses it. The header is drawn 32 bits wide.</p>
+
+  <div class="scrolly" id="ip-scrolly">
+    <figure class="sfig" aria-label="IPv4 header and fragmentation">
+      <svg id="ip-sv" viewBox="0 0 360 240" role="img" aria-label="IPv4 header fields"></svg>
+      <div class="wkey" id="ip-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ip-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Header plus payload</span>
+        <p>An IPv4 datagram is a <b>header</b> of <b>20 to 60 bytes</b> followed by the payload. The first 20 bytes are fixed; options, if any, come after.</p>
+        <p>Each row in the picture is 32 bits (4 bytes).</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">VER, HLEN, total length</span>
+        <p><b>VER</b> (4 bits) is 4. <b>HLEN</b> (4 bits) is the header length in <b>4-byte words</b>: 5 means 20 bytes, 15 means 60 bytes.</p>
+        <p><b>Service type</b> (8 bits) marks priority. <b>Total length</b> (16 bits) is header plus data in bytes, at most 65,535. So data length = total length − 4 × HLEN.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Identification, flags, offset</span>
+        <p>These three are for fragmentation. <b>Identification</b> (16 bits) is the same in every fragment of one datagram. <b>Flags</b> (3 bits): reserved, <b>D</b> (do not fragment) and <b>M</b> (more fragments).</p>
+        <p><b>Fragmentation offset</b> (13 bits) says where this fragment's data starts in the original, counted in <b>units of 8 bytes</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">TTL, protocol, checksum</span>
+        <p><b>Time to live</b> (8 bits): each router subtracts 1; at 0 the packet is dropped, so it cannot loop for ever. <b>Protocol</b> (8 bits) names the payload: 1 = ICMP, 6 = TCP, 17 = UDP.</p>
+        <p><b>Header checksum</b> (16 bits) covers the header only, and every router must recompute it because TTL changes.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Addresses and options</span>
+        <p><b>Source</b> and <b>destination IP address</b>, 32 bits each. They do not change from S to M (Lecture 12 covers NAT, the exception).</p>
+        <p><b>Options</b> (0 to 40 bytes) are rare: record route, source route, timestamp.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">MTU</span>
+        <p>A datagram travels inside a frame, and each kind of link limits the frame's payload. That limit is the <b>maximum transfer unit (MTU)</b>: 1500 bytes for Ethernet.</p>
+        <p>Our datagram is <b>4000 bytes</b> (20 header + 3980 data). The next network has an MTU of <b>1420 bytes</b>. It does not fit.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-frag"><span class="k">Guess first</span>
+        <p>Each fragment gets its own 20-byte header and must fit in 1420 bytes. How many data bytes can the first fragment carry?</p>
+        <div class="gopts"><button>1420</button><button data-right="1">1400</button><button>1396</button></div>
+        <div class="gfb">Scroll on. Remember the offset counts in 8-byte units.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Three fragments</span>
+        <p>1420 − 20 = <b>1400</b> data bytes, and 1400 is a multiple of 8, so it works. The 3980 data bytes become <b>1400 + 1400 + 1180</b>.</p>
+        <p>Offsets: <span class="math">0/8 = 0</span>, <span class="math">1400/8 = 175</span>, <span class="math">2800/8 = 350</span>. Total lengths: 1420, 1420, 1200. M = 1, 1, 0.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Reassembly at the destination</span>
+        <p>Only the <b>final destination</b> puts fragments back together. It collects fragments with the same identification, places each by <span class="math">first byte = offset × 8</span>, and knows it has the end when M = 0.</p>
+        <p>The fragment with offset 350 starts at byte 2800 and ends at byte 2800 + 1180 − 1 = 3979.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul>
+    <li>Have students draw the 5-row header from memory with bit widths: 4, 4, 8, 16 / 16, 3, 13 / 8, 8, 16 / 32 / 32. This is a 7-mark diagram.</li>
+    <li>Why 8-byte units? The offset field has only 13 bits, but total length has 16 bits. 2¹³ × 8 = 2¹⁶ covers every byte.</li>
+    <li>Common error: forgetting that every fragment needs its own header, so the 3980 data bytes are split, not the 4000.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. PLAY -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Delay calculator, bottleneck pipes, fragmenter and header decoder.">
+  <div class="part-head"><span class="part-num">Stage 7 · 8 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Time the trip, find the bottleneck, cut the datagram</h2>
+
+  <div class="plain guess" id="g-fibre"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Surat to Mumbai over one 1 Gbps fibre link, about 300 km. For a 12,000-bit packet, which delay is bigger?</p>
+    <div class="gopts"><button>Transmission</button><button data-right="1">Propagation</button><button>They are equal</button></div>
+    <div class="gfb">Transmission is 12,000 ÷ 10⁹ = 12 µs; propagation is 300 km ÷ 2 × 10⁸ m/s = 1.5 ms. Check in the calculator.</div>
+  </div>
+
+  <div class="lab" id="lab-delay">
+    <div class="lab-title"><span class="pill">Explore</span> End-to-end delay calculator</div>
+    <p class="lab-sub">Every link has the same rate and length. Propagation speed is 2 × 10⁸ m/s. Change anything and watch the time line.</p>
+    <div class="row">
+      <div class="field"><label for="dl-L">Packet = <b id="dl-Lv">10,000</b> bits</label><input type="range" id="dl-L" min="1000" max="100000" step="1000" value="10000"></div>
+      <div class="field"><label for="dl-d">Each link = <b id="dl-dv">2,000</b> km</label><input type="range" id="dl-d" min="0" max="5000" step="50" value="2000"></div>
+      <div class="field"><label for="dl-n">Routers n = <b id="dl-nv">2</b></label><input type="range" id="dl-n" min="0" max="6" step="1" value="2"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Link rate</label><div class="seg" id="dl-R"><button data-v="64000">64 kbps</button><button data-v="1000000">1 Mbps</button><button data-v="10000000">10 Mbps</button><button data-v="100000000">100 Mbps</button><button data-v="1000000000">1 Gbps</button></div></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="dl-pr">Processing per node = <b id="dl-prv">1</b> ms</label><input type="range" id="dl-pr" min="0" max="5" step="0.5" value="1"></div>
+      <div class="field"><label for="dl-qu">Queuing per router = <b id="dl-quv">2</b> ms</label><input type="range" id="dl-qu" min="0" max="20" step="1" value="2"></div>
+    </div>
+    <figure class="stage"><svg id="dl-sv" viewBox="0 0 360 120" role="img" aria-label="Time line of the delays"></svg></figure>
+    <div class="wkey" id="dl-key"></div>
+    <dl class="readout">
+      <div><dt>Transmission per link</dt><dd id="dl-tr">0</dd></div>
+      <div><dt>Propagation per link</dt><dd id="dl-pg">0</dd></div>
+      <div><dt>Total delay</dt><dd id="dl-tot">0</dd></div>
+    </dl>
+    <div class="insight" id="dl-insight"></div>
+  </div>
+
+  <div class="lab" id="lab-thru">
+    <div class="lab-title"><span class="pill">Explore</span> Bottleneck pipes</div>
+    <p class="lab-sub">Set the rate of each of the three links from Surat to Mumbai. The pipe widths follow the rates.</p>
+    <div class="row">
+      <div class="field"><label for="tp-1">Link 1 = <b id="tp-1v">200</b> kbps</label><input type="range" id="tp-1" min="10" max="500" step="10" value="200"></div>
+      <div class="field"><label for="tp-2">Link 2 = <b id="tp-2v">100</b> kbps</label><input type="range" id="tp-2" min="10" max="500" step="10" value="100"></div>
+      <div class="field"><label for="tp-3">Link 3 = <b id="tp-3v">150</b> kbps</label><input type="range" id="tp-3" min="10" max="500" step="10" value="150"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>File size</label><div class="seg" id="tp-f"><button data-v="1">1 MB</button><button data-v="5">5 MB</button><button data-v="10">10 MB</button></div></div>
+    </div>
+    <figure class="stage"><svg id="tp-sv" viewBox="0 0 360 110" role="img" aria-label="Three pipes of different widths"></svg></figure>
+    <div class="wkey" id="tp-key"></div>
+    <dl class="readout">
+      <div><dt>Throughput</dt><dd id="tp-out">0</dd></div>
+      <div><dt>Bottleneck</dt><dd id="tp-bn">0</dd></div>
+      <div><dt>Time for the file</dt><dd id="tp-time">0</dd></div>
+    </dl>
+  </div>
+
+  <div class="lab" id="lab-frag">
+    <div class="lab-title"><span class="pill">Explore</span> Fragmenter</div>
+    <p class="lab-sub">Type the datagram's total length and header length, pick the MTU of the next network. Every fragment keeps a header of the same length.</p>
+    <div class="row">
+      <div class="field"><label for="fg-tot">Total length (bytes)</label><input type="text" id="fg-tot" value="4000" inputmode="numeric" autocomplete="off"></div>
+      <div class="field"><label for="fg-h">Header = <b id="fg-hv">20</b> bytes</label><input type="range" id="fg-h" min="20" max="60" step="4" value="20"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>MTU of next network</label><div class="seg" id="fg-mtu"><button data-v="576">576</button><button data-v="1006">1006</button><button data-v="1420">1420</button><button data-v="1500">1500</button></div></div>
+      <div class="field"><label class="chk"><input type="checkbox" id="fg-df"> Set D (do not fragment)</label></div>
+    </div>
+    <figure class="stage"><svg id="fg-sv" viewBox="0 0 360 90" role="img" aria-label="The data split into fragments"></svg></figure>
+    <div class="wkey" id="fg-key"></div>
+    <div class="tabwrap" id="fg-table" aria-live="polite"></div>
+    <div class="msg" id="fg-msg"></div>
+  </div>
+
+  <div class="lab" id="lab-hdr">
+    <div class="lab-title"><span class="pill">Explore</span> Header decoder</div>
+    <p class="lab-sub">Twenty header bytes in hex, as Wireshark shows them. Pick an example or type your own, then tap a field.</p>
+    <div class="row">
+      <div class="field"><label>Example</label><div class="seg" id="hd-ex"><button data-v="orig">Original order</button><button data-v="frag2">Fragment 2</button><button data-v="bad">Damaged</button></div></div>
+    </div>
+    <div class="field"><label for="hd-in">Header bytes (hex)</label><input type="text" id="hd-in" autocomplete="off" spellcheck="false"></div>
+    <div class="fbtns" id="hd-f">
+      <button data-v="ver">VER, HLEN</button><button data-v="tl">Total length</button><button data-v="id">Identification</button><button data-v="ff">Flags, offset</button><button data-v="ttl">TTL</button><button data-v="pr">Protocol</button><button data-v="ck">Checksum</button><button data-v="src">Source</button><button data-v="dst">Destination</button>
+    </div>
+    <div class="hexgrid" id="hd-grid" aria-hidden="true"></div>
+    <dl class="readout">
+      <div><dt>Field value</dt><dd id="hd-val" style="font-size:1.05rem">0</dd></div>
+      <div><dt>Data bytes</dt><dd id="hd-data">0</dd></div>
+      <div><dt>Checksum</dt><dd id="hd-ck" style="font-size:1.05rem">0</dd></div>
+    </dl>
+    <div class="insight" id="hd-out"></div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Delay: set the rate to 1 Gbps and the transmission bar almost vanishes; propagation stays. Fast links make distance the main cost.</li>
+    <li>Pipes: ask a student to make the throughput 200 kbps with as few changes as possible.</li>
+    <li>Fragmenter: set header 24 bytes with MTU 1420. Data per fragment drops to 1392, the largest multiple of 8 that fits in 1396.</li>
+    <li>Decoder: "Damaged" changes one byte of the original. The checksum no longer adds up, so a router would discard it.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Throughput, end-to-end delay and fragmentation numericals: watch, finish, do on your own.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A path from Surat to Mumbai has three links of 200 kbps, 100 kbps and 150 kbps. Find the throughput, and the time to send a 1 MB file (take 1 MB = 10⁶ bytes).</h3>
+    <ol>
+      <li>Throughput = the rate of the slowest link: <span class="math">min(200, 100, 150) = 100 kbps</span>.</li>
+      <li>File size in bits: <span class="math">10⁶ × 8 = 8,000,000 bits</span>.</li>
+      <li>Time = <span class="math">8,000,000 ÷ 100,000 = 80 s</span>. The 200 kbps link sits half idle.</li>
+      <li><b>Answer: throughput 100 kbps; the file takes 80 s</b> (ignoring delays and headers).</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A 10,000-bit packet crosses 3 links of 1 Mbps, each 2,000 km long (speed 2 × 10⁸ m/s), through 2 routers. Processing is 1 ms at each receiving node; queuing is 2 ms at each router. Find the end-to-end delay.</h3>
+    <ol>
+      <li>Transmission: <span class="math">10,000 ÷ 10⁶ = 0.01 s = 10 ms</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Propagation delay on one link, in ms?
+        <div class="ans-in" data-ans="10|10 ms|10ms" data-why="2,000 km = 2 × 10⁶ m; 2 × 10⁶ ÷ 2 × 10⁸ = 0.01 s = 10 ms."><input inputmode="decimal" aria-label="Propagation delay in ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Turn km into m first, then divide by the speed.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Total delay in ms, using <span class="math">(n + 1)(tr + pg + pr) + n × qu</span>?
+        <div class="ans-in" data-ans="67|67 ms|67ms" data-why="n = 2: 3 × (10 + 10 + 1) + 2 × 2 = 63 + 4 = 67 ms."><input inputmode="decimal" aria-label="Total delay in ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 3 · watch me</span>
+    <h3>A 4000-byte datagram (20-byte header) must cross a network with MTU 1420 bytes. Give the total length, offset and M flag of each fragment.</h3>
+    <ol>
+      <li>Data in the original: <span class="math">4000 − 20 = 3980 bytes</span>.</li>
+      <li>Most data per fragment: <span class="math">1420 − 20 = 1400</span>, a multiple of 8, so use 1400.</li>
+      <li>Split: 1400 + 1400 + 1180 = 3980. Data bytes 0 to 1399, 1400 to 2799, 2800 to 3979.</li>
+      <li>Offsets: <span class="math">0 ÷ 8 = 0</span>, <span class="math">1400 ÷ 8 = 175</span>, <span class="math">2800 ÷ 8 = 350</span>.</li>
+      <li><b>Answer: (1420, offset 0, M = 1), (1420, offset 175, M = 1), (1200, offset 350, M = 0)</b>. All three keep the same identification.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 4 · on your own</span>
+    <h3>A 2400-byte datagram with a 20-byte header enters an Ethernet with MTU 1500 bytes.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Step 1</span><br>How many data bytes does the second fragment carry?
+        <div class="ans-in" data-ans="900" data-why="Data = 2380. First fragment: 1480 (a multiple of 8). Second: 2380 − 1480 = 900."><input inputmode="numeric" aria-label="Data bytes in fragment 2"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4a">Show a hint</button><div class="hint" id="h-4a">Start with the data length: 2400 − 20. The first fragment carries 1500 − 20 bytes.</div></li>
+      <li class="yours"><span class="tag">Step 2</span><br>What is the offset value of the second fragment?
+        <div class="ans-in" data-ans="185" data-why="Its data starts at byte 1480; 1480 ÷ 8 = 185."><input inputmode="numeric" aria-label="Offset of fragment 2"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Step 3</span><br>A different fragment arrives with M = 0 and offset 100. What is the number of its first data byte?
+        <div class="ans-in" data-ans="800" data-why="100 × 8 = 800. M = 0 also tells you it is the last fragment."><input inputmode="numeric" aria-label="First byte number"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Step 4</span><br>A datagram has HLEN = 5 and total length 0x0028. How many bytes of data does it carry?
+        <div class="ans-in" data-ans="20" data-why="Header = 5 × 4 = 20 bytes. 0x0028 = 40 bytes in all. Data = 40 − 20 = 20 bytes."><input inputmode="numeric" aria-label="Data bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4d">Show a hint</button><div class="hint" id="h-4d">0x0028 in decimal is 2 × 16 + 8.</div></li>
+    </ol>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Ask for units in every answer. A delay without "ms" loses marks.</li>
+    <li>If an exam question gives no processing or queuing delay, take them as 0 and say so in one line.</li>
+    <li>An HLEN of 2 or 3 is impossible (8 or 12 bytes is less than the 20-byte minimum); a router discards such a packet. Forouzan uses this as a short question.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. CHECK -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, and the exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-pack" data-term="Packetizing" data-short="Encapsulating the upper-layer payload in a network-layer packet at the source; decapsulating at the destination.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Packetizing</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body"><b>Packetizing</b> is the first duty of the network layer: the source <b>encapsulates</b> the payload from the upper layer in a network-layer packet, adding a header that carries the source and destination addresses and other information, and the destination <b>decapsulates</b> it. Routers on the way may not change the payload, and they do not decapsulate it unless the packet must be fragmented.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Who is allowed to change the payload of a packet: the source, a router or the destination?</p><button class="reveal">Show answer</button><div class="ans">Nobody on the way. Only the source creates it and only the destination takes it out; routers carry it unchanged.</div></div>
+      <div class="check"><p class="q">2. What is the network-layer packet called in the Internet?</p><button class="reveal">Show answer</button><div class="ans">A datagram (an IP datagram).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-rf" data-term="Routing and forwarding" data-short="Routing: find best paths and build tables, ahead of time. Forwarding: per packet, look up the table and send it out of an interface.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Routing and forwarding</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body"><b>Routing</b> is finding the best route for a packet from source to destination; routers run routing protocols to build and update their <b>forwarding tables</b>. <b>Forwarding</b> is the action a router takes when a packet arrives at one of its interfaces: it uses a piece of header information (the destination address or a label) to find, in its forwarding table, the output interface for the packet.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which is done per packet: routing or forwarding?</p><button class="reveal">Show answer</button><div class="ans">Forwarding. Routing builds the tables beforehand and updates them now and then.</div></div>
+      <div class="check"><p class="q">2. What does a forwarding table map?</p><button class="reveal">Show answer</button><div class="ans">A destination address (datagram approach) or an incoming interface and label (virtual-circuit approach) to an output interface (and, for virtual circuits, an outgoing label).</div></div>
+      <div class="check"><p class="q">3. Name two other services the network layer may give.</p><button class="reveal">Show answer</button><div class="ans">Any two of error control (IPv4: header checksum only), flow control (none in IP), congestion control, quality of service, security.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-dg" data-term="Datagram approach" data-short="Connectionless packet switching: each packet routed independently by its destination address; may arrive out of order.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Datagram approach</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body">In the <b>datagram approach</b> (connectionless service) the network layer treats each packet <b>independently</b>; packets of one message may travel on different paths. A router forwards each packet using its <b>destination address</b> and its forwarding table, and keeps no information about connections. Packets may arrive out of order, and some may be lost or delayed. The Internet uses this approach.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can datagrams of one message arrive out of order?</p><button class="reveal">Show answer</button><div class="ans">Each one is forwarded independently, so they may take different paths with different delays.</div></div>
+      <div class="check"><p class="q">2. Is there a set-up phase in the datagram approach?</p><button class="reveal">Show answer</button><div class="ans">No. A packet is sent as soon as it is ready; there is no set-up and no teardown.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-vc" data-term="Virtual-circuit approach" data-short="Connection-oriented: set-up, data transfer, teardown; packets carry a VCI label swapped at each router and follow one path in order.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Virtual-circuit approach</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body">In the <b>virtual-circuit approach</b> (connection-oriented service) a logical connection is made before any data is sent. It has three phases: <b>set-up</b>, <b>data transfer</b> and <b>teardown</b>. Every packet carries a <b>label</b>, the virtual-circuit identifier (VCI), which has local meaning on one link. Each router's table maps (incoming interface, incoming label) to (outgoing interface, outgoing label); all packets follow the same path and arrive in order.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does the VCI change at every router?</p><button class="reveal">Show answer</button><div class="ans">A VCI is only meaningful on one link. Each router chooses a free label for the next link and swaps it, so labels never need to be unique across the whole network.</div></div>
+      <div class="check"><p class="q">2. Name the three phases of a virtual circuit.</p><button class="reveal">Show answer</button><div class="ans">Set-up (request and acknowledgment fill the tables), data transfer, teardown.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-delay" data-term="Delay" data-short="Transmission L/R + propagation d/s + processing + queuing; total over n routers is (n + 1)(tr + pg + pr) + n·qu.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Delay</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body">The <b>delay</b> of a packet from source to destination is the sum of four kinds of delay. <b>Transmission delay</b> <span class="math">= L / R</span> (packet length over link rate). <b>Propagation delay</b> <span class="math">= d / s</span> (distance over propagation speed). <b>Processing delay</b> is the time to receive and handle the packet at a router or the destination. <b>Queuing delay</b> is the time the packet waits in a router's queue. With n routers: <span class="math">total = (n + 1)(delay_tr + delay_pg + delay_pr) + n × delay_qu</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A 1000-byte packet on a 1 Mbps link: transmission delay?</p><button class="reveal">Show answer</button><div class="ans">8000 bits ÷ 10⁶ bps = 8 ms.</div></div>
+      <div class="check"><p class="q">2. Which of the four delays depends on the load of the network?</p><button class="reveal">Show answer</button><div class="ans">Queuing delay. The other three are fixed by the packet, the link and the router.</div></div>
+      <div class="check"><p class="q">3. With 4 routers, how many links and how many queues does a packet pass?</p><button class="reveal">Show answer</button><div class="ans">5 links (n + 1) and 4 router queues (n).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-thr" data-term="Throughput" data-short="Bits per second passing a point; on a path, the minimum of the link rates.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Throughput</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body"><b>Throughput</b> at any point in a network is the number of bits passing the point in a second, the actual rate of data at that point. On a path of n links in series, the throughput is the rate of the slowest link: <span class="math">Throughput = minimum {TR₁, TR₂, …, TRₙ}</span>. That link is the <b>bottleneck</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Links of 2 Mbps, 512 kbps and 1 Mbps in series. Throughput?</p><button class="reveal">Show answer</button><div class="ans">512 kbps, the slowest link.</div></div>
+      <div class="check"><p class="q">2. Is throughput the same as bandwidth?</p><button class="reveal">Show answer</button><div class="ans">No. Bandwidth is what a link can carry; throughput is what actually passes, which is never more and is often less.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-cong" data-term="Packet loss and congestion" data-short="Full buffers drop packets; when load exceeds capacity, delay rises sharply and throughput falls.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Packet loss and congestion</span><span class="defn-src">Forouzan 5e ch 18 · Tanenbaum 4e ch 5</span></div>
+    <p class="defn-body"><b>Packet loss</b> happens when a router receives a packet while its buffer is full; the packet is dropped and must be sent again. <b>Congestion</b> is the state in which the load on the network, the number of packets sent to it, is greater than its capacity. Under congestion the queuing delay grows very large and the throughput falls, because packets are delayed, dropped and retransmitted. <b>Congestion control</b> tries to keep the load below the capacity.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does throughput fall, not just stop rising, under heavy congestion?</p><button class="reveal">Show answer</button><div class="ans">Routers spend capacity on packets that are later dropped, and senders retransmit them, so more of the load is wasted work.</div></div>
+      <div class="check"><p class="q">2. Would a bigger router buffer cure congestion?</p><button class="reveal">Show answer</button><div class="ans">No. It reduces loss for a short burst but makes queuing delay longer; if the load stays above capacity, the queue still grows without limit.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ipv4" data-term="IPv4 datagram" data-short="Header 20 to 60 bytes (VER, HLEN, service, total length, identification, flags, offset, TTL, protocol, checksum, addresses, options) plus payload.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">IPv4 datagram</span><span class="defn-src">Forouzan 5e ch 19 · RFC 791 Internet Protocol</span></div>
+    <p class="defn-body">An <b>IPv4 datagram</b> is a variable-length packet made of a <b>header</b> (20 to 60 bytes) and a payload. The header fields are version (4 bits), header length HLEN in 4-byte words (4), service type (8), total length in bytes (16), identification (16), flags (3), fragmentation offset (13), time to live (8), protocol (8), header checksum (16), source address (32), destination address (32) and options (0 to 40 bytes).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. HLEN = 8. How long is the header?</p><button class="reveal">Show answer</button><div class="ans">8 × 4 = 32 bytes: 20 fixed bytes plus 12 bytes of options.</div></div>
+      <div class="check"><p class="q">2. Why must each router recompute the header checksum?</p><button class="reveal">Show answer</button><div class="ans">Because the router changes the header: at least the TTL goes down by 1 (and fragmentation changes more fields).</div></div>
+      <div class="check"><p class="q">3. What does protocol value 17 mean?</p><button class="reveal">Show answer</button><div class="ans">The payload is a UDP segment (1 = ICMP, 6 = TCP).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-frag" data-term="Fragmentation and MTU" data-short="A datagram larger than the MTU is split; data per fragment is a multiple of 8; offset = first byte / 8; M = 1 except the last.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Fragmentation and MTU</span><span class="defn-src">Forouzan 5e ch 19</span></div>
+    <p class="defn-body">The <b>maximum transfer unit (MTU)</b> is the largest payload a link-layer frame can carry. When a datagram is larger than the MTU of the next network it is <b>fragmented</b>: its data is divided among several datagrams, each with its own header. All fragments keep the original <b>identification</b>; the <b>M</b> flag is 1 on every fragment but the last; the <b>fragmentation offset</b> gives the position of the fragment's data in the original, in units of 8 bytes. Fragments are reassembled only at the final destination.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A fragment has offset 185 and carries 900 data bytes. Which bytes of the original does it hold?</p><button class="reveal">Show answer</button><div class="ans">Bytes 1480 to 2379 (185 × 8 = 1480; 1480 + 900 − 1 = 2379).</div></div>
+      <div class="check"><p class="q">2. What happens if D = 1 and the datagram is larger than the MTU?</p><button class="reveal">Show answer</button><div class="ans">The router discards it and sends an ICMP error message back to the source.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>HLEN counts <b>4-byte words</b>, total length counts <b>bytes</b>, the offset counts <b>8-byte units</b>. Three different units in one header.</li>
+    <li>When you fragment, split the <b>data</b> (total length minus header), not the whole datagram, and give every fragment its own header.</li>
+    <li>With n routers there are <b>n + 1</b> links but only <b>n</b> queues.</li>
+    <li>Throughput of a path is the <b>minimum</b> link rate, not the average or the sum.</li>
+    <li>The IPv4 checksum covers the <b>header only</b>, not the data.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Cold-call the check questions. Spend most time on delay and fragmentation: they carry the numericals.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXAM -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 4 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Distinguish routing and forwarding.</p><button class="reveal">Model answer</button><div class="ans">Routing finds the best path and builds the forwarding tables, ahead of time; forwarding is the per-packet action of looking up the table and sending the packet out of the right interface.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is MTU?</p><button class="reveal">Model answer</button><div class="ans">Maximum transfer unit: the largest payload, in bytes, that a link-layer frame of a given network can carry (1500 bytes for Ethernet).</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Explain any two services of the network layer.</p><button class="reveal">Model answer</button><div class="ans">Packetizing: the source encapsulates the upper-layer payload in a packet with a header holding source and destination addresses; the destination decapsulates it; routers do not change the payload. Routing and forwarding: routing protocols find the best paths and fill forwarding tables; each router forwards each arriving packet to the output interface the table gives for its destination.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate the datagram and virtual-circuit approaches.</p><button class="reveal">Model answer</button><div class="ans">Datagram: connectionless, no set-up, each packet routed independently by destination address, may arrive out of order, routers keep no connection state (the Internet). Virtual circuit: connection-oriented, set-up and teardown phases, packets carry a VCI label swapped at each router, all follow one path and arrive in order, routers keep a table row per circuit.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A path has links of 200 kbps, 100 kbps and 150 kbps. Find the throughput and the time to send a 1 MB file.</p><button class="reveal">Model answer</button><div class="ans">Throughput = min(200, 100, 150) = <b>100 kbps</b>. 1 MB = 8 × 10⁶ bits. Time = 8 × 10⁶ ÷ 10⁵ = <b>80 s</b>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A 10,000-bit packet crosses 3 links of 1 Mbps and 2,000 km each (2 × 10⁸ m/s) and 2 routers. Processing is 1 ms per node, queuing 2 ms per router. Find the end-to-end delay.</p><button class="reveal">Model answer</button><div class="ans">tr = 10,000 ÷ 10⁶ = 10 ms. pg = 2 × 10⁶ ÷ 2 × 10⁸ = 10 ms. Total = (n + 1)(tr + pg + pr) + n·qu = 3(10 + 10 + 1) + 2(2) = <b>67 ms</b>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A 4000-byte datagram with a 20-byte header crosses a network with MTU 1420. Show the fragments with total length, offset and M flag.</p><button class="reveal">Model answer</button><div class="ans">Data = 3980; data per fragment = 1400 (multiple of 8). Fragments: <b>1420 bytes, offset 0, M = 1</b>; <b>1420 bytes, offset 175, M = 1</b>; <b>1200 bytes, offset 350, M = 0</b>. Same identification in all three.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the measures of network-layer performance.</p><button class="reveal">Answer outline</button><div class="ans">Delay: transmission (L/R), propagation (d/s), processing, queuing; total (n + 1)(tr + pg + pr) + n·qu with a small example. Throughput: bits per second at a point; path throughput = minimum link rate; bottleneck sketch with pipes. Packet loss: full buffers drop packets; retransmission adds load. Effect of congestion: graphs of delay and throughput against load, delay rising without limit and throughput falling after capacity.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Explain packet switching at the network layer: the datagram approach and the virtual-circuit approach, with diagrams and tables.</p><button class="reveal">Answer outline</button><div class="ans">Router as packet switch. Datagram: diagram of packets 1, 2, 3 on different paths, arriving 1, 3, 2; forwarding table destination address → output interface; connectionless; Internet. Virtual circuit: set-up (request and acknowledgment), data transfer, teardown; tables (incoming interface, VCI) → (outgoing interface, VCI) with label swapping 14 → 66 → 22 → 41; all packets on one path in order. Close with a comparison table.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Draw and explain the IPv4 datagram format. Explain how fragmentation is handled, with an example.</p><button class="reveal">Answer outline</button><div class="ans">Diagram, 32 bits wide: VER 4, HLEN 4, service 8, total length 16 / identification 16, flags 3, offset 13 / TTL 8, protocol 8, checksum 16 / source 32 / destination 32 / options. One line on each field, with the units of HLEN (4-byte words), total length (bytes) and offset (8-byte units). Fragmentation: MTU; identification, D and M flags, offset; data per fragment a multiple of 8; reassembly only at the destination. Example: 4000 bytes over MTU 1420 giving 1420/1420/1200 with offsets 0, 175, 350.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 4 min</span><ul>
+    <li>The 7-mark header question is a regular. Have students draw the header in 2 minutes from memory, then check widths.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Book chapters, practicals and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Forouzan 5e, ch 18 Introduction to Network Layer: 18.1 Network-layer services, 18.2 Packet switching, 18.3 Network-layer performance.</li>
+      <li>Forouzan 5e, ch 19 Network-Layer Protocols: the IPv4 datagram format and fragmentation.</li>
+      <li>Tanenbaum 4e, ch 5 The Network Layer: network layer design issues (connectionless and connection-oriented service, datagram and virtual-circuit subnets) and the IP protocol.</li>
+      <li>RFC 791, Internet Protocol: the original definition of the IPv4 header.</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p13-network-commands/index.html"><span class="tag">Practical 3.13</span><b>Network commands</b><span>ping and traceroute: see each router hop and its delay.</span></a>
+    <a href="../practicals/unit-3/p16-wireshark/index.html"><span class="tag">Practical 3.16</span><b>Wireshark</b><span>Open a captured packet and read every IPv4 header field.</span></a>
+    <a href="../practicals/unit-4/p12-pt-communication/index.html"><span class="tag">Practical 4.12</span><b>Packet Tracer communication</b><span>Send packets between networks through routers in simulation mode.</span></a>
+    <a href="lecture-12.html"><span class="tag">Next story beat · L12</span><b>Every branch gets its own block</b><span>Surat, Ahmedabad and Mumbai need addresses. How do we cut one block into three?</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Homework: run traceroute to a website and count the hops; estimate the propagation delay of the longest hop from its distance.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

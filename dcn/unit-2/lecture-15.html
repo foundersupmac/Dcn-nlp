@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L15 · Not too fast, and many at once: flow control and multiplexing · DCN</title>
+<meta name="description" content="DCN Unit 2, Lecture 15: transport-layer flow control and buffering (sliding windows, Go-Back-N and Selective Repeat window limits, dynamic buffer allocation with credits, bandwidth-delay product and utilisation) and multiplexing (upward and downward).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-15.js?v=1" defer></script>
+<style>
+.cell{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2}
+.cell.c-sent{fill:var(--signal-soft);stroke:var(--w1);stroke-width:2}
+.cell.c-ack,.cell.c-del{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}
+.cell.c-lost{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2}
+.cell.c-disc{fill:var(--panel-2);stroke:var(--w2);stroke-width:2;stroke-dasharray:3 2}
+.cell.c-buf{fill:var(--def-soft);stroke:var(--w3);stroke-width:2}
+.cell.c-hi{fill:var(--story-soft);stroke:var(--story);stroke-width:2.4}
+.ctext{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--ink)}
+.cidx{font-family:var(--mono);font-size:7px;fill:var(--muted)}
+.winb{fill:none;stroke:var(--signal);stroke-width:2.6;rx:5}
+.winr{fill:none;stroke:var(--w3);stroke-width:2.6;stroke-dasharray:5 3;rx:5}
+.note{font-family:var(--body);font-size:11px;fill:var(--ink)}
+.note.b{font-weight:700}
+.ah{fill:var(--wbase)} .ah.w1{fill:var(--w1)} .ah.w2{fill:var(--w2)} .ah.w3{fill:var(--w3)} .ah.bad{fill:var(--bad)}
+.link.bad{stroke:var(--bad);stroke-dasharray:6 5}
+.mlab{font-family:var(--mono);font-size:9.5px;font-weight:700;fill:var(--ink)}
+.side{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+.side.on{fill:var(--signal);font-weight:700}
+.xmark{stroke:var(--bad);stroke-width:3;stroke-linecap:round}
+.box{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.3}
+.box.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2}
+.swgrid{display:grid;gap:6px;margin:10px 0;overflow-x:auto}
+.swrow{display:flex;gap:4px;align-items:center;font-family:var(--mono);font-size:.74rem}
+.swrow .rl{min-width:62px;color:var(--muted)}
+.swc{display:inline-grid;place-items:center;min-width:30px;height:34px;border-radius:7px;border:2px solid var(--rule-hard);background:var(--panel);font-weight:700;line-height:1}
+.swc small{display:block;font-size:.55rem;color:var(--muted);font-weight:400}
+.swc.ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.swc.lost{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.swc.disc{border-color:var(--w2);border-style:dashed;color:var(--w2)}
+.swc.buf{background:var(--def-soft);border-color:var(--w3);color:var(--w3)}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 2 / <b>Lecture 15</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 2 · Lecture 15 of 16</div>
+  <h1>Not too fast, and many at once</h1>
+  <p class="lede">On sale day Meera's order app can send faster than the Mumbai server can take orders in, and ten customers share one internet line. Flow control keeps a fast sender from drowning a slow receiver; buffering decides where data waits; multiplexing lets many conversations share one connection, or one conversation use many.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>Flow control, multiplexing (with buffering)</dd></div>
+    <div><dt>Time</dt><dd>About 60 minutes, 12 stages</dd></div>
+    <div><dt>Read with</dt><dd>Tanenbaum 4e ch 6 (Flow Control and Buffering; Multiplexing) and ch 3 (Sliding Window Protocols); Forouzan 5e ch 23 and ch 24</dd></div>
+    <div><dt>You will be able to</dt><dd>Run Go-Back-N and Selective Repeat, give the window limits, size a window from bandwidth and delay, and tell upward from downward multiplexing</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-window">Sliding windows</a></li>
+    <li><a href="#s-buffer">Buffering</a></li>
+    <li><a href="#s-mux">Multiplexing</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Each stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: a fast app, a slow server, and ten customers on one line.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Sale day in Mumbai</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.7</span>
+    <span class="who">Meera's Mumbai branch server, Diwali sale</span>
+    <p>At 10 a.m. the sale opens. Meera's app sends orders as fast as the line allows, but the old branch server saves each order slowly. Its memory fills up and new orders are thrown away.</p>
+    <p>At the same time ten customers in the shop use the app on one shop Wi-Fi, through one internet line. Each order must still reach the right customer's screen.</p>
+    <p class="ask">By the end of this page you will choose a window size that keeps the line busy without drowning the server, and explain how one line carries many conversations.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Ask: "What happens when a tap fills a bucket faster than the bucket drains?" That is flow control in one picture.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. UNIT MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: the connection from L14 now carries data at the right speed.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One order travels further up the stack in every lecture</h3>
+    <p class="sub">Meera's business goes online. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Ten staff phones on the shop Wi-Fi all send at once" data-topic="MAC: random access (ALOHA, CSMA, CSMA/CD, CSMA/CA)" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Random access</span></button>
+      <button class="unode" data-n="10" data-story="Staff take turns; branches share the link" data-topic="MAC: controlled access, channelization, connecting devices" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Turns and devices</span></button>
+      <button class="unode" data-n="11" data-story="An order crosses routers it has never seen" data-topic="Network layer: services, packet switching, performance" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Network layer</span></button>
+      <button class="unode" data-n="12" data-story="Each branch gets its own block of addresses" data-topic="IPv4 addressing, forwarding of IP packets" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">IPv4 addresses</span></button>
+      <button class="unode" data-n="13" data-story="The cheapest route between branches, and one message to all" data-topic="Unicast routing, routing algorithms, multicast routing" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">Routing</span></button>
+      <button class="unode" data-n="14" data-story="The order must reach the branch server once, in full" data-topic="Transport service, primitives, addressing, connection set-up and release" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">Transport</span></button>
+      <button class="unode here" data-n="15" data-story="The Mumbai server is slow on sale day" data-topic="Flow control, buffering, multiplexing" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Flow control</span></button>
+      <button class="unode" data-n="16" data-story="Email orders, the website, catalogue uploads" data-topic="Email, WWW, HTTP, FTP, SMTP" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Applications</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Link to L7 and L8: sliding windows first appeared at the data link layer. The same ideas now work end to end, across many routers.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Flow control</b><span>Tap to flip</span></span><span class="b">Stopping a <b>fast sender</b> from sending more than a <b>slow receiver</b> can store and process.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Buffer</b><span>Tap to flip</span></span><span class="b">Memory where data <b>waits</b>: at the sender until it is acknowledged, at the receiver until the program reads it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Sliding window</b><span>Tap to flip</span></span><span class="b">The set of sequence numbers the sender may send without waiting. It <b>slides</b> forward as acks come back.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Credit</b><span>Tap to flip</span></span><span class="b">The receiver's message "you may send <b>n</b> more". In TCP it is the <b>window</b> field (rwnd).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Go-Back-N</b><span>Tap to flip</span></span><span class="b">After a loss the receiver throws away later frames, and the sender <b>resends everything</b> from the lost one.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Selective Repeat</b><span>Tap to flip</span></span><span class="b">The receiver <b>keeps</b> later frames; the sender resends <b>only the lost</b> frame.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Bandwidth-delay product</b><span>Tap to flip</span></span><span class="b"><b>Bandwidth × round-trip time</b>: how many bits fit in the pipe. The window must be at least this big to keep the line busy.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Multiplexing</b><span>Tap to flip</span></span><span class="b"><b>Upward</b>: many transport connections share one network connection. <b>Downward</b>: one transport connection uses several.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Analogy for window: a courier boy may carry at most W parcels that are not yet signed for. Every signature lets him take one more.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. SCENE 1: SLIDING WINDOWS -->
+<section class="part tp" id="s-window" data-label="Sliding windows" data-goal="Flow control problem, stop-and-wait, pipelining, Go-Back-N and Selective Repeat, window limits, bandwidth-delay.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen · 1</span></div>
+  <h2>A window that slides</h2>
+  <p class="dim">Each box is one frame (or TPDU). The big number is its sequence number; the small grey number counts frames from 0. Scroll slowly.</p>
+  <div class="scrolly" id="sw-scrolly">
+    <figure class="sfig" aria-label="Sender and receiver frames">
+      <svg id="sw" viewBox="0 0 360 250" role="img" aria-label="Row of sender frames and row of receiver frames with windows"></svg>
+      <div class="wkey" id="sw-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="sw-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The problem</span>
+        <p>The app sends 8 orders in a burst. The server's buffer has room for only 4 until its program reads them. Four orders <b>overflow</b> and are lost.</p>
+        <p><b>Flow control</b> is the rule that keeps a fast sender from overrunning a slow receiver. The receiver must be able to say "slow down" or "you may send n more".</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Stop-and-wait</span>
+        <p>The simplest rule: send one frame, wait for its acknowledgement, then send the next.</p>
+        <p>On a 1 Mbps line with 1000-bit frames and a 20 ms round trip, sending takes <span class="math">1000 / 10⁶ = 1 ms</span>, then the sender waits 20 ms. Busy <span class="math">1 / 21 ≈ 4.8%</span> of the time.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Pipelining</span>
+        <p>Let the sender have up to <b>W</b> frames "in flight" (sent, not yet acknowledged). The blue frame around them is the <b>sender window</b>.</p>
+        <p>With W = 7 the sender is busy 7 ms out of every 21: <span class="math">7 / 21 ≈ 33%</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The window slides</span>
+        <p>Acks for frames 0 and 1 arrive (green). The window's left edge moves right by 2, so frames 7 and 8 may now go.</p>
+        <p>The receiver controls the speed: if it stops sending acks (or credits), the window stops sliding and the sender stops.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Numbers wrap round</span>
+        <p>With <b>m</b> bits, sequence numbers run 0 to 2<sup>m</sup> − 1 and then start again. With m = 3: 0 to 7, then 0 again.</p>
+        <p>Frame 8 (counting from 0) carries sequence number <b>0</b>. Because numbers repeat, the window cannot be as large as we like.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-gbn"><span class="k">Guess first</span>
+        <p>Window 7. Frame 2 is lost. Frames 3, 4, 5 and 6 arrive safely. In <b>Go-Back-N</b>, what does the receiver do with them?</p>
+        <div class="gopts"><button>Keeps them</button><button data-right="1">Throws them away</button><button>Delivers them</button></div>
+        <div class="gfb">A Go-Back-N receiver accepts only the next frame in order. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Go-Back-N</span>
+        <p>The receiver's window is <b>1</b>: it waits for frame 2 only, so frames 3 to 6 are <b>discarded</b> (orange dashed).</p>
+        <p>The sender's timer for frame 2 runs out and it <b>goes back</b>: it resends 2, 3, 4, 5, 6. Five frames sent again for one loss.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Selective Repeat</span>
+        <p>Now the receiver has a window too. It <b>buffers</b> frames 3 to 6 (purple) and may send a negative acknowledgement (NAK) for 2.</p>
+        <p>The sender resends <b>only frame 2</b>. When it arrives, frames 2 to 6 go up to the program in order. More memory and logic, fewer resends. (A Selective Repeat window of 7 needs at least 4-bit numbers; the next steps show why.)</p></div></div>
+      <div class="step"><div class="scard guess" id="g-limit"><span class="k">Guess first</span>
+        <p>Go-Back-N with 3-bit numbers. Could the window be <b>8</b>? The sender sends frames 0 to 7; all arrive, but <b>all 8 acks are lost</b>. The sender times out and resends frame 0. What does the receiver do?</p>
+        <div class="gopts"><button>Rejects it as old</button><button data-right="1">Accepts it as new</button><button>Asks again</button></div>
+        <div class="gfb">After frame 7 the receiver expects sequence number 0 again. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Window limits</span>
+        <p>The receiver expected a new "0" and accepted the old one: a <b>duplicate</b> slips through. So with m-bit numbers:</p>
+        <p><span class="math">Go-Back-N: W ≤ 2<sup>m</sup> − 1</span> (m = 3: 7)</p>
+        <p><span class="math">Selective Repeat: W ≤ 2<sup>m − 1</sup></span> (m = 3: 4)</p>
+        <p>In Selective Repeat the old and new receiver windows must not overlap, so each can be at most half of the numbers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">How big a window?</span>
+        <p>To keep the line busy, the window must cover the time until the first ack returns: <span class="math">bandwidth × RTT = 10⁶ × 0.02 = 20,000 bits</span>, about <b>20 frames</b> of 1000 bits in flight.</p>
+        <p>Counting the 1 ms to send the first frame, a window of <span class="math">1 + 2a = 21</span> frames gives 100% (a = propagation time ÷ frame time = 10). Even 16 is not enough here.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Draw the GBN and SR time diagrams on the board as the class scrolls. These diagrams are what the 5-mark question wants.</li>
+    <li>Where students go wrong: GBN window 2<sup>m</sup> (not 2<sup>m</sup> − 1), and SR window 2<sup>m</sup> − 1 (not 2<sup>m − 1</sup>).</li>
+    <li>Ask: "Which protocol suits a line with many errors? Which suits a cheap receiver with little memory?"</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SCENE 2: BUFFERING -->
+<section class="part tp" id="s-buffer" data-label="Buffering" data-goal="Where to buffer, buffer organisation, dynamic buffer allocation with credits, the lost-credit deadlock, TCP's rwnd.">
+  <div class="part-head"><span class="part-num">Stage 5 · 9 min</span><span class="part-tag">Watch it happen · 2</span></div>
+  <h2>Where does the data wait?</h2>
+  <p>At the data link layer one line joins two machines. At the transport layer one host may have <b>hundreds of connections</b> at once, so memory for buffers must be shared out carefully (Tanenbaum).</p>
+  <div class="scrolly" id="buf-scrolly">
+    <figure class="sfig" aria-label="Buffers and credits">
+      <svg id="buf" viewBox="0 0 360 260" role="img" aria-label="Buffer pools, or host A and host B exchanging data and credits"></svg>
+      <div class="wkey" id="buf-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="buf-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Who buffers?</span>
+        <p>The network may lose TPDUs, so the <b>sender must keep</b> every TPDU until it is acknowledged. The receiver may also buffer, or may rely on the sender to resend.</p>
+        <p>For low-bandwidth, bursty traffic (typing at a terminal) it is better to buffer at the sender; for high-bandwidth bulk traffic (file transfer) it is better to give the receiver a full window of buffers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">How buffers are organised</span>
+        <p>(a) A pool of <b>fixed-size</b> buffers chained together: simple, but a short TPDU wastes space and a long one needs several buffers.</p>
+        <p>(b) <b>Variable-size</b> buffers: no waste, but harder to manage. (c) One large <b>circular buffer</b> per connection: good when every connection is busy.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Ask for buffers</span>
+        <p>Tanenbaum's answer is <b>dynamic buffer allocation</b>: the sender asks for buffers, and the receiver grants as many as it can spare. Here B grants <b>4</b>: "you may send TPDUs 0 to 3".</p>
+        <p>Acknowledgements and buffer grants are now <b>separate</b> things.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Credit used up</span>
+        <p>A sends TPDUs 0, 1, 2, 3. Its credit falls 3, 2, 1, 0. Now A must <b>stop</b>, even though the line is free.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">More credit</span>
+        <p>B's program reads two TPDUs, freeing two buffers. B sends <b>ack = 3, buf = 2</b>: "I have everything up to 3; you may send 2 more", so A sends 4 and 5.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-credit"><span class="k">Guess first</span>
+        <p>B now replies <b>ack = 5, buf = 0</b>. How many TPDUs may A send?</p>
+        <div class="gopts"><button data-right="1">0</button><button>1</button><button>5</button><button>6</button></div>
+        <div class="gfb">Everything is acknowledged, but no buffer is free. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The lost credit</span>
+        <p>A may send <b>nothing</b>. Later B frees space and sends <b>ack = 5, buf = 3</b>, but that control TPDU is <b>lost</b>.</p>
+        <p>Now A waits for credit and B waits for data: a <b>deadlock</b>. The fix: each host sends its control TPDU again from time to time (or on a timer), so a lost credit is repeated.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">TCP's version</span>
+        <p>In TCP the receiver puts its free space in the <b>window</b> field of every segment it sends:</p>
+        <p><span class="math">rwnd = buffer size − bytes waiting to be read</span></p>
+        <p>Buffer 5000 bytes with 1000 bytes not yet read: <span class="math">rwnd = 4000</span>. A zero window stops the sender; it then sends small <b>window probes</b> so a lost update cannot deadlock it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The network sets a limit too</span>
+        <p>Even with plenty of receiver memory, the window should match what the network can carry. If the network can carry <b>c</b> TPDUs per second and the round trip is <b>r</b> seconds, the window should be about <span class="math">c × r</span>.</p>
+        <p>That limit, which protects the <b>network</b> rather than the receiver, is <b>congestion control</b>. TCP sends at most min(rwnd, cwnd).</p></div></div>
+    </div>
+  </div>
+  <div class="plain"><span class="who">Flow control is not congestion control</span>
+    <p><b>Flow control</b> is between one sender and one receiver: it protects the receiver's buffer. <b>Congestion control</b> is about the whole network: it protects routers' queues from too many senders at once. TCP keeps two windows: the receiver's <b>rwnd</b> (flow control) and its own congestion window <b>cwnd</b>, which grows quickly at first (slow start) and then by about one segment per round trip, and is cut sharply when loss shows congestion. It sends no more than the smaller of the two.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul>
+    <li>Act out credits: one student is A with a stack of numbered cards, one is B who hands back "permission slips" with a number. Tear up one slip to show the deadlock.</li>
+    <li>Board: write the line "ack = k, buf = b means A may send TPDUs k + 1 to k + b".</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SCENE 3: MULTIPLEXING -->
+<section class="part tp" id="s-mux" data-label="Multiplexing" data-goal="Multiplexing and demultiplexing by ports; upward and downward multiplexing.">
+  <div class="part-head"><span class="part-num">Stage 6 · 6 min</span><span class="part-tag">Watch it happen · 3</span></div>
+  <h2>Many on one, one on many</h2>
+  <div class="scrolly" id="mux-scrolly">
+    <figure class="sfig" aria-label="Multiplexing picture">
+      <svg id="mux" viewBox="0 0 360 230" role="img" aria-label="Processes, transport connections and network connections"></svg>
+      <div class="wkey" id="mux-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="mux-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Many programs, one address</span>
+        <p>Three customers' app sessions run on the shop's tablet. Each uses its own <b>port</b>, but the tablet has one IP address and one line.</p>
+        <p>The transport layer <b>multiplexes</b>: it takes segments from all three ports and hands them to one network layer.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Demultiplexing</span>
+        <p>At the server, the transport layer reads the destination port (and, for TCP, the whole socket pair) and gives each segment to the right program: the website, the mail server or the file server.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Upward multiplexing</span>
+        <p>Tanenbaum's sense: suppose the carrier charges for every <b>network connection</b> (virtual circuit) kept open. Then put several <b>transport connections</b> on one network connection.</p>
+        <p>Three transport connections, one network connection: one charge instead of three. The price: they share that connection's capacity.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-down"><span class="k">Guess first</span>
+        <p>One network connection's window allows 8 TPDUs of 1 KB per 100 ms round trip. Meera's backup uses <b>4</b> network connections for one transport connection. How much faster can it go?</p>
+        <div class="gopts"><button>Same</button><button>2 times</button><button data-right="1">4 times</button><button>8 times</button></div>
+        <div class="gfb">Each network connection brings its own window. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Downward multiplexing</span>
+        <p>One transport connection spread over <b>k</b> network connections, sending TPDUs round robin, gets up to <b>k times</b> the bandwidth, if the lines can carry it.</p>
+        <p>One connection: <span class="math">8 × 1024 × 8 bits / 0.1 s ≈ 655 kbps</span>. Four: about <b>2.62 Mbps</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Today</span>
+        <p>A modern example of downward multiplexing: <b>Multipath TCP</b> lets one phone connection use Wi-Fi and mobile data at the same time. SCTP can also use several paths.</p>
+        <p>Upward multiplexing lives on wherever many flows share one tunnel, for example many web requests inside one HTTP/2 connection.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul>
+    <li>Memory hook: "upward" = many upper (transport) connections go down into one lower connection; "downward" = one upper connection spreads down over many lower ones.</li>
+    <li>Ask: "Why would a carrier charge per connection?" (Each virtual circuit uses table space and buffers in every switch along its path.)</li>
+  </ul></aside>
+</section>
+
+<!-- 7. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Explorables: Go-Back-N and Selective Repeat simulator with window checks; utilisation calculator.">
+  <div class="part-head"><span class="part-num">Stage 7 · 7 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Lose a frame, count the cost</h2>
+  <div class="plain guess" id="g-util"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>1 Mbps line, 20 ms round trip, 1000-bit frames, window of 7. What fraction of the time is the line busy?</p>
+    <div class="gopts"><button>7%</button><button data-right="1">33%</button><button>70%</button><button>100%</button></div>
+    <div class="gfb">7 frames out of the 21 that fit in one cycle. Check it in the second lab.</div>
+  </div>
+
+  <div class="lab" id="lab-sw">
+    <div class="lab-title"><span class="pill">Explore</span> Go-Back-N or Selective Repeat</div>
+    <p class="lab-sub">Each row is one burst: the sender sends its whole window, then the acks (or a timeout) come back. Lose one frame and compare.</p>
+    <div class="seg" id="sw-proto" role="group" aria-label="Protocol"><button data-v="GBN">Go-Back-N</button><button data-v="SR">Selective Repeat</button></div>
+    <div class="row" style="margin-top:10px">
+      <div class="field"><label for="sw-m">Sequence bits m = <b id="sw-mv">3</b></label><input type="range" id="sw-m" min="2" max="5" value="3"></div>
+      <div class="field"><label for="sw-w">Window W = <b id="sw-wv">4</b></label><input type="range" id="sw-w" min="1" max="16" value="4"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="sw-n">Frames to send = <b id="sw-nv">10</b></label><input type="range" id="sw-n" min="4" max="20" value="10"></div>
+      <div class="field"><label for="sw-l">Lost frame = <b id="sw-lv">5</b></label><input type="range" id="sw-l" min="-1" max="19" value="5"></div>
+    </div>
+    <div class="swgrid" id="sw-grid" aria-live="polite"></div>
+    <div class="wkey"><span><i style="--c:var(--ok)"></i>Green: arrived and accepted</span><span><i style="--c:var(--bad)"></i>Red: lost</span><span><i class="dash" style="--c:var(--w2)"></i>Orange dashed: arrived but thrown away</span><span><i style="--c:var(--w3)"></i>Purple: kept out of order</span></div>
+    <dl class="readout">
+      <div><dt>Transmissions</dt><dd id="sw-tot">13</dd></div>
+      <div><dt>Resent</dt><dd id="sw-re">3</dd></div>
+      <div><dt>Window limit</dt><dd id="sw-lim">7</dd></div>
+    </dl>
+    <div class="msg" id="sw-msg"></div>
+  </div>
+
+  <div class="lab" id="lab-util">
+    <div class="lab-title"><span class="pill">Explore</span> Keep the line busy</div>
+    <p class="lab-sub">Line utilisation U = W ÷ (1 + 2a) when the window is smaller than 1 + 2a, and 100% otherwise. a = propagation time ÷ frame time (ack time ignored).</p>
+    <div class="row">
+      <div class="field"><label for="u-b">Bandwidth = <b id="u-bv">1</b> Mbps</label><input type="range" id="u-b" min="1" max="100" value="1"></div>
+      <div class="field"><label for="u-r">Round trip = <b id="u-rv">20</b> ms</label><input type="range" id="u-r" min="1" max="300" value="20"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="u-l">Frame = <b id="u-lv">1000</b> bits</label><input type="range" id="u-l" min="500" max="12000" step="500" value="1000"></div>
+      <div class="field"><label for="u-w">Window W = <b id="u-wv">7</b></label><input type="range" id="u-w" min="1" max="128" value="7"></div>
+    </div>
+    <dl class="readout">
+      <div><dt>Frame time</dt><dd id="u-tt">1 ms</dd></div>
+      <div><dt>Window for 100%</dt><dd id="u-need">21</dd></div>
+      <div><dt>Utilisation</dt><dd id="u-u">33.3%</dd></div>
+      <div><dt>Throughput</dt><dd id="u-thr">0.333 Mbps</dd></div>
+    </dl>
+    <div class="race" aria-hidden="true"><div class="rrow"><span class="nm">Busy</span><span class="rtrack"><span class="rbar" id="u-bar"></span></span><span class="v" id="u-barv"></span></div></div>
+    <div class="insight" id="u-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 7 min</span><ul>
+    <li>Set W above the limit: the simulator refuses and explains. Ask a student to say the limit formula aloud.</li>
+    <li>Utilisation lab: set RTT to 250 ms (a satellite hop). Ask how big the window must be now.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Window limits and bandwidth-delay (plan example), utilisation, TCP throughput and rwnd, retransmission counts.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>3-bit sequence numbers on a 1 Mbps line, 20 ms round trip, 1000-bit frames. Find the window limits and the window needed.</h3>
+    <ol>
+      <li>Sequence numbers: m = 3, so 0 to 7 (8 numbers).</li>
+      <li>Go-Back-N: <span class="math">W ≤ 2³ − 1 = 7</span>. Selective Repeat: <span class="math">W ≤ 2² = 4</span>.</li>
+      <li>Frame time: <span class="math">1000 bits ÷ 10⁶ bit/s = 1 ms</span>. Propagation (one way) = 10 ms, so a = 10.</li>
+      <li>Bits in the pipe in one round trip: <span class="math">10⁶ × 0.020 = 20,000 bits = 20 frames</span>. A window of <span class="math">1 + 2a = 21</span> keeps the line fully busy.</li>
+      <li>With the GBN limit W = 7: <span class="math">U = 7 / 21 ≈ 33.3%</span>, about 333 kbps. To fill the line we need more sequence bits: m = 5 allows GBN windows up to 31.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>4-bit sequence numbers; a 2 Mbps line, 40 ms round trip, 2000-bit frames.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Largest Go-Back-N window?
+        <div class="ans-in" data-ans="15" data-why="2⁴ − 1 = 15."><input inputmode="numeric" aria-label="GBN window"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Largest Selective Repeat window?
+        <div class="ans-in" data-ans="8" data-why="2³ = 8, half of the 16 numbers."><input inputmode="numeric" aria-label="SR window"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li>Frame time = 2000 ÷ (2 × 10⁶) = 1 ms; a = 20 ms ÷ 1 ms = 20; window for 100% = 1 + 2a = 41.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Utilisation with the Go-Back-N window, in % (one decimal place)?
+        <div class="ans-in" data-ans="36.6|36.59|37" data-why="15 / 41 = 0.3659, about 36.6%."><input inputmode="decimal" aria-label="Utilisation percent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h15-2a">Show a hint</button><div class="hint" id="h15-2a">U = W ÷ (1 + 2a) because W is smaller than 41.</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>TCP windows and lost frames.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Throughput</span><br>A TCP window of 65,535 bytes and a 100 ms round trip. Maximum throughput in Mbps (two decimal places)?
+        <div class="ans-in" data-ans="5.24|5.243|5.2" data-why="65,535 × 8 = 524,280 bits per 0.1 s = 5,242,800 bit/s ≈ 5.24 Mbps, however fast the line is. This is why TCP added the window scale option."><input inputmode="decimal" aria-label="Throughput Mbps"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">rwnd</span><br>Receiver buffer 8000 bytes; 3000 bytes received but not yet read. What window does it advertise?
+        <div class="ans-in" data-ans="5000" data-why="rwnd = 8000 − 3000 = 5000 bytes."><input inputmode="numeric" aria-label="rwnd"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Go-Back-N</span><br>Window 4, frames 0 to 9, frame 5 lost once. How many transmissions in all (burst model above)?
+        <div class="ans-in" data-ans="13" data-why="Bursts 0-3, 4-7 (5 lost, 6 and 7 thrown away), 5-8, 9: 4 + 4 + 4 + 1 = 13."><input inputmode="numeric" aria-label="GBN transmissions"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Selective Repeat</span><br>Same case with Selective Repeat?
+        <div class="ans-in" data-ans="11" data-why="Bursts 0-3, 4-7 (5 lost, 6 and 7 kept), then 5 and 8, then 9: 4 + 4 + 2 + 1 = 11."><input inputmode="numeric" aria-label="SR transmissions"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Example 1 is the plan's worked example. Stress the two answers students mix up: 20 frames in flight, 21 for full utilisation.</li>
+    <li>Example 3: let students check the last two answers in the simulator above.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. CHECK YOURSELF -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every syllabus term, recall questions, exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-fc" data-term="Flow control" data-short="Keeping a fast sender from overrunning a slow receiver's buffer.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Flow control</span><span class="defn-src">Tanenbaum 4e ch 6 (6.2.4) · Forouzan 5e ch 23</span></div>
+    <p class="defn-body"><b>Flow control</b> is a set of rules that stops a fast sender from sending data faster than the receiver can accept and process it. The receiver tells the sender how much it may send, using acknowledgements, a sliding window, or explicit credits (TCP's window field).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is flow control harder at the transport layer than at the data link layer?</p><button class="reveal">Show answer</button><div class="ans">A host may have many connections sharing its memory, and the delay across the whole network is large and varies, so buffers must be shared out dynamically.</div></div>
+      <div class="check"><p class="q">2. How does flow control differ from congestion control?</p><button class="reveal">Show answer</button><div class="ans">Flow control protects one receiver from one sender; congestion control protects the network from all senders together.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-buf" data-term="Buffering" data-short="Holding TPDUs in memory at sender or receiver; dynamic allocation with credits.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Buffering and dynamic buffer allocation</span><span class="defn-src">Tanenbaum 4e ch 6 (6.2.4)</span></div>
+    <p class="defn-body">The sender must <b>buffer</b> each TPDU until it is acknowledged; the receiver may buffer TPDUs until the application reads them. Buffers can be fixed-size chained, variable-size, or one circular buffer per connection. In <b>dynamic buffer allocation</b> the receiver grants buffers (credits) separately from acknowledgements, as memory becomes free.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What problem appears if a credit-granting control TPDU is lost?</p><button class="reveal">Show answer</button><div class="ans">Deadlock: the sender waits for credit while the receiver waits for data. It is avoided by sending control TPDUs periodically (or with a timer).</div></div>
+      <div class="check"><p class="q">2. Give one drawback of fixed-size buffers.</p><button class="reveal">Show answer</button><div class="ans">Short TPDUs waste most of a buffer; long TPDUs need several buffers, which complicates handling.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-sw" data-term="Sliding window" data-short="Sender may have up to W unacknowledged frames; the window moves forward as acks arrive.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Sliding window</span><span class="defn-src">Tanenbaum 4e ch 3 (3.4) · Forouzan 5e ch 23</span></div>
+    <p class="defn-body">In a <b>sliding window</b> protocol the sender keeps a window of sequence numbers it may send without waiting for acknowledgements; the receiver keeps a window of numbers it will accept. When acknowledgements arrive, the sender's window slides forward. With m-bit sequence numbers, numbers run from 0 to 2<sup>m</sup> − 1.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the receiver window size in Go-Back-N?</p><button class="reveal">Show answer</button><div class="ans">1: it accepts only the next frame in order.</div></div>
+      <div class="check"><p class="q">2. With 5-bit sequence numbers, what are the largest GBN and SR windows?</p><button class="reveal">Show answer</button><div class="ans">GBN 2⁵ − 1 = 31; SR 2⁴ = 16.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-gbn" data-term="Go-Back-N" data-short="Receiver accepts in order only; on loss the sender resends from the lost frame on. W ≤ 2^m − 1.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Go-Back-N ARQ</span><span class="defn-src">Tanenbaum 4e ch 3 · Forouzan 5e ch 23</span></div>
+    <p class="defn-body">In <b>Go-Back-N</b> the sender may have up to <b>2<sup>m</sup> − 1</b> outstanding frames. The receiver accepts frames only in order and discards any frame after a missing one. When a timer expires, the sender resends the lost frame and <b>all frames sent after it</b>. Acknowledgements are cumulative.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can the GBN window not be 2<sup>m</sup>?</p><button class="reveal">Show answer</button><div class="ans">If all 2<sup>m</sup> frames arrive but all acks are lost, the resent frame 0 has the same number the receiver now expects next, so the old frame would be accepted as new.</div></div>
+      <div class="check"><p class="q">2. When is GBN a good choice?</p><button class="reveal">Show answer</button><div class="ans">When errors are rare and the receiver has little memory, since the receiver needs to buffer only one frame.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-sr" data-term="Selective Repeat" data-short="Receiver buffers out-of-order frames; only lost frames are resent. W ≤ 2^(m−1).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Selective Repeat ARQ</span><span class="defn-src">Tanenbaum 4e ch 3 · Forouzan 5e ch 23</span></div>
+    <p class="defn-body">In <b>Selective Repeat</b> both sender and receiver have windows of up to <b>2<sup>m − 1</sup></b>. The receiver buffers correct frames that arrive out of order and may send a NAK for a missing one; the sender resends <b>only</b> the lost frame. Frames are delivered to the upper layer in order once the gap is filled.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is the SR window only half the sequence space?</p><button class="reveal">Show answer</button><div class="ans">So that the receiver's new window never overlaps the old one: an old resent frame can then never fall inside the new window and be taken as new.</div></div>
+      <div class="check"><p class="q">2. What is the cost of Selective Repeat?</p><button class="reveal">Show answer</button><div class="ans">More buffer memory at the receiver and more complex logic (individual timers and acks per frame).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-mux" data-term="Multiplexing (upward and downward)" data-short="Upward: many transport connections on one network connection. Downward: one transport connection over many.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Multiplexing</span><span class="defn-src">Tanenbaum 4e ch 6 (6.2.5) · Forouzan 5e ch 23</span></div>
+    <p class="defn-body"><b>Multiplexing</b> lets several conversations share one channel. Within a host, the transport layer multiplexes many processes (ports) onto one network layer and demultiplexes arriving segments by port. Tanenbaum also defines <b>upward multiplexing</b> (several transport connections share one network connection, to save cost) and <b>downward multiplexing</b> (one transport connection uses several network connections, to get more bandwidth).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why might a user choose upward multiplexing?</p><button class="reveal">Show answer</button><div class="ans">When the carrier charges for each open network connection (virtual circuit), sharing one network connection among many transport connections saves money.</div></div>
+      <div class="check"><p class="q">2. Why might downward multiplexing increase throughput?</p><button class="reveal">Show answer</button><div class="ans">Each network connection has its own window (or path capacity); using k of them in parallel gives up to k times the bandwidth.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-bdp" data-term="Bandwidth-delay product" data-short="Bandwidth × round-trip time: bits that fit in the pipe; the window needed to keep it full.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bandwidth-delay product and utilisation</span><span class="defn-src">Forouzan 5e ch 3 and ch 23 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">The <b>bandwidth-delay product</b> is the number of bits that can be in flight on a path: bandwidth × round-trip time. A window smaller than this leaves the line idle. With frame time T<sub>t</sub> and one-way propagation time T<sub>p</sub>, a = T<sub>p</sub> ÷ T<sub>t</sub> and utilisation <span class="math">U = W ÷ (1 + 2a)</span> if W &lt; 1 + 2a, otherwise 100%.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the utilisation of stop-and-wait when a = 10?</p><button class="reveal">Show answer</button><div class="ans">1 ÷ (1 + 20) = 1/21 ≈ 4.8%.</div></div>
+      <div class="check"><p class="q">2. A 10 Mbps path has a 50 ms round trip. What is its bandwidth-delay product?</p><button class="reveal">Show answer</button><div class="ans">10⁷ × 0.05 = 500,000 bits (62,500 bytes).</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Go-Back-N window is <b>2<sup>m</sup> − 1</b>, Selective Repeat is <b>2<sup>m − 1</sup></b>. With m = 3: 7 and 4, not 8 and 7.</li>
+    <li>Use the <b>round trip</b>, not one-way delay, for the bandwidth-delay product; a in 1 + 2a uses the <b>one-way</b> delay.</li>
+    <li>Flow control (receiver) and congestion control (network) are different. Do not mix them in a definition.</li>
+    <li>Upward multiplexing: many transport onto one network connection. Students often swap upward and downward.</li>
+    <li>"ack = 5, buf = 0" means everything up to 5 arrived <b>and</b> the sender must stop.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask each row of students to explain one box to the row behind them.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. EXAM CORNER -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Define flow control.</p><button class="reveal">Model answer</button><div class="ans">Flow control is a technique that prevents a fast sender from overwhelming a slow receiver, by having the receiver regulate how much data the sender may send before receiving permission (acknowledgements, window or credit).</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What does the TCP window field advertise?</p><button class="reveal">Model answer</button><div class="ans">The receiver window (rwnd): how many more bytes the receiver can accept now, which is its buffer size minus the bytes waiting to be read.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate upward and downward multiplexing.</p><button class="reveal">Model answer</button><div class="ans">Upward: several transport connections are carried on one network connection, to reduce cost when each network connection is charged. Downward: one transport connection is spread over several network connections, to get more bandwidth than one connection's window allows.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate flow control and congestion control.</p><button class="reveal">Model answer</button><div class="ans">Flow control is end to end between one sender and one receiver and protects the receiver's buffer (TCP rwnd). Congestion control protects the network's routers and links from too much total traffic (TCP cwnd). TCP sends at most min(rwnd, cwnd).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Find the maximum sender window for Go-Back-N and Selective Repeat with (a) 3-bit and (b) 6-bit sequence numbers.</p><button class="reveal">Model answer</button><div class="ans">GBN: 2<sup>m</sup> − 1; SR: 2<sup>m − 1</sup>. (a) m = 3: GBN <b>7</b>, SR <b>4</b>. (b) m = 6: GBN <b>63</b>, SR <b>32</b>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A 1 Mbps link has a one-way propagation delay of 10 ms. Frames are 1000 bits. Find a, the window needed for full utilisation, and the utilisation with a window of 7.</p><button class="reveal">Model answer</button><div class="ans">T<sub>t</sub> = 1000 / 10⁶ = 1 ms; a = 10 / 1 = <b>10</b>. Window for 100% = 1 + 2a = <b>21</b> (20 frames fill one round trip). U = 7 / 21 = <b>33.3%</b> (about 333 kbps).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A sender uses a window of 7 and sends frames 0 to 6. Frame 2 is lost; all others arrive. How many frames are sent again under Go-Back-N and under Selective Repeat?</p><button class="reveal">Model answer</button><div class="ans">Go-Back-N: the receiver discards 3 to 6; the sender resends 2, 3, 4, 5, 6: <b>5 frames</b> (12 transmissions in all). Selective Repeat: 3 to 6 are buffered; only frame 2 is resent: <b>1 frame</b> (8 in all).</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Compare Go-Back-N and Selective Repeat with diagrams.</p><button class="reveal">Answer outline</button><div class="ans">Draw both time diagrams with one lost frame. Compare: receiver window (1 vs 2<sup>m − 1</sup>); sender window (2<sup>m</sup> − 1 vs 2<sup>m − 1</sup>); what happens to frames after a loss (discarded vs buffered); what is resent (from the lost frame on vs only the lost frame); acks (cumulative vs individual, with NAK); memory and complexity (low vs high); best use (few errors, simple receiver vs many errors or long delay). Show the window-size argument with an example.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Explain flow control and buffering in the transport layer.</p><button class="reveal">Answer outline</button><div class="ans">Why transport differs from data link (many connections, variable delay). Where to buffer (sender always until acked; receiver depending on traffic: bursty vs bulk). Buffer organisation: fixed-size chained, variable-size, circular per connection, with drawbacks. Dynamic buffer allocation: request, credit grants separate from acks; worked sequence (buf = 4, ack = 3 buf = 2, ack = 5 buf = 0); deadlock when a control TPDU is lost and its fix. Window also limited by network capacity c × r. TCP's rwnd.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain sliding window flow control. Derive the window size limits for Go-Back-N and Selective Repeat, and show how window size affects link utilisation.</p><button class="reveal">Answer outline</button><div class="ans">Sender and receiver windows, sliding on acks, m-bit numbers modulo 2<sup>m</sup>. GBN limit: example with m = 3 and W = 8 where all acks are lost and old frame 0 is accepted; so W ≤ 7. SR limit: example with W = 7 (or 5) where the receiver's new window overlaps the old; so W ≤ 4. Utilisation: U = W/(1 + 2a); numerical with 1 Mbps, 10 ms one-way, 1000-bit frames: a = 10, 1 + 2a = 21, stop-and-wait 4.8%, W = 7 gives 33.3%, W ≥ 21 gives 100%.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>For the 7-mark question, the two counter-examples carry most of the marks. Practise them twice.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Books, free sources, practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Tanenbaum, Computer Networks 4e: ch 6 The Transport Layer (Flow Control and Buffering; Multiplexing); ch 3 The Data Link Layer (Sliding Window Protocols).</li>
+      <li>Forouzan, Data Communications and Networking 5e: ch 23 Introduction to the Transport Layer (Go-Back-N, Selective-Repeat); ch 24 Transport-Layer Protocols (TCP flow control and windows).</li>
+      <li>Free and official: RFC 9293 (TCP, including the window field); RFC 7323 (TCP window scale and timestamps); RFC 8684 (Multipath TCP).</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p16-wireshark/index.html"><span class="tag">Practical 3.16</span><b>Wireshark</b><span>No practical is set for this lecture, but in a capture you can watch the window field rise and fall during a download.</span></a>
+    <a href="../practicals/index.html"><span class="tag">All practicals</span><b>DCN practicals</b><span>Units 3 and 4.</span></a>
+    <a href="lecture-16.html"><span class="tag">Next story beat · L16</span><b>Email orders, the website and catalogue uploads</b><span>With a reliable, well-paced connection in place, the applications Meera's customers actually see can run: email, the web and FTP.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>DCN home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

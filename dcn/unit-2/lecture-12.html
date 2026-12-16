@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L12 · An address for every device · DCN Unit 2</title>
+<meta name="description" content="DCN Unit 2, Lecture 12: IPv4 addressing (dotted decimal, classful addressing, netid and hostid, masks, CIDR, first and last address, subnetting, special and private addresses, NAT) and forwarding of IP packets with longest prefix match.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-12.js?v=1" defer></script>
+<style>
+/* Lecture 12 pieces. Only theme variables are used, so light and dark both work. */
+.math{font-family:var(--mono);font-size:.93em;background:var(--signal-soft);border-radius:6px;padding:1px 6px}
+.tl-ax{stroke:var(--rule-hard);stroke-width:1.2}
+.tl-grid{stroke:var(--rule-hard);stroke-width:1;stroke-dasharray:3 4}
+.fr{fill:var(--panel-2);stroke:var(--wbase);stroke-width:2}
+.fr.c1{stroke:var(--w1)}.fr.c2{stroke:var(--w2)}.fr.c3{stroke:var(--w3)}.fr.c4{stroke:var(--w4)}.fr.c5{stroke:var(--w5)}
+.fr.ok{fill:var(--ok-soft);stroke:var(--ok)}.fr.bad{fill:var(--bad-soft);stroke:var(--bad)}
+.fr.sel{fill:var(--signal-soft);stroke:var(--signal)}.fr.hi{fill:var(--story-soft);stroke:var(--story)}
+.fr.ghost{fill:none;stroke:var(--rule-hard);stroke-dasharray:4 3}
+.seg1{stroke:none}.seg1.c1{fill:var(--w1)}.seg1.c2{fill:var(--w2)}.seg1.c3{fill:var(--w3)}.seg1.c4{fill:var(--w4)}.seg1.c5{fill:var(--w5)}
+.bit{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1}
+.bit.c1{fill:var(--panel);stroke:var(--w1);stroke-width:1.8}.bit.c2{stroke:var(--w2);stroke-width:1.8}.bit.c3{stroke:var(--w3);stroke-width:1.8}.bit.c4{stroke:var(--w4);stroke-width:1.8}
+.bit.ok{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.8}
+.tx{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+.tx.m{fill:var(--muted)}.tx.ok{fill:var(--ok);font-weight:700}.tx.bad{fill:var(--bad);font-weight:700}
+.tx.sig{fill:var(--signal);font-weight:700}.tx.st{fill:var(--story);font-weight:700}
+.tx.c1{fill:var(--w1);font-weight:700}.tx.c2{fill:var(--w2);font-weight:700}.tx.c3{fill:var(--w3);font-weight:700}.tx.c4{fill:var(--w4);font-weight:700}.tx.c5{fill:var(--w5);font-weight:700}
+.tx.big{font-family:var(--display);font-size:15px;font-weight:800}
+.tx.sm{font-size:8.5px}
+.stn{fill:var(--panel);stroke:var(--ink);stroke-width:1.4}
+.stn.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.rtr{fill:var(--panel);stroke:var(--ink);stroke-width:1.4}
+.rtr.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+/* bit strip in the dissector */
+.bits{display:grid;grid-template-columns:repeat(4,auto);gap:8px;justify-content:start;margin:10px 0;overflow-x:auto}
+.oct{display:grid;grid-template-columns:repeat(8,minmax(14px,22px));gap:2px}
+.oct span{font-family:var(--mono);font-size:.82rem;text-align:center;border:1.5px solid var(--rule-hard);border-radius:5px;padding:3px 0;background:var(--panel)}
+.oct span.p{border-color:var(--w1);color:var(--w1);font-weight:700}
+.oct span.h{border-color:var(--w2);color:var(--w2)}
+.oct small{grid-column:1/-1;text-align:center;font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+@media(max-width:520px){.bits{grid-template-columns:repeat(2,auto)}}
+.stab{font-family:var(--mono);font-size:.84rem;border-collapse:collapse;margin-top:10px;width:100%;max-width:640px}
+.stab td,.stab th{border:1px solid var(--rule-hard);padding:4px 6px;text-align:center}
+.stab th{font-size:.66rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.stab tr.match td{background:var(--ok-soft)}
+.stab tr.win td{background:var(--signal-soft);font-weight:700}
+.tabwrap{overflow-x:auto}
+.chk{display:flex;align-items:center;gap:8px;font-weight:600;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--signal)}
+.pkt{font-family:var(--mono);font-size:1.15rem;font-weight:700;color:var(--signal);background:var(--signal-soft);border-radius:10px;padding:8px 12px;display:inline-block;margin:6px 0}
+.lab .stage{margin-top:10px}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 2 / <b>L12 · IPv4 addresses</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 2 · Lecture 12</div>
+  <h1>An address for every device</h1>
+  <p class="lede">Lecture 11 sent a datagram from S to M. But what exactly is "M"? Today we read and split IPv4 addresses, cut one block of addresses into pieces for Meera's three branches, and watch a router choose the exit for each packet with the longest prefix match.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>IPv4 addressing, forwarding of IP packets</dd></div>
+    <div><dt>Time</dt><dd>About 60 minutes</dd></div>
+    <div><dt>Read with</dt><dd>Forouzan 5e ch 18 Introduction to Network Layer (18.4 IPv4 addresses, 18.5 Forwarding of IP packets); Tanenbaum 4e ch 5</dd></div>
+    <div><dt>You will be able to</dt><dd>Convert dotted decimal to binary, find the class, mask, first and last address and size of a block, design subnets for given sizes, and forward a packet by longest prefix match</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-addr">Reading an address</a></li>
+    <li><a href="#s-sub">Cutting a block</a></li>
+    <li><a href="#s-fwd">Forwarding and NAT</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: the ISP gives Meera one block of 256 addresses for three branches of different sizes.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Every branch gets its own block of addresses</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>12</span>
+    <span class="who">Meera's shop and branches</span>
+    <p>The ISP sends Meera a letter: "Your block is 14.24.74.0/24." Ravi counts the devices: Surat has 120 (billing PCs, cameras, phones), Ahmedabad 60, and the small Mumbai branch 10.</p>
+    <p>Ravi asks: "What does /24 mean? Can I just give every branch some numbers from the block? And when a packet for 14.24.74.200 reaches the ISP's router in Mumbai, how does the router know it goes to our Mumbai branch and not to Surat?"</p>
+    <p class="ask">By the end of this page you will cut the block for all three branches and write the router's forwarding table.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Compare with a PIN code: the first digits name the region, the rest a post office. An IP address also has a network part and a host part.</li>
+    <li>Ask students to find their own phone's IP address in Wi-Fi settings. Most will see 192.168.x.x; keep that for NAT at the end.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place addressing between the datagram (L11) and routing algorithms (L13).">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>Meera's business goes online</h3>
+    <p class="sub">Each lecture follows one order further up the stack. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Ten phones fight for the shop Wi-Fi" data-topic="MAC: random access: ALOHA, CSMA, CSMA/CD, CSMA/CA" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Random access</span></button>
+      <button class="unode" data-n="10" data-story="A talking stick, a roll call, and a share for each branch" data-topic="MAC: controlled access, channelization, connecting devices" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Taking turns</span></button>
+      <button class="unode" data-n="11" data-story="An order crosses routers to the Mumbai branch" data-topic="Network layer: services, packet switching, performance" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Network layer</span></button>
+      <button class="unode here" data-n="12" data-story="Every branch gets its own block of addresses" data-topic="IPv4 addressing, forwarding of IP packets" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">Addresses</span></button>
+      <button class="unode" data-n="13" data-story="The cheapest route for the saree truck" data-topic="Unicast routing algorithms, multicast routing" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">Routing</span></button>
+      <button class="unode" data-n="14" data-story="The order reaches the server once, in full" data-topic="Transport service, primitives, connection set-up and release" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">Transport</span></button>
+      <button class="unode" data-n="15" data-story="Do not drown the Mumbai server on sale day" data-topic="Flow control, multiplexing, buffering" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Flow control</span></button>
+      <button class="unode" data-n="16" data-story="Orders by email, a website, catalogues by FTP" data-topic="Email, World Wide Web, HTTP, FTP, SMTP" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Email and web</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <div class="plain"><span class="who">Three questions, three lectures</span>
+    <p>Lecture 11: <b>what</b> does a packet look like and what happens to it on the way? Lecture 12: <b>who</b> is it for (addresses), and which exit does a router use (forwarding)? Lecture 13: <b>how</b> do routers fill their tables (routing algorithms)?</p>
+    <p>A MAC address from Lecture 10 names a network card on one LAN. An IP address names an <b>interface on the Internet</b>, and its first part tells routers which network it is on.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>An address belongs to an interface, not to a box: a router with three interfaces has three IP addresses.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words for addresses and forwarding.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>IPv4 address</b><span>Tap to flip</span></span><span class="b">A <b>32-bit</b> number that names one interface on the Internet. Written in <b>dotted decimal</b>: four bytes, such as 205.16.37.39.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Classful addressing</b><span>Tap to flip</span></span><span class="b">The old scheme: the first bits fix the <b>class</b> (A, B, C, D, E), and the class fixes how big the network part is.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Netid and hostid</b><span>Tap to flip</span></span><span class="b">The two parts of an address: the <b>network</b> part (prefix) and the <b>host</b> part (suffix).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Mask</b><span>Tap to flip</span></span><span class="b">A 32-bit number with <b>1s over the prefix</b> and 0s over the suffix, such as 255.255.255.240 for /28.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>CIDR</b><span>Tap to flip</span></span><span class="b"><b>Classless</b> addressing: any prefix length, written with a slash, a.b.c.d/n. A /n block holds 2³²⁻ⁿ addresses.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Subnetting</b><span>Tap to flip</span></span><span class="b">Cutting one block into <b>smaller blocks</b> with longer prefixes, one for each part of an organisation.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>NAT</b><span>Tap to flip</span></span><span class="b">Network address translation: many hosts with <b>private</b> addresses share one <b>public</b> address at the router.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Longest prefix match</b><span>Tap to flip</span></span><span class="b">When several table rows match a destination, the router uses the one with the <b>longest mask</b>.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Network address and broadcast address (first and last of a block) come in Stage 4.</li>
+    <li>Old textbooks say netid and hostid; newer ones say prefix and suffix. Both are accepted in the exam.</li>
+  </ul></aside>
+</section>
+
+<!-- 4a. READING AN ADDRESS -->
+<section class="part tp" id="s-addr" data-label="Reading an address" data-goal="Scroll scene: 32 bits and dotted decimal, address space, classful addressing and its depletion problem, CIDR, first and last address with the mask.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Reading an address: classes, then classless blocks</h2>
+  <p class="dim">Our example address is 205.16.37.39. Scroll slowly.</p>
+
+  <div class="scrolly" id="addr-scrolly">
+    <figure class="sfig" aria-label="An IPv4 address bit by bit">
+      <svg id="ad-sv" viewBox="0 0 360 240" role="img" aria-label="Bits of an IPv4 address"></svg>
+      <div class="wkey" id="ad-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ad-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">32 bits</span>
+        <p>An IPv4 address is <b>32 bits</b> long. People write it in <b>dotted decimal</b>: each group of 8 bits (one byte) becomes a number from 0 to 255, with dots between.</p>
+        <p>205.16.37.39 is 11001101 00010000 00100101 00100111.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">One byte</span>
+        <p>The 8 bit places are worth 128, 64, 32, 16, 8, 4, 2, 1. For 37: <span class="math">32 + 4 + 1 = 37</span>, so 37 = 00100101.</p>
+        <p>To go the other way, add the place values of the 1s.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Address space</span>
+        <p>With 32 bits there are <span class="math">2³² = 4,294,967,296</span> addresses, about 4.3 billion. That is the whole <b>address space</b> of IPv4.</p>
+        <p>The space is handed out in <b>blocks</b>. Every address in a block shares the same first bits, its <b>prefix</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Classful addressing</span>
+        <p>In the original design the first bits gave the <b>class</b>: 0 = A, 10 = B, 110 = C, 1110 = D, 1111 = E.</p>
+        <p>So the first byte tells you the class: A 0 to 127, B 128 to 191, C 192 to 223, D 224 to 239, E 240 to 255. Class A is half of the whole space.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-class"><span class="k">Guess first</span>
+        <p>205 in binary is 11001101. Which class is 205.16.37.39?</p>
+        <div class="gopts"><button>Class A</button><button>Class B</button><button data-right="1">Class C</button><button>Class D</button></div>
+        <div class="gfb">Scroll on: the first three bits are 110.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Netid, hostid, default masks</span>
+        <p>It is class C (205 is between 192 and 223). In classes A, B and C the class fixes the split: A = 8 bits netid + 24 bits hostid, B = 16 + 16, C = 24 + 8.</p>
+        <p>Default masks: A 255.0.0.0, B 255.255.0.0, C 255.255.255.0. Class D is for <b>multicast</b>; class E is reserved.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Address depletion</span>
+        <p>The fixed sizes waste addresses. A class C block has 256 addresses; a class B block has 65,536. A company that needs 300 gets a class B block and leaves <b>65,236</b> unused.</p>
+        <p>Class A and B blocks ran out early, while most of them sat idle. This is the <b>address depletion</b> problem.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Classless addressing (CIDR)</span>
+        <p>The fix is <b>classless addressing</b>, called CIDR. A block can have any prefix length n, written after a slash: <b>a.b.c.d/n</b>.</p>
+        <p>The first n bits are the <b>prefix</b>, the other 32 − n bits the <b>suffix</b>. The block holds <span class="math">N = 2³²⁻ⁿ</span> addresses.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-size"><span class="k">Guess first</span>
+        <p>A host has the address 205.16.37.39/28. How many addresses are in its block?</p>
+        <div class="gopts"><button>8</button><button data-right="1">16</button><button>28</button><button>256</button></div>
+        <div class="gfb">Scroll on: count the suffix bits.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">First address: AND with the mask</span>
+        <p>The suffix has 32 − 28 = 4 bits, so <span class="math">N = 2⁴ = 16</span>. The <b>mask</b> for /28 is 255.255.255.240 (28 ones).</p>
+        <p>The <b>first address</b> is the address AND the mask: keep the prefix, set the suffix to 0s. Last byte: 00100111 AND 11110000 = 00100000 = <b>32</b>. First address: <b>205.16.37.32</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Last address: OR with the complement</span>
+        <p>The <b>last address</b> is the address OR the complement of the mask: set the suffix to 1s. 00100111 OR 00001111 = 00101111 = <b>47</b>. Last address: <b>205.16.37.47</b>.</p>
+        <p>The first address is the <b>network address</b>, the name of the block. The last is the <b>broadcast address</b>. Neither is given to a host, so a /28 has 14 usable host addresses.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Quick drill: students convert 192, 224 and 240 to binary in 30 seconds. These three appear in every mask.</li>
+    <li>Shortcut for exams: block size N = 2³²⁻ⁿ; the first address is the address rounded down to a multiple of N in the byte where the prefix ends. 39 rounded down to a multiple of 16 is 32; 32 + 16 − 1 = 47.</li>
+    <li>Forouzan calls the first address the network address and uses it to name the block in forwarding tables.</li>
+  </ul></aside>
+</section>
+
+<!-- 4b. CUTTING A BLOCK -->
+<section class="part tp" id="s-sub" data-label="Cutting a block" data-goal="Scroll scene: subnetting 14.24.74.0/24 for 120, 60 and 10 devices; the plan example of four equal subnets; special and private addresses.">
+  <div class="part-head"><span class="part-num">Stage 5 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Cutting Meera's block for three branches</h2>
+  <p class="dim">The bar is the whole block 14.24.74.0/24: addresses .0 to .255.</p>
+
+  <div class="scrolly" id="sub-scrolly">
+    <figure class="sfig" aria-label="One block cut into sub-blocks">
+      <svg id="sb-sv" viewBox="0 0 360 240" role="img" aria-label="Sub-blocks of 14.24.74.0/24"></svg>
+      <div class="wkey" id="sb-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="sb-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The whole block</span>
+        <p>14.24.74.0/24 has a 24-bit prefix, so it holds <span class="math">2⁸ = 256</span> addresses, 14.24.74.0 to 14.24.74.255.</p>
+        <p>Meera's three branches need 120, 60 and 10 addresses.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Two rules for a block</span>
+        <p>Every block, and every sub-block, must follow two rules: its size N is a <b>power of 2</b>, and its first address is <b>divisible by N</b>.</p>
+        <p>So round each need up to a power of 2, and hand out the <b>biggest block first</b>. Then every block starts on a boundary that fits.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Surat: 120 → 128</span>
+        <p>120 rounds up to <b>128 = 2⁷</b>, so the suffix is 7 bits and the prefix 32 − 7 = 25. Surat gets <b>14.24.74.0/25</b>: .0 to .127.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-pre"><span class="k">Guess first</span>
+        <p>Ahmedabad needs 60 addresses. What prefix length does its block get?</p>
+        <div class="gopts"><button>/25</button><button data-right="1">/26</button><button>/27</button><button>/60</button></div>
+        <div class="gfb">Scroll on: round 60 up to a power of 2.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Ahmedabad: 60 → 64</span>
+        <p>60 rounds up to <b>64 = 2⁶</b>: suffix 6 bits, prefix <b>/26</b>. The next free address is .128, and 128 is divisible by 64. Ahmedabad gets <b>14.24.74.128/26</b>: .128 to .191.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Mumbai: 10 → 16</span>
+        <p>10 rounds up to <b>16 = 2⁴</b>: prefix <b>/28</b>. Next free is .192, divisible by 16. Mumbai gets <b>14.24.74.192/28</b>: .192 to .207.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Room to grow</span>
+        <p>Addresses .208 to .255 (48 of them) are still free. They can be kept as 14.24.74.208/28 and 14.24.74.224/27 for a future branch.</p>
+        <p>Used: 128 + 64 + 16 = 208 of 256.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Four equal subnets</span>
+        <p>A common exam form: divide <b>192.168.10.0/24</b> into 4 equal subnets. 4 = 2², so borrow 2 bits: the prefix becomes <b>/26</b> and each subnet has 64 addresses.</p>
+        <p>Subnets start at <b>.0, .64, .128 and .192</b>. The mask of each is 255.255.255.192.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Special and private addresses</span>
+        <p>Some addresses are never given to hosts: <b>0.0.0.0</b> (this host), <b>255.255.255.255</b> (limited broadcast), <b>127.0.0.0/8</b> (loopback, the host itself).</p>
+        <p>Three blocks are <b>private</b>: 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. Anyone may use them inside a network, but routers on the Internet do not forward them.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Show what goes wrong if you give Mumbai .128/28 first and then Ahmedabad .144: 144 is not divisible by 64. Biggest first avoids this.</li>
+    <li>If the question says "hosts", add 2 for the network and broadcast addresses before rounding: 62 hosts still fit in 64, but 63 do not.</li>
+  </ul></aside>
+</section>
+
+<!-- 4c. FORWARDING AND NAT -->
+<section class="part tp" id="s-fwd" data-label="Forwarding and NAT" data-goal="Scroll scene: a forwarding table with network addresses and masks, longest prefix match for several packets, aggregation, then NAT with a translation table.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Forwarding by longest prefix, and NAT</h2>
+  <p class="dim">The ISP's router reaches Surat (the whole /24), the Ahmedabad and Mumbai branches directly, and the rest of the Internet.</p>
+
+  <div class="scrolly" id="fwd-scrolly">
+    <figure class="sfig" aria-label="A router with a forwarding table">
+      <svg id="fw-sv" viewBox="0 0 360 240" role="img" aria-label="Router, four interfaces and its forwarding table"></svg>
+      <div class="wkey" id="fw-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="fw-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The forwarding table</span>
+        <p>In classless addressing each row of a forwarding table holds a <b>network address</b>, its <b>mask</b> (prefix length) and the <b>interface</b> (and next hop) to use.</p>
+        <p>The rows are kept in order of <b>longest mask first</b>. The last row, 0.0.0.0/0, is the <b>default</b>: it matches everything.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">A packet arrives</span>
+        <p>A packet for <b>14.24.74.200</b> arrives. For each row the router ANDs the destination with that row's mask and compares the result with the row's network address.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Checking the rows</span>
+        <p>/28: 200 AND 240 = 192, equal to .192: <b>match</b>. /26: 200 AND 192 = 192, not .128: no. /24: 14.24.74.200 AND 255.255.255.0 = 14.24.74.0: <b>match</b>. Default: match.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-lpm"><span class="k">Guess first</span>
+        <p>The /28 row (interface m2, Mumbai) and the /24 row (m0, Surat) both match. Where does the packet go?</p>
+        <div class="gopts"><button>m0, Surat</button><button data-right="1">m2, Mumbai</button><button>Both</button></div>
+        <div class="gfb">Scroll on: the more specific row wins.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Longest prefix match</span>
+        <p>The router uses the matching row with the <b>longest mask</b>, because it describes the destination most precisely. /28 beats /24, so the packet leaves on <b>m2</b> to the Mumbai branch.</p>
+        <p>Because the table is sorted longest first, the first match found is the answer.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">More packets</span>
+        <p>14.24.74.150: 150 AND 192 = 128, so the /26 row matches first → <b>m1</b>. 14.24.74.20: only /24 and default match → <b>m0</b>. 8.8.8.8: only the default matches → <b>m3</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Aggregation</span>
+        <p>Routers far away on the Internet need only <b>one row</b> for all of Meera's addresses: 14.24.74.0/24 towards this ISP. Many small blocks are summarised by one shorter prefix. This is <b>address aggregation</b>, and it keeps Internet tables small.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">NAT: going out</span>
+        <p>Inside the Surat shop the PCs use <b>private</b> addresses, 192.168.1.x. The NAT router has one public address, 14.24.74.1.</p>
+        <p>When 192.168.1.5 (port 3345) sends to a web server, the router <b>rewrites the source</b> to 14.24.74.1, port 5001, and writes that pair in its <b>translation table</b>.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-nat"><span class="k">Guess first</span>
+        <p>The web server replies to 14.24.74.1, port 5001. Which inside host gets the reply?</p>
+        <div class="gopts"><button data-right="1">192.168.1.5</button><button>192.168.1.6</button><button>All inside hosts</button></div>
+        <div class="gfb">Scroll on: the router looks up its translation table.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">NAT: coming back</span>
+        <p>The router finds port 5001 in its table and rewrites the destination back to <b>192.168.1.5</b>, port 3345. The inside host never knows its address was changed.</p>
+        <p>NAT lets a whole shop share one public address, which slows address depletion. Using ports as well as addresses lets many hosts talk at once.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Work the AND on the board for one row in binary; after that students can do it in decimal with block sizes.</li>
+    <li>Forouzan's forwarding table often lists the mask, the network address, the next-hop address and the interface. For exam answers include all four columns.</li>
+    <li>NAT translation tables can use only addresses (a pool of public addresses) or addresses and ports. The port version is the one in every home router.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. PLAY -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Address dissector, subnet planner and the forwarding game.">
+  <div class="part-head"><span class="part-num">Stage 7 · 8 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Dissect, plan, forward</h2>
+
+  <div class="plain guess" id="g-30"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A point-to-point link between two routers gets a /30 block. How many addresses can be given to the routers' interfaces?</p>
+    <div class="gopts"><button>1</button><button data-right="1">2</button><button>4</button><button>30</button></div>
+    <div class="gfb">A /30 has 2² = 4 addresses; minus the network and broadcast addresses leaves 2. Try /30 in the dissector.</div>
+  </div>
+
+  <div class="lab" id="lab-dis">
+    <div class="lab-title"><span class="pill">Explore</span> Address dissector</div>
+    <p class="lab-sub">Type any IPv4 address and slide the prefix length. Blue bits are the prefix, orange bits the suffix.</p>
+    <div class="row">
+      <div class="field"><label for="ds-ip">Address</label><input type="text" id="ds-ip" value="205.16.37.39" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="ds-n">Prefix /<b id="ds-nv">28</b></label><input type="range" id="ds-n" min="0" max="32" step="1" value="28"></div>
+    </div>
+    <div class="bits" id="ds-bits" aria-live="polite"></div>
+    <div class="wkey" id="ds-key"></div>
+    <dl class="readout">
+      <div><dt>Mask</dt><dd id="ds-mask" style="font-size:1.05rem">0</dd></div>
+      <div><dt>First (network)</dt><dd id="ds-first" style="font-size:1.05rem">0</dd></div>
+      <div><dt>Last (broadcast)</dt><dd id="ds-last" style="font-size:1.05rem">0</dd></div>
+      <div><dt>Addresses N</dt><dd id="ds-count">0</dd></div>
+      <div><dt>Usable hosts</dt><dd id="ds-hosts">0</dd></div>
+      <div><dt>Old class</dt><dd id="ds-class" style="font-size:1.05rem">0</dd></div>
+    </dl>
+    <div class="insight" id="ds-insight"></div>
+  </div>
+
+  <div class="lab" id="lab-sub">
+    <div class="lab-title"><span class="pill">Explore</span> Subnet planner</div>
+    <p class="lab-sub">Give the block and the number of addresses each part needs. The planner rounds up to powers of 2 and hands out the biggest block first.</p>
+    <div class="row">
+      <div class="field"><label for="sp-blk">Block</label><input type="text" id="sp-blk" value="14.24.74.0/24" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="sp-need">Addresses needed, separated by commas</label><input type="text" id="sp-need" value="120, 60, 10" autocomplete="off"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="sp-hosts"> The numbers are hosts: add 2 for network and broadcast</label>
+    <figure class="stage"><svg id="sp-sv" viewBox="0 0 360 70" role="img" aria-label="The block cut into sub-blocks"></svg></figure>
+    <div class="wkey" id="sp-key"></div>
+    <div class="tabwrap" id="sp-table" aria-live="polite"></div>
+    <div class="msg" id="sp-msg"></div>
+  </div>
+
+  <div class="lab" id="lab-fwd">
+    <div class="lab-title"><span class="pill">Explore</span> Forwarding game</div>
+    <p class="lab-sub">You are the ISP's router. For each packet, pick the interface. The table is sorted longest prefix first.</p>
+    <div class="tabwrap" id="fg-tab"></div>
+    <div>Packet for: <span class="pkt" id="fg-pkt">0</span> <span class="dim" id="fg-n"></span></div>
+    <div class="row">
+      <div class="field"><label>Send it out of</label><div class="seg" id="fg-if"><button data-v="m0">m0 Surat</button><button data-v="m1">m1 Ahmedabad</button><button data-v="m2">m2 Mumbai</button><button data-v="m3">m3 Internet</button></div></div>
+    </div>
+    <div class="msg" id="fg-fb"></div>
+    <div class="row" style="align-items:center">
+      <button class="btn sig" type="button" id="fg-next">Next packet</button>
+      <span id="fg-score" aria-live="polite"></span>
+    </div>
+    <div class="field" style="margin-top:12px"><label for="fg-own">Or type any destination</label><input type="text" id="fg-own" value="14.24.74.195" autocomplete="off" spellcheck="false"></div>
+    <div class="insight" id="fg-ownout"></div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Dissector: keep the address fixed and slide the prefix from /24 to /30. The block halves at each step and the first address jumps to a smaller boundary.</li>
+    <li>Planner: try "64, 64, 64, 64" on 192.168.10.0/24: the plan example. Then try "120, 120, 10": it does not fit.</li>
+    <li>Game: the tricky packets are .127, .208 and .240. They are near a sub-block but fall to the /24 row.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="First, last and count of a CIDR block; equal subnets; branch subnet design with a forwarding table: watch, finish, do on your own.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>An address in a block is 205.16.37.39/28. Find the first address, the last address and the number of addresses.</h3>
+    <ol>
+      <li>Suffix bits: <span class="math">32 − 28 = 4</span>, so <span class="math">N = 2⁴ = 16</span>. Mask: 255.255.255.240.</li>
+      <li>Only the last byte is cut. 39 = 00100111.</li>
+      <li>First: 00100111 AND 11110000 = 00100000 = 32, so <b>205.16.37.32</b>.</li>
+      <li>Last: 00100111 OR 00001111 = 00101111 = 47, so <b>205.16.37.47</b>. Check: 32 + 16 − 1 = 47.</li>
+      <li><b>Answer: first 205.16.37.32, last 205.16.37.47, 16 addresses.</b></li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Divide 192.168.10.0/24 into 4 equal subnets. Give the prefix and the range of each.</h3>
+    <ol>
+      <li>4 subnets = 2², so borrow 2 bits from the suffix.</li>
+      <li class="yours"><span class="tag">Your step</span><br>New prefix length? (type just the number)
+        <div class="ans-in" data-ans="26|/26" data-why="24 + 2 = 26. Each subnet has 2⁶ = 64 addresses."><input inputmode="numeric" aria-label="New prefix length"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Old prefix plus the borrowed bits.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>First address of the second subnet? (full address)
+        <div class="ans-in" data-ans="192.168.10.64" data-why="The first subnet is .0 to .63, so the second starts at .64."><input aria-label="First address of subnet 2"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Last address of the fourth subnet?
+        <div class="ans-in" data-ans="192.168.10.255" data-why="The fourth subnet is .192 to .255; its last address is the broadcast address of the whole /24 too."><input aria-label="Last address of subnet 4"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 3 · watch me</span>
+    <h3>Meera's ISP gives 14.24.74.0/24. Surat needs 120 addresses, Ahmedabad 60, Mumbai 10. Design the sub-blocks and the ISP router's forwarding table (Surat holds the rest of the block on m0).</h3>
+    <ol>
+      <li>Round up and sort: 128 (Surat), 64 (Ahmedabad), 16 (Mumbai). Prefixes /25, /26, /28.</li>
+      <li>Surat 14.24.74.0/25 (.0 to .127); Ahmedabad 14.24.74.128/26 (.128 to .191); Mumbai 14.24.74.192/28 (.192 to .207). Free: .208 to .255.</li>
+      <li>Table, longest mask first: 14.24.74.192/28 → m2; 14.24.74.128/26 → m1; 14.24.74.0/24 → m0; 0.0.0.0/0 (default) → m3.</li>
+      <li>Check: 14.24.74.200 matches /28 and /24; the longest wins, m2. 14.24.74.150 → m1. 14.24.74.20 → m0.</li>
+      <li><b>Answer: /25, /26, /28 blocks as above; a four-row table sorted by mask length.</b></li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 4 · on your own</span>
+    <h3>An address in a block is 167.199.170.82/27.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Step 1</span><br>How many addresses are in the block?
+        <div class="ans-in" data-ans="32" data-why="2³²⁻²⁷ = 2⁵ = 32."><input inputmode="numeric" aria-label="Number of addresses"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Step 2</span><br>First address?
+        <div class="ans-in" data-ans="167.199.170.64" data-why="82 = 01010010; keep the first 3 bits of the last byte: 01000000 = 64."><input aria-label="First address"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4b">Show a hint</button><div class="hint" id="h-4b">Round 82 down to a multiple of 32.</div></li>
+      <li class="yours"><span class="tag">Step 3</span><br>Last address?
+        <div class="ans-in" data-ans="167.199.170.95" data-why="64 + 32 − 1 = 95."><input aria-label="Last address"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Step 4</span><br>Using the table of Example 3, which interface gets a packet for 14.24.74.195?
+        <div class="ans-in" data-ans="m2" data-why="195 AND 240 = 192: the /28 row matches, and it is the longest. m2."><input aria-label="Interface"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>In the old classful view 167.199.170.82 is class B (167 is between 128 and 191). With /27 the class does not matter: the prefix decides.</li>
+    <li>Mark scheme habit: write N, the mask, the first and the last address on separate lines, each with its working.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. CHECK -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, and the exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-ip" data-term="IPv4 address" data-short="A 32-bit universal and unique identifier of a connection (interface) to the Internet, written in dotted decimal.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">IPv4 address</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body">An <b>IPv4 address</b> is a 32-bit address that uniquely and universally defines the connection of a host or a router to the Internet. It is written in binary, in <b>dotted-decimal notation</b> (four bytes in decimal separated by dots) or in hexadecimal. The address space has <span class="math">2³² = 4,294,967,296</span> addresses.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write 10000001 00001011 00001011 11101111 in dotted decimal.</p><button class="reveal">Show answer</button><div class="ans">129.11.11.239.</div></div>
+      <div class="check"><p class="q">2. What is wrong with 111.56.045.78 and 221.34.7.256?</p><button class="reveal">Show answer</button><div class="ans">No leading zero is allowed (045), and no byte can be more than 255 (256).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-cls" data-term="Classful addressing" data-short="Address space divided into classes A to E by the first bits; A, B, C have fixed netid lengths 8, 16, 24.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Classful addressing</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body">In <b>classful addressing</b> the address space is divided into five classes by the first bits: A (0, first byte 0 to 127), B (10, 128 to 191), C (110, 192 to 223), D (1110, 224 to 239, multicast) and E (1111, 240 to 255, reserved). In A, B and C the <b>netid</b> is 8, 16 or 24 bits and the rest is the <b>hostid</b>. The fixed sizes led to <b>address depletion</b>, and classful addressing is now obsolete.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Find the class of 14.23.120.8 and of 252.5.15.111.</p><button class="reveal">Show answer</button><div class="ans">14 is between 0 and 127: class A. 252 is between 240 and 255: class E.</div></div>
+      <div class="check"><p class="q">2. How many addresses does one class B block have?</p><button class="reveal">Show answer</button><div class="ans">2¹⁶ = 65,536.</div></div>
+      <div class="check"><p class="q">3. Why did classful addressing waste addresses?</p><button class="reveal">Show answer</button><div class="ans">Blocks came in only three sizes (16,777,216, 65,536 and 256). An organisation that needed a little more than 256 had to take 65,536 and left most unused.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-mask" data-term="Mask" data-short="32 bits: n ones then 32 − n zeros. Address AND mask = network (first) address.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network mask</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body">A <b>network mask</b> (address mask) is a 32-bit number in which the n leftmost bits are 1s and the remaining 32 − n bits are 0s. ANDing an address with the mask gives the first address (network address) of its block; ORing the address with the complement of the mask gives the last address. The default masks are 255.0.0.0 for class A, 255.255.0.0 for B and 255.255.255.0 for C.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write the mask for /20 in dotted decimal.</p><button class="reveal">Show answer</button><div class="ans">255.255.240.0 (8 + 8 + 4 ones).</div></div>
+      <div class="check"><p class="q">2. Is 255.255.0.255 a valid mask?</p><button class="reveal">Show answer</button><div class="ans">No. A mask must be all 1s followed by all 0s.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-cidr" data-term="CIDR" data-short="Classless addressing: variable-length blocks a.b.c.d/n with N = 2^(32 − n), N a power of 2, first address divisible by N.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Classless addressing (CIDR)</span><span class="defn-src">Forouzan 5e ch 18 · RFC 4632</span></div>
+    <p class="defn-body">In <b>classless addressing</b> (classless interdomain routing, CIDR) blocks of variable length are given out, written in <b>slash notation</b> a.b.c.d/n, where n is the <b>prefix length</b>. A block has <span class="math">N = 2³²⁻ⁿ</span> addresses; N must be a power of 2 and the first address must be divisible by N. The first address is the address AND the mask; the last is the address OR the complement of the mask.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many addresses does a /22 block have?</p><button class="reveal">Show answer</button><div class="ans">2¹⁰ = 1024.</div></div>
+      <div class="check"><p class="q">2. Can 14.24.74.144/26 be the first address of a block?</p><button class="reveal">Show answer</button><div class="ans">No. A /26 block has 64 addresses, and 144 is not divisible by 64.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-nb" data-term="Network and broadcast address" data-short="First address of a block names the network; last address is the directed broadcast; neither is given to a host.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network address and broadcast address</span><span class="defn-src">Forouzan 5e ch 18 · Tanenbaum 4e ch 5</span></div>
+    <p class="defn-body">The <b>network address</b> is the first address of a block (suffix all 0s); it names the network and is what routers store in their tables. The <b>broadcast address</b> is the last address (suffix all 1s); a packet sent to it reaches every host on that network. Neither is assigned to a host, so a block of N addresses has N − 2 usable host addresses.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Network and broadcast address of 192.168.10.70/26?</p><button class="reveal">Show answer</button><div class="ans">Network 192.168.10.64, broadcast 192.168.10.127.</div></div>
+      <div class="check"><p class="q">2. Usable hosts in a /29?</p><button class="reveal">Show answer</button><div class="ans">2³ − 2 = 6.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-sub" data-term="Subnetting" data-short="Dividing a block into smaller blocks with longer prefixes; sizes powers of 2, biggest first, aligned.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Subnetting</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body"><b>Subnetting</b> is dividing a block of addresses into several smaller sub-blocks (subnets), each with a longer prefix, so that an organisation can give one to each of its networks. Each subnet must obey the block rules: its size is a power of 2 and its first address is divisible by its size. Assigning the largest subnets first keeps them aligned. Borrowing s bits from the suffix gives 2ˢ equal subnets.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Into how many equal /27 subnets can a /24 be divided?</p><button class="reveal">Show answer</button><div class="ans">2³ = 8 (3 bits borrowed), each of 32 addresses.</div></div>
+      <div class="check"><p class="q">2. A department needs 33 addresses. What prefix length?</p><button class="reveal">Show answer</button><div class="ans">33 rounds up to 64 = 2⁶, so /26.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-spec" data-term="Special and private addresses" data-short="0.0.0.0 this host, 255.255.255.255 limited broadcast, 127/8 loopback; private 10/8, 172.16/12, 192.168/16.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Special and private addresses</span><span class="defn-src">Forouzan 5e ch 18 · RFC 1918</span></div>
+    <p class="defn-body">Some blocks are set aside. <b>0.0.0.0/32</b> means this host (used when a host does not know its own address). <b>255.255.255.255/32</b> is the limited broadcast address on the local network. <b>127.0.0.0/8</b> is the loopback block: a packet sent there never leaves the host. The <b>private</b> blocks 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16 can be used inside any organisation but are not routed on the global Internet.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is 172.20.5.9 a private address?</p><button class="reveal">Show answer</button><div class="ans">Yes. 172.16.0.0/12 covers 172.16.0.0 to 172.31.255.255.</div></div>
+      <div class="check"><p class="q">2. What does ping 127.0.0.1 test?</p><button class="reveal">Show answer</button><div class="ans">The host's own TCP/IP software; the packet never reaches the network card's cable.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-nat" data-term="NAT" data-short="Router maps private addresses (and ports) to a public address with a translation table.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network address translation (NAT)</span><span class="defn-src">Forouzan 5e ch 18 · RFC 3022</span></div>
+    <p class="defn-body"><b>Network address translation</b> lets a site use private addresses inside and a small set of global addresses outside. The NAT router replaces the source address of every outgoing packet with a global address and the destination address of every incoming packet with the right private address, using a <b>translation table</b>. Including port numbers in the table lets many private hosts share one global address.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which field does NAT change in an outgoing packet, and which in an incoming one?</p><button class="reveal">Show answer</button><div class="ans">Outgoing: the source address (and port). Incoming: the destination address (and port).</div></div>
+      <div class="check"><p class="q">2. Why can an outside host not easily start a connection to a host behind NAT?</p><button class="reveal">Show answer</button><div class="ans">The router has no table entry until an inside host sends first, so it does not know which private host should get the packet.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-lpm" data-term="Longest prefix match" data-short="Forwarding in classless addressing: of all rows whose network matches destination AND mask, use the one with the longest mask.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Forwarding with longest prefix match</span><span class="defn-src">Forouzan 5e ch 18</span></div>
+    <p class="defn-body">In classless addressing a forwarding table has one row per block: the network address, the mask, the next hop and the interface. To forward a packet, the router ANDs the destination address with each row's mask and compares the result with the row's network address. If several rows match, the row with the <b>longest mask</b> is used (<b>longest mask matching</b>), so the table is kept sorted from longest to shortest mask, with the default row 0.0.0.0/0 last.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why must the default route be the last row?</p><button class="reveal">Show answer</button><div class="ans">Its mask is /0, so it matches every address. Put first, it would catch every packet.</div></div>
+      <div class="check"><p class="q">2. With the table of this lecture, where does 14.24.74.208 go?</p><button class="reveal">Show answer</button><div class="ans">208 AND 240 = 208 (not 192), 208 AND 192 = 192 (not 128), so only the /24 row matches: m0.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The first address of a block is <b>not</b> always x.x.x.0. For 205.16.37.39/28 it is 205.16.37.32.</li>
+    <li>Round up to a power of 2 <b>before</b> choosing the prefix: 60 needs /26, not /27.</li>
+    <li>If the question says <b>hosts</b>, add 2 for network and broadcast before rounding.</li>
+    <li>Sort the forwarding table by <b>mask length</b>, longest first, with the default row last.</li>
+    <li>"Class C" and "/24" are not the same thing: a class C address can sit in a /20 or a /28 block.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Cold-call the check questions. The block-rule question (144 and /26) catches many students.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXAM -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 4 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is a network mask?</p><button class="reveal">Model answer</button><div class="ans">A 32-bit number with 1s in the prefix (network) positions and 0s in the suffix (host) positions; ANDing it with an address gives the network address.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>Name the three private IPv4 address blocks.</p><button class="reveal">Model answer</button><div class="ans">10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate classful and classless addressing.</p><button class="reveal">Model answer</button><div class="ans">Classful: the address space is split into fixed classes A to E; the class, read from the first bits, fixes the netid length (8, 16 or 24); blocks come in three sizes, wasting addresses. Classless (CIDR): blocks of any power-of-2 size; the prefix length n is written with the address as /n; mask n ones; less waste and allows aggregation.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Find the class, the default mask and the netid of 172.20.5.9 in classful addressing.</p><button class="reveal">Model answer</button><div class="ans">First byte 172 lies in 128 to 191, so class B. Default mask 255.255.0.0. Netid 172.20 (network address 172.20.0.0).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>An address in a block is 205.16.37.39/28. Find the first address, the last address and the number of addresses.</p><button class="reveal">Model answer</button><div class="ans">N = 2³²⁻²⁸ = <b>16</b>. Mask 255.255.255.240. Last byte 39 = 00100111. First: AND 11110000 = 00100000 = 32, so <b>205.16.37.32</b>. Last: OR 00001111 = 00101111 = 47, so <b>205.16.37.47</b>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Divide 192.168.10.0/24 into four equal subnets. Give the prefix, mask and range of each.</p><button class="reveal">Model answer</button><div class="ans">Borrow 2 bits: <b>/26</b>, mask 255.255.255.192, 64 addresses each. Subnets: 192.168.10.0 to .63; 192.168.10.64 to .127; 192.168.10.128 to .191; 192.168.10.192 to .255.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A router's table has 14.24.74.192/28 → m2, 14.24.74.128/26 → m1, 14.24.74.0/24 → m0 and a default → m3. Forward packets for 14.24.74.200, 14.24.74.150 and 14.24.74.240.</p><button class="reveal">Model answer</button><div class="ans">.200: AND /28 gives .192, match (longest) → <b>m2</b>. .150: /28 gives .144, no; /26 gives .128, match → <b>m1</b>. .240: /28 gives .240, no; /26 gives .192, no; /24 gives .0, match → <b>m0</b>.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain NAT with a diagram and a translation table.</p><button class="reveal">Answer outline</button><div class="ans">Why: address depletion; private blocks (RFC 1918). Diagram: private LAN 192.168.1.0/24, NAT router with one global address, the Internet. Outgoing: source address (and port) replaced; table entry stored. Incoming: destination looked up and replaced. Table with private address, private port, global port (and outside address). Using a pool of global addresses vs using ports. Limits: outside hosts cannot start connections easily.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>An organisation is granted 14.24.74.0/24. It needs subnets for 120, 60 and 10 addresses. Design the subnets, give the mask, first and last address of each, and write the forwarding table of the ISP router that reaches the head office (whole block) on m0, the 60-address branch on m1, the 10-address branch on m2 and the Internet on m3.</p><button class="reveal">Answer outline</button><div class="ans">Round up: 128, 64, 16. Assign biggest first: 14.24.74.0/25 (mask 255.255.255.128, .0 to .127); 14.24.74.128/26 (255.255.255.192, .128 to .191); 14.24.74.192/28 (255.255.255.240, .192 to .207); free .208 to .255. Table sorted by mask: /28 → m2; /26 → m1; /24 → m0; 0.0.0.0/0 → m3. Show one packet with longest prefix match (14.24.74.200 → m2) and explain aggregation.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 4 min</span><ul>
+    <li>The 7-mark subnet design question is the single most likely long question from this lecture. Time it: 12 minutes.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Book chapters, practicals and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Forouzan 5e, ch 18 Introduction to Network Layer: 18.4 IPv4 addresses, 18.5 Forwarding of IP packets.</li>
+      <li>Tanenbaum 4e, ch 5 The Network Layer: IP addresses, subnets, CIDR and NAT.</li>
+      <li>RFC 4632, Classless Inter-domain Routing (CIDR): the address assignment and aggregation plan.</li>
+      <li>RFC 1918, Address Allocation for Private Internets. RFC 3022, Traditional IP Network Address Translator.</li>
+      <li>The long-term answer to depletion is IPv6, with 128-bit addresses. It is not part of this syllabus line.</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p14-ip-details/index.html"><span class="tag">Practical 3.14</span><b>IP details</b><span>Find your machine's IP address, mask and default gateway, and compute its block.</span></a>
+    <a href="../practicals/unit-4/p05-lan/index.html"><span class="tag">Practical 4.5</span><b>Set up a LAN</b><span>Give each PC an address from one subnet and test with ping.</span></a>
+    <a href="../practicals/unit-4/p11-pt-config/index.html"><span class="tag">Practical 4.11</span><b>Packet Tracer configuration</b><span>Configure router interfaces with the subnets you designed today.</span></a>
+    <a href="lecture-13.html"><span class="tag">Next story beat · L13</span><b>The cheapest route</b><span>Who fills the forwarding table? Routing algorithms find the best paths.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Homework: the 7-mark design question with the sizes changed to 100, 50, 25 and 10.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

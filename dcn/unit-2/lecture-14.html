@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L14 · The transport layer · DCN</title>
+<meta name="description" content="DCN Unit 2, Lecture 14: the transport service (services to upper layers, transport service primitives, sockets) and elements of transport protocols (addressing with ports and sockets, UDP and TCP headers, connection establishment with the three-way handshake, connection release and the two-army problem).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-14.js?v=1" defer></script>
+<style>
+.ah{fill:var(--wbase)} .ah.w1{fill:var(--w1)} .ah.w2{fill:var(--w2)} .ah.w3{fill:var(--w3)} .ah.w4{fill:var(--w4)} .ah.bad{fill:var(--bad)} .ah.ok{fill:var(--ok)}
+.link.bad{stroke:var(--bad);stroke-dasharray:6 5}
+.link.okl{stroke:var(--ok);stroke-width:2.6}
+.mlab{font-family:var(--mono);font-size:9.5px;font-weight:700;fill:var(--ink)}
+.side{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+.side.on{fill:var(--signal);font-weight:700}
+.xmark{stroke:var(--bad);stroke-width:3;stroke-linecap:round}
+.lay{fill:var(--panel);stroke:var(--rule-hard)}
+.lay.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2}
+.lay.hd1{fill:var(--panel-2)}
+.hdr{display:grid;grid-template-columns:repeat(32,1fr);gap:2px;margin:10px 0;font-family:var(--mono);font-size:.68rem}
+.hdr button{grid-column:span var(--w);min-height:40px;border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:7px;cursor:pointer;padding:2px;line-height:1.15;color:var(--ink)}
+.hdr button[aria-pressed="true"]{background:var(--signal-soft);border-color:var(--signal);color:var(--signal);font-weight:700}
+.hdr .ruler{grid-column:span 32;display:flex;justify-content:space-between;color:var(--muted);font-size:.6rem}
+.fexp{min-height:3em}
+.mtab{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.76rem;margin:8px 0;background:var(--panel)}
+.mtab th,.mtab td{border:1px solid var(--rule-hard);padding:4px 5px;text-align:left}
+.mtab th{background:var(--signal-soft)}
+.mtab td.c1{color:var(--w1);font-weight:700}
+.mtab td.c2{color:var(--w2);font-weight:700}
+.sock{display:grid;gap:6px;margin:10px 0}
+.sock div{border:1.5px solid var(--rule-hard);border-radius:10px;padding:7px 10px;font-family:var(--mono);font-size:.8rem;background:var(--panel)}
+.sock div.hit{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:700}
+.sock div.miss{opacity:.55}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 2 / <b>Lecture 14</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 2 · Lecture 14 of 16</div>
+  <h1>The transport layer</h1>
+  <p class="lede">Routing gets a packet to the right building. The transport layer gets it to the right program inside that building, and makes sure Meera's order arrives once, in full and in order, even when the network loses or repeats packets.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>The transport service: services provided to the upper layers, transport service primitives; elements of transport protocol: addressing, connection establishment, connection release</dd></div>
+    <div><dt>Time</dt><dd>About 60 minutes, 12 stages</dd></div>
+    <div><dt>Read with</dt><dd>Tanenbaum 4e ch 6 The Transport Layer (The Transport Service; Elements of Transport Protocols; UDP; TCP); Forouzan 5e ch 23 and ch 24</dd></div>
+    <div><dt>You will be able to</dt><dd>Name the primitives, find the right socket, fill in a three-way handshake, and explain why release is hard</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-service">Service and primitives</a></li>
+    <li><a href="#s-addr">Addressing and headers</a></li>
+    <li><a href="#s-conn">Connection set-up</a></li>
+    <li><a href="#s-rel">Connection release</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Each stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: an order must arrive once, in full, even if the network loses or repeats packets.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>One order, exactly once</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.6</span>
+    <span class="who">Meera's order app and the Mumbai branch server</span>
+    <p>A customer in Pune orders three Banarasi sarees on Meera's app. The order travels to the Mumbai branch server through routers that may drop it, delay it, or even deliver it twice.</p>
+    <p>If it is lost, the customer waits forever. If it arrives twice, the shop packs six sarees and charges the card twice. And the same server is also running the website and the email service. How does the order reach the right program, once?</p>
+    <p class="ask">By the end of this page you will set up a connection the safe way, and know why closing it is harder than it looks.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Ask: "Has a UPI payment ever shown 'pending' and then gone through twice?" Collect stories. That is the duplicate problem.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. UNIT MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: from hop-by-hop routing to end-to-end transport.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One order travels further up the stack in every lecture</h3>
+    <p class="sub">Meera's business goes online. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Ten staff phones on the shop Wi-Fi all send at once" data-topic="MAC: random access (ALOHA, CSMA, CSMA/CD, CSMA/CA)" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Random access</span></button>
+      <button class="unode" data-n="10" data-story="Staff take turns; branches share the link" data-topic="MAC: controlled access, channelization, connecting devices" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Turns and devices</span></button>
+      <button class="unode" data-n="11" data-story="An order crosses routers it has never seen" data-topic="Network layer: services, packet switching, performance" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Network layer</span></button>
+      <button class="unode" data-n="12" data-story="Each branch gets its own block of addresses" data-topic="IPv4 addressing, forwarding of IP packets" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">IPv4 addresses</span></button>
+      <button class="unode" data-n="13" data-story="The cheapest route between branches, and one message to all" data-topic="Unicast routing, routing algorithms, multicast routing" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">Routing</span></button>
+      <button class="unode here" data-n="14" data-story="The order must reach the branch server once, in full" data-topic="Transport service, primitives, addressing, connection set-up and release" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">Transport</span></button>
+      <button class="unode" data-n="15" data-story="The Mumbai server is slow on sale day" data-topic="Flow control, buffering, multiplexing" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Flow control</span></button>
+      <button class="unode" data-n="16" data-story="Email orders, the website, catalogue uploads" data-topic="Email, WWW, HTTP, FTP, SMTP" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Applications</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Board sketch: L13 is "router to router" (hop by hop). L14 is "program to program" (end to end). Draw both arrows over the same path.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Transport entity</b><span>Tap to flip</span></span><span class="b">The software (or hardware) in a <b>host</b> that does the transport layer's work, usually in the operating system kernel.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>TPDU / segment</b><span>Tap to flip</span></span><span class="b">The message one transport entity sends to another. Tanenbaum says <b>TPDU</b>; TCP calls it a <b>segment</b>, UDP a <b>user datagram</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Primitive</b><span>Tap to flip</span></span><span class="b">An operation a program calls to use the transport service: <b>LISTEN, CONNECT, SEND, RECEIVE, DISCONNECT</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Port (TSAP)</b><span>Tap to flip</span></span><span class="b">A 16-bit number that names one <b>program</b> on a host. Tanenbaum calls it a TSAP (transport service access point).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Socket</b><span>Tap to flip</span></span><span class="b"><b>IP address + port</b>, for example 203.0.113.5:443. Two sockets (four numbers) name one connection.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Sequence number</b><span>Tap to flip</span></span><span class="b">A number on each segment (in TCP, on each <b>byte</b>) so the receiver can put data in order and spot repeats.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Delayed duplicate</b><span>Tap to flip</span></span><span class="b">An <b>old copy</b> of a packet that wandered in the network and turns up late, looking like a new request.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Three-way handshake</b><span>Tap to flip</span></span><span class="b">Setting up a connection with <b>three</b> messages so both sides agree on starting numbers and old duplicates are caught.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Analogy for port and socket: the IP address is the building (Meera's Mumbai branch); the port is the counter number inside (billing, website, email).</li>
+  </ul></aside>
+</section>
+
+<!-- 4. SCENE 1: SERVICE + PRIMITIVES -->
+<section class="part tp" id="s-service" data-label="Service and primitives" data-goal="Why a transport layer, services to upper layers, nesting, the five primitives and Berkeley sockets.">
+  <div class="part-head"><span class="part-num">Stage 4 · 8 min</span><span class="part-tag">Watch it happen · 1</span></div>
+  <h2>What the transport layer promises</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card.</p>
+
+  <div class="scrolly" id="svc-scrolly">
+    <figure class="sfig" aria-label="Transport service picture">
+      <svg id="svc" viewBox="0 0 360 260" role="img" aria-label="Hosts, layers and transport messages"></svg>
+      <div class="wkey" id="svc-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="svc-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">End to end</span>
+        <p>The customer's phone and the Mumbai server each run all five layers. The routers in between run only up to the <b>network</b> layer.</p>
+        <p>So the transport layer is the first truly <b>end-to-end</b> layer: the transport entity in the phone talks only to the transport entity in the server.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Why another layer?</span>
+        <p>The network layer belongs to the carriers and routers. It may lose, delay or reorder packets, and the user cannot fix routers.</p>
+        <p>The transport layer runs in the <b>user's own machines</b>, so it can repair what the network breaks: resend lost data, drop repeats, put things in order. It also hides network differences from programs.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Services to the upper layers</span>
+        <p>The goal: an <b>efficient, reliable and cost-effective</b> service to programs. Two kinds:</p>
+        <p><b>Connection-oriented</b> (TCP): set up, transfer, release; reliable and in order. <b>Connectionless</b> (UDP): each message on its own, no promises.</p>
+        <p>Layers 1 to 4 are the <b>transport service provider</b>; the layers above are the <b>transport service user</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Nesting</span>
+        <p>A TPDU travels inside a packet, which travels inside a frame. Each layer adds its own header.</p>
+        <p>Routers open the frame and the packet header, but never the TPDU. Only the two transport entities read it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">LISTEN</span>
+        <p>The server program calls <b>LISTEN</b>. It sends nothing; it just <b>blocks</b> until some client tries to connect.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">CONNECT</span>
+        <p>The app calls <b>CONNECT</b>. Its transport entity sends a <b>CONNECTION REQUEST</b> TPDU. The server's entity unblocks the listener and replies with <b>CONNECTION ACCEPTED</b>. Now the connection exists.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-recv"><span class="k">Guess first</span>
+        <p>The server now calls <b>RECEIVE</b>. Which TPDU does that send?</p>
+        <div class="gopts"><button>DATA</button><button>ACK</button><button data-right="1">None</button><button>CONNECT</button></div>
+        <div class="gfb">RECEIVE only waits. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">SEND and RECEIVE</span>
+        <p>RECEIVE sends nothing: it blocks until a DATA TPDU arrives. The app calls <b>SEND</b> with the order, which goes as a <b>DATA</b> TPDU.</p>
+        <p>Acknowledgements and timers are handled by the transport entities. The programs never see them.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">DISCONNECT</span>
+        <p>When done, a side calls <b>DISCONNECT</b>, which sends a <b>DISCONNECTION REQUEST</b> TPDU. In the <b>symmetric</b> style each direction is closed separately, so the server also calls DISCONNECT.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Berkeley sockets</span>
+        <p>Real programs use the <b>socket</b> primitives from Berkeley UNIX, also used by Linux, Windows and Android:</p>
+        <p>Server: <b>SOCKET, BIND, LISTEN, ACCEPT</b>. Client: <b>SOCKET, CONNECT</b>. Both: <b>SEND, RECEIVE, CLOSE</b>.</p>
+        <p>LISTEN here only says "I am ready, keep a queue of size n"; ACCEPT is the call that blocks.</p></div></div>
+    </div>
+  </div>
+
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Primitive</th><th>TPDU sent</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>LISTEN</td><td>(none)</td><td>Block until some process tries to connect</td></tr>
+      <tr><td>CONNECT</td><td>CONNECTION REQUEST</td><td>Actively try to set up a connection</td></tr>
+      <tr><td>SEND</td><td>DATA</td><td>Send information</td></tr>
+      <tr><td>RECEIVE</td><td>(none)</td><td>Block until a DATA TPDU arrives</td></tr>
+      <tr><td>DISCONNECT</td><td>DISCONNECTION REQUEST</td><td>This side wants to release the connection</td></tr>
+    </tbody></table></div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Ask before the guess: "Does RECEIVE talk to the other side?" Most say yes.</li>
+    <li>Link to L2: connection-oriented is like a phone call; connectionless is like a postcard.</li>
+    <li>Board sketch: the state diagram from Tanenbaum: IDLE, PASSIVE ESTABLISHMENT PENDING, ACTIVE ESTABLISHMENT PENDING, ESTABLISHED, then the two disconnect states.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. ADDRESSING + HEADERS -->
+<section class="part tp" id="s-addr" data-label="Addressing and headers" data-goal="TSAP, NSAP, ports, sockets, port ranges, demultiplexing; UDP and TCP headers.">
+  <div class="part-head"><span class="part-num">Stage 5 · 7 min</span><span class="part-tag">Watch it happen · 2</span></div>
+  <h2>Which program gets the segment?</h2>
+  <p>The IP address (Tanenbaum's <b>NSAP</b>, network service access point) brings a packet to the right <b>host</b>. Inside the host, the <b>port</b> (the <b>TSAP</b>) picks the right <b>program</b>. A <b>socket</b> is the pair <span class="math">IP address : port</span>. One TCP connection is named by four numbers: source IP, source port, destination IP, destination port.</p>
+  <ul>
+    <li><b>Well-known ports</b> 0 to 1023: fixed servers (HTTP 80, HTTPS 443, SMTP 25, FTP 20 and 21, DNS 53, POP3 110, IMAP 143, SSH 22, Telnet 23).</li>
+    <li><b>Registered ports</b> 1024 to 49151: listed with IANA for particular services.</li>
+    <li><b>Dynamic (ephemeral) ports</b> 49152 to 65535: picked by the client's OS for a short time.</li>
+  </ul>
+  <p>How does a client learn a server's port if it is not well known? Tanenbaum describes a <b>portmapper</b> (a directory server at a well-known port that maps a service name to its TSAP) and an <b>initial connection protocol</b>, where one <b>process server</b> (like inetd) listens on many ports and starts the right server when a request arrives.</p>
+
+  <div class="plain guess" id="g-demux"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The Mumbai server (203.0.113.5) runs the website on port 443 for three customers at once. A segment arrives from 198.51.100.7, port 50213, to port 443. How many sockets on the server have local port 443?</p>
+    <div class="gopts"><button>1</button><button data-right="1">4</button><button>3</button><button>443</button></div>
+    <div class="gfb">One listening socket plus one connected socket per customer. Tap a segment below to see which socket takes it.</div>
+  </div>
+
+  <div class="lab" id="lab-demux">
+    <div class="lab-title"><span class="pill">Explore</span> Demultiplexing</div>
+    <p class="lab-sub">Pick an arriving segment. The transport entity matches all four numbers (source IP, source port, destination IP, destination port) to find the socket.</p>
+    <div class="seg" id="dm-pick" role="group" aria-label="Arriving segment">
+      <button data-v="0">From .7:50213 to :443</button><button data-v="1">From .9:51000 to :443</button><button data-v="2">From .7:50214 to :443</button><button data-v="3">New client to :443</button><button data-v="4">To :25</button><button data-v="5">To :8080</button>
+    </div>
+    <div class="sock" id="dm-socks"></div>
+    <div class="msg" id="dm-msg"></div>
+  </div>
+
+  <h3>Two headers: UDP and TCP</h3>
+  <p>Tap any field to see what it does. Each row is 32 bits (4 bytes) wide.</p>
+  <div class="seg" id="hdr-pick" role="group" aria-label="Header"><button data-v="udp">UDP header (8 bytes)</button><button data-v="tcp">TCP header (20 to 60 bytes)</button></div>
+  <div class="hdr" id="hdr-grid" role="group" aria-label="Header fields"></div>
+  <div class="caption fexp" id="hdr-exp" aria-live="polite"></div>
+  <aside class="tnote"><span class="who">Talking points · 7 min</span><ul>
+    <li>Run <code>netstat -an</code> (Practical 3.13) on the classroom PC: students see local and remote sockets and LISTEN states.</li>
+    <li>Where students go wrong: they think a server needs a different port for each client. Same local port, different sockets: the remote half differs.</li>
+    <li>Header length trap: the TCP HLEN field counts 4-byte words, so 5 means 20 bytes.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SCENE 2: CONNECTION ESTABLISHMENT -->
+<section class="part tp" id="s-conn" data-label="Connection set-up" data-goal="Delayed duplicates, packet lifetime, sequence numbers, three-way handshake in three scenarios, TCP numbers.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Watch it happen · 3</span></div>
+  <h2>Setting up a connection safely</h2>
+  <div class="scrolly" id="conn-scrolly">
+    <figure class="sfig" aria-label="Time diagram of connection set-up">
+      <svg id="conn" viewBox="0 0 360 260" role="img" aria-label="Host 1 on the left, host 2 on the right, messages as arrows going down in time"></svg>
+      <div class="wkey" id="conn-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="conn-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The danger</span>
+        <p>Time runs down the picture. The app (host 1) asks the bank server (host 2): "Pay ₹18,000 to the weaver". The request is delayed in a congested router, so the app times out and sends it again. Both copies arrive.</p>
+        <p>The network can <b>lose, delay, reorder and duplicate</b> packets. A late copy, a <b>delayed duplicate</b>, looks exactly like a new request.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Ideas that fail</span>
+        <p><b>Throwaway ports</b>: use a new port for every connection. But then clients cannot find a server.</p>
+        <p><b>Connection identifiers</b>: remember every old connection. But a host that crashes forgets them all.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Kill old packets</span>
+        <p>Instead, limit how long any packet can live: a hop counter, a timestamp, or a network design that stops endless loops. Call the maximum lifetime <b>T</b> (a small multiple of the true maximum).</p>
+        <p>After T seconds, every copy of an old packet, and of its acknowledgement, is gone.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Sequence numbers from a clock</span>
+        <p>Number every TPDU (TCP numbers every byte). Each new connection starts its numbers from a <b>clock</b> that keeps ticking even through crashes (Tomlinson's idea).</p>
+        <p>So the numbers of a new connection never overlap with packets of an old one still alive, as long as numbers do not wrap round within T.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-two"><span class="k">Guess first</span>
+        <p>Suppose set-up used only <b>two</b> messages: request, then accept. An old request from yesterday arrives at host 2. What happens?</p>
+        <div class="gopts"><button>Host 2 ignores it</button><button data-right="1">A false connection opens</button><button>Host 1 rejects it</button></div>
+        <div class="gfb">Host 2 cannot tell old from new by itself. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Three-way handshake · normal</span>
+        <p>1. Host 1 picks x: <b>CR (seq = x)</b>. 2. Host 2 picks its own y and echoes x: <b>ACK (seq = y, ACK = x)</b>. 3. Host 1 echoes y in its first data: <b>DATA (seq = x, ACK = y)</b>.</p>
+        <p>Each side has now seen the other confirm its starting number.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Old duplicate request</span>
+        <p>An old <b>CR (seq = x)</b> turns up at host 2. Host 2 innocently replies <b>ACK (seq = y, ACK = x)</b>.</p>
+        <p>Host 1 knows it never asked for this connection, so it sends <b>REJECT (ACK = y)</b>. Host 2 sees it was fooled and gives up. No false connection.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Old request and old data</span>
+        <p>Worst case: an old CR and an old DATA both turn up. Host 2 replies <b>ACK (seq = y, ACK = x)</b> with a fresh y.</p>
+        <p>The old DATA carries <b>ACK = z</b>, an old number, not y. Host 2 knows it is stale and rejects it. The handshake survives.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">TCP with real numbers</span>
+        <p>TCP uses flags. Client ISN 8000, server ISN 15000:</p>
+        <p><span class="math">SYN, seq 8000</span><br><span class="math">SYN+ACK, seq 15000, ack 8001</span><br><span class="math">ACK, seq 8001, ack 15001</span></p>
+        <p>A SYN uses up one sequence number, so the reply acknowledges <b>8001</b>: "I have 8000; send 8001 next".</p></div></div>
+      <div class="step"><div class="scard guess" id="g-seq"><span class="k">Guess first</span>
+        <p>Next the app sends a 200-byte order. What sequence number does that segment carry?</p>
+        <div class="gopts"><button>8000</button><button data-right="1">8001</button><button>8002</button><button>8201</button></div>
+        <div class="gfb">A pure ACK with no data uses up no number. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Order delivered</span>
+        <p>The order segment has <b>seq 8001</b> and carries bytes 8001 to 8200. The server replies <b>ack 8201</b>: the next byte it expects.</p>
+        <p>Danger note: an attacker can send thousands of SYNs and never finish the handshake, filling the server with half-open connections. This is the <b>SYN flooding</b> attack; SYN cookies are one defence.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Act the handshake with two students and paper slips with numbers. Then slip in an "old" slip from your pocket.</li>
+    <li>Where students go wrong: they write ack = 8000. Ack always means "the next number I expect".</li>
+    <li>Ask: "Why not start every connection at 0?" (Old packets from a previous connection between the same sockets would be accepted.)</li>
+  </ul></aside>
+</section>
+
+<!-- 7. SCENE 3: CONNECTION RELEASE -->
+<section class="part tp" id="s-rel" data-label="Connection release" data-goal="Asymmetric and symmetric release, the two-army problem, three-way release with timers, TCP FIN.">
+  <div class="part-head"><span class="part-num">Stage 7 · 8 min</span><span class="part-tag">Watch it happen · 4</span></div>
+  <h2>Closing is harder than opening</h2>
+  <div class="scrolly" id="rel-scrolly">
+    <figure class="sfig" aria-label="Time diagram of connection release">
+      <svg id="rel" viewBox="0 0 360 260" role="img" aria-label="Release messages between host 1 and host 2"></svg>
+      <div class="wkey" id="rel-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="rel-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Asymmetric release</span>
+        <p>Like hanging up a phone: either side says <b>DR</b> (disconnection request) and the whole connection ends at once.</p>
+        <p>Here host 2 had just sent more data. Host 1 released before it arrived, so that data is <b>lost</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Symmetric release</span>
+        <p>Treat the connection as <b>two one-way connections</b>. Each side closes only its own direction: "I have nothing more to send". It can still receive.</p>
+        <p>This works when each side knows how much it has to send. But how do both sides know the other has agreed?</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The two-army problem</span>
+        <p>Two blue armies sit on two hills. A white army sits in the valley between. Together the blue armies win; alone, each loses. They must agree on a time, and their only messengers run through the valley, where they may be caught.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-army"><span class="k">Guess first</span>
+        <p>Blue 1 sends "Attack at dawn", Blue 2 sends "OK", Blue 1 sends "OK to your OK"... Is there any protocol that makes <b>both</b> commanders <b>sure</b>?</p>
+        <div class="gopts"><button>Yes, three messages</button><button>Yes, with timers</button><button data-right="1">No protocol can</button></div>
+        <div class="gfb">Think about the very last message. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Why no protocol works</span>
+        <p>Take any protocol and look at its <b>last</b> message. It may be lost. If the protocol is still safe without it, that message was not needed; drop it and repeat the argument. Soon nothing is left.</p>
+        <p>So we cannot make release <b>certain</b>. Real protocols use <b>timers</b> and accept a tiny risk.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Release with timers · normal</span>
+        <p>Host 1 sends <b>DR</b> and starts a timer. Host 2 replies with its own <b>DR</b> and starts a timer. Host 1 releases and sends <b>ACK</b>. Host 2 releases when the ACK arrives.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Final ACK lost</span>
+        <p>The last ACK is lost. Host 2's timer runs out and it <b>releases anyway</b>. Both sides end up closed.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Reply lost</span>
+        <p>Host 2's DR is lost. Host 1's timer runs out, so it <b>sends DR again</b> and the exchange starts over.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Everything after the first DR lost</span>
+        <p>Host 1 retries <b>N</b> times, then gives up and releases. Host 2 also times out. If host 1 gave up while host 2 never heard anything, host 2 is left with a <b>half-open</b> connection; a rule "release if nothing arrives for a long time" cleans it up.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">How TCP closes</span>
+        <p>TCP uses <b>FIN</b> segments: FIN, ACK, then FIN, ACK in the other direction (four segments, or three when the second FIN rides with the ACK). A side that sent FIN can still receive: a <b>half-close</b>.</p>
+        <p>The side that closes first waits in <b>TIME_WAIT</b> for twice the maximum segment lifetime, so its last ACK can be resent and old segments die out.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Two-army: let two students try to agree on a time by passing notes through a third student who may tear any note. Ask after each round: "Are you sure now?"</li>
+    <li>Common error: saying the three-way release "solves" the two-army problem. It does not; it makes failure unlikely.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Explorables: handshake number calculator with timeline; UDP header decoder; TCP header length.">
+  <div class="part-head"><span class="part-num">Stage 8 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Make your own connection</h2>
+  <div class="plain guess" id="g-ack"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Server ISN is 15000. After the handshake, the server sends 300 bytes. What acknowledgement number does the client send back?</p>
+    <div class="gopts"><button>15300</button><button data-right="1">15301</button><button>15001</button><button>15302</button></div>
+    <div class="gfb">The server's data starts at 15001. Set server bytes to 300 below and read the client's ACK that follows the server's data.</div>
+  </div>
+
+  <div class="lab" id="lab-hs">
+    <div class="lab-title"><span class="pill">Explore</span> Whole TCP conversation</div>
+    <p class="lab-sub">Change the starting numbers (ISN) and the bytes each side sends. The table and the picture follow: handshake, data, and a three-segment close.</p>
+    <div class="row">
+      <div class="field"><label for="hs-x">Client ISN</label><input type="text" id="hs-x" value="8000" inputmode="numeric"></div>
+      <div class="field"><label for="hs-y">Server ISN</label><input type="text" id="hs-y" value="15000" inputmode="numeric"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="hs-n">Client bytes, <b id="hs-nv">200</b></label><input type="range" id="hs-n" min="0" max="2000" step="50" value="200"></div>
+      <div class="field"><label for="hs-m">Server bytes, <b id="hs-mv">300</b></label><input type="range" id="hs-m" min="0" max="2000" step="50" value="300"></div>
+    </div>
+    <div class="stage" style="margin-top:10px"><svg id="hs-svg" viewBox="0 0 360 330" role="img" aria-label="Timeline of the TCP conversation"></svg></div>
+    <div class="wkey" id="hs-key"></div>
+    <div class="tablewrap"><table class="t" style="min-width:420px"><thead><tr><th>#</th><th>From</th><th>Flags</th><th>Seq</th><th>Ack</th><th>Data</th></tr></thead><tbody id="hs-rows"></tbody></table></div>
+    <div class="insight" id="hs-insight"></div>
+  </div>
+
+  <div class="lab" id="lab-udp">
+    <div class="lab-title"><span class="pill">Explore</span> UDP header decoder</div>
+    <p class="lab-sub">Type a UDP header as 16 hex digits (8 bytes). Each 4 digits is one 16-bit field.</p>
+    <div class="field"><label for="udp-hex">Header in hex</label><input type="text" id="udp-hex" value="CB84000D001C001C" spellcheck="false" autocomplete="off"></div>
+    <dl class="readout">
+      <div><dt>Source port</dt><dd id="u-sp">52100</dd></div>
+      <div><dt>Destination port</dt><dd id="u-dp">13</dd></div>
+      <div><dt>Total length</dt><dd id="u-len">28</dd></div>
+      <div><dt>Data length</dt><dd id="u-data">20</dd></div>
+    </dl>
+    <div class="msg" id="u-msg"></div>
+    <div class="field" style="margin-top:12px;max-width:260px"><label for="hlen">TCP HLEN field value (4 bits)</label><input type="text" id="hlen" value="5" inputmode="numeric"></div>
+    <div class="msg" id="hlen-msg"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Set client bytes to 0: the client's FIN still uses one number. Ask why (so it can be acknowledged).</li>
+    <li>Type a header whose length field is less than 8: the decoder flags it as impossible. Ask why 8 is the minimum.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Handshake numbers, UDP header decode, sequence ranges and wrap time.">
+  <div class="part-head"><span class="part-num">Stage 9 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Client ISN 8000, server ISN 15000. Write the three handshake segments.</h3>
+    <ol>
+      <li>Segment 1, client to server: <b>SYN, seq 8000</b>. No ack yet. The SYN uses up number 8000.</li>
+      <li>Segment 2, server to client: <b>SYN+ACK, seq 15000, ack 8001</b>. The server's own SYN uses 15000; ack 8001 means "8000 received, 8001 next".</li>
+      <li>Segment 3, client to server: <b>ACK, seq 8001, ack 15001</b>. It carries no data, so it uses no number.</li>
+      <li>Check: each side's ISN was acknowledged by the other as ISN + 1. The first data byte from the client will be 8001, from the server 15001.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A UDP header in hex is 04D2 0035 002C 1A2B. Decode it.</h3>
+    <ol>
+      <li>Source port = 04D2 hex = 4 × 256 + 13 × 16 + 2 = <b>1234</b>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Destination port in decimal?
+        <div class="ans-in" data-ans="53" data-why="0035 hex = 3 × 16 + 5 = 53, the DNS port."><input inputmode="numeric" aria-label="Destination port"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h14-2a">Show a hint</button><div class="hint" id="h14-2a">0035 hex: the 3 is in the sixteens place.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many bytes of data does it carry?
+        <div class="ans-in" data-ans="36" data-why="Length 002C = 44 bytes in all; minus the 8-byte header = 36."><input inputmode="numeric" aria-label="Data bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h14-2b">Show a hint</button><div class="hint" id="h14-2b">The length field counts the header too.</div></li>
+      <li>Direction: the destination is a well-known port (53, DNS) and the source is a high port, so this goes from a <b>client to a DNS server</b>.</li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>TCP numbers.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Range</span><br>A segment has seq 4001 and carries 1200 bytes. What is the number of its last byte?
+        <div class="ans-in" data-ans="5200" data-why="4001 + 1200 − 1 = 5200."><input inputmode="numeric" aria-label="Last byte number"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Ack</span><br>What ack number does the receiver send if it got the whole segment?
+        <div class="ans-in" data-ans="5201" data-why="The next byte expected is 5201."><input inputmode="numeric" aria-label="Ack number"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Header</span><br>A TCP header's HLEN field is 8. How many bytes of options does it carry?
+        <div class="ans-in" data-ans="12" data-why="8 × 4 = 32 bytes of header; minus the fixed 20 = 12 bytes of options."><input inputmode="numeric" aria-label="Option bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Wrap</span><br>TCP sequence numbers are 32 bits. On a 1 Gbps link, how many seconds until they wrap round? (one decimal place)
+        <div class="ans-in" data-ans="34.4|34.36|34" data-why="2³² bytes × 8 = 34,359,738,368 bits; ÷ 10⁹ bit/s ≈ 34.4 s. That is less than a packet lifetime of 2 minutes, which is why fast links need extra protection (timestamps)."><input inputmode="decimal" aria-label="Wrap time in seconds"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Hex practice: many students have forgotten hex. Do 04D2 slowly on the board.</li>
+    <li>The wrap-time question links back to "kill old packets": if numbers wrap in 34 s but packets live 120 s, old numbers could be reused while old packets live.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. CHECK YOURSELF -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every syllabus term, recall questions, exam traps.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-ts" data-term="Transport service" data-short="Efficient, reliable, cost-effective end-to-end service to application processes.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Transport service and transport entity</span><span class="defn-src">Tanenbaum 4e ch 6 (6.1.1)</span></div>
+    <p class="defn-body">The transport layer provides <b>efficient, reliable and cost-effective</b> data transmission service to its users, normally processes in the application layer. The hardware and/or software in the host that does this work is the <b>transport entity</b>. Like the network layer it offers <b>connection-oriented</b> and <b>connectionless</b> service, but it runs entirely on the users' machines, so it can improve on the network's service.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why do we need a transport layer if the network layer already offers connection-oriented service?</p><button class="reveal">Show answer</button><div class="ans">The network layer runs on routers owned by carriers, so users cannot fix its losses or delays. The transport layer runs in the hosts and can add reliability on top, and it isolates programs from network differences.</div></div>
+      <div class="check"><p class="q">2. Which layers form the transport service provider?</p><button class="reveal">Show answer</button><div class="ans">Layers 1 to 4; the layers above are the transport service user.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-tpdu" data-term="TPDU" data-short="Transport protocol data unit: the message between transport entities (TCP segment).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">TPDU (segment)</span><span class="defn-src">Tanenbaum 4e ch 6 (6.1.2)</span></div>
+    <p class="defn-body">A <b>TPDU</b> (transport protocol data unit) is a message sent from one transport entity to another. It is carried inside a network-layer packet, which is carried inside a data-link frame. In TCP it is called a <b>segment</b>; in UDP a <b>user datagram</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write the nesting of frame, packet and TPDU.</p><button class="reveal">Show answer</button><div class="ans">Frame header | packet header | TPDU header | TPDU payload | frame trailer.</div></div>
+      <div class="check"><p class="q">2. Does a router read the TPDU header?</p><button class="reveal">Show answer</button><div class="ans">No. Routers work up to the network layer; only the two end hosts read the TPDU header.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-prim" data-term="Transport service primitives" data-short="LISTEN, CONNECT, SEND, RECEIVE, DISCONNECT; sockets add SOCKET, BIND, ACCEPT, CLOSE.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Transport service primitives</span><span class="defn-src">Tanenbaum 4e ch 6 (6.1.2, 6.1.3)</span></div>
+    <p class="defn-body"><b>Primitives</b> are the operations an application calls to use the transport service. Tanenbaum's simple set is <b>LISTEN, CONNECT, SEND, RECEIVE, DISCONNECT</b>. The Berkeley socket set is <b>SOCKET, BIND, LISTEN, ACCEPT, CONNECT, SEND, RECEIVE, CLOSE</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which two of the five simple primitives send no TPDU?</p><button class="reveal">Show answer</button><div class="ans">LISTEN and RECEIVE: both just block and wait.</div></div>
+      <div class="check"><p class="q">2. What do BIND and ACCEPT do?</p><button class="reveal">Show answer</button><div class="ans">BIND attaches a local address (port) to a socket. ACCEPT blocks the server until a connection request arrives, then gives a new socket for that connection.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-tsap" data-term="TSAP (port) and socket" data-short="TSAP: transport address of a process, a port. Socket: IP address plus port.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">TSAP, port and socket</span><span class="defn-src">Tanenbaum 4e ch 6 (6.2.1) · Forouzan 5e ch 23</span></div>
+    <p class="defn-body">A <b>TSAP</b> (transport service access point) is the transport-layer address at which a process listens; in the internet it is a 16-bit <b>port</b>. The network-layer address is the <b>NSAP</b> (the IP address). A <b>socket address</b> is the IP address with the port; a connection is named by the pair of sockets at its two ends.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give the three port ranges.</p><button class="reveal">Show answer</button><div class="ans">Well-known 0 to 1023; registered 1024 to 49151; dynamic (ephemeral) 49152 to 65535.</div></div>
+      <div class="check"><p class="q">2. How can a client find a server's TSAP that is not well known?</p><button class="reveal">Show answer</button><div class="ans">Ask a portmapper (directory) at a well-known port, or use an initial connection protocol where a process server listens and starts the requested server.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-hs" data-term="Three-way handshake" data-short="CR(x), ACK(y, x), DATA(x, y): both sides confirm each other's starting numbers.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Three-way handshake</span><span class="defn-src">Tanenbaum 4e ch 6 (6.2.2) · Forouzan 5e ch 24</span></div>
+    <p class="defn-body">Connection set-up with three messages (Tomlinson): host 1 sends CR with its sequence number x; host 2 replies with ACK carrying its own number y and acknowledging x; host 1 confirms with data or ACK acknowledging y. Because each side checks that its own number was echoed, <b>delayed duplicate</b> requests and acknowledgements cannot open a false connection. In TCP: SYN, SYN+ACK, ACK.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What does host 1 send if it receives an ACK for a request it never made?</p><button class="reveal">Show answer</button><div class="ans">REJECT (ACK = y), telling host 2 that the request was an old duplicate.</div></div>
+      <div class="check"><p class="q">2. Why does a SYN use up a sequence number although it has no data?</p><button class="reveal">Show answer</button><div class="ans">So that it can be acknowledged (ack = ISN + 1) and resent reliably like data.</div></div>
+      <div class="check"><p class="q">3. Why are starting numbers taken from a clock instead of 0?</p><button class="reveal">Show answer</button><div class="ans">So a new connection's numbers do not overlap with old packets of an earlier connection still alive in the network, even after a crash.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-rel" data-term="Asymmetric and symmetric release" data-short="Asymmetric: either side ends both directions at once. Symmetric: each direction closed separately.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Connection release</span><span class="defn-src">Tanenbaum 4e ch 6 (6.2.3)</span></div>
+    <p class="defn-body"><b>Asymmetric release</b> works like a telephone: when either party hangs up, the connection is broken; data still in flight can be lost. <b>Symmetric release</b> treats the connection as two separate one-way connections, each released on its own. Practical protocols use a <b>three-way release with timers</b> (DR, DR, ACK).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can asymmetric release lose data?</p><button class="reveal">Show answer</button><div class="ans">The other side may have sent data that is still in transit when the connection is torn down; it arrives at a closed connection and is thrown away.</div></div>
+      <div class="check"><p class="q">2. In the three-way release, what does host 2 do if the final ACK never arrives?</p><button class="reveal">Show answer</button><div class="ans">Its timer runs out and it releases the connection anyway.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-army" data-term="Two-army problem" data-short="No protocol over an unreliable channel can make both sides certain of agreement.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Two-army problem</span><span class="defn-src">Tanenbaum 4e ch 6 (6.2.3)</span></div>
+    <p class="defn-body">Two allied armies must attack at the same time, and can only send messengers through enemy territory where any messenger may be captured. No protocol can make both commanders <b>certain</b>: the last message of any protocol may be lost, so it cannot be essential. Hence no connection release can be made fully certain over an unreliable network.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Who is who in the analogy?</p><button class="reveal">Show answer</button><div class="ans">The two blue armies are the two hosts, the white army in the valley is the unreliable network, and the messengers are TPDUs.</div></div>
+      <div class="check"><p class="q">2. What do real protocols do, then?</p><button class="reveal">Show answer</button><div class="ans">Use timers and a limited number of retries, accepting a very small risk of a half-open connection, and clear half-open connections after a long silence.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-udp" data-term="UDP and TCP headers" data-short="UDP: 8-byte header, four 16-bit fields. TCP: 20 to 60 bytes with seq, ack, HLEN, flags, window.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">UDP and TCP headers</span><span class="defn-src">Forouzan 5e ch 24 · Tanenbaum 4e ch 6 (6.4, 6.5)</span></div>
+    <p class="defn-body">The <b>UDP</b> header is 8 bytes: source port, destination port, total length and checksum, 16 bits each. The <b>TCP</b> header is 20 bytes plus up to 40 bytes of options: ports, 32-bit sequence and acknowledgement numbers, header length (in 4-byte words), the flags URG, ACK, PSH, RST, SYN, FIN, window size, checksum and urgent pointer.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the largest amount of data one UDP datagram can carry over IPv4?</p><button class="reveal">Show answer</button><div class="ans">65,535 − 20 (IP header) − 8 (UDP header) = 65,507 bytes.</div></div>
+      <div class="check"><p class="q">2. Which TCP flag ends a connection politely, and which one aborts it?</p><button class="reveal">Show answer</button><div class="ans">FIN closes politely; RST resets (aborts) the connection.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Ack number = the <b>next</b> byte expected, not the last byte received.</li>
+    <li>SYN and FIN each use one sequence number; a pure ACK uses none.</li>
+    <li>TCP HLEN counts 4-byte words: 5 means 20 bytes. UDP length counts bytes and includes the header.</li>
+    <li>LISTEN and RECEIVE send nothing. Do not draw an arrow for them.</li>
+    <li>The two-army problem has <b>no</b> solution. Do not claim the three-way release solves it.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Quick fire: read the short line of each box and let students shout the term.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. EXAM CORNER -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is a TSAP?</p><button class="reveal">Model answer</button><div class="ans">A transport service access point: the transport-layer address (a port in the internet) at which a process listens for connections.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is the size of the UDP header?</p><button class="reveal">Model answer</button><div class="ans">8 bytes (four 16-bit fields: source port, destination port, length, checksum).</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>List the transport service primitives and the TPDU each sends.</p><button class="reveal">Model answer</button><div class="ans">LISTEN (none), CONNECT (CONNECTION REQUEST), SEND (DATA), RECEIVE (none), DISCONNECT (DISCONNECTION REQUEST).</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate asymmetric and symmetric connection release.</p><button class="reveal">Model answer</button><div class="ans">Asymmetric: either side ends the whole connection at once, like hanging up a phone; data in flight may be lost. Symmetric: each direction is released separately; a side that has finished sending can still receive until the other side also releases.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Explain the two-army problem.</p><button class="reveal">Model answer</button><div class="ans">Two blue armies on two hills must attack together to beat the white army in the valley. Messengers cross the valley and may be captured. However many acknowledgements are exchanged, the sender of the last message never knows it arrived; since the last message may be lost, no protocol can make both sure. So connection release over an unreliable network cannot be made certain; real protocols use timers and retries.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A TCP client chooses ISN 2400 and the server chooses ISN 7600. Write the three handshake segments. Then the client sends 500 bytes. Give the sequence number of that segment and the server's acknowledgement.</p><button class="reveal">Model answer</button><div class="ans">SYN seq 2400; SYN+ACK seq 7600, ack 2401; ACK seq 2401, ack 7601. Data segment: <b>seq 2401</b>, bytes 2401 to 2900. Server acknowledges <b>2901</b>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A UDP header is CB84000D001C001C (hex). Find the source port, destination port, total length and data length. Is it from a client or a server?</p><button class="reveal">Model answer</button><div class="ans">Source port CB84 = <b>52100</b>; destination port 000D = <b>13</b> (daytime); total length 001C = <b>28</b> bytes; data = 28 − 8 = <b>20</b> bytes. From a client (ephemeral port) to a server (well-known port 13).</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Draw the TCP header and explain its fields.</p><button class="reveal">Answer outline</button><div class="ans">Draw 32-bit rows: source port (16), destination port (16); sequence number (32); acknowledgement number (32); HLEN (4), reserved, flags URG ACK PSH RST SYN FIN, window size (16); checksum (16), urgent pointer (16); options and padding (0 to 40 bytes). Explain each: HLEN in 4-byte words (20 to 60 bytes), window for flow control, checksum over pseudo-header, header and data, urgent pointer valid when URG is set.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain connection establishment using the three-way handshake, including how delayed duplicates are handled.</p><button class="reveal">Answer outline</button><div class="ans">State the problem: lost, delayed and duplicated packets; bank example of a repeated transfer. Remedies: limit packet lifetime T; clock-based initial sequence numbers. Draw three time diagrams: (a) normal: CR(seq = x), ACK(seq = y, ACK = x), DATA(seq = x, ACK = y); (b) old duplicate CR: host 2 sends ACK(y, x), host 1 sends REJECT(ACK = y); (c) old CR and old DATA: host 2 sends ACK(y, x), old DATA carries ACK = z ≠ y, so it is rejected. Close with TCP's SYN, SYN+ACK, ACK and a numeric example (8000 and 15000).</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>What services does the transport layer provide to the upper layers? Explain the transport service primitives with a diagram.</p><button class="reveal">Answer outline</button><div class="ans">Efficient, reliable, cost-effective end-to-end service; connection-oriented and connectionless; why the layer exists (network run by carriers, transport runs on hosts, hides network differences); transport service provider vs user; nesting of TPDU in packet in frame. Table of the five primitives and their TPDUs; client-server sequence diagram (LISTEN, CONNECT, SEND, RECEIVE, DISCONNECT); mention Berkeley sockets.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The 7-mark handshake answer needs all three diagrams for full marks. Practise drawing them in under five minutes.</li>
+  </ul></aside>
+</section>
+
+<!-- 12. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Books, free sources, practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 12</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Tanenbaum, Computer Networks 4e: ch 6 The Transport Layer (The Transport Service; Elements of Transport Protocols; The Internet Transport Protocols: UDP and TCP).</li>
+      <li>Forouzan, Data Communications and Networking 5e: ch 23 Introduction to the Transport Layer; ch 24 Transport-Layer Protocols.</li>
+      <li>Free and official: RFC 768 (UDP); RFC 9293 (TCP, which replaced RFC 793).</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p16-wireshark/index.html"><span class="tag">Practical 3.16</span><b>Wireshark</b><span>Capture a real SYN, SYN+ACK, ACK and read the sequence numbers yourself.</span></a>
+    <a href="../practicals/unit-3/p13-network-commands/index.html"><span class="tag">Practical 3.13</span><b>Network commands</b><span>netstat shows your sockets, ports and connection states.</span></a>
+    <a href="../practicals/unit-4/p13-wireshark-monitoring/index.html"><span class="tag">Practical 4.13</span><b>Traffic monitoring</b><span>Filter by port and follow a TCP stream.</span></a>
+    <a href="lecture-15.html"><span class="tag">Next story beat · L15</span><b>The Mumbai server is slow on sale day</b><span>The connection is open. Now the app must not send faster than the server can take, and many customers must share one line.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>DCN home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

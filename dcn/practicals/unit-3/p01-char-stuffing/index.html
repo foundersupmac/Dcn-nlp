@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.1 · Character stuffing and destuffing · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.1: byte (character) stuffing and destuffing with a step-by-step sender and receiver simulator, a C program with real output, viva questions and a record-book template.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical pages 3.1 to 3.5: byte and bit cells, colour meanings from theme.css */
+.bits.sm .bit{width:26px;height:32px;font-size:.88rem}
+.bit.fl{border-color:var(--w1);color:var(--w1);border-width:2.5px}
+.bit.es{border-color:var(--w2);color:var(--w2);border-width:2.5px}
+.bit.pb{border-color:var(--w3);color:var(--w3);border-width:2.5px}
+.bit.sp{border-style:dashed}
+.bit.cur{outline:3px solid var(--signal);outline-offset:2px}
+.bit.gone{opacity:.4;text-decoration:line-through}
+.bit.no{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.bit.yes{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.brow{margin:10px 0}
+.brow .lb{display:block;font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.phase{display:inline-block;font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--signal);border:1px solid var(--signal);border-radius:999px;padding:2px 10px;margin-top:8px}
+.cl rect{fill:var(--panel);stroke:var(--wbase);stroke-width:1.3}
+.cl text{font-family:var(--mono);font-size:13px;font-weight:700;fill:var(--ink)}
+.cl.fl rect{stroke:var(--w1);stroke-width:2.6}.cl.fl text{fill:var(--w1)}
+.cl.es rect{stroke:var(--w2);stroke-width:2.6}.cl.es text{fill:var(--w2)}
+.cl.pb rect{stroke:var(--w3);stroke-width:2.6}.cl.pb text{fill:var(--w3)}
+.cl.cur rect{stroke:var(--signal);stroke-width:3}
+.cl.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2}.cl.bad text{fill:var(--bad)}
+.cl.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}.cl.good text{fill:var(--ok)}
+.cl.gone{opacity:.45}.cl .strike{stroke:var(--w2);stroke-width:2}
+.cl-note{font-size:10px}.cl-note.bad{fill:var(--bad)}.cl-note.good{fill:var(--ok)}
+.sfig .msgline{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+.rec{font-size:.95rem}
+.rec p{margin:0 0 10px}
+.rec .blank{color:var(--muted)}
+.runlbl{font-family:var(--mono);font-size:.74rem;color:var(--muted);margin:16px 0 -6px}
+.checklist{margin:8px 0 0;padding-left:20px}
+.checklist li{margin-bottom:6px}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.1 · Character stuffing</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.1</div>
+  <h1>Where does one order end and the next begin?</h1>
+  <p class="lede">Character stuffing (also called byte stuffing) and destuffing. Type any message, watch the sender add escape bytes, then watch the receiver take them out and recover the exact message.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Write and run a C program for character stuffing and destuffing</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-07.html">Lecture 7: switching and framing</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record write-up, program printout, output of three runs</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The stages of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve by hand</a></li>
+    <li><a href="#s-code">The program</a></li>
+    <li><a href="#s-output">Check your output</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Story: one stray ~ cuts Meera's order in half. State the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>A wavy line that cut an order in half</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.1</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>Meera's billing app sends each order to the courier's app as one <b>frame</b> on a single line. The app puts a <b>~</b> before and after every order so the courier knows where each one starts and ends.</p>
+    <p>Then a designer names a new item <b>Silk~Red</b>. The courier's app reads "Silk", sees the <b>~</b>, and thinks the order is over. "Red}5" becomes a broken order of its own. Five sarees never ship.</p>
+    <p class="ask">How can a frame carry any byte at all, even the very byte that marks its end?</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To write a C program that performs <b>character (byte) stuffing</b> at the sender and <b>destuffing</b> at the receiver, using a FLAG byte to mark frame boundaries and an ESC byte to protect data bytes that look like FLAG or ESC.</p>
+  </div>
+  <div class="plain"><span class="who">What you will submit</span>
+    <ul class="checklist">
+      <li>The record-book write-up (template in Stage 10).</li>
+      <li>A printout of <code>char_stuffing.c</code>.</li>
+      <li>The output of three runs: <code>Silk~Red}5</code>, a message of your own with both FLAG and ESC in it, and one receiver-only run on a frame that was not stuffed.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Write "~Silk~Red}5~" on the board. Ask: "If you read left to right and stop at the next ~, what do you get?" Let them say "Silk".</li>
+    <li>Link to Lecture 7: framing is a data link layer service. The physical layer only moves bits; the data link layer must find frame edges.</li>
+    <li>Tell them the aim in one line before anyone opens a laptop.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: six words needed before the scene.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Frame</b><span>Tap to flip</span></span><span class="b">The unit of data at the <b>data link layer</b>: a header, the data, and a trailer, sent as one block.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Framing</b><span>Tap to flip</span></span><span class="b">Marking where each frame <b>starts and ends</b> in a stream of bytes or bits, so the receiver can separate them.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>FLAG</b><span>Tap to flip</span></span><span class="b">A special byte placed at the <b>start and end</b> of a frame. In this lab FLAG is <b>~</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ESC</b><span>Tap to flip</span></span><span class="b">The <b>escape</b> byte. It tells the receiver: "the next byte is data, not a FLAG". In this lab ESC is <b>}</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Byte stuffing</b><span>Tap to flip</span></span><span class="b">The sender adds an ESC in front of every data byte that equals FLAG or ESC. Also called <b>character stuffing</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Destuffing</b><span>Tap to flip</span></span><span class="b">The receiver <b>removes</b> each added ESC and keeps the byte after it, giving back the original data.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Students often mix up FLAG and ESC. Ask: "Which one marks a boundary? Which one protects a byte?"</li>
+    <li>Point out that "character" and "byte" mean the same here: one 8-bit unit.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: framing, character-oriented protocol, byte stuffing, destuffing. Framing methods table.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Why a frame needs a fence, and a gate in the fence</h2>
+  <p>The physical layer only delivers a long stream of bits. The <b>data link layer</b> cuts this stream into frames. To do that, the receiver must be able to find each frame's start and end.</p>
+
+  <div class="defn" id="d-framing" data-term="Framing" data-short="Marking the start and end of each frame so the receiver can separate frames.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Framing</span><span class="defn-src">Forouzan 5e, ch 11 Data Link Control · Tanenbaum, ch 3 The Data Link Layer</span></div>
+    <p class="defn-body"><b>Framing</b> is the data link layer service that packs bits into frames and marks the boundary of each frame, so that each frame is distinguishable from the next. A frame carries the sender and receiver addresses in its header, so framing also lets one frame be delivered to the right station.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which layer does framing: physical or data link?</p><button class="reveal">Show answer</button><div class="ans">The <b>data link layer</b>. The physical layer only sends and receives bits.</div></div>
+      <div class="check"><p class="q">2. Why not send the whole file as one giant frame?</p><button class="reveal">Show answer</button><div class="ans">One bit error would force the whole file to be sent again. Small frames keep error and flow control efficient.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-charframe" data-term="Character-oriented framing" data-short="Frames made of 8-bit characters, with a FLAG byte at the start and end.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Character-oriented (byte-oriented) framing</span><span class="defn-src">Forouzan 5e, ch 11</span></div>
+    <p class="defn-body">In <b>character-oriented framing</b>, data are carried as 8-bit characters. A special 1-byte <b>FLAG</b> is added at the beginning and the end of the frame to mark its edges. This worked well when only text was sent. Once frames carried pictures, audio and numbers, any byte value could appear inside the data, including the FLAG value.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many FLAG bytes does one frame have?</p><button class="reveal">Show answer</button><div class="ans"><b>Two</b>: one at the start and one at the end.</div></div>
+      <div class="check"><p class="q">2. Why does a FLAG inside the data cause trouble?</p><button class="reveal">Show answer</button><div class="ans">The receiver thinks the frame has ended at that point. The rest of the data is cut off or treated as a new frame.</div></div>
+    </div>
+  </div>
+
+  <div class="plain guess" id="g-theory"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>FLAG is <b>~</b> and ESC is <b>}</b>. The data is <b>A~B</b>. What does the sender put on the line?</p>
+    <div class="gopts"><button>~A~B~</button><button data-right="1">~A}~B~</button><button>~A}B~</button><button>}A~B}</button></div>
+    <div class="gfb">An ESC goes in front of the data ~, then FLAGs go at both ends: <b>~A}~B~</b>. The receiver drops the } and keeps the ~ as data.</div>
+  </div>
+
+  <div class="defn" id="d-stuff" data-term="Byte stuffing" data-short="Sender adds an ESC before every data byte equal to FLAG or ESC.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Byte stuffing (character stuffing)</span><span class="defn-src">Forouzan 5e, ch 11 · Tanenbaum, ch 3</span></div>
+    <p class="defn-body"><b>Byte stuffing</b> is the process of adding one extra byte, the <b>escape character (ESC)</b>, whenever there is a byte in the data with the same pattern as the FLAG. If the data contains an ESC byte, that ESC is also stuffed with another ESC. Stuffing makes the frame <b>transparent</b>: any byte value can be sent.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Data: <code>A}B</code>. FLAG ~, ESC }. What is the frame?</p><button class="reveal">Show answer</button><div class="ans"><b>~A}}B~</b>. The data ESC gets its own ESC in front.</div></div>
+      <div class="check"><p class="q">2. Does the sender stuff the two FLAGs it adds at the ends?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Only data bytes are stuffed. The boundary FLAGs are meant to be seen as FLAGs.</div></div>
+      <div class="check"><p class="q">3. What is the largest frame for n data bytes?</p><button class="reveal">Show answer</button><div class="ans"><b>2n + 2</b> bytes, when every data byte is FLAG or ESC: n ESC + n data + 2 FLAG.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-destuff" data-term="Destuffing" data-short="Receiver drops each ESC and keeps the next byte as data; an unescaped FLAG ends the frame.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Destuffing</span><span class="defn-src">Forouzan 5e, ch 11</span></div>
+    <p class="defn-body"><b>Destuffing</b> is the receiver's job. It reads the frame byte by byte after the opening FLAG. When it meets an <b>ESC</b>, it removes the ESC and treats the <b>next byte as data</b>, whatever its value. When it meets a <b>FLAG with no ESC before it</b>, the frame has ended.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Frame received: <code>~x}}y}~z~</code>. What data is delivered?</p><button class="reveal">Show answer</button><div class="ans"><b>x}y~z</b>. "}}" gives one }, "}~" gives one ~.</div></div>
+      <div class="check"><p class="q">2. Why does the receiver not check whether the byte after an ESC is a FLAG?</p><button class="reveal">Show answer</button><div class="ans">Because an ESC always means "the next byte is data". The receiver takes it without looking at its value. That is the whole point of escaping.</div></div>
+    </div>
+  </div>
+
+  <h3>Four ways to find a frame's edges</h3>
+  <p>Tanenbaum lists four framing methods. This practical builds the second one; Practical 3.2 builds the third.</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Method</th><th>How the edge is marked</th><th>Weak point</th></tr></thead>
+    <tbody>
+      <tr><td>Character count</td><td>A header field says how many bytes the frame has</td><td>One error in the count loses the frame edges for every frame after it</td></tr>
+      <tr><td>Flag bytes with byte stuffing</td><td>FLAG byte at each end; ESC protects data bytes</td><td>Tied to 8-bit characters; worst case doubles the data</td></tr>
+      <tr><td>Flag bits with bit stuffing</td><td>Flag 01111110 at each end; a 0 after five 1s in data</td><td>Frame length is no longer a whole number of bytes</td></tr>
+      <tr><td>Physical layer coding violations</td><td>A signal pattern that never occurs in normal data</td><td>Works only with line codes that have spare patterns</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="plain"><span class="who">Two real versions of the same idea</span>
+    <p><b>PPP</b>, the protocol used on dial-up and many DSL links, is byte-oriented. Its FLAG is <code>0x7E</code>, which is the ASCII code of <b>~</b>, and its escape is <code>0x7D</code>, the code of <b>}</b>. That is why this lab uses ~ and }. Real PPP also changes the byte after the escape by XOR with <code>0x20</code>; our lab keeps the simpler textbook rule (RFC 1662).</p>
+    <p>Older lab manuals use <b>DLE STX</b> to start a frame and <b>DLE ETX</b> to end it, and stuff by doubling every DLE in the data. It is the same idea with different names: DLE plays the part of ESC.</p>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Students stuff only FLAG bytes. The ESC byte in the data must be stuffed too, or the receiver will eat it.</li>
+    <li>The receiver does not look for FLAG after ESC. "}~" is always data ~.</li>
+    <li>"Character stuffing" and "byte stuffing" are the same thing. "Bit stuffing" is a different method.</li>
+  </ol></div>
+
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Do the "Guess first" card as a show of hands before reading the definitions.</li>
+    <li>Board sketch: a frame drawn as a train: FLAG engine, data coaches, FLAG guard van. An ESC is a "this coach is not an engine" sticker.</li>
+    <li>Ask why ESC itself must be escaped; let a student explain it with "A}B".</li>
+    <li>Mention the four framing methods briefly; the exam asks for them in Lecture 7.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. SCROLL SCENE -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: the order Silk~Red}5 without and with stuffing, two guesses.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One order, from shop to courier</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+
+  <div class="scrolly" id="cs-scrolly">
+    <figure class="sfig" aria-label="Sender data, the frame on the wire, and what the receiver gets">
+      <svg id="cs-svg" viewBox="0 0 360 244" role="img" aria-label="Byte boxes for the sender data, the frame on the wire and the receiver's output"></svg>
+      <div class="wkey" id="cs-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="cs-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The message</span>
+        <p>Meera's app must send this order line: <b>Silk~Red}5</b>. That is 10 bytes. The designer used ~ and } inside the item code.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Add the fences</span>
+        <p>The sender puts a FLAG <b>~</b> before and after the data. The courier's app will read from one FLAG to the next.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-cut"><span class="k">Guess first</span>
+        <p>The receiver reads byte by byte and stops at the first ~ after the start. What does it deliver?</p>
+        <div class="gopts"><button data-right="1">Silk</button><button>Silk~Red</button><button>Silk~Red}5</button></div>
+        <div class="gfb">Scroll on to see the cut.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">The order is cut</span>
+        <p>The receiver stops at the ~ inside the data. It delivers only <b>Silk</b>. The bytes <b>Red}5~</b> are left on the line and look like the start of a broken frame.</p>
+        <p>This is exactly Meera's lost order.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Escape the FLAG</span>
+        <p>The fix: before any data byte that equals FLAG, the sender adds an <b>ESC</b> byte, here <b>}</b>.</p>
+        <p>The rule for the receiver: <span class="math">ESC means the next byte is data</span>.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-esc"><span class="k">Guess first</span>
+        <p>But the data also contains a <b>}</b>, which is the ESC character. What must the sender do with it?</p>
+        <div class="gopts"><button>Nothing</button><button data-right="1">Put another } before it</button><button>Delete it</button></div>
+        <div class="gfb">If it does nothing, the receiver would treat that } as an ESC and swallow it. So the ESC is escaped too.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Escape the escape</span>
+        <p>The data <b>}</b> becomes <b>}}</b>. The full frame is <b>~Silk}~Red}}5~</b>.</p>
+        <p><span class="math">14 bytes = 10 data + 2 ESC + 2 FLAG</span></p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Destuffing</span>
+        <p>The receiver drops the opening FLAG. It keeps S, i, l, k. At <b>}</b> it drops the ESC and keeps the next byte <b>~</b> as data. Later, <b>}}</b> gives one <b>}</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Delivered</span>
+        <p>The receiver stops only at the last ~, which has no ESC before it. It delivers <b>Silk~Red}5</b>, exactly the 10 bytes that were sent. Five sarees ship.</p>
+        <p>The extra 4 bytes are the <b>overhead</b>: <span class="math">4 / 10 = 40%</span> here.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Worst case</span>
+        <p>If every data byte is a FLAG or an ESC, every byte gets an ESC. For n data bytes the frame has <span class="math">n + n + 2 = 2n + 2</span> bytes.</p>
+        <p>For <b>~~~</b> that is 8 bytes. This growth is one reason modern links prefer bit stuffing.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Stop at both "Guess first" cards. Take a show of hands before anyone scrolls.</li>
+    <li>On the destuffing card, read the frame aloud byte by byte, saying "keep" or "drop".</li>
+    <li>Ask: "Could the receiver ever mistake the } before ~ for data?" No: an ESC is only ever data when it comes right after another ESC.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Students type their own data, step through the sender then the receiver; try a sender that forgets to stuff.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Simulator</span></div>
+  <h2>Stuff it yourself, then unstuff it</h2>
+
+  <div class="plain guess" id="g-sim"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The data is three FLAG bytes: <b>~~~</b>. How many bytes will the frame have?</p>
+    <div class="gopts"><button>5</button><button>6</button><button data-right="1">8</button><button>9</button></div>
+    <div class="gfb">3 ESC + 3 data + 2 FLAG = 8. Pick the "~~~" example below and check.</div>
+  </div>
+
+  <div class="lab" id="lab-sim">
+    <div class="lab-title"><span class="pill">Step through</span> Sender, then receiver</div>
+    <p class="lab-sub">Type any data (up to 24 characters). Press <b>Next</b> to watch one byte at a time. Use <b>Sender forgets</b> to see what goes wrong without stuffing.</p>
+    <div class="row">
+      <div class="field" style="flex:3 1 200px"><label for="sim-data">Data</label><input type="text" id="sim-data" value="Silk~Red}5" maxlength="24" autocomplete="off" spellcheck="false"></div>
+      <div class="field" style="flex:0 1 80px"><label for="sim-flag">FLAG</label><input type="text" id="sim-flag" value="~" maxlength="1" autocomplete="off"></div>
+      <div class="field" style="flex:0 1 80px"><label for="sim-esc">ESC</label><input type="text" id="sim-esc" value="}" maxlength="1" autocomplete="off"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div class="field"><label for="sim-preset">Example</label><select id="sim-preset">
+        <option value="0">Story: Silk~Red}5</option>
+        <option value="1">Short: Hi~}</option>
+        <option value="2">Worst case: ~~~</option>
+        <option value="3">Own FLAG #, ESC /: A#B/C</option>
+        <option value="4">Nothing to stuff: Rs 1250</option>
+      </select></div>
+      <div class="field"><label>Sender</label><div class="seg" id="sim-mode"><button data-v="stuff">Stuffs</button><button data-v="forget">Forgets</button></div></div>
+    </div>
+    <div class="msg bad" id="sim-err" style="display:none"></div>
+    <span class="phase" id="sim-phase">Sender is building</span>
+    <div class="brow"><span class="lb">Data to send</span><div class="bits" id="sim-drow"></div></div>
+    <div class="brow"><span class="lb">Frame on the wire</span><div class="bits" id="sim-frow"></div></div>
+    <div class="brow"><span class="lb">Receiver delivers</span><div class="bits" id="sim-rrow"></div></div>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue: FLAG</span><span><i style="--c:var(--w2)"></i>Orange: ESC added by the sender</span><span><i class="dash" style="--c:var(--wbase)"></i>Dashed: a data byte equal to FLAG or ESC</span><span><i style="--c:var(--signal)"></i>Outline: this step</span><span><i style="--c:var(--ok)"></i>Green: delivered right</span><span><i style="--c:var(--bad)"></i>Red: wrong or left over</span></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div class="msg" id="sim-verdict" style="display:none"></div>
+    <dl class="readout">
+      <div><dt>Data bytes</dt><dd id="ro-d">10</dd></div>
+      <div><dt>ESC added</dt><dd id="ro-e">2</dd></div>
+      <div><dt>Frame bytes</dt><dd id="ro-f">14</dd></div>
+      <div><dt>Overhead</dt><dd id="ro-o">40%</dd></div>
+    </dl>
+    <p class="dim" style="margin:8px 0 0;font-size:.82rem">Overhead = (frame bytes − data bytes) ÷ data bytes. It counts the 2 FLAGs too.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Ask each bench to type a message with at least one ~ and one } and predict the frame on paper first.</li>
+    <li>Switch to <b>Forgets</b> with "Silk~Red}5": the receiver delivers "Silk" and leaves bytes in red. Then try "A}B" with Forgets: the receiver swallows the }.</li>
+    <li>Try "Rs 1250": no stuffing, overhead is only the 2 FLAGs.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE BY HAND -->
+<section class="part tp" id="s-solve" data-label="Solve by hand" data-goal="Watch one, finish one, do one: stuffing and destuffing by hand.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <p class="dim">In all three, FLAG is <b>~</b> and ESC is <b>}</b>.</p>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Stuff the data A~B}C.</h3>
+    <ol>
+      <li>Start the frame with FLAG: <code>~</code></li>
+      <li>A is ordinary: copy it. Frame so far <code>~A</code></li>
+      <li>~ equals FLAG: add ESC, then copy. <code>~A}~</code></li>
+      <li>B is ordinary. } equals ESC: add ESC, then copy. <code>~A}~B}}</code></li>
+      <li>C is ordinary. Close with FLAG: <code>~A}~B}}C~</code>, which is <b>9 bytes</b> = 5 data + 2 ESC + 2 FLAG.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Stuff the data Hi~}.</h3>
+    <ol>
+      <li>H and i are ordinary. Frame so far: <code>~Hi</code></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many ESC bytes does the sender add?
+        <div class="ans-in" data-ans="2" data-why="One for the ~ and one for the }."><input inputmode="numeric" aria-label="Number of ESC bytes added"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Count the data bytes that equal FLAG or ESC.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Type the full frame.
+        <div class="ans-in" data-ans="~Hi}~}}~" data-why="~ Hi }~ }} ~: 8 bytes."><input aria-label="Full frame" autocomplete="off" spellcheck="false"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2b">Show a hint</button><div class="hint" id="h-2b">FLAG, then H i, then } ~, then } }, then FLAG.</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>The receiver gets the frame ~ab}}c}~d~.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Receiver</span><br>What data does it deliver?
+        <div class="ans-in" data-ans="ab}c~d" data-why="}} gives }, }~ gives ~."><input aria-label="Delivered data" autocomplete="off" spellcheck="false"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Count</span><br>How many ESC bytes did the receiver drop?
+        <div class="ans-in" data-ans="2" data-why="One before the data } and one before the data ~."><input inputmode="numeric" aria-label="ESC bytes dropped"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Worst case</span><br>A message of 12 bytes. What is the largest possible frame, in bytes?
+        <div class="ans-in" data-ans="26" data-why="2n + 2 = 2 × 12 + 2 = 26."><input inputmode="numeric" aria-label="Largest frame for 12 bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Example 2 is the usual 2-mark exam question. Make everyone write it in the notebook.</li>
+    <li>For Example 3, ask a student to read the frame aloud with "keep" and "drop".</li>
+  </ul></aside>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-code" data-label="The program" data-goal="Algorithm, full C source, compile and run; outputs from real runs.">
+  <div class="part-head"><span class="part-num">Stage 7 · 35 min</span><span class="part-tag">The program</span></div>
+  <h2>Algorithm and C program</h2>
+
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Read the data string. Choose FLAG (default ~) and ESC (default }); they must differ.</li>
+    <li><b>Sender:</b> write FLAG into the frame.</li>
+    <li>For each data byte: if it equals FLAG or ESC, first write ESC; then write the byte.</li>
+    <li>Write FLAG at the end. Print the frame.</li>
+    <li><b>Receiver:</b> check that the first byte is FLAG; if not, discard.</li>
+    <li>Read the next byte. If it is ESC, drop it and copy the byte after it to the output. If it is FLAG, the frame ends. Otherwise copy it.</li>
+    <li>Repeat step 6 until the frame ends. If the bytes run out first, report "no closing FLAG".</li>
+    <li>Compare the output with the original data.</li>
+  </ol>
+
+  <div class="codebar"><span>char_stuffing.c</span><span><a href="char_stuffing.c" download>Download</a> · <button class="btn alt" type="button" data-copy="src" style="min-height:34px;padding:4px 12px">Copy</button></span></div>
+  <pre class="code" id="src"><code><span class="c">/*
+ * Practical 3.1 (Unit 3): Character (byte) stuffing and destuffing
+ * Course: PG-C-DSC-422 Data Communication and Networking
+ *
+ * Sender  : puts an ESC byte in front of every FLAG byte and every ESC
+ *           byte found in the data, then adds one FLAG at the start and
+ *           one FLAG at the end of the frame.
+ * Receiver: checks the opening FLAG, then reads the frame byte by byte.
+ *           ESC means "the next byte is data, keep it". A FLAG that has
+ *           no ESC in front of it ends the frame.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 char_stuffing.c -o char_stuffing
+ * Run     : ./char_stuffing                      (asks for the data)
+ *           ./char_stuffing "Silk~Red}5"         (FLAG is ~, ESC is })
+ *           ./char_stuffing "A#B/C" "#" "/"      (choose FLAG and ESC)
+ *           ./char_stuffing -r "~Silk~Red~"      (receiver only: destuff
+ *                                                 a frame you type)
+ */</span>
+<span class="k">#include &lt;stdio.h&gt;</span>
+<span class="k">#include &lt;string.h&gt;</span>
+
+<span class="k">#define MAX 256</span>
+
+<span class="c">/* Receiver results */</span>
+<span class="k">#define OK        0</span>
+<span class="k">#define NO_OPEN   1   /* frame does not start with FLAG          */</span>
+<span class="k">#define NO_CLOSE  2   /* no closing FLAG before the frame ended  */</span>
+<span class="k">#define BAD_ESC   3   /* frame ended straight after an ESC byte  */</span>
+
+<span class="c">/* Sender: data -&gt; frame. Returns the number of ESC bytes added. */</span>
+<span class="k">int</span> stuff(<span class="k">const</span> <span class="k">char</span> *data, <span class="k">char</span> flag, <span class="k">char</span> esc, <span class="k">char</span> *frame)
+{
+    <span class="k">int</span> i, j = <span class="n">0</span>, added = <span class="n">0</span>;
+
+    frame[j++] = flag;                       <span class="c">/* opening flag */</span>
+    printf(<span class="s">"  Add opening FLAG        frame: %c\n"</span>, flag);
+    <span class="k">for</span> (i = <span class="n">0</span>; data[i] != <span class="s">'\0'</span>; i++) {
+        <span class="k">if</span> (data[i] == flag || data[i] == esc) {
+            frame[j++] = esc;                <span class="c">/* stuff an ESC first */</span>
+            added++;
+            printf(<span class="s">"  '%c' is %s: add ESC   "</span>, data[i], data[i] == flag ? <span class="s">"FLAG"</span> : <span class="s">"ESC "</span>);
+        } <span class="k">else</span> {
+            printf(<span class="s">"  '%c' is data: copy      "</span>, data[i]);
+        }
+        frame[j++] = data[i];
+        frame[j] = <span class="s">'\0'</span>;
+        printf(<span class="s">"frame: %s\n"</span>, frame);
+    }
+    frame[j++] = flag;                       <span class="c">/* closing flag */</span>
+    frame[j] = <span class="s">'\0'</span>;
+    printf(<span class="s">"  Add closing FLAG        frame: %s\n"</span>, frame);
+    <span class="k">return</span> added;
+}
+
+<span class="c">/* Receiver: frame -&gt; data. Returns OK, NO_OPEN, NO_CLOSE or BAD_ESC.
+   *left gets the number of bytes found after the closing FLAG. */</span>
+<span class="k">int</span> destuff(<span class="k">const</span> <span class="k">char</span> *frame, <span class="k">char</span> flag, <span class="k">char</span> esc, <span class="k">char</span> *data, <span class="k">int</span> *left)
+{
+    <span class="k">int</span> n = (<span class="k">int</span>)strlen(frame);
+    <span class="k">int</span> i = <span class="n">1</span>, j = <span class="n">0</span>;
+
+    data[<span class="n">0</span>] = <span class="s">'\0'</span>;
+    *left = <span class="n">0</span>;
+    <span class="k">if</span> (n == <span class="n">0</span> || frame[<span class="n">0</span>] != flag) {
+        printf(<span class="s">"  First byte is not FLAG: no frame starts here.\n"</span>);
+        <span class="k">return</span> NO_OPEN;
+    }
+    printf(<span class="s">"  '%c' opening FLAG: frame starts\n"</span>, flag);
+    <span class="k">while</span> (i &lt; n) {
+        <span class="k">char</span> c = frame[i];
+        <span class="k">if</span> (c == esc) {
+            <span class="k">if</span> (i + <span class="n">1</span> &gt;= n) {
+                printf(<span class="s">"  '%c' ESC, but the frame ends here.\n"</span>, c);
+                <span class="k">return</span> BAD_ESC;
+            }
+            data[j++] = frame[i + <span class="n">1</span>];
+            data[j] = <span class="s">'\0'</span>;
+            printf(<span class="s">"  '%c' ESC: drop it, keep '%c'   data: %s\n"</span>, c, frame[i + <span class="n">1</span>], data);
+            i += <span class="n">2</span>;
+        } <span class="k">else</span> <span class="k">if</span> (c == flag) {
+            *left = n - i - <span class="n">1</span>;
+            printf(<span class="s">"  '%c' FLAG: frame ends\n"</span>, c);
+            <span class="k">return</span> OK;
+        } <span class="k">else</span> {
+            data[j++] = c;
+            data[j] = <span class="s">'\0'</span>;
+            printf(<span class="s">"  '%c' data: keep it            data: %s\n"</span>, c, data);
+            i++;
+        }
+    }
+    printf(<span class="s">"  Frame ended with no closing FLAG.\n"</span>);
+    <span class="k">return</span> NO_CLOSE;
+}
+
+<span class="c">/* Remove the newline that fgets keeps. */</span>
+<span class="k">void</span> chomp(<span class="k">char</span> *s)
+{
+    <span class="k">size_t</span> n = strlen(s);
+    <span class="k">while</span> (n &gt; <span class="n">0</span> &amp;&amp; (s[n - <span class="n">1</span>] == <span class="s">'\n'</span> || s[n - <span class="n">1</span>] == <span class="s">'\r'</span>))
+        s[--n] = <span class="s">'\0'</span>;
+}
+
+<span class="k">int</span> main(<span class="k">int</span> argc, <span class="k">char</span> *argv[])
+{
+    <span class="k">char</span> data[MAX], frame[<span class="n">2</span> * MAX + <span class="n">3</span>], back[<span class="n">2</span> * MAX + <span class="n">3</span>];
+    <span class="k">char</span> flag = <span class="s">'~'</span>, esc = <span class="s">'}'</span>;
+    <span class="k">int</span> receiver_only = <span class="n">0</span>, first = <span class="n">1</span>, added, status, left;
+
+    <span class="k">if</span> (argc &gt;= <span class="n">2</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"-r"</span>) == <span class="n">0</span>) {
+        receiver_only = <span class="n">1</span>;
+        first = <span class="n">2</span>;
+    }
+    <span class="k">if</span> (argc &gt; first) {
+        strncpy(data, argv[first], MAX - <span class="n">1</span>);
+        data[MAX - <span class="n">1</span>] = <span class="s">'\0'</span>;
+        <span class="k">if</span> (argc &gt; first + <span class="n">1</span>) flag = argv[first + <span class="n">1</span>][<span class="n">0</span>];
+        <span class="k">if</span> (argc &gt; first + <span class="n">2</span>) esc = argv[first + <span class="n">2</span>][<span class="n">0</span>];
+    } <span class="k">else</span> {
+        printf(<span class="s">"Enter the data (one line, up to %d characters): "</span>, MAX - <span class="n">1</span>);
+        <span class="k">if</span> (fgets(data, MAX, stdin) == <span class="k">NULL</span>)
+            <span class="k">return</span> <span class="n">1</span>;
+        chomp(data);
+    }
+    <span class="k">if</span> (flag == esc || flag == <span class="s">'\0'</span> || esc == <span class="s">'\0'</span>) {
+        printf(<span class="s">"FLAG and ESC must be two different characters.\n"</span>);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+    printf(<span class="s">"FLAG = '%c'   ESC = '%c'\n"</span>, flag, esc);
+
+    <span class="k">if</span> (receiver_only) {
+        printf(<span class="s">"\n--- RECEIVER ---\n"</span>);
+        printf(<span class="s">"Frame received : %s\n"</span>, data);
+        status = destuff(data, flag, esc, back, &amp;left);
+        <span class="k">if</span> (status == OK) {
+            printf(<span class="s">"Data delivered : %s\n"</span>, back);
+            <span class="k">if</span> (left &gt; <span class="n">0</span>)
+                printf(<span class="s">"Warning        : %d byte(s) after the closing FLAG are left over.\n"</span>, left);
+        } <span class="k">else</span> {
+            printf(<span class="s">"Result         : Bad frame (%s). Frame discarded.\n"</span>,
+                   status == NO_OPEN ? <span class="s">"no opening FLAG"</span> :
+                   status == NO_CLOSE ? <span class="s">"no closing FLAG"</span> : <span class="s">"ends after ESC"</span>);
+        }
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    printf(<span class="s">"\n--- SENDER ---\n"</span>);
+    printf(<span class="s">"Data           : %s  (%d bytes)\n"</span>, data, (<span class="k">int</span>)strlen(data));
+    added = stuff(data, flag, esc, frame);
+    printf(<span class="s">"Frame sent     : %s  (%d bytes: %d data + %d ESC + 2 FLAG)\n"</span>,
+           frame, (<span class="k">int</span>)strlen(frame), (<span class="k">int</span>)strlen(data), added);
+
+    printf(<span class="s">"\n--- RECEIVER ---\n"</span>);
+    status = destuff(frame, flag, esc, back, &amp;left);
+    <span class="k">if</span> (status == OK)
+        printf(<span class="s">"Data delivered : %s\n"</span>, back);
+    <span class="k">if</span> (status == OK &amp;&amp; strcmp(back, data) == <span class="n">0</span>)
+        printf(<span class="s">"Result         : Delivered data matches the sent data.\n"</span>);
+    <span class="k">else</span>
+        printf(<span class="s">"Result         : MISMATCH.\n"</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre>
+
+  <h3>Compile and run</h3>
+<pre class="code"><code>gcc -Wall -Wextra -std=c99 char_stuffing.c -o char_stuffing
+./char_stuffing "Silk~Red}5"
+./char_stuffing "A#B/C" "#" "/"
+./char_stuffing -r "~Silk~Red}5~"</code></pre>
+  <p class="dim">Put the data in double quotes, so the shell does not treat ~ or spaces in a special way. Run it with no arguments and it asks you to type the data.</p>
+
+  <h3>Real output</h3>
+  <p class="runlbl">Run 1: the story order, FLAG ~ and ESC } (sender, then receiver)</p>
+<pre class="code"><code><span class="c">$ ./char_stuffing "Silk~Red}5"</span>
+FLAG = '~'   ESC = '}'
+
+--- SENDER ---
+Data           : Silk~Red}5  (10 bytes)
+  Add opening FLAG        frame: ~
+  'S' is data: copy      frame: ~S
+  'i' is data: copy      frame: ~Si
+  'l' is data: copy      frame: ~Sil
+  'k' is data: copy      frame: ~Silk
+  '~' is FLAG: add ESC   frame: ~Silk}~
+  'R' is data: copy      frame: ~Silk}~R
+  'e' is data: copy      frame: ~Silk}~Re
+  'd' is data: copy      frame: ~Silk}~Red
+  '}' is ESC : add ESC   frame: ~Silk}~Red}}
+  '5' is data: copy      frame: ~Silk}~Red}}5
+  Add closing FLAG        frame: ~Silk}~Red}}5~
+Frame sent     : ~Silk}~Red}}5~  (14 bytes: 10 data + 2 ESC + 2 FLAG)
+
+--- RECEIVER ---
+  '~' opening FLAG: frame starts
+  'S' data: keep it            data: S
+  'i' data: keep it            data: Si
+  'l' data: keep it            data: Sil
+  'k' data: keep it            data: Silk
+  '}' ESC: drop it, keep '~'   data: Silk~
+  'R' data: keep it            data: Silk~R
+  'e' data: keep it            data: Silk~Re
+  'd' data: keep it            data: Silk~Red
+  '}' ESC: drop it, keep '}'   data: Silk~Red}
+  '5' data: keep it            data: Silk~Red}5
+  '~' FLAG: frame ends
+Data delivered : Silk~Red}5
+Result         : Delivered data matches the sent data.</code></pre>
+  <p class="runlbl">Run 2: your own FLAG # and ESC /</p>
+<pre class="code"><code><span class="c">$ ./char_stuffing "A#B/C" "#" /</span>
+FLAG = '#'   ESC = '/'
+
+--- SENDER ---
+Data           : A#B/C  (5 bytes)
+  Add opening FLAG        frame: #
+  'A' is data: copy      frame: #A
+  '#' is FLAG: add ESC   frame: #A/#
+  'B' is data: copy      frame: #A/#B
+  '/' is ESC : add ESC   frame: #A/#B//
+  'C' is data: copy      frame: #A/#B//C
+  Add closing FLAG        frame: #A/#B//C#
+Frame sent     : #A/#B//C#  (9 bytes: 5 data + 2 ESC + 2 FLAG)
+
+--- RECEIVER ---
+  '#' opening FLAG: frame starts
+  'A' data: keep it            data: A
+  '/' ESC: drop it, keep '#'   data: A#
+  'B' data: keep it            data: A#B
+  '/' ESC: drop it, keep '/'   data: A#B/
+  'C' data: keep it            data: A#B/C
+  '#' FLAG: frame ends
+Data delivered : A#B/C
+Result         : Delivered data matches the sent data.</code></pre>
+  <p class="runlbl">Run 3: receiver only, on a frame the sender forgot to stuff</p>
+<pre class="code"><code><span class="c">$ ./char_stuffing -r "~Silk~Red}5~"</span>
+FLAG = '~'   ESC = '}'
+
+--- RECEIVER ---
+Frame received : ~Silk~Red}5~
+  '~' opening FLAG: frame starts
+  'S' data: keep it            data: S
+  'i' data: keep it            data: Si
+  'l' data: keep it            data: Sil
+  'k' data: keep it            data: Silk
+  '~' FLAG: frame ends
+Data delivered : Silk
+Warning        : 6 byte(s) after the closing FLAG are left over.</code></pre>
+
+  <div class="plain"><span class="who">No laptop at home?</span><p>Any online C compiler works: paste the program, and type the data when it asks. The lab PCs have gcc installed.</p></div>
+
+  <aside class="tnote"><span class="who">Talking points · 35 min</span><ul>
+    <li>Students type the program, compile with the warnings on, and fix every warning before running.</li>
+    <li>Each student runs the three commands above and one message of their own.</li>
+    <li>Fast students: change the program to print the frame in hex (<code>%02X</code>) as well, like a real capture.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Check your output" data-goal="Test table and checklist to verify a student's program.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to know your program is right</h2>
+  <p>Run your program on each input below. Your "Frame sent" and "Data delivered" lines must match exactly.</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Data (FLAG ~, ESC })</th><th>Frame sent</th><th>Bytes</th><th>Data delivered</th></tr></thead>
+    <tbody>
+      <tr><td>Silk~Red}5</td><td><code>~Silk}~Red}}5~</code></td><td>14</td><td>Silk~Red}5</td></tr>
+      <tr><td>Hi~}</td><td><code>~Hi}~}}~</code></td><td>8</td><td>Hi~}</td></tr>
+      <tr><td>~~~</td><td><code>~}~}~}~~</code></td><td>8</td><td>~~~</td></tr>
+      <tr><td>Rs 1250</td><td><code>~Rs 1250~</code></td><td>9</td><td>Rs 1250</td></tr>
+      <tr><td>(empty line)</td><td><code>~~</code></td><td>2</td><td>(empty)</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="checklist">
+    <li>The number of ESC bytes added equals the number of ~ and } in the data.</li>
+    <li>Frame bytes = data bytes + ESC added + 2.</li>
+    <li>The receiver run on the stuffed frame gives back the data exactly ("Delivered data matches").</li>
+    <li>The receiver-only run on <code>~Silk~Red}5~</code> delivers "Silk" and warns about 6 left-over bytes. That is the bug that stuffing fixes.</li>
+  </ul>
+  <div class="trap"><span class="who">Common lab mistakes</span><ol>
+    <li>Using <code>scanf("%s")</code> to read the data: it stops at the first space. Use <code>fgets</code>, as the program does.</li>
+    <li>Making the frame array the same size as the data array. The frame can be 2n + 2 bytes long.</li>
+    <li>Forgetting the <code>'\0'</code> at the end of the frame, so <code>printf</code> prints garbage after it.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Walk round and check the table rows on screens. Sign the record only when all five match.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Ten viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Questions the examiner asks</h2>
+  <p class="dim">Say your answer aloud first, then open the model answer.</p>
+  <div class="exam">
+<div class="eq"><span class="mk">Viva 1</span><p>What is framing, and which layer does it?</p><button class="reveal">Show answer</button><div class="ans">Framing is marking the start and end of each frame in the stream of bits or bytes so the receiver can separate frames. It is a service of the <b>data link layer</b>.</div></div>
+<div class="eq"><span class="mk">Viva 2</span><p>What is a FLAG in character-oriented framing?</p><button class="reveal">Show answer</button><div class="ans">A special 1-byte pattern added at the <b>beginning and end</b> of every frame to mark its boundaries. In this lab it is ~ (PPP uses 0x7E, which is the code of ~).</div></div>
+<div class="eq"><span class="mk">Viva 3</span><p>Why is byte stuffing needed?</p><button class="reveal">Show answer</button><div class="ans">Because the data may contain a byte with the same value as the FLAG. Without stuffing the receiver would take it as the end of the frame. Stuffing an ESC before it makes the frame <b>transparent</b>: any byte can be carried.</div></div>
+<div class="eq"><span class="mk">Viva 4</span><p>What does the receiver do when it meets an ESC byte?</p><button class="reveal">Show answer</button><div class="ans">It <b>removes the ESC</b> and takes the <b>next byte as data</b>, without checking its value, even if that byte is FLAG or ESC.</div></div>
+<div class="eq"><span class="mk">Viva 5</span><p>Why must an ESC byte in the data also be stuffed?</p><button class="reveal">Show answer</button><div class="ans">Otherwise the receiver would treat the data ESC as an escape, drop it, and take the following byte as data. The data ESC would be lost. So ESC is sent as <b>ESC ESC</b>.</div></div>
+<div class="eq"><span class="mk">Viva 6</span><p>What is the overhead of byte stuffing? Give the worst case.</p><button class="reveal">Show answer</button><div class="ans">Each FLAG or ESC in the data costs one extra byte, plus 2 FLAG bytes per frame. In the worst case every data byte needs an ESC, so n data bytes become a frame of <b>2n + 2</b> bytes.</div></div>
+<div class="eq"><span class="mk">Viva 7</span><p>What happens if the sender forgets to stuff?</p><button class="reveal">Show answer</button><div class="ans">A data byte equal to FLAG ends the frame early at the receiver; the rest of the frame is left over and read as junk or as a broken next frame. A data ESC is swallowed. In our run, "~Silk~Red}5~" delivered only <b>Silk</b>.</div></div>
+<div class="eq"><span class="mk">Viva 8</span><p>How is byte stuffing different from bit stuffing?</p><button class="reveal">Show answer</button><div class="ans">Byte stuffing works on 8-bit characters: it inserts a whole <b>ESC byte</b> before a FLAG or ESC byte. Bit stuffing works on bits: it inserts a single <b>0 bit</b> after five consecutive 1s, and the flag is the bit pattern 01111110.</div></div>
+<div class="eq"><span class="mk">Viva 9</span><p>Name the four framing methods.</p><button class="reveal">Show answer</button><div class="ans">1. Character (byte) count. 2. Flag bytes with byte stuffing. 3. Flag bits with bit stuffing. 4. Physical layer coding violations.</div></div>
+<div class="eq"><span class="mk">Viva 10</span><p>Name a real protocol that uses byte stuffing.</p><button class="reveal">Show answer</button><div class="ans"><b>PPP</b> (Point-to-Point Protocol). Its flag is 0x7E and its escape is 0x7D; it also XORs the escaped byte with 0x20 (RFC 1662).</div></div>
+<div class="eq"><span class="mk">Viva 11</span><p>Why do modern protocols prefer bit-oriented framing?</p><button class="reveal">Show answer</button><div class="ans">Character-oriented framing is tied to 8-bit characters, while systems such as Unicode use 16-bit and 32-bit characters, and stuffing can double the frame in the worst case. Bit-oriented framing works on any bit pattern with less overhead.</div></div>
+<div class="eq"><span class="mk">Viva 12</span><p>In the program, why is fgets used instead of scanf("%s")?</p><button class="reveal">Show answer</button><div class="ans">scanf("%s") stops at the first space, so a message such as "Rs 1250" would be cut. <b>fgets</b> reads the whole line; the program then removes the newline at the end.</div></div>
+</div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask questions 3, 5 and 9 to every student; they show whether the idea is understood or only the code.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, algorithm, program, output, result.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up in your record book</h2>
+  <div class="plain rec">
+    <span class="who">Record-book template</span>
+    <p><b>Practical 3.1: Character stuffing and destuffing.</b> <span class="blank">Date: ________</span></p>
+    <p><b>Aim:</b> To write a C program for character (byte) stuffing at the sender and destuffing at the receiver.</p>
+    <p><b>Software:</b> PC with Linux or Windows, gcc compiler (C99), a text editor.</p>
+    <p><b>Theory</b> (about one page): what framing is; character-oriented framing with a FLAG byte; why a FLAG inside the data breaks the frame; byte stuffing with ESC; why ESC is also stuffed; destuffing at the receiver; overhead and the 2n + 2 worst case; the four framing methods in one line each. Draw the frame ~Silk}~Red}}5~ with each byte in a box.</p>
+    <p><b>Algorithm:</b> copy the eight steps from Stage 7.</p>
+    <p><b>Program:</b> attach the printout of char_stuffing.c.</p>
+    <p><b>Output:</b> paste the output of (1) <code>./char_stuffing "Silk~Red}5"</code>, (2) a message of your own with both ~ and } in it, (3) <code>./char_stuffing -r "~Silk~Red}5~"</code>.</p>
+    <p><b>Result:</b> Character stuffing and destuffing were implemented in C. For the data Silk~Red}5 the sender added 2 ESC bytes and sent the 14-byte frame ~Silk}~Red}}5~, and the receiver recovered the original data exactly. Without stuffing, the receiver delivered only "Silk".</p>
+  </div>
+  <pre id="rec-plain" hidden>Practical 3.1: Character stuffing and destuffing        Date: ________
+
+Aim: To write a C program for character (byte) stuffing at the sender and destuffing at the receiver.
+
+Software: PC with Linux or Windows, gcc compiler (C99), a text editor.
+
+Theory: Framing. Character-oriented framing with a FLAG byte. Why a FLAG inside the data breaks the frame. Byte stuffing with ESC. Why ESC is also stuffed. Destuffing at the receiver. Overhead and the 2n + 2 worst case. The four framing methods. Diagram of the frame ~Silk}~Red}}5~.
+
+Algorithm:
+1. Read the data. Choose FLAG and ESC (different).
+2. Sender: write FLAG.
+3. For each data byte: if it equals FLAG or ESC, write ESC first; then write the byte.
+4. Write FLAG at the end and print the frame.
+5. Receiver: check the first byte is FLAG.
+6. Read the next byte: ESC: drop it and copy the next byte; FLAG: frame ends; otherwise copy it.
+7. Repeat step 6; if bytes run out, report no closing FLAG.
+8. Compare the output with the original data.
+
+Program: (attach printout of char_stuffing.c)
+
+Output: (paste three runs)
+
+Result: Character stuffing and destuffing were implemented in C. For the data Silk~Red}5 the sender added 2 ESC bytes and sent the 14-byte frame ~Silk}~Red}}5~, and the receiver recovered the original data exactly.</pre>
+  <button class="btn alt" type="button" data-copy="rec-plain">Copy template as text</button>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The result must quote the student's own numbers, not only the story example.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to the next practical, the theory lecture and the practical list.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p02-bit-stuffing/index.html"><span class="tag">Next practical · 3.2</span><b>Bit stuffing</b><span>The same problem for a stream of bits: a 0 after every five 1s.</span></a>
+    <a href="../../../unit-1/lecture-07.html"><span class="tag">Theory · Lecture 7</span><b>Switching and the data link layer</b><span>Framing as a data link layer service, with both stuffing methods.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Unit 3 and Unit 4 practicals in order.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan 5e, ch 11 Data Link Control (framing, byte stuffing). Tanenbaum, ch 3 The Data Link Layer (framing). RFC 1662, PPP in HDLC-like Framing (the real FLAG 0x7E and escape 0x7D).</p>
+</section>
+
+</main>
+</div>
+</body>
+</html>

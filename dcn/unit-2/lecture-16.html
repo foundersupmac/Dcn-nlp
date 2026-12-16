@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L16 · The application layer: email and the web · DCN</title>
+<meta name="description" content="DCN Unit 2, Lecture 16: electronic mail (user agent, MTA, SMTP, POP3, IMAP, MIME), the World Wide Web architecture, HTTP (requests, responses, status codes, persistent and non-persistent connections, cookies, caching) and FTP (control and data connections).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-16.js?v=1" defer></script>
+<style>
+.box{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.3}
+.box.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2}
+.box.st{fill:var(--story-soft);stroke:var(--story);stroke-width:2}
+.mlab{font-family:var(--mono);font-size:9.5px;font-weight:700;fill:var(--ink)}
+.code{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+.code.c1{fill:var(--w1);font-weight:700}
+.code.c2{fill:var(--w2);font-weight:700}
+.code.c3{fill:var(--w3);font-weight:700}
+.code.dim{fill:var(--muted)}
+.side{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+.side.on{fill:var(--signal);font-weight:700}
+.note{font-family:var(--body);font-size:11px;fill:var(--ink)}
+.note.b{font-weight:700}
+.ah{fill:var(--wbase)} .ah.w1{fill:var(--w1)} .ah.w2{fill:var(--w2)} .ah.w3{fill:var(--w3)}
+.xmark{stroke:var(--bad);stroke-width:3;stroke-linecap:round}
+.insp{display:grid;gap:4px;margin:10px 0;font-family:var(--mono);font-size:.8rem}
+.insp button{all:unset;cursor:pointer;display:block;padding:6px 10px;border-radius:8px;border:1.5px solid var(--rule);background:var(--panel);color:var(--ink);white-space:pre-wrap;word-break:break-all}
+.insp button:hover{border-color:var(--signal)}
+.insp button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.insp button[aria-pressed="true"]{border-color:var(--signal);background:var(--signal-soft)}
+.insp button.blank{color:var(--muted);font-style:italic}
+.exp{min-height:3.2em}
+.b64{font-family:var(--mono);font-size:.82rem;overflow-x:auto;margin:8px 0}
+.b64 table{border-collapse:collapse}
+.b64 td,.b64 th{border:1px solid var(--rule);padding:3px 6px;text-align:center}
+.b64 th{color:var(--muted);font-weight:600;text-align:left}
+.b64 .g1{color:var(--w1);font-weight:700} .b64 .g2{color:var(--w2);font-weight:700}
+.b64 .pad{color:var(--muted)}
+#lab-rtt .rrow{grid-template-columns:80px 1fr 60px}
+.outbox{font-family:var(--mono);font-size:1rem;font-weight:700;padding:8px 12px;border-radius:10px;background:var(--panel-2);border:1px solid var(--rule);word-break:break-all;margin-top:8px}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 2 / <b>Lecture 16</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 2 · Lecture 16 of 16</div>
+  <h1>The application layer: email and the web</h1>
+  <p class="lede">Meera's customers email their orders, browse her website and see their carts remembered. Her designer uploads the new catalogue every week. Three old, simple protocols make all of this work: SMTP for mail, HTTP for the web and FTP for files. Each is a conversation of plain text lines carried over TCP.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>Introduction of electronic mail, World Wide Web: architectural, HTTP, FTP, SMTP</dd></div>
+    <div><dt>Time</dt><dd>About 60 minutes, 12 stages</dd></div>
+    <div><dt>Read with</dt><dd>Tanenbaum 4e ch 7 (7.2 Electronic Mail, 7.3 The World Wide Web); Forouzan 5e ch 26 (Standard Client-Server Protocols)</dd></div>
+    <div><dt>You will be able to</dt><dd>Trace an email from sender to reader, read an HTTP request and response line by line, count round trips for a page, and explain FTP's two connections</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-mail">Email</a></li>
+    <li><a href="#s-web">Web and HTTP</a></li>
+    <li><a href="#s-ftp">FTP</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Each stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: the three things customers and staff actually do online.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>What the customers see</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.8</span>
+    <span class="who">Meera's online shop, a Monday morning</span>
+    <p>Ravi in Pune emails an order for two silk sarees with a photo of the colour he wants. Priya in Chennai opens the shop website; her cart still holds the dupatta she chose last week. In Surat, Arjun the designer uploads this week's catalogue PDF to the shop server.</p>
+    <p>Everything from Lecture 9 to Lecture 15 (shared links, routing, addresses, reliable connections) exists to serve these three moments.</p>
+    <p class="ask">By the end of this page you will trace Ravi's email hop by hop, read Priya's HTTP messages line by line, and explain why Arjun's upload uses two connections.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Ask: "How many of you sent an email today? Which program did you use? Did your phone talk SMTP?" Most will not know; the scene answers it.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. UNIT MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: the last lecture of Unit 2 sits at the top of the stack.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One order travels further up the stack in every lecture</h3>
+    <p class="sub">Meera's business goes online. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Ten staff phones on the shop Wi-Fi all send at once" data-topic="MAC: random access (ALOHA, CSMA, CSMA/CD, CSMA/CA)" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Random access</span></button>
+      <button class="unode" data-n="10" data-story="Staff take turns; branches share the link" data-topic="MAC: controlled access, channelization, connecting devices" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Turns and devices</span></button>
+      <button class="unode" data-n="11" data-story="An order crosses routers it has never seen" data-topic="Network layer: services, packet switching, performance" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Network layer</span></button>
+      <button class="unode" data-n="12" data-story="Each branch gets its own block of addresses" data-topic="IPv4 addressing, forwarding of IP packets" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">IPv4 addresses</span></button>
+      <button class="unode" data-n="13" data-story="The cheapest route between branches, and one message to all" data-topic="Unicast routing, routing algorithms, multicast routing" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">Routing</span></button>
+      <button class="unode" data-n="14" data-story="The order must reach the branch server once, in full" data-topic="Transport service, primitives, addressing, connection set-up and release" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">Transport</span></button>
+      <button class="unode" data-n="15" data-story="The Mumbai server is slow on sale day" data-topic="Flow control, buffering, multiplexing" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Flow control</span></button>
+      <button class="unode here" data-n="16" data-story="Email orders, the website, catalogue uploads" data-topic="Email, WWW, HTTP, FTP, SMTP" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Applications</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Connect to L14: every protocol today runs over TCP and is found by a well-known port. Ask the class to recall port numbers they already know.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>User agent</b><span>Tap to flip</span></span><span class="b">The mail program the person uses to <b>write, read and send</b> mail, such as the Gmail app or Outlook.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>MTA</b><span>Tap to flip</span></span><span class="b"><b>Message transfer agent</b>: the mail server software that <b>moves</b> mail between servers, using SMTP.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>SMTP</b><span>Tap to flip</span></span><span class="b">Simple Mail Transfer Protocol: <b>pushes</b> mail from sender towards the receiver's mail server. TCP port 25.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>POP3 and IMAP</b><span>Tap to flip</span></span><span class="b">Protocols the reader uses to <b>pull</b> mail from their mailbox: POP3 (port 110) downloads; IMAP (port 143) keeps mail on the server.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>MIME</b><span>Tap to flip</span></span><span class="b">Multipurpose Internet Mail Extensions: headers and encodings that let 7-bit text mail carry <b>photos, PDFs and other languages</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>URL</b><span>Tap to flip</span></span><span class="b">Uniform Resource Locator: <b>protocol://host:port/path</b>, the full address of one web object.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>HTTP</b><span>Tap to flip</span></span><span class="b">HyperText Transfer Protocol: a browser sends a <b>request</b>, the server returns a <b>response</b> with a status code. Port 80 (HTTPS 443).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>FTP</b><span>Tap to flip</span></span><span class="b">File Transfer Protocol: one <b>control</b> connection (port 21) for commands and a separate <b>data</b> connection for each file.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Memory hook for mail: "SMTP pushes, POP and IMAP pull."</li>
+  </ul></aside>
+</section>
+
+<!-- 4. SCENE 1: EMAIL -->
+<section class="part tp" id="s-mail" data-label="Email" data-goal="Email architecture: user agents, MTAs, SMTP dialogue, POP3 and IMAP, message format, MIME and base64, web mail.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen · 1</span></div>
+  <h2>Ravi's order email, hop by hop</h2>
+  <div class="scrolly" id="mail-scrolly">
+    <figure class="sfig" aria-label="Email journey">
+      <svg id="mail" viewBox="0 0 360 260" role="img" aria-label="Sender, mail servers and reader, with the protocol on each hop"></svg>
+      <div class="wkey" id="mail-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="mail-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Four boxes</span>
+        <p>Ravi's phone, Ravi's mail server, Meera's mail server, Meera's phone. Mail does not go straight from phone to phone: Meera's phone may be switched off, so her <b>mail server</b> holds a mailbox for her all day.</p>
+        <p>Tanenbaum splits the system into <b>user agents</b> (programs people use) and <b>message transfer agents</b> (servers that move mail).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">1 · Ravi writes</span>
+        <p>Ravi's <b>user agent</b> (his mail app) lets him write, attach a photo and press Send. It hands the message to his own mail server using <b>SMTP</b> (mail submission, usually TCP port 587, with a password).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">2 · Queue and push</span>
+        <p>Ravi's server puts the mail in a <b>queue</b>. Its MTA looks up the <b>MX record</b> of Meera's domain in DNS to find her mail server, opens a TCP connection to <b>port 25</b> and pushes the mail with SMTP. If her server is down, it retries for days.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">3 · The SMTP dialogue</span>
+        <p>SMTP is plain text. The client sends commands; the server answers with 3-digit codes: <b>220</b> ready, <b>250</b> OK, <b>354</b> start mail input, <b>221</b> closing.</p>
+        <p>The message ends with a line holding only a full stop. The mail is now in Meera's mailbox.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-pull"><span class="k">Guess first</span>
+        <p>Meera opens her phone. Can her mail app fetch the email from her mailbox using SMTP?</p>
+        <div class="gopts"><button>Yes</button><button data-right="1">No</button></div>
+        <div class="gfb">SMTP only pushes mail towards a server. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">4 · Meera pulls</span>
+        <p>SMTP is a <b>push</b> protocol, so a <b>pull</b> protocol (message access agent) is needed for the last hop:</p>
+        <p><b>POP3</b> (port 110): download the mail, usually delete it on the server. Simple; suits one device. <b>IMAP</b> (port 143): mail <b>stays on the server</b>, with folders, search and partial download; suits a phone plus a laptop.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The message itself</span>
+        <p>A message has a <b>header</b> (lines like From, To, Subject, Date), a <b>blank line</b>, then the <b>body</b>. This format is RFC 5322.</p>
+        <p>The SMTP commands MAIL FROM and RCPT TO form the <b>envelope</b>, which the servers use; the header is for people. They can differ, for example with Bcc.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">MIME</span>
+        <p>Plain mail allows only 7-bit ASCII text. <b>MIME</b> adds five headers: <b>MIME-Version, Content-Type, Content-Transfer-Encoding, Content-Id, Content-Description</b>.</p>
+        <p>Ravi's mail becomes <b>multipart/mixed</b>: one text/plain part and one image/jpeg part, separated by a boundary line.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-b64"><span class="k">Guess first</span>
+        <p>Ravi's photo is 3 MB. MIME sends it in <b>base64</b>. About how big is it on the wire?</p>
+        <div class="gopts"><button>3 MB</button><button data-right="1">4 MB</button><button>6 MB</button></div>
+        <div class="gfb">Every 3 bytes become 4 characters. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">base64</span>
+        <p>base64 takes <b>3 bytes = 24 bits</b>, splits them into <b>four 6-bit groups</b>, and writes each group as one safe character (A to Z, a to z, 0 to 9, +, /). Output is <span class="math">4/3</span> of the input: about <b>33% bigger</b>. "=" pads the last group.</p>
+        <p>For text that is mostly ASCII (say, Hindi words in an English mail), <b>quoted-printable</b> is used instead: only the odd bytes are written as =XX.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Web mail</span>
+        <p>If Meera reads mail in a browser (Gmail on the web), her browser talks <b>HTTP</b> to the mail server, not POP3 or IMAP. Between the two mail servers it is still <b>SMTP</b>.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Board drawing for the 7-mark question: four boxes, arrows labelled SMTP, SMTP, POP3 or IMAP. Insist on the arrow directions.</li>
+    <li>Ask: "Why not run a mail server on every phone?" (Phones are off or change networks; a server must be always on.)</li>
+    <li>Demo idea: open any email's "Show original" to see the headers, MIME boundary and base64 text.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SCENE 2: WEB AND HTTP -->
+<section class="part tp" id="s-web" data-label="Web and HTTP" data-goal="WWW architecture, browser parts, URL, documents, HTTP request and response, round trips, persistent and non-persistent, cookies, caching.">
+  <div class="part-head"><span class="part-num">Stage 5 · 14 min</span><span class="part-tag">Watch it happen · 2</span></div>
+  <h2>Priya opens the shop website</h2>
+  <div class="scrolly" id="web-scrolly">
+    <figure class="sfig" aria-label="Web architecture and HTTP">
+      <svg id="web" viewBox="0 0 360 260" role="img" aria-label="Browser and web server exchanging HTTP messages"></svg>
+      <div class="wkey" id="web-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="web-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The architecture</span>
+        <p>The web is a huge set of <b>documents (pages)</b> spread over many servers, joined by <b>hyperlinks</b>. A page is a base HTML file plus <b>objects</b> it refers to: images, style sheets, scripts. One page may pull objects from several servers.</p>
+        <p>It is <b>client-server</b>: the browser asks, a web server answers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Inside the browser</span>
+        <p>Forouzan describes a <b>controller</b> that takes keyboard and mouse input, <b>client protocols</b> (HTTP, FTP and others) that fetch documents, and <b>interpreters</b> (HTML, JavaScript) that show them.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The URL</span>
+        <p>Every object has a <b>URL</b>: <b>protocol</b>, <b>host</b>, optional <b>port</b> and <b>path</b>. Here: http, meera.example.com, 8080, /sarees/silk.html. With no port, HTTP uses 80 and HTTPS 443.</p>
+        <p>The browser asks DNS for the host's IP address, then opens a TCP connection to that port.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Three kinds of document</span>
+        <p><b>Static</b>: a fixed file, same for everyone (the About page). <b>Dynamic</b>: the server builds it for each request (Priya's order status). <b>Active</b>: a program the browser runs (a JavaScript size chart).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The request</span>
+        <p>A <b>request line</b> (method, path, version), <b>header lines</b> (name: value), a <b>blank line</b>, and for POST a <b>body</b>.</p>
+        <p>Methods: <b>GET</b> fetch, <b>HEAD</b> headers only, <b>POST</b> send form data, <b>PUT</b> upload, <b>DELETE</b> remove. HTTP/1.1 requires the Host header, so one server can host many sites.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The response</span>
+        <p>A <b>status line</b> (version, code, phrase), headers, a blank line, the body. Code classes: <b>1xx</b> information, <b>2xx</b> success (200 OK), <b>3xx</b> redirection (301 Moved Permanently, 304 Not Modified), <b>4xx</b> client error (400, 403, 404 Not Found), <b>5xx</b> server error (500, 503).</p>
+        <p>HTTP is <b>stateless</b>: the server keeps no memory of earlier requests.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-rtt"><span class="k">Guess first</span>
+        <p>The sarees page has a base HTML file and <b>10 images</b> on the same server. Non-persistent HTTP, one connection at a time. How many round trips (RTT), ignoring sending time?</p>
+        <div class="gopts"><button>11</button><button>12</button><button data-right="1">22</button><button>2</button></div>
+        <div class="gfb">Each object needs a new TCP connection and then its own request. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Non-persistent</span>
+        <p>Each object costs <b>2 RTT</b>: one to set up TCP (SYN, SYN+ACK), one for request and response. The connection then closes.</p>
+        <p><span class="math">11 objects × 2 RTT = 22 RTT</span>. This was HTTP/1.0's default.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Persistent and pipelined</span>
+        <p><b>Persistent</b> (HTTP/1.1 default): one TCP connection stays open. Without pipelining: 1 RTT for TCP, 1 for the page, 1 per image: <span class="math">2 + 10 = 12 RTT</span>.</p>
+        <p>With <b>pipelining</b> the browser sends all 10 image requests at once: <span class="math">2 + 1 = 3 RTT</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Cookies</span>
+        <p>How does the shop remember Priya's cart if HTTP is stateless? On her first visit the server replies with <b>Set-Cookie: cart=8051</b>. The browser stores it and sends <b>Cookie: cart=8051</b> with every later request to that site. The server looks up cart 8051 in its database.</p>
+        <p>Cookies are used for carts, logins and also for tracking, which raises privacy questions.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Caches and proxies</span>
+        <p>A <b>proxy server</b> (web cache) keeps copies of pages. Before reusing a copy it can send a <b>conditional GET</b> with <b>If-Modified-Since</b>; if the page has not changed the server answers <b>304 Not Modified</b> with no body, saving the download.</p>
+        <p>You will set up a proxy in Practical 4.10.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 14 min</span><ul>
+    <li>Open the browser's developer tools (Network tab) on any site and show the request and response headers. Point out 200 and 304 codes.</li>
+    <li>Where students go wrong: forgetting the base HTML file (they say 20 RTT instead of 22) and forgetting the TCP set-up RTT in the persistent case.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SCENE 3: FTP -->
+<section class="part tp" id="s-ftp" data-label="FTP" data-goal="FTP's control and data connections, commands and replies, active and passive mode, security.">
+  <div class="part-head"><span class="part-num">Stage 6 · 7 min</span><span class="part-tag">Watch it happen · 3</span></div>
+  <h2>Arjun uploads the catalogue</h2>
+  <div class="scrolly" id="ftp-scrolly">
+    <figure class="sfig" aria-label="FTP connections">
+      <svg id="ftp" viewBox="0 0 360 250" role="img" aria-label="FTP client and server with control and data connections"></svg>
+      <div class="wkey" id="ftp-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ftp-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Two connections</span>
+        <p>FTP is unusual: it uses <b>two TCP connections</b>. The <b>control connection</b> carries commands and replies; a separate <b>data connection</b> carries files and directory listings. This is called <b>out-of-band</b> control.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Control connection</span>
+        <p>Arjun's client connects to the server's <b>port 21</b>. This connection stays open for the <b>whole session</b>. He logs in: <b>USER arjun</b> (reply 331, password needed), <b>PASS ...</b> (reply 230, logged in).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Commands and replies</span>
+        <p>Commands are short text words: <b>LIST</b> (directory), <b>RETR</b> (download), <b>STOR</b> (upload), <b>CWD</b> (change folder), <b>PORT</b> and <b>PASV</b> (set up data connection), <b>QUIT</b>. Replies are 3-digit codes like SMTP's: 150 opening data connection, 226 transfer complete, 425 cannot open data connection.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Data connection (active mode)</span>
+        <p>To upload, Arjun's client opens a port and sends <b>PORT</b> with its address, then <b>STOR catalogue.pdf</b>. The server connects <b>from port 20</b> to the client, the file flows, and the data connection <b>closes</b> (226).</p>
+        <p>The data connection is <b>non-persistent</b>: a new one for every file or listing.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-ftp"><span class="k">Guess first</span>
+        <p>In one session Arjun uploads <b>5 files</b>. How many control and data connections are opened?</p>
+        <div class="gopts"><button>1 and 1</button><button data-right="1">1 and 5</button><button>5 and 5</button><button>2 and 5</button></div>
+        <div class="gfb">The control connection lasts the whole session. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Passive mode</span>
+        <p>Arjun works from home behind a Wi-Fi router (NAT and firewall), which blocks the server connecting <b>in</b> to him. In <b>passive mode</b> the client sends <b>PASV</b>; the server replies 227 with a port number, and the <b>client</b> opens the data connection to it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Not secure</span>
+        <p>FTP sends USER, PASS and the file in <b>plain text</b>. Anyone capturing packets on the path can read Arjun's password. Today we use <b>SFTP</b> (over SSH) or <b>FTPS</b> (FTP over TLS).</p>
+        <p>In Practical 3.16 you can see an FTP or HTTP password in Wireshark yourself.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 7 min</span><ul>
+    <li>Compare with HTTP: HTTP carries commands and data on one connection (in-band); FTP separates them (out-of-band) and keeps state (current folder, logged-in user).</li>
+  </ul></aside>
+</section>
+
+<!-- 7. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Explorables: HTTP inspector, page-load round trip calculator, base64 encoder.">
+  <div class="part-head"><span class="part-num">Stage 7 · 8 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Read, count, encode</h2>
+  <div class="plain guess" id="g-par"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Same page, 10 images, non-persistent HTTP, but the browser opens <b>5 connections in parallel</b>. How many RTT?</p>
+    <div class="gopts"><button>2</button><button data-right="1">6</button><button>12</button><button>22</button></div>
+    <div class="gfb">2 RTT for the base page, then 2 batches of 5 images at 2 RTT each: 2 + 4 = 6. Try it in the second lab.</div>
+  </div>
+
+  <div class="lab" id="lab-insp">
+    <div class="lab-title"><span class="pill">Explore</span> HTTP inspector</div>
+    <p class="lab-sub">Tap any line of Priya's request or the server's response to see what it does.</p>
+    <div class="seg" id="insp-pick" role="group" aria-label="Message"><button data-v="req">Request</button><button data-v="res">Response</button><button data-v="cond">Conditional GET</button></div>
+    <div class="insp" id="insp-lines"></div>
+    <div class="insight exp" id="insp-exp" aria-live="polite"></div>
+  </div>
+
+  <div class="lab" id="lab-rtt">
+    <div class="lab-title"><span class="pill">Explore</span> How long does the page take?</div>
+    <p class="lab-sub">One base HTML file plus the objects on it, all on one server. Sending time is ignored; each bar counts round trips.</p>
+    <div class="row">
+      <div class="field"><label for="rt-n">Objects on the page = <b id="rt-nv">10</b></label><input type="range" id="rt-n" min="0" max="30" value="10"></div>
+      <div class="field"><label for="rt-r">RTT = <b id="rt-rv">50</b> ms</label><input type="range" id="rt-r" min="5" max="300" step="5" value="50"></div>
+      <div class="field"><label for="rt-k">Parallel connections = <b id="rt-kv">5</b></label><input type="range" id="rt-k" min="1" max="10" value="5"></div>
+    </div>
+    <div class="race" aria-live="polite">
+      <div class="rrow mesh"><span class="nm">Non-pers.</span><span class="rtrack"><span class="rbar" id="rb-np"></span></span><span class="v" id="rv-np"></span></div>
+      <div class="rrow"><span class="nm">Parallel</span><span class="rtrack"><span class="rbar" id="rb-par"></span></span><span class="v" id="rv-par"></span></div>
+      <div class="rrow"><span class="nm">Persistent</span><span class="rtrack"><span class="rbar" id="rb-p"></span></span><span class="v" id="rv-p"></span></div>
+      <div class="rrow"><span class="nm">Pipelined</span><span class="rtrack"><span class="rbar" id="rb-pp"></span></span><span class="v" id="rv-pp"></span></div>
+    </div>
+    <div class="wkey"><span><i style="--c:var(--story)"></i>Orange bar: non-persistent, one connection at a time</span><span><i style="--c:var(--signal)"></i>Blue bars: the faster ways</span></div>
+    <div class="insight" id="rt-insight"></div>
+  </div>
+
+  <div class="lab" id="lab-b64">
+    <div class="lab-title"><span class="pill">Explore</span> base64, the way MIME does it</div>
+    <p class="lab-sub">Type any text (try a name, or a Hindi word). The first three bytes are shown bit by bit.</p>
+    <div class="field"><label for="b64-in">Text to encode</label><input id="b64-in" value="Meera" autocomplete="off" spellcheck="false"></div>
+    <div class="outbox" id="b64-out" aria-live="polite"></div>
+    <div class="b64" id="b64-bits"></div>
+    <dl class="readout">
+      <div><dt>Bytes in</dt><dd id="b64-nin">5</dd></div>
+      <div><dt>Characters out</dt><dd id="b64-nout">8</dd></div>
+      <div><dt>Growth</dt><dd id="b64-grow">60%</dd></div>
+    </dl>
+    <div class="insight" id="b64-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Inspector: ask a student to find which line lets one server host many websites (Host).</li>
+    <li>RTT lab: set objects to 0 and ask why non-persistent and persistent now take the same time.</li>
+    <li>base64: show that short inputs grow more than 33% because of padding; long inputs approach 33%.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="HTTP round trips (plan example), timing with a given RTT, base64 sizes, FTP connection counts.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A page has a base HTML file and 10 images on the same server. Find the round trips for non-persistent and persistent HTTP (no pipelining). Ignore transmission time.</h3>
+    <ol>
+      <li>Objects to fetch: 1 base file + 10 images = 11.</li>
+      <li>Non-persistent: each object needs 1 RTT to open TCP and 1 RTT for request and response: <span class="math">11 × 2 = 22 RTT</span>.</li>
+      <li>Persistent, no pipelining: 1 RTT to open TCP once, 1 RTT for the base file, then 1 RTT per image: <span class="math">2 + 10 = 12 RTT</span>.</li>
+      <li>Persistent with pipelining: 2 RTT, then all 10 requests go together and the replies come back in about 1 RTT: <span class="math">3 RTT</span>.</li>
+      <li>So persistent connections save <span class="math">22 − 12 = 10 RTT</span> here, and pipelining saves 9 more.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>The dupatta page has a base file and 5 images. RTT = 50 ms. Ignore transmission time.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Round trips with non-persistent HTTP?
+        <div class="ans-in" data-ans="12" data-why="6 objects × 2 RTT = 12 RTT."><input inputmode="numeric" aria-label="RTT count"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Time in ms?
+        <div class="ans-in" data-ans="600" data-why="12 × 50 ms = 600 ms."><input inputmode="numeric" aria-label="Time ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Time in ms with persistent HTTP, no pipelining?
+        <div class="ans-in" data-ans="350" data-why="(2 + 5) × 50 = 7 × 50 = 350 ms."><input inputmode="numeric" aria-label="Persistent time ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h16-2c">Show a hint</button><div class="hint" id="h16-2c">TCP once (1 RTT), base file (1 RTT), then 1 RTT for each image.</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>base64 and FTP.</h3>
+    <ol>
+      <li class="yours"><span class="tag">base64</span><br>Encode the text <b>Hi</b> in base64.
+        <div class="ans-in" data-ans="SGk=" data-why="H = 01001000, i = 01101001; pad to 24 bits: 010010 000110 100100 = 18, 6, 36 = S, G, k, then = for the missing byte."><input aria-label="base64 of Hi" autocomplete="off" spellcheck="false"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h16-3a">Show a hint</button><div class="hint" id="h16-3a">Check it in the base64 lab above. The answer is case-sensitive in real life, but this box is not.</div></li>
+      <li class="yours"><span class="tag">base64 size</span><br>A 3,000,000-byte PDF is attached. How many base64 characters does it become (ignoring line breaks)?
+        <div class="ans-in" data-ans="4000000|4,000,000" data-why="3,000,000 ÷ 3 × 4 = 4,000,000 characters."><input inputmode="numeric" aria-label="base64 characters"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">FTP</span><br>In one active-mode session Arjun lists the folder once and downloads 2 files. How many TCP connections in all?
+        <div class="ans-in" data-ans="4" data-why="1 control connection + 3 data connections (one for the listing, one for each file) = 4."><input inputmode="numeric" aria-label="FTP connections"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Example 1 is the plan's worked example. Write the formula pattern on the board: non-persistent 2(n + 1), persistent n + 2, pipelined 3.</li>
+    <li>Note for the Hi example: the input box here is not case-sensitive, but base64 is. Make students write the capitals correctly in the exam.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. CHECK YOURSELF -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every syllabus term, recall questions, exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-email" data-term="Electronic mail architecture" data-short="User agents, message transfer agents (SMTP) and message access agents (POP3, IMAP).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Electronic mail system</span><span class="defn-src">Tanenbaum 4e ch 7 (7.2) · Forouzan 5e ch 26</span></div>
+    <p class="defn-body">An <b>electronic mail</b> system has <b>user agents</b> (programs people use to compose, read and send mail) and <b>message transfer agents</b> (servers that move mail from the sender's mail server to the receiver's mailbox, using SMTP). The receiver fetches mail from their mailbox with a <b>message access</b> protocol (POP3 or IMAP) or through web mail over HTTP.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why do we need a mail server for the receiver instead of sending straight to their computer?</p><button class="reveal">Show answer</button><div class="ans">The receiver's computer or phone may be off or offline; the mail server is always on and holds mail in a mailbox until the user fetches it.</div></div>
+      <div class="check"><p class="q">2. Name the protocol on each hop from sender to reader.</p><button class="reveal">Show answer</button><div class="ans">Sender UA to sender's server: SMTP. Server to server: SMTP. Receiver's server to reader: POP3 or IMAP (or HTTP for web mail).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-smtp" data-term="SMTP" data-short="Push protocol for mail transfer; text commands, 3-digit replies; TCP port 25.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">SMTP (Simple Mail Transfer Protocol)</span><span class="defn-src">Tanenbaum 4e ch 7 · Forouzan 5e ch 26 · RFC 5321</span></div>
+    <p class="defn-body"><b>SMTP</b> is the standard protocol for <b>transferring</b> mail between mail servers (and from a user agent to its server). It runs over TCP, port 25 (587 for submission), using ASCII commands (HELO or EHLO, MAIL FROM, RCPT TO, DATA, QUIT) and 3-digit reply codes (220, 250, 354, 221). It is a <b>push</b> protocol.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What does reply 354 mean, and what ends the message body?</p><button class="reveal">Show answer</button><div class="ans">354: start mail input. A line containing only a full stop ends the body.</div></div>
+      <div class="check"><p class="q">2. Why can SMTP not be used by the receiver to read mail?</p><button class="reveal">Show answer</button><div class="ans">SMTP only pushes mail towards a server; it has no commands for a user to list or fetch messages from their mailbox.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-pop" data-term="POP3 and IMAP" data-short="Pull protocols: POP3 downloads (port 110); IMAP keeps mail on the server (port 143).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">POP3 and IMAP</span><span class="defn-src">Tanenbaum 4e ch 7 · Forouzan 5e ch 26</span></div>
+    <p class="defn-body"><b>POP3</b> (Post Office Protocol 3, TCP port 110) lets a user agent download mail from the mailbox, usually deleting it from the server (delete mode) or keeping it (keep mode). <b>IMAP</b> (Internet Message Access Protocol, TCP port 143) keeps mail on the server and lets the user manage folders, search, and download only headers or parts of messages, from several devices.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Meera reads mail on her phone and her laptop. Which protocol suits her and why?</p><button class="reveal">Show answer</button><div class="ans">IMAP, because mail stays on the server, so both devices see the same mailbox and folders.</div></div>
+      <div class="check"><p class="q">2. Give one advantage of POP3.</p><button class="reveal">Show answer</button><div class="ans">It is simple and lets mail be read offline once downloaded, and uses little server storage.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-mime" data-term="MIME" data-short="Extension that lets mail carry non-ASCII text and binary attachments, with base64 or quoted-printable.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">MIME (Multipurpose Internet Mail Extensions)</span><span class="defn-src">Tanenbaum 4e ch 7 · Forouzan 5e ch 26 · RFC 2045</span></div>
+    <p class="defn-body"><b>MIME</b> is a supplementary protocol that lets non-ASCII data (other languages, images, audio, video, programs) be sent through mail systems that carry only 7-bit ASCII. It adds five headers (MIME-Version, Content-Type, Content-Transfer-Encoding, Content-Id, Content-Description) and encodings such as <b>base64</b> (3 bytes into 4 characters) and <b>quoted-printable</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What Content-Type would a mail with text and one photo have?</p><button class="reveal">Show answer</button><div class="ans">multipart/mixed, with a text/plain part and an image/jpeg part.</div></div>
+      <div class="check"><p class="q">2. When is quoted-printable better than base64?</p><button class="reveal">Show answer</button><div class="ans">When the data is mostly ASCII text with a few non-ASCII bytes; only those bytes are encoded, so the text stays readable and small.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-www" data-term="World Wide Web" data-short="Distributed client-server system of linked documents, each named by a URL.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">World Wide Web (architecture)</span><span class="defn-src">Tanenbaum 4e ch 7 (7.3) · Forouzan 5e ch 26</span></div>
+    <p class="defn-body">The <b>World Wide Web</b> is a distributed, client-server system for accessing linked documents (web pages) spread over servers across the Internet. A <b>browser</b> (controller, client protocols, interpreters) fetches pages from <b>web servers</b>; each object is named by a <b>URL</b> of the form protocol://host:port/path. Documents may be static, dynamic or active.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the four parts of http://meera.example.com:8080/sarees/silk.html.</p><button class="reveal">Show answer</button><div class="ans">Protocol http; host meera.example.com; port 8080; path /sarees/silk.html.</div></div>
+      <div class="check"><p class="q">2. Distinguish static, dynamic and active documents.</p><button class="reveal">Show answer</button><div class="ans">Static: fixed file. Dynamic: built by the server for each request. Active: a program sent to and run by the browser.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-http" data-term="HTTP" data-short="Stateless request-response protocol of the web over TCP port 80; persistent or non-persistent.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">HTTP (HyperText Transfer Protocol)</span><span class="defn-src">Tanenbaum 4e ch 7 · Forouzan 5e ch 26 · RFC 9110</span></div>
+    <p class="defn-body"><b>HTTP</b> is the protocol used to fetch web objects. A client sends a request (method, URL, version; headers; blank line; optional body) and the server returns a response (version, status code, phrase; headers; blank line; body). It runs over TCP port 80 and is <b>stateless</b>. A <b>non-persistent</b> connection carries one request and response; a <b>persistent</b> connection carries many, optionally pipelined.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What do status codes 200, 304 and 404 mean?</p><button class="reveal">Show answer</button><div class="ans">200 OK; 304 Not Modified (use your cached copy); 404 Not Found.</div></div>
+      <div class="check"><p class="q">2. If HTTP is stateless, how does a site remember your cart?</p><button class="reveal">Show answer</button><div class="ans">With a cookie: the server sends Set-Cookie with an id, the browser returns it in a Cookie header on later requests, and the server looks up the id in its database.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ftp" data-term="FTP" data-short="File transfer with a persistent control connection (port 21) and a data connection per file (port 20 in active mode).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">FTP (File Transfer Protocol)</span><span class="defn-src">Tanenbaum 4e ch 7 · Forouzan 5e ch 26 · RFC 959</span></div>
+    <p class="defn-body"><b>FTP</b> copies files between hosts using <b>two TCP connections</b>: a <b>control connection</b> to server port 21 that stays open for the whole session and carries commands (USER, PASS, LIST, RETR, STOR, PORT, PASV, QUIT) and replies, and a <b>data connection</b> opened for each file or listing (from server port 20 in active mode, or by the client in passive mode) and closed after the transfer.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does FTP separate control and data?</p><button class="reveal">Show answer</button><div class="ans">Commands can be sent and answered while a file is moving, and each kind of connection can be handled simply: short text lines on one, bulk bytes on the other.</div></div>
+      <div class="check"><p class="q">2. Why is passive mode needed for users behind NAT or a firewall?</p><button class="reveal">Show answer</button><div class="ans">In active mode the server must connect in to the client, which NAT or a firewall usually blocks; in passive mode the client opens the data connection outwards.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>SMTP pushes; POP3 and IMAP pull. Do not draw SMTP between the reader's mailbox and the reader.</li>
+    <li>FTP control port is <b>21</b>; port 20 is the server's data port in active mode.</li>
+    <li>Count the base HTML file: n images means n + 1 objects.</li>
+    <li>Persistent without pipelining is n + 2 RTT, not n + 1: one RTT for TCP set-up, one for the base file.</li>
+    <li>HTTP is stateless; cookies add state on top. Do not say HTTP itself remembers users.</li>
+    <li>base64 makes data bigger (4/3), not smaller. It is encoding, not encryption.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Quick fire: call out a port number, students shout the protocol (25, 110, 143, 80, 443, 21, 20).</li>
+  </ul></aside>
+</section>
+
+<!-- 10. EXAM CORNER -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Which port does the FTP control connection use?</p><button class="reveal">Model answer</button><div class="ans">TCP port 21. (Data uses port 20 on the server in active mode.)</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is a URL? Give an example.</p><button class="reveal">Model answer</button><div class="ans">A Uniform Resource Locator, the address of a web object: protocol://host:port/path, e.g. http://meera.example.com:8080/sarees/silk.html.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate persistent and non-persistent HTTP.</p><button class="reveal">Model answer</button><div class="ans">Non-persistent (HTTP/1.0 default): a new TCP connection for each object, closed after one request and response; 2 RTT per object. Persistent (HTTP/1.1 default): one connection carries many requests and responses, saving the set-up RTT and server load; with pipelining, requests are sent without waiting for replies.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate POP3 and IMAP.</p><button class="reveal">Model answer</button><div class="ans">POP3 (port 110) downloads mail to one device and usually deletes it from the server; simple, little server storage. IMAP (port 143) keeps mail on the server with folders, search and partial download; works across several devices.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>What is the role of MIME in email?</p><button class="reveal">Model answer</button><div class="ans">SMTP carries only 7-bit ASCII text. MIME converts non-ASCII data (other languages, images, audio, files) into ASCII at the sender and back at the receiver. It adds five headers: MIME-Version, Content-Type (type/subtype, e.g. image/jpeg, multipart/mixed), Content-Transfer-Encoding (7bit, 8bit, binary, base64, quoted-printable), Content-Id and Content-Description.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A page has a base HTML file and 8 images on one server. RTT = 40 ms. Ignoring transmission time, find the time to load the page with (a) non-persistent HTTP, (b) persistent HTTP without pipelining, (c) persistent with pipelining.</p><button class="reveal">Model answer</button><div class="ans">(a) 9 objects × 2 RTT = 18 RTT = <b>720 ms</b>. (b) 2 + 8 = 10 RTT = <b>400 ms</b>. (c) 2 + 1 = 3 RTT = <b>120 ms</b>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A 600 KB photo is sent by email using base64. Find the encoded size, and encode the word "Hi".</p><button class="reveal">Model answer</button><div class="ans">base64 turns every 3 bytes into 4 characters: 600 × 4/3 = <b>800 KB</b> (33% more). "Hi" = 01001000 01101001; padded: 010010 000110 100100 → 18, 6, 36 → <b>SGk=</b>.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the format of HTTP request and response messages with an example.</p><button class="reveal">Answer outline</button><div class="ans">Request: request line (method, URL, version), header lines (Host, User-Agent, Accept, Cookie, If-Modified-Since), blank line, body (POST). List methods GET, HEAD, POST, PUT, DELETE. Response: status line (version, code, phrase), headers (Date, Server, Content-Type, Content-Length, Set-Cookie, Last-Modified), blank line, body. Status classes 1xx to 5xx with examples 200, 301, 304, 404, 500. Write one full GET and its 200 response.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Explain FTP with its two connections. Compare FTP with HTTP.</p><button class="reveal">Answer outline</button><div class="ans">Diagram: client (user interface, control process, data transfer process) and server; control connection port 21 for the session; data connection per file, port 20 in active mode, PASV for passive. Commands USER, PASS, LIST, RETR, STOR, PORT, PASV, QUIT; replies 331, 230, 150, 226. Compare: FTP out-of-band and stateful (login, current folder); HTTP in-band and stateless; both over TCP; FTP sends passwords in clear (use SFTP or FTPS).</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain the architecture of electronic mail. Describe the roles of SMTP, POP3 and IMAP.</p><button class="reveal">Answer outline</button><div class="ans">Draw the four-box diagram: sender UA, sender's mail server (queue), receiver's mail server (mailbox), receiver UA; label SMTP, SMTP, POP3 or IMAP. Explain why mail servers are needed. User agent functions (compose, read, reply, forward, manage mailboxes). Message format: envelope vs header and body; RFC 5322 headers. SMTP: port 25, commands and reply codes, push. POP3: port 110, download, delete or keep mode. IMAP: port 143, mail on server, folders, partial download, multi-device. Mention MIME for attachments and web mail over HTTP.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>For the 7-mark answer, the diagram with correct arrow labels is worth about 2 marks. Draw it first.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Books, free sources, practicals, end of Unit 2.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Tanenbaum, Computer Networks 4e: ch 7 The Application Layer (7.2 Electronic Mail; 7.3 The World Wide Web, including HTTP).</li>
+      <li>Forouzan, Data Communications and Networking 5e: ch 26 Standard Client-Server Protocols (World Wide Web and HTTP, FTP, Electronic Mail).</li>
+      <li>Free and official: RFC 5321 (SMTP), RFC 5322 (message format), RFC 2045 (MIME), RFC 1939 (POP3), RFC 9051 (IMAP4rev2), RFC 9110 and RFC 9112 (HTTP semantics and HTTP/1.1), RFC 959 (FTP), RFC 4648 (base64).</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p13-network-commands/index.html"><span class="tag">Practical 3.13</span><b>Network commands</b><span>nslookup finds the IP address behind a URL's host, and the MX record behind an email domain.</span></a>
+    <a href="../practicals/unit-3/p16-wireshark/index.html"><span class="tag">Practical 3.16</span><b>Wireshark</b><span>Capture an HTTP request and response, and see why FTP passwords are not safe.</span></a>
+    <a href="../practicals/unit-4/p10-proxy/index.html"><span class="tag">Practical 4.10</span><b>Proxy server</b><span>Set up the web cache from the last step of the web scene.</span></a>
+    <a href="../practicals/unit-4/p09-p2p-client-server/index.html"><span class="tag">Practical 4.9</span><b>Client-server and peer-to-peer</b><span>The client-server model that email, the web and FTP all use.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>DCN home</b><span>This is the last lecture of Unit 2. Revise with the unit map, then move on to the practicals.</span></a>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

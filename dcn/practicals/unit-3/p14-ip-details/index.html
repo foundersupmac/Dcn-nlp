@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.14 · Network details from an IP address in C · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.14: class, mask, network, broadcast, host range and host count from an IPv4 address, with a bit-level scene, a live dissector, a C program and its actual output.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+.pin-card,.lineout{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--rule);font-size:.93rem;min-height:3em}
+.pin-card b{color:var(--signal)}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:10px 0;font-family:var(--mono);font-size:.78rem;line-height:1.45;overflow-x:auto}
+.term .os{display:block;padding:0 12px 6px;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--code-ink) 62%,var(--code-bg))}
+.term button.ln{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;white-space:pre;padding:1px 12px;cursor:pointer;min-height:22px}
+.term button.ln:hover{background:color-mix(in srgb,var(--code-ink) 8%,transparent)}
+.term button.ln.on{background:color-mix(in srgb,var(--code-ink) 18%,transparent);outline:1px solid var(--code-ink)}
+.term .cmd{color:var(--code-ink);font-weight:700}
+.samp{display:inline-block;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--story);border:1px solid var(--story);border-radius:999px;padding:1px 8px;margin-bottom:6px}
+.vtable td,.vtable th{font-size:.86rem}
+.cklist{list-style:none;padding:0;margin:10px 0}
+.cklist li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed var(--rule)}
+.cklist input{width:22px;height:22px;flex:none;accent-color:var(--ok);margin-top:3px}
+.cklist li.done span{color:var(--muted);text-decoration:line-through}
+.tree{display:grid;gap:8px;margin-top:10px}
+.tree .q{font-weight:700}
+.tree .opts{display:flex;gap:8px;flex-wrap:wrap}
+.copybtn{min-height:36px;padding:4px 14px;font-size:.8rem}
+.recbook{white-space:pre-wrap;font-family:var(--mono);font-size:.8rem;background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;padding:12px;max-height:340px;overflow:auto}
+.bitrow{display:flex;flex-wrap:wrap;gap:3px;font-family:var(--mono);margin:8px 0}
+.bitrow .bit{width:26px;height:32px;font-size:.9rem}
+.bit.nb{background:var(--signal-soft);border-color:var(--w1);color:var(--ink)}
+.bit.hb{background:var(--story-soft);border-color:var(--w2);color:var(--ink)}
+.bit.sep{border:0;width:8px;background:none}
+svg .tlab{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .tval{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--ink)}
+svg .cell{fill:var(--panel-2);stroke:var(--rule-hard);stroke-width:1}
+svg .cell.hl{fill:var(--signal-soft);stroke:var(--signal);stroke-width:1.6}
+svg .mark{stroke:var(--story);stroke-width:1.4;stroke-dasharray:3 3}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .pinc{fill:var(--panel);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.5;cursor:pointer;transition:fill .25s,stroke .25s}
+svg .pinc.on{fill:var(--signal);stroke:var(--signal)}
+svg .shell{fill:var(--panel-2);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.6}
+svg .zone-ok{fill:var(--signal-soft)}
+svg .zone-bad{fill:var(--bad-soft)}
+svg .tap{cursor:pointer}
+svg .tap:hover .n-body{stroke:var(--signal)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.14 · IP address details</b>">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.14</div>
+  <h1>Read a network from one address</h1>
+  <p class="lede">Write a C program that takes an IPv4 address with a prefix or mask and prints its class, subnet mask, network address, broadcast address, first and last host, and number of usable hosts. Watch the bits do the work first.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>Find network details from the IP addressing scheme, in C</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-12.html">L12 An address for every device</a></dd></div><div><dt>Lab time</dt><dd>2 hours</dd></div><div><dt>Submit</dt><dd>Program, outputs for 4 given addresses and 2 of your own, one hand-worked example</dd></div></dl>
+  <ol class="lpath" aria-label="The path of this practical"><li><a href="#s-aim">Aim</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch the bits</a></li><li><a href="#s-play">Dissector</a></li><li><a href="#s-code">Program</a></li><li><a href="#s-check">Output</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What next</a></li></ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook and aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>One address, six answers</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.14</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>Meera opens a second branch. The network person writes on a slip: "Your billing PC is 192.168.10.77/26." Meera wants to know: how many PCs can this branch have, which addresses are free to use, and which two must never be given to a PC?</p>
+    <p class="ask">One address and one number after the slash hold every answer. Today you get them by hand and with a C program.</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To find the details of a network (class, subnet mask, network address, broadcast address, host range and number of hosts) from an IPv4 address using a C program.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask students for their own IP and mask from practical 3.13 (ipconfig). We will use them in the dissector.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: the words of IPv4 addressing.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>IPv4 address</b><span>Tap to flip</span></span><span class="b"><b>32 bits</b>, written as four decimal numbers 0 to 255: 192.168.10.77.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Octet</b><span>Tap to flip</span></span><span class="b">One group of <b>8 bits</b>, one of the four numbers in dotted-decimal.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Prefix length</b><span>Tap to flip</span></span><span class="b">The number after the slash: <b>how many leading bits</b> are the network part. /26 = 26 bits.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Subnet mask</b><span>Tap to flip</span></span><span class="b">The prefix written as an address: <b>ones for network bits</b>, zeros for host bits. /26 = 255.255.255.192.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Network address</b><span>Tap to flip</span></span><span class="b">Host bits <b>all 0</b>. Names the network; not given to a host.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Broadcast address</b><span>Tap to flip</span></span><span class="b">Host bits <b>all 1</b>. Reaches every host on the network; not given to a host.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Class</b><span>Tap to flip</span></span><span class="b">Old scheme: A, B, C, D, E, decided by the <b>first bits</b> of the first octet.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>CIDR</b><span>Tap to flip</span></span><span class="b">Classless addressing: the boundary can be at <b>any bit</b>, given by the prefix.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Write 192.168.10.77/26 on the board and keep it there all lab.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="Definitions: classful addressing, mask and prefix, network and broadcast by AND and OR, special addresses; traps.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The rules the program follows</h2>
+  <div class="defn" id="d-class" data-term="Classful addressing" data-short="Splitting the IPv4 space into classes A to E by the leading bits of the first octet, each with a fixed network part.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Classful addressing</span><span class="defn-src">Forouzan 5e, IPv4 addresses; RFC 791</span></div>
+    <p class="defn-body">The first bits decide the class, and the class decided the old default mask:
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Class</th><th>First bits</th><th>First octet</th><th>Default mask</th><th>Use</th></tr></thead>
+    <tbody>
+      <tr><td>A</td><td>0</td><td>0 to 127</td><td>255.0.0.0 (/8)</td><td>Very large networks</td></tr>
+      <tr><td>B</td><td>10</td><td>128 to 191</td><td>255.255.0.0 (/16)</td><td>Medium networks</td></tr>
+      <tr><td>C</td><td>110</td><td>192 to 223</td><td>255.255.255.0 (/24)</td><td>Small networks</td></tr>
+      <tr><td>D</td><td>1110</td><td>224 to 239</td><td>none</td><td>Multicast groups</td></tr>
+      <tr><td>E</td><td>1111</td><td>240 to 255</td><td>none</td><td>Reserved</td></tr>
+    </tbody>
+  </table></div>
+  Class A networks 0 and 127 are special (0 means "this network", 127 is loopback).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which class is 191.10.0.1?</p><button class="reveal">Show answer</button><div class="ans">Class <b>B</b> (128 to 191).</div></div>
+      <div class="check"><p class="q">2. Why does class D have no default mask?</p><button class="reveal">Show answer</button><div class="ans">A class D address names a multicast group, not a network with hosts, so it has no network/host split.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-mask" data-term="Subnet mask and prefix" data-short="A 32-bit pattern of n ones followed by 32 − n zeros; n is the prefix length.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Subnet mask / prefix length</span><span class="defn-src">Forouzan 5e, Classless addressing</span></div>
+    <p class="defn-body">The mask marks which bits belong to the network. With prefix n: <span class="math">mask = 2³² − 2^(32 − n)</span>. In C: <code>mask = 0xFFFFFFFF &lt;&lt; (32 − n)</code> (with a special case for n = 0). Common masks in the last octet: /25 = 128, /26 = 192, /27 = 224, /28 = 240, /29 = 248, /30 = 252.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write /27 as a mask.</p><button class="reveal">Show answer</button><div class="ans">255.255.255.<b>224</b>.</div></div>
+      <div class="check"><p class="q">2. Is 255.255.255.200 a valid mask?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> 200 = 11001000: the ones are not all on the left.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-netbc" data-term="Network and broadcast address" data-short="Network = address AND mask; broadcast = network OR (NOT mask).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network address and broadcast address</span><span class="defn-src">Forouzan 5e, Classless addressing</span></div>
+    <p class="defn-body">AND with the mask clears the host bits, giving the first address of the block (the <b>network address</b>). Setting all host bits to 1 gives the last address (the <b>broadcast address</b>). The block holds <span class="math">2^(32 − n)</span> addresses; usable hosts are <span class="math">2^(32 − n) − 2</span>, from network + 1 to broadcast − 1.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Network address of 192.168.10.77/26?</p><button class="reveal">Show answer</button><div class="ans">77 AND 192 = 64, so <b>192.168.10.64</b>.</div></div>
+      <div class="check"><p class="q">2. How many usable hosts in a /29?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">2³ − 2 = 6</span>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-special" data-term="Special address ranges" data-short="Ranges set aside for private use, loopback, link-local and other purposes.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Special-use IPv4 addresses</span><span class="defn-src">RFC 1918, RFC 3927, RFC 3021</span></div>
+    <p class="defn-body"><b>Private</b> (RFC 1918): 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16; used inside homes, shops and colleges, not routed on the internet. <b>Loopback</b>: 127.0.0.0/8. <b>Link-local</b>: 169.254.0.0/16 (the address a PC gives itself when DHCP fails). <b>Documentation</b>: 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24. A <b>/31</b> may use both addresses on a point-to-point link (RFC 3021); a <b>/32</b> is a single host.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is 172.32.1.1 private?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> The private range is 172.16 to 172.31.</div></div>
+      <div class="check"><p class="q">2. Which address range does a PC use when DHCP fails?</p><button class="reveal">Show answer</button><div class="ans">169.254.0.0/16 (link-local).</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>The class of an address does <b>not</b> decide its mask any more. 192.168.10.77 is class C, but its mask here is /26, not /24.</li>
+    <li>The network address and the broadcast address are part of the block, but are not usable hosts.</li>
+    <li>In C, shifting a 32-bit value by 32 is undefined. /0 needs its own case.</li>
+    <li>Use <code>uint32_t</code>, not int: the top bit of 205.x.x.x would make a signed int negative.</li>
+    <li>Mask octets are only 0, 128, 192, 224, 240, 248, 252, 254, 255. Anything else is a typo.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Practise the eight mask values (128 to 255) aloud until students can say them without thinking.</li>
+    <li>The 205.16.37.39/28 example is the classic textbook example from Forouzan; it appears in many exam papers.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch the bits" data-goal="Scroll scene: 205.16.37.39/28 worked bit by bit.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Six answers from the bits</h2>
+  <p class="dim">Scroll slowly. The picture stays put and changes with each card.</p>
+  <div class="scrolly" id="bits-scrolly">
+    <figure class="sfig" aria-label="The last octet of address, mask, network and broadcast in binary">
+      <svg id="bits" viewBox="0 0 360 220" role="img" aria-label="The last octet of address, mask, network and broadcast in binary"></svg>
+      <div class="wkey" id="bits-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="bits-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The address</span><p>Take <b>205.16.37.39/28</b>. Only the last octet changes in this example, so it is shown in binary: 39 = <span class="math">00100111</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Split at bit 28</span><p>/28 means 28 network bits. The first three octets give 24; the first <b>4 bits</b> of the last octet make 28. The last 4 bits are the <b>host part</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-cls"><span class="k">Guess first</span>
+        <p>205 in binary is 11001101. Which class is 205.16.37.39?</p>
+        <div class="gopts"><button>A</button><button>B</button><button data-right="1">C</button><button>D</button></div>
+        <div class="gfb">Starts with 110: class C (192 to 223). Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The mask</span><p>28 ones then 4 zeros. The last octet is <span class="math">11110000 = 240</span>, so the mask is <b>255.255.255.240</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">AND gives the network</span><p><span class="math">00100111 AND 11110000 = 00100000 = 32</span>. Network address: <b>205.16.37.32</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-bc"><span class="k">Guess first</span>
+        <p>Keep the network bits 0010 and set the 4 host bits to 1. What is the broadcast address?</p>
+        <div class="gopts"><button>205.16.37.255</button><button data-right="1">205.16.37.47</button><button>205.16.37.48</button><button>205.16.37.40</button></div>
+        <div class="gfb">00101111 = 47. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Host bits to 1 gives the broadcast</span><p><span class="math">00100000 OR 00001111 = 00101111 = 47</span>. Broadcast: <b>205.16.37.47</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The host range</span><p>First host = network + 1 = <b>.33</b>. Last host = broadcast − 1 = <b>.46</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Count</span><p>4 host bits give <span class="math">2⁴ = 16</span> addresses, .32 to .47. Two are kept back, so <b>14</b> hosts can be used.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">All six details</span><p>Class C, mask 255.255.255.240, network .32, broadcast .47, hosts .33 to .46, 14 usable. The program in Stage 6 does exactly these steps with <code>&amp;</code>, <code>|</code> and <code>~</code>.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Do the same on the board in parallel with the scene, one row at a time.</li>
+    <li>Point out that the first three octets never change for a /24 or longer prefix: that is why we only look at the last one.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Dissector" data-goal="Interactive dissector: type any address, slide the prefix or use the classful mask, and read the details with the bits coloured.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Take any address apart</h2>
+  <div class="plain guess" id="g-200"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Keep 192.168.10.77 and change the prefix from /26 to /24. What happens to the number of usable hosts?</p>
+    <div class="gopts"><button>It halves</button><button data-right="1">It goes from 62 to 254</button><button>It stays 62</button><button>It goes to 30</button></div>
+    <div class="gfb">Try it below: slide to 24.</div>
+  </div>
+  <div class="lab" id="ip-lab">
+    <div class="lab-title"><span class="pill">Explore</span> IPv4 dissector</div>
+    <p class="lab-sub">Type an address. Add /prefix or a mask after a space if you like. The same rules as the C program.</p>
+    <div class="row">
+      <div class="field"><label for="ip-in">IPv4 address</label><input type="text" id="ip-in" value="192.168.10.77/26" autocomplete="off" spellcheck="false" inputmode="decimal"></div>
+      <div class="field"><label>Mask from</label><div class="seg" id="ip-mode"><button data-v="prefix">Prefix</button><button data-v="classful">Classful</button></div></div>
+    </div>
+    <div class="field" style="margin-top:10px"><label for="ip-pre">Prefix length <span id="ip-pre-out" class="dim"></span></label><input type="range" id="ip-pre" min="0" max="32" value="26"></div>
+    <div class="controls" id="ip-ex"><span class="dim">Try:</span>
+      <button class="btn alt" type="button" data-v="205.16.37.39/28">205.16.37.39/28</button>
+      <button class="btn alt" type="button" data-v="172.20.5.9/20">172.20.5.9/20</button>
+      <button class="btn alt" type="button" data-v="10.1.2.3">10.1.2.3</button>
+      <button class="btn alt" type="button" data-v="192.168.10.64/26">192.168.10.64/26</button>
+    </div>
+    <div class="bitrow" id="ip-bits" aria-label="The 32 bits of the address"></div>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Network bits</span><span><i style="--c:var(--w2)"></i>Host bits</span></div>
+    <div class="tablewrap"><table class="t vtable"><tbody id="ip-table"></tbody></table></div>
+    <div class="msg" id="ip-msg" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Ask each student to type their own address from 3.13 and read out the network and broadcast.</li>
+    <li>Try 192.168.10.64/26: the page shows it is the network address, not a host. Then .127.</li>
+    <li>Classful button on 10.1.2.3 shows why classful wasted addresses: 16 million hosts in one network.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-code" data-label="Program" data-goal="The full C program, compile command, and how it works.">
+  <div class="part-head"><span class="part-num">Stage 6 · 25 min</span><span class="part-tag">The program</span></div>
+  <h2>ip_details.c</h2>
+  <p>The program reads the address as a command-line argument or asks for it. It accepts <code>a.b.c.d/prefix</code>, <code>a.b.c.d mask</code>, or just <code>a.b.c.d</code> (classful default mask).</p>
+  <div class="codebar"><span>ip_details.c · compile: <code>gcc -Wall -Wextra -std=c99 ip_details.c -o ip_details</code></span><span><button class="btn alt copybtn" type="button" data-copy="code-c">Copy code</button> <a href="ip_details.c" download>Download</a></span></div>
+  <pre class="code" id="code-c"><code><span class="c">/*
+ * ip_details.c : network details from an IPv4 address
+ * DCN practical 3.14 (PG-C-DSC-422)
+ *
+ * Input, as a command-line argument or typed when asked:
+ *   205.16.37.39/28            address with a prefix length (CIDR)
+ *   192.168.10.77 255.255.255.192   address and a subnet mask
+ *   10.1.2.3                   address alone: the classful default mask is used
+ *
+ * Output: class, subnet mask, prefix, network address, broadcast address,
+ *         first and last usable host, and the number of usable hosts.
+ *
+ * Compile: gcc -Wall -Wextra -std=c99 ip_details.c -o ip_details
+ * Run:     ./ip_details 205.16.37.39/28
+ */</span>
+<span class="k">#include</span> &lt;stdio.h&gt;
+<span class="k">#include</span> &lt;stdlib.h&gt;
+<span class="k">#include</span> &lt;string.h&gt;
+<span class="k">#include</span> &lt;stdint.h&gt;
+
+<span class="c">/* Read "a.b.c.d" into a 32-bit number. Returns 1 if valid, 0 if not. */</span>
+<span class="k">static</span> <span class="k">int</span> parse_dotted(<span class="k">const</span> <span class="k">char</span> *s, <span class="k">uint32_t</span> *out)
+{
+    <span class="k">unsigned</span> <span class="k">int</span> o[<span class="n">4</span>];
+    <span class="k">int</span> used = <span class="n">0</span>, i;
+    <span class="k">if</span> (sscanf(s, <span class="s">"%3u.%3u.%3u.%3u%n"</span>, &amp;o[<span class="n">0</span>], &amp;o[<span class="n">1</span>], &amp;o[<span class="n">2</span>], &amp;o[<span class="n">3</span>], &amp;used) != <span class="n">4</span>)
+        <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (s[used] != <span class="s">'\0'</span>)
+        <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; <span class="n">4</span>; i++)
+        <span class="k">if</span> (o[i] &gt; <span class="n">255</span>)
+            <span class="k">return</span> <span class="n">0</span>;
+    *out = ((<span class="k">uint32_t</span>)o[<span class="n">0</span>] &lt;&lt; <span class="n">24</span>) | ((<span class="k">uint32_t</span>)o[<span class="n">1</span>] &lt;&lt; <span class="n">16</span>) |
+           ((<span class="k">uint32_t</span>)o[<span class="n">2</span>] &lt;&lt; <span class="n">8</span>) | (<span class="k">uint32_t</span>)o[<span class="n">3</span>];
+    <span class="k">return</span> <span class="n">1</span>;
+}
+
+<span class="k">static</span> <span class="k">void</span> to_dotted(<span class="k">uint32_t</span> a, <span class="k">char</span> *buf)
+{
+    sprintf(buf, <span class="s">"%u.%u.%u.%u"</span>, (<span class="k">unsigned</span>)(a &gt;&gt; <span class="n">24</span>), (<span class="k">unsigned</span>)((a &gt;&gt; <span class="n">16</span>) &amp; <span class="n">255</span>),
+            (<span class="k">unsigned</span>)((a &gt;&gt; <span class="n">8</span>) &amp; <span class="n">255</span>), (<span class="k">unsigned</span>)(a &amp; <span class="n">255</span>));
+}
+
+<span class="k">static</span> <span class="k">void</span> to_binary(<span class="k">uint32_t</span> a, <span class="k">int</span> prefix, <span class="k">char</span> *buf)
+{
+    <span class="k">int</span> i, k = <span class="n">0</span>;
+    <span class="k">for</span> (i = <span class="n">31</span>; i &gt;= <span class="n">0</span>; i--) {
+        buf[k++] = (<span class="k">char</span>)(((a &gt;&gt; i) &amp; <span class="n">1</span>) ? <span class="s">'1'</span> : <span class="s">'0'</span>);
+        <span class="k">if</span> (<span class="n">31</span> - i + <span class="n">1</span> == prefix &amp;&amp; i != <span class="n">0</span>)
+            buf[k++] = <span class="s">'|'</span>;            <span class="c">/* network part | host part */</span>
+        <span class="k">else</span> <span class="k">if</span> (i % <span class="n">8</span> == <span class="n">0</span> &amp;&amp; i != <span class="n">0</span>)
+            buf[k++] = <span class="s">'.'</span>;
+    }
+    buf[k] = <span class="s">'\0'</span>;
+}
+
+<span class="k">static</span> <span class="k">uint32_t</span> mask_of(<span class="k">int</span> prefix)
+{
+    <span class="k">return</span> prefix == <span class="n">0</span> ? <span class="n">0u</span> : (<span class="k">uint32_t</span>)(<span class="n">0xFFFFFFFFu</span> &lt;&lt; (<span class="n">32</span> - prefix));
+}
+
+<span class="c">/* A mask is valid only if its 1 bits are all on the left. */</span>
+<span class="k">static</span> <span class="k">int</span> prefix_of_mask(<span class="k">uint32_t</span> m)
+{
+    <span class="k">int</span> p = <span class="n">0</span>;
+    <span class="k">while</span> (p &lt; <span class="n">32</span> &amp;&amp; (m &amp; (<span class="n">0x80000000u</span> &gt;&gt; p)))
+        p++;
+    <span class="k">return</span> mask_of(p) == m ? p : -<span class="n">1</span>;
+}
+
+<span class="k">static</span> <span class="k">char</span> class_of(<span class="k">uint32_t</span> a)
+{
+    <span class="k">unsigned</span> first = (<span class="k">unsigned</span>)(a &gt;&gt; <span class="n">24</span>);
+    <span class="k">if</span> (first &lt; <span class="n">128</span>) <span class="k">return</span> <span class="s">'A'</span>;
+    <span class="k">if</span> (first &lt; <span class="n">192</span>) <span class="k">return</span> <span class="s">'B'</span>;
+    <span class="k">if</span> (first &lt; <span class="n">224</span>) <span class="k">return</span> <span class="s">'C'</span>;
+    <span class="k">if</span> (first &lt; <span class="n">240</span>) <span class="k">return</span> <span class="s">'D'</span>;
+    <span class="k">return</span> <span class="s">'E'</span>;
+}
+
+<span class="k">static</span> <span class="k">const</span> <span class="k">char</span> *kind_of(<span class="k">uint32_t</span> a)
+{
+    <span class="k">unsigned</span> f = (<span class="k">unsigned</span>)(a &gt;&gt; <span class="n">24</span>), s = (<span class="k">unsigned</span>)((a &gt;&gt; <span class="n">16</span>) &amp; <span class="n">255</span>);
+    <span class="k">if</span> (f == <span class="n">10</span> || (f == <span class="n">172</span> &amp;&amp; s &gt;= <span class="n">16</span> &amp;&amp; s &lt;= <span class="n">31</span>) || (f == <span class="n">192</span> &amp;&amp; s == <span class="n">168</span>))
+        <span class="k">return</span> <span class="s">"private (RFC 1918)"</span>;
+    <span class="k">if</span> (f == <span class="n">0</span>) <span class="k">return</span> <span class="s">"\"this network\" (reserved)"</span>;
+    <span class="k">if</span> (f == <span class="n">127</span>) <span class="k">return</span> <span class="s">"loopback"</span>;
+    <span class="k">if</span> (f == <span class="n">169</span> &amp;&amp; s == <span class="n">254</span>) <span class="k">return</span> <span class="s">"link-local"</span>;
+    <span class="k">if</span> (f &gt;= <span class="n">224</span> &amp;&amp; f &lt;= <span class="n">239</span>) <span class="k">return</span> <span class="s">"multicast"</span>;
+    <span class="k">if</span> (f &gt;= <span class="n">240</span>) <span class="k">return</span> <span class="s">"reserved"</span>;
+    <span class="k">return</span> <span class="s">"public"</span>;
+}
+
+<span class="k">int</span> main(<span class="k">int</span> argc, <span class="k">char</span> *argv[])
+{
+    <span class="k">char</span> line[<span class="n">128</span>] = <span class="s">""</span>, addr_s[<span class="n">64</span>] = <span class="s">""</span>, extra[<span class="n">64</span>] = <span class="s">""</span>;
+    <span class="k">char</span> buf[<span class="n">64</span>], bin[<span class="n">48</span>];
+    <span class="k">uint32_t</span> addr, mask, net, bcast;
+    <span class="k">int</span> prefix = -<span class="n">1</span>, classful = <span class="n">0</span>;
+    <span class="k">char</span> cls, *slash;
+    <span class="k">double</span> hosts;
+
+    <span class="k">if</span> (argc &gt;= <span class="n">2</span>) {
+        strncpy(addr_s, argv[<span class="n">1</span>], <span class="k">sizeof</span> addr_s - <span class="n">1</span>);
+        <span class="k">if</span> (argc &gt;= <span class="n">3</span>)
+            strncpy(extra, argv[<span class="n">2</span>], <span class="k">sizeof</span> extra - <span class="n">1</span>);
+    } <span class="k">else</span> {
+        printf(<span class="s">"Enter IPv4 address (a.b.c.d, a.b.c.d/prefix, or a.b.c.d mask): "</span>);
+        <span class="k">if</span> (!fgets(line, <span class="k">sizeof</span> line, stdin))
+            <span class="k">return</span> <span class="n">1</span>;
+        <span class="k">if</span> (sscanf(line, <span class="s">"%63s %63s"</span>, addr_s, extra) &lt; <span class="n">1</span>) {
+            printf(<span class="s">"Error: nothing typed.\n"</span>);
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+    }
+
+    slash = strchr(addr_s, <span class="s">'/'</span>);
+    <span class="k">if</span> (slash) {
+        <span class="k">char</span> *end;
+        <span class="k">long</span> p;
+        *slash = <span class="s">'\0'</span>;
+        p = strtol(slash + <span class="n">1</span>, &amp;end, <span class="n">10</span>);
+        <span class="k">if</span> (*(slash + <span class="n">1</span>) == <span class="s">'\0'</span> || *end != <span class="s">'\0'</span> || p &lt; <span class="n">0</span> || p &gt; <span class="n">32</span>) {
+            printf(<span class="s">"Error: prefix must be a number from 0 to 32.\n"</span>);
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+        prefix = (<span class="k">int</span>)p;
+    }
+    <span class="k">if</span> (!parse_dotted(addr_s, &amp;addr)) {
+        printf(<span class="s">"Error: \"%s\" is not a valid IPv4 address (four numbers 0 to 255).\n"</span>, addr_s);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+    cls = class_of(addr);
+    <span class="k">if</span> (prefix &lt; <span class="n">0</span> &amp;&amp; extra[<span class="n">0</span>] != <span class="s">'\0'</span>) {
+        <span class="k">uint32_t</span> m;
+        <span class="k">if</span> (!parse_dotted(extra, &amp;m) || (prefix = prefix_of_mask(m)) &lt; <span class="n">0</span>) {
+            printf(<span class="s">"Error: \"%s\" is not a valid subnet mask.\n"</span>, extra);
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+    }
+    <span class="k">if</span> (prefix &lt; <span class="n">0</span>) {                       <span class="c">/* classful default */</span>
+        classful = <span class="n">1</span>;
+        <span class="k">if</span> (cls == <span class="s">'A'</span>) prefix = <span class="n">8</span>;
+        <span class="k">else</span> <span class="k">if</span> (cls == <span class="s">'B'</span>) prefix = <span class="n">16</span>;
+        <span class="k">else</span> <span class="k">if</span> (cls == <span class="s">'C'</span>) prefix = <span class="n">24</span>;
+        <span class="k">else</span> {
+            to_dotted(addr, buf);
+            printf(<span class="s">"Address        : %s\n"</span>, buf);
+            printf(<span class="s">"Class          : %c (%s)\n"</span>, cls,
+                   cls == <span class="s">'D'</span> ? <span class="s">"multicast group address"</span> : <span class="s">"reserved for future use"</span>);
+            printf(<span class="s">"Class %c has no network and host parts, so there is no default mask.\n"</span>, cls);
+            printf(<span class="s">"Give a prefix, for example %s/32, to see the other details.\n"</span>, buf);
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+    }
+
+    mask = mask_of(prefix);
+    net = addr &amp; mask;
+    bcast = net | ~mask;
+
+    to_dotted(addr, buf);
+    printf(<span class="s">"Address        : %s\n"</span>, buf);
+    to_binary(addr, prefix, bin);
+    printf(<span class="s">"Binary         : %s\n"</span>, bin);
+    printf(<span class="s">"Class          : %c%s\n"</span>, cls, cls == <span class="s">'D'</span> ? <span class="s">" (multicast)"</span> : cls == <span class="s">'E'</span> ? <span class="s">" (reserved)"</span> : <span class="s">""</span>);
+    printf(<span class="s">"Type           : %s\n"</span>, kind_of(addr));
+    to_dotted(mask, buf);
+    printf(<span class="s">"Subnet mask    : %s  (/%d%s)\n"</span>, buf, prefix, classful ? <span class="s">", classful default"</span> : <span class="s">""</span>);
+    to_dotted(net, buf);
+    printf(<span class="s">"Network address: %s\n"</span>, buf);
+    to_dotted(bcast, buf);
+    printf(<span class="s">"Broadcast      : %s%s\n"</span>, buf,
+           prefix == <span class="n">32</span> ? <span class="s">" (not used on a /32)"</span> : prefix == <span class="n">31</span> ? <span class="s">" (not used on a /31)"</span> : <span class="s">""</span>);
+    hosts = (<span class="k">double</span>)((prefix == <span class="n">0</span>) ? <span class="n">4294967296.0</span> : (<span class="k">double</span>)(<span class="n">1u</span> &lt;&lt; (<span class="n">32</span> - prefix)));
+    printf(<span class="s">"Block size     : %.0f address%s\n"</span>, hosts, prefix == <span class="n">32</span> ? <span class="s">""</span> : <span class="s">"es"</span>);
+
+    <span class="k">if</span> (prefix == <span class="n">32</span>) {
+        to_dotted(addr, buf);
+        printf(<span class="s">"First host     : %s\n"</span>, buf);
+        printf(<span class="s">"Last host      : %s\n"</span>, buf);
+        printf(<span class="s">"Usable hosts   : 1 (a /32 names a single host)\n"</span>);
+    } <span class="k">else</span> <span class="k">if</span> (prefix == <span class="n">31</span>) {
+        to_dotted(net, buf);
+        printf(<span class="s">"First host     : %s\n"</span>, buf);
+        to_dotted(bcast, buf);
+        printf(<span class="s">"Last host      : %s\n"</span>, buf);
+        printf(<span class="s">"Usable hosts   : 2 (a /31 is a point-to-point link, RFC 3021)\n"</span>);
+    } <span class="k">else</span> {
+        to_dotted(net + <span class="n">1</span>, buf);
+        printf(<span class="s">"First host     : %s\n"</span>, buf);
+        to_dotted(bcast - <span class="n">1</span>, buf);
+        printf(<span class="s">"Last host      : %s\n"</span>, buf);
+        printf(<span class="s">"Usable hosts   : %.0f (2^%d - 2)\n"</span>, hosts - <span class="n">2</span>, <span class="n">32</span> - prefix);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre>
+  <h3>Read it in five parts</h3>
+  <ol>
+    <li><b>parse_dotted()</b> reads four numbers with <code>sscanf</code>, rejects anything over 255 or any extra text, and packs them into one <code>uint32_t</code> with shifts: <span class="math">a·2²⁴ + b·2¹⁶ + c·2⁸ + d</span>.</li>
+    <li><b>mask_of()</b> builds the mask with one shift. <b>prefix_of_mask()</b> turns a typed mask back into a prefix and rejects masks whose ones are not all on the left.</li>
+    <li><b>class_of()</b> and <b>kind_of()</b> look at the first one or two octets.</li>
+    <li><b>main()</b> works out the prefix (from /p, the mask, or the class), then <code>net = addr &amp; mask</code> and <code>bcast = net | ~mask</code>.</li>
+    <li>The host range and count are printed, with special lines for /31 and /32.</li>
+  </ol>
+  <aside class="tnote"><span class="who">Talking points · 25 min</span><ul>
+    <li>Make students trace parse_dotted() for "205.16.37.39" on paper: 205 &lt;&lt; 24 and so on.</li>
+    <li>Extension: add a mode that splits a network into k equal subnets and lists each one.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Output" data-goal="Actual outputs of the program, and how to check them.">
+  <div class="part-head"><span class="part-num">Stage 7 · 15 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see</h2>
+  <p>These are actual runs of the program above, compiled with gcc on Linux.</p>
+<pre class="code"><code>$ ./ip_details 205.16.37.39/28
+Address        : 205.16.37.39
+Binary         : 11001101.00010000.00100101.0010|0111
+Class          : C
+Type           : public
+Subnet mask    : 255.255.255.240  (/28)
+Network address: 205.16.37.32
+Broadcast      : 205.16.37.47
+Block size     : 16 addresses
+First host     : 205.16.37.33
+Last host      : 205.16.37.46
+Usable hosts   : 14 (2^4 - 2)</code></pre>
+<pre class="code"><code>$ ./ip_details 192.168.10.77 255.255.255.192
+Address        : 192.168.10.77
+Binary         : 11000000.10101000.00001010.01|001101
+Class          : C
+Type           : private (RFC 1918)
+Subnet mask    : 255.255.255.192  (/26)
+Network address: 192.168.10.64
+Broadcast      : 192.168.10.127
+Block size     : 64 addresses
+First host     : 192.168.10.65
+Last host      : 192.168.10.126
+Usable hosts   : 62 (2^6 - 2)</code></pre>
+<pre class="code"><code>$ ./ip_details 172.20.5.9/20
+Address        : 172.20.5.9
+Binary         : 10101100.00010100.0000|0101.00001001
+Class          : B
+Type           : private (RFC 1918)
+Subnet mask    : 255.255.240.0  (/20)
+Network address: 172.20.0.0
+Broadcast      : 172.20.15.255
+Block size     : 4096 addresses
+First host     : 172.20.0.1
+Last host      : 172.20.15.254
+Usable hosts   : 4094 (2^12 - 2)</code></pre>
+<pre class="code"><code>$ ./ip_details 10.1.2.3
+Address        : 10.1.2.3
+Binary         : 00001010|00000001.00000010.00000011
+Class          : A
+Type           : private (RFC 1918)
+Subnet mask    : 255.0.0.0  (/8, classful default)
+Network address: 10.0.0.0
+Broadcast      : 10.255.255.255
+Block size     : 16777216 addresses
+First host     : 10.0.0.1
+Last host      : 10.255.255.254
+Usable hosts   : 16777214 (2^24 - 2)</code></pre>
+<pre class="code"><code>$ ./ip_details 224.0.0.5
+Address        : 224.0.0.5
+Class          : D (multicast group address)
+Class D has no network and host parts, so there is no default mask.
+Give a prefix, for example 224.0.0.5/32, to see the other details.</code></pre>
+<pre class="code"><code>$ ./ip_details 192.168.1.300
+Error: "192.168.1.300" is not a valid IPv4 address (four numbers 0 to 255).</code></pre>
+<pre class="code"><code>$ ./ip_details
+Enter IPv4 address (a.b.c.d, a.b.c.d/prefix, or a.b.c.d mask): 192.168.1.130/25
+Address        : 192.168.1.130
+Binary         : 11000000.10101000.00000001.1|0000010
+Class          : C
+Type           : private (RFC 1918)
+Subnet mask    : 255.255.255.128  (/25)
+Network address: 192.168.1.128
+Broadcast      : 192.168.1.255
+Block size     : 128 addresses
+First host     : 192.168.1.129
+Last host      : 192.168.1.254
+Usable hosts   : 126 (2^7 - 2)</code></pre>
+  <h3>How to check your answers</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Check</th><th>Pass when</th></tr></thead>
+    <tbody>
+      <tr><td>Network</td><td>Divisible by the block size in the octet where the prefix ends (here .64 is a multiple of 64).</td></tr>
+      <tr><td>Broadcast</td><td>Network + block size − 1 (64 + 64 − 1 = 127).</td></tr>
+      <tr><td>Hosts</td><td>Block size − 2 (64 − 2 = 62).</td></tr>
+      <tr><td>Address inside</td><td>The address you typed lies between network and broadcast.</td></tr>
+      <tr><td>Bad input</td><td>300 in an octet, a mask like 255.0.255.0 or a prefix of 33 gives an error, not a wrong answer.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Cross-check with Python (optional)</span><p>Python's standard <code>ipaddress</code> module does the same arithmetic. The answers on this page were checked against it for many addresses.</p>
+<pre class="code"><code>import ipaddress
+n = ipaddress.ip_interface("205.16.37.39/28").network
+print(n.network_address, n.broadcast_address, n.netmask, n.num_addresses - 2)
+# 205.16.37.32 205.16.37.47 255.255.255.240 14</code></pre></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Ask students to choose two addresses of their own and verify by hand before running the program.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Hand calculation: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Find all details of 192.168.10.77/26.</h3>
+    <ol>
+      <li>Class: first octet 192 is in 192 to 223, so <b>class C</b> (and private, RFC 1918).</li>
+      <li>Mask: /26 = 24 + 2, so the last octet has 2 ones: <span class="math">11000000 = 192</span>. Mask <b>255.255.255.192</b>.</li>
+      <li>Block size in the last octet = <span class="math">256 − 192 = 64</span>. Blocks start at 0, 64, 128, 192. 77 is in the block starting at <b>64</b>.</li>
+      <li>Network <b>192.168.10.64</b>, broadcast <span class="math">64 + 64 − 1 = 127</span>: <b>192.168.10.127</b>.</li>
+      <li>Hosts <b>.65 to .126</b>, count <span class="math">2⁶ − 2 = 62</span>. Meera's branch can have up to 62 devices.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Find the details of 205.16.37.39/27 (one bit shorter than the scene).</h3>
+    <ol>
+      <li>Mask last octet: <span class="math">11100000 = 224</span>; block size <span class="math">256 − 224 = 32</span>.</li>
+      <li>39 is in the block 32 to 63, so the network is 205.16.37.32.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Last octet of the broadcast address?
+        <div class="ans-in" data-ans="63" data-why="32 + 32 − 1 = 63."><input aria-label="Last octet of the broadcast address?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-14a">Show a hint</button><div class="hint" id="h-14a">Network + block size − 1.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Usable hosts?
+        <div class="ans-in" data-ans="30" data-why="2⁵ − 2 = 30."><input aria-label="Usable hosts?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Address 172.20.5.9/20.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Mask</span><br>Third octet of the mask?
+        <div class="ans-in" data-ans="240" data-why="/20 = 16 + 4: four ones in the third octet, 11110000 = 240."><input aria-label="Third octet of the mask?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-14b">Show a hint</button><div class="hint" id="h-14b">The prefix ends inside the third octet.</div></li>
+      <li class="yours"><span class="tag">Network</span><br>Network address?
+        <div class="ans-in" data-ans="172.20.0.0" data-why="Block size in the third octet = 16; 5 lies in 0 to 15."><input aria-label="Network address?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Broadcast</span><br>Broadcast address?
+        <div class="ans-in" data-ans="172.20.15.255" data-why="Third octet 0 + 16 − 1 = 15, fourth octet all ones = 255."><input aria-label="Broadcast address?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Hosts</span><br>Usable hosts?
+        <div class="ans-in" data-ans="4094" data-why="2¹² − 2 = 4094."><input aria-label="Usable hosts?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>The block-size shortcut (256 minus the mask octet) is faster than binary in exams. Teach it after the binary method, not instead of it.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 8 min</span><span class="part-tag">Viva questions</span></div>
+  <h2>Questions the examiner may ask</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva Q1</span><p>How do you get the network address from an IP address and a mask?</p><button class="reveal">Answer</button><div class="ans">Bitwise <b>AND</b> of the address and the mask: network bits are kept, host bits become 0. In C: <code>net = addr &amp; mask;</code></div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>How do you get the broadcast address?</p><button class="reveal">Answer</button><div class="ans">Keep the network bits and set every host bit to 1: <code>bcast = net | ~mask;</code></div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>Why are 2 addresses subtracted when counting usable hosts?</p><button class="reveal">Answer</button><div class="ans">The all-zeros host part is the <b>network address</b> and the all-ones host part is the <b>broadcast address</b>. Neither can be given to a host.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>What is the class of 172.20.5.9, and its default mask?</p><button class="reveal">Answer</button><div class="ans">First octet 172 is in 128 to 191, so <b>class B</b>; default mask <b>255.255.0.0</b> (/16).</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>How is the class found from the bits?</p><button class="reveal">Answer</button><div class="ans">From the leading bits of the first octet: 0 = A, 10 = B, 110 = C, 1110 = D, 1111 = E.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Convert /26 to dotted-decimal mask.</p><button class="reveal">Answer</button><div class="ans">26 ones then 6 zeros: 255.255.255.<b>192</b> (11000000).</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What does CIDR change compared with classful addressing?</p><button class="reveal">Answer</button><div class="ans">The network/host boundary can be at <b>any</b> bit, given by the prefix length, instead of only after 8, 16 or 24 bits. This saves addresses and allows route aggregation.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Name the three private IPv4 ranges.</p><button class="reveal">Answer</button><div class="ans">10.0.0.0/8, 172.16.0.0/12 (172.16 to 172.31) and 192.168.0.0/16 (RFC 1918).</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Why does the program store the address in uint32_t?</p><button class="reveal">Answer</button><div class="ans">An IPv4 address is exactly 32 bits. An unsigned 32-bit type lets us shift and AND/OR it safely, with no sign problems, on every compiler.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>How does the program check that 255.0.255.0 is not a valid mask?</p><button class="reveal">Answer</button><div class="ans">It counts the leading 1 bits (8), rebuilds the mask for /8 (255.0.0.0) and compares. They differ, so the ones are not all on the left.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>How many usable hosts does a /20 network have?</p><button class="reveal">Answer</button><div class="ans"><span class="math">2¹² − 2 = 4094</span>.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>What is special about /31 and /32?</p><button class="reveal">Answer</button><div class="ans">A /32 names one single host (used in routing tables and loopbacks). A /31 has two addresses and, by RFC 3021, both may be used on a point-to-point link, with no network or broadcast address.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Q1 to Q3 are asked in almost every viva on this practical.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Record-book write-up template.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up</h2>
+  <p>Copy this outline into your record book. Fill the blanks from your own lab work, in your own words.</p>
+  <div class="codebar"><span>Record-book template</span><button class="btn alt copybtn" type="button" data-copy="rec-text">Copy template</button></div>
+  <div class="recbook" id="rec-text">Practical 3.14: Network details from an IP address (C)
+Date: ____________    Roll no: ____________
+
+AIM
+To find out details of a network (class, mask, network address, broadcast address, host range, number of hosts) from an IPv4 address using a C program.
+
+APPARATUS
+PC with Linux (or Windows with MinGW), gcc.
+
+THEORY
+1. IPv4 address: 32 bits, dotted decimal.
+2. Classes A to E and default masks (table).
+3. Prefix and subnet mask.
+4. Network = address AND mask; broadcast = network OR NOT mask.
+5. Usable hosts = 2^(32 - n) - 2.
+6. Private ranges (RFC 1918).
+
+ALGORITHM
+1. Read the address (and prefix or mask).
+2. Validate four octets 0 to 255; pack into a 32-bit number.
+3. Find the prefix: from /n, from the mask (check it is contiguous), or from the class.
+4. mask = all ones shifted left by 32 - n.
+5. net = addr AND mask; bcast = net OR NOT mask.
+6. first = net + 1, last = bcast - 1, hosts = 2^(32 - n) - 2.
+7. Print all values.
+
+PROGRAM
+Write ip_details.c here.
+
+OUTPUT
+Outputs for 205.16.37.39/28, 192.168.10.77 255.255.255.192, 172.20.5.9/20, 10.1.2.3, and two addresses of your own.
+
+HAND CALCULATION
+Work one example fully in binary.
+
+RESULT
+The network details were found from the IP address and agree with the hand calculation.</div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Check the hand calculation against the program output for each student.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What next" data-goal="Links to theory and the next practicals.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">What next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p13-network-commands/index.html"><span class="tag">Before this</span><b>3.13 Network commands</b><span>Where your own address and mask came from.</span></a>
+    <a href="../../../unit-2/lecture-12.html"><span class="tag">Theory · Lecture 12</span><b>An address for every device</b><span>Classful and classless addressing, subnetting, NAT.</span></a>
+    <a href="../p15-linux-install/index.html"><span class="tag">Next practical</span><b>3.15 Linux installation</b><span>Set up a Linux machine to run these programs on.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Forouzan, Data Communications and Networking 5e: chapter on network-layer addressing (IPv4 addresses, classful and classless).</li>
+    <li>Tanenbaum, Computer Networks 4e: The Network Layer, IP addresses.</li>
+  </ul>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask: "Could Meera's two branches use the same private addresses?" Yes, behind NAT. That leads to L12.</li>
+  </ul></aside>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

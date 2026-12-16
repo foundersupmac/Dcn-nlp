@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L5 · Why signals get worse, and how fast we can go · DCN</title>
+<meta name="description" content="DCN Unit 1, Lecture 5: transmission impairment (attenuation, distortion, noise, decibels, SNR), data rate limits (Nyquist, Shannon) and network performance (bandwidth, throughput, latency, bandwidth-delay product, jitter).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.lab .row{margin-bottom:6px}
+.field output{font-family:var(--mono)}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.readout dd small{font-size:.7rem;color:var(--muted);font-family:var(--mono)}
+.n-tiny{font-family:var(--mono);font-size:8px;fill:var(--muted)}
+.sig{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.axis{stroke:var(--rule-hard);stroke-width:1}
+.thr{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}
+.seg+.seg{margin-left:6px}
+.bits .bit.ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.bits .bit.bad{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.bits .bit.p{background:var(--def-soft);border-color:var(--def);color:var(--def)}
+.bitlbl{font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:10px 0 4px}
+.ctable td,.ctable th{text-align:center}
+
+.ldbar{display:flex;height:22px;border-radius:8px;overflow:hidden;border:1px solid var(--rule-hard);margin:10px 0 4px;background:var(--panel-2)}
+.ldbar span{display:block;height:100%;transition:width .4s var(--ease)}
+.eyewrap{display:grid;grid-template-columns:1fr;gap:8px}
+@media(min-width:700px){.eyewrap{grid-template-columns:2fr 1fr}}
+.eyewrap svg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-05.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 1 / <b>Lecture 5</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 1 · Lecture 5 of 16</div>
+  <h1>Why signals get worse, and how fast we can go</h1>
+  <p class="lede">A signal never arrives exactly as it left. In this lecture we find the three reasons, measure them in decibels, find the top speed any cable can carry, and learn the numbers that tell us how well a network performs.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Transmission impairment, data rate limits, performance</dd></div><div><dt>Time</dt><dd>About 60 minutes, 13 stages</dd></div><div><dt>Read with</dt><dd>Forouzan 5e ch 3 Data and Signals (3.4 to 3.6); Tanenbaum 4e ch 2 The Physical Layer</dd></div><div><dt>You will be able to</dt><dd>Work out dB loss, SNR, Nyquist and Shannon limits, and the four parts of latency</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-impair">Why signals get worse</a></li><li><a href="#s-noisy">Noisy channel lab</a></li><li><a href="#s-limits">How fast at most?</a></li><li><a href="#s-cap">Capacity lab</a></li><li><a href="#s-perf">Performance</a></li><li><a href="#s-lat">Latency lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: garbled bills on the long cable, and the question of top speed.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Garbled bills from the far counter</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>5</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>The shop has grown. A new billing counter sits at the far end of the godown, 90 metres of cable away from the server. Bills from the near counters print perfectly. Bills from the far counter sometimes print with wrong digits.</p><p>The cable man says, "Long cable, weak signal." Her nephew wants to push the cable faster for video calls with suppliers. Meera asks two plain questions.</p>
+    <p class="ask">Why does a signal get worse on the way? And how fast can this cable go at most, however clever we are?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Ask the class: has your phone call ever sounded faint, or broken up in a lift? That is impairment.</li><li>Write the two questions on the board. We answer the first in Stages 4 and 5 and the second in Stages 6 and 7. Stages 8 and 9 add how we measure a network.</li><li>Board sketch: a neat square pulse at one end of a cable, a small, rounded, fuzzy pulse at the other end.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 5 builds on signals (L4) and feeds multiplexing (L6).">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Meera's shop grows a little in every lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Three billing PCs share one printer, then a second shop opens" data-topic="Uses of networks; LAN, MAN, WAN; topologies" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Why connect?</span></button>
+      <button class="unode" data-n="2" data-story="A Gujarati order reaches a Hindi-reading supplier through layers" data-topic="Protocol hierarchies, design issues, services" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Agreeing on rules</span></button>
+      <button class="unode" data-n="3" data-story="An email order goes down seven floors and up seven more" data-topic="OSI model, TCP/IP model, comparison" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">OSI or TCP/IP</span></button>
+      <button class="unode" data-n="4" data-story="A phone call and a WhatsApp photo share one wire" data-topic="Data and signals, analog and digital signals" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Signals</span></button>
+      <button class="unode here" data-n="5" data-story="Bills from the far counter arrive garbled" data-topic="Impairment, Nyquist, Shannon, performance" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Limits</span></button>
+      <button class="unode" data-n="6" data-story="One ISP cable for every floor on sale day" data-topic="Multiplexing, spread spectrum, guided media" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Sharing</span></button>
+      <button class="unode" data-n="7" data-story="A phone call, a courier, and a fixed courier route" data-topic="Switching; data link layer, framing, DLC services" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Switching and frames</span></button>
+      <button class="unode" data-n="8" data-story="A bill for 1,250 rupees arrives as 9,250" data-topic="Error detection and correction; data link protocols" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Errors</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Link back to Lecture 4: we already know amplitude, frequency, bandwidth and bit rate. Today those words become limits.</li><li>Tell them this is a numericals lecture. Every formula today comes with a 3-mark question.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Attenuation</b><span>Tap to flip</span></span><span class="b">Loss of <b>energy</b>. The signal gets weaker as it travels, because the wire or the air soaks up some of its power.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Decibel (dB)</b><span>Tap to flip</span></span><span class="b">A way to compare two powers: <span class="math">dB = 10 log₁₀(P₂/P₁)</span>. Negative means loss, positive means gain.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Distortion</b><span>Tap to flip</span></span><span class="b">The signal changes <b>shape</b>, because its frequency parts reach the end at different times.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Noise</b><span>Tap to flip</span></span><span class="b">Unwanted energy that <b>adds</b> to the signal on the way: heat, nearby wires, lightning, motors.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>SNR</b><span>Tap to flip</span></span><span class="b"><b>Signal-to-noise ratio</b>: average signal power divided by average noise power. Higher is better.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Capacity</b><span>Tap to flip</span></span><span class="b">The <b>top bit rate</b> a channel can carry. Nyquist gives it for a noiseless channel, Shannon for a noisy one.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Throughput</b><span>Tap to flip</span></span><span class="b">How many bits per second <b>actually</b> get through, as measured. Never more than the bandwidth in bps.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Latency</b><span>Tap to flip</span></span><span class="b">The total <b>delay</b> for a whole message: propagation + transmission + queuing + processing.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Read the front of each card aloud and take two or three guesses before flipping.</li><li>Students often mix up attenuation (weaker) and distortion (different shape). Ask: if you shout from far away, is that attenuation or distortion?</li><li>Bandwidth will mean two things today: hertz (range of frequencies) and bits per second. Flag it now.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-impair" data-label="Why signals get worse" data-goal="Scroll scene: attenuation, decibels, distortion, noise and SNR on one live signal.">
+  <div class="part-head"><span class="part-num">Stage 4 · 9 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Three things happen on the wire</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="imp-scrolly">
+    <figure class="sfig" aria-label="A signal before and after the cable">
+      <svg id="imp" viewBox="0 0 360 250" role="img" aria-label="A signal before and after the cable"></svg>
+      <div class="wkey" id="imp-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="imp-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Sent</span>
+        <p>The far counter sends the bits <b>1 0 1 1 0 0 1 0</b> as a clean digital signal: high for 1, low for 0.</p><p>The top trace is what leaves the counter. The bottom trace is what reaches the server, 90 m away. Right now they match. That never happens in real life.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Attenuation</span>
+        <p>The wire soaks up energy, so the signal arrives <b>weaker</b>. This is <b>attenuation</b>.</p><p>To make up for it we use an <b>amplifier</b> (analog) or a <b>repeater</b> that rebuilds the bits (digital).</p></div></div>
+      <div class="step"><div class="scard guess" id="g-3db"><span class="k">Guess first</span>
+        <p>The power falls from 10 mW to 5 mW, so it is cut in half. What is that loss in decibels?</p>
+        <div class="gopts"><button>−2 dB</button><button data-right="1">−3 dB</button><button>−5 dB</button><button>−10 dB</button></div>
+        <div class="gfb">Scroll on to see why half the power is −3 dB.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Decibels</span>
+        <p><span class="math">dB = 10 log₁₀(P₂ / P₁)</span>, where P₁ is the power at the start and P₂ at the end.</p><p><span class="math">10 log₁₀(5 / 10) = 10 × (−0.301) = −3.01 ≈ −3 dB</span>. Half the power is always about −3 dB; double the power is +3 dB.</p><p>Decibels <b>add</b> along a path: a cable of −3 dB, an amplifier of +7 dB and another cable of −3 dB give <span class="math">−3 + 7 − 3 = +1 dB</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Distortion</span>
+        <p>A digital pulse is really many sine waves added together (Lecture 4). In a cable, each frequency travels at a slightly <b>different speed</b>.</p><p>They reach the end out of step, so the shape changes. That is <b>distortion</b>. It hurts most in long cables and fast signals. Receivers use an <b>equaliser</b> to undo some of it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Noise</span>
+        <p>Noise <b>adds</b> unwanted energy. Four kinds: <b>thermal</b> (random movement of electrons), <b>induced</b> (motors, fans, the shop's AC), <b>crosstalk</b> (one wire picking up its neighbour) and <b>impulse</b> (a spike from lightning or a power line).</p><p>Notice the bottom trace: weak, bent and fuzzy. A 1 near the middle line may now be read as a 0.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">SNR</span>
+        <p>How bad is the noise? Compare it with the signal: <span class="math">SNR = average signal power / average noise power</span>.</p><p>In decibels: <span class="math">SNR_dB = 10 log₁₀ SNR</span>. High SNR means a clean signal; low SNR means the noise is winning.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-snr"><span class="k">Guess first</span>
+        <p>A signal of 10 mW sits on noise of 1 µW, so SNR = 10,000. What is SNR in dB?</p>
+        <div class="gopts"><button>4 dB</button><button>10 dB</button><button data-right="1">40 dB</button><button>10,000 dB</button></div>
+        <div class="gfb">Count the zeros: log₁₀ 10,000 = 4, and 10 × 4 = 40 dB.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Meera's fix</span>
+        <p>The far counter suffers all three. The fixes: a shorter run or a switch in the middle to regenerate the signal (attenuation), a better cable (distortion), and shielded or properly twisted cable away from the AC unit (noise).</p><p>Next question: even with the best cable, what is the top speed? That is Stage 6.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul><li>Stop on both Guess cards and take a show of hands before scrolling.</li><li>On the decibel card, do the log on the board: log₁₀ 0.5 = −0.301. Many students forget the minus sign, which shows a loss.</li><li>Ask: which of the three can a repeater undo fully? Answer: none of them fully, but a digital repeater rebuilds clean bits if the noise has not yet flipped them. That is why digital wins over long distances.</li><li>For distortion, an analogy: a family walks to the station together, but the children walk faster. They left together and arrived spread out.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-noisy" data-label="Noisy channel lab" data-goal="Explorable: loss and noise sliders close the eye and cause bit errors.">
+  <div class="part-head"><span class="part-num">Stage 5 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Close the eye</h2>
+  <div class="plain guess" id="g-loss"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Meera adds 10 dB more loss (a longer cable) but the noise stays the same. What happens to the SNR?</p>
+    <div class="gopts"><button>It rises by 10 dB</button><button>It stays the same</button><button data-right="1">It falls by 10 dB</button></div>
+    <div class="gfb">The signal power falls but the noise does not, so SNR_dB falls by exactly the loss in dB. Try it below.</div>
+  </div>
+  <div class="lab" id="lab-noise">
+    <div class="lab-title"><span class="pill">Explore</span> Noisy channel</div>
+    <p class="lab-sub">The far counter sends 64 random bits. Raise the loss or the noise and watch the received signal and the eye diagram. The receiver reads a 1 when the signal is above the dashed middle line.</p>
+    <div class="row">
+      <div class="field"><label for="nz-loss">Loss on the cable: <b id="nz-lossv">0</b> dB</label><input type="range" id="nz-loss" min="0" max="20" step="1" value="0"></div>
+      <div class="field"><label for="nz-noise">Noise level: <b id="nz-noisev">10</b>%</label><input type="range" id="nz-noise" min="0" max="100" step="1" value="10"></div>
+    </div>
+    <div class="eyewrap">
+      <svg id="nz-wave" viewBox="0 0 320 130" role="img" aria-label="Received signal and decoded bits"></svg>
+      <svg id="nz-eye" viewBox="0 0 160 130" role="img" aria-label="Eye diagram"></svg>
+    </div>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Received signal</span><span><i class="dash" style="--c:var(--wbase)"></i>Decision line</span><span><i style="--c:var(--ok)"></i>Bit read right</span><span><i style="--c:var(--bad)"></i>Bit read wrong</span></div>
+    <dl class="readout">
+      <div><dt>Signal power</dt><dd id="nz-ps">1</dd></div>
+      <div><dt>SNR</dt><dd id="nz-snr">20 dB</dd></div>
+      <div><dt>Bit errors</dt><dd id="nz-err">0 of 64</dd></div>
+    </dl>
+    <div class="insight" id="nz-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 4 min</span><ul><li>Let a student drive: first noise only, then loss only, then both. Ask them to find the SNR where errors start (about 6 to 8 dB in this lab).</li><li>The eye diagram overlays every pair of bits on top of each other. An open eye means the receiver can easily tell 1 from 0. A closed eye means mistakes.</li><li>Point out: loss alone with zero noise causes no errors here. Loss matters because it makes the same noise relatively bigger.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-limits" data-label="How fast at most?" data-goal="Scroll scene: Nyquist for noiseless, Shannon for noisy, and using both together.">
+  <div class="part-head"><span class="part-num">Stage 6 · 7 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>How fast can this cable go at most?</h2>
+  <div class="scrolly" id="cap-scrolly">
+    <figure class="sfig" aria-label="Signal levels and the two capacity limits">
+      <svg id="capv" viewBox="0 0 360 230" role="img" aria-label="Signal levels and the two capacity limits"></svg>
+      <div class="wkey" id="capv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="capv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Two limits</span>
+        <p>How many bits per second can a channel carry? Two famous answers.</p><p><b>Nyquist</b> (1928): for a perfect, <b>noiseless</b> channel. <b>Shannon</b> (1948): for a real, <b>noisy</b> channel. The picture shows a signal with a few levels on the left and the two limits as bars on the right.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Nyquist</span>
+        <p><span class="math">BitRate = 2 × B × log₂ L</span></p><p>B is the bandwidth in hertz and L the number of signal levels. Each level carries log₂ L bits, and a channel of bandwidth B can carry at most 2B levels (symbols) per second.</p><p>Telephone line, B = 3000 Hz, two levels: <span class="math">2 × 3000 × log₂ 2 = 6000 bps</span>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-l4"><span class="k">Guess first</span>
+        <p>Same line, B = 3000 Hz, but now 4 levels. What is the Nyquist bit rate?</p>
+        <div class="gopts"><button>6000 bps</button><button>9000 bps</button><button data-right="1">12,000 bps</button><button>24,000 bps</button></div>
+        <div class="gfb">log₂ 4 = 2 bits per level, so 2 × 3000 × 2 = 12,000 bps.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">More levels?</span>
+        <p>With 4 levels we get <span class="math">12,000 bps</span>. Why not 1024 levels and a huge speed?</p><p>Because the levels get <b>closer together</b>. Look at the shaded noise band: when it is wider than the gap between levels, the receiver cannot tell them apart. More levels need a cleaner channel. Nyquist ignores noise; Shannon does not.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Shannon</span>
+        <p><span class="math">C = B × log₂(1 + SNR)</span></p><p>C is the capacity in bps, B the bandwidth in Hz, and SNR the plain ratio, <b>not</b> in dB.</p><p>A good phone line: B = 3000 Hz, SNR = 3162 (35 dB). <span class="math">C = 3000 × log₂ 3163 = 3000 × 11.63 ≈ 34,881 bps</span>. No method, however clever, beats this.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-snr0"><span class="k">Guess first</span>
+        <p>On a channel where the noise is so strong that SNR is almost 0, what is Shannon's capacity?</p>
+        <div class="gopts"><button data-right="1">Almost 0</button><button>Half of B</button><button>Equal to B</button><button>It cannot be worked out</button></div>
+        <div class="gfb">log₂(1 + 0) = 0, so C is about 0 whatever the bandwidth.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Bandwidth or SNR?</span>
+        <p>Capacity grows in <b>step</b> with bandwidth: double B, double C.</p><p>But it grows only with the <b>log</b> of SNR: doubling the SNR adds just about 1 bit per hertz. At high SNR a handy shortcut is <span class="math">C ≈ B × SNR_dB / 3</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Use both</span>
+        <p>In practice: <b>Shannon</b> gives the ceiling, then <b>Nyquist</b> tells us how many levels to use for a speed below it.</p><p>B = 1 MHz, SNR = 63. Shannon: <span class="math">C = 10⁶ × log₂ 64 = 6 Mbps</span>. For safety we choose 4 Mbps. Nyquist: <span class="math">4 × 10⁶ = 2 × 10⁶ × log₂ L</span>, so log₂ L = 2 and <b>L = 4 levels</b>.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 7 min</span><ul><li>Write both formulas side by side and ask what each one ignores. Nyquist ignores noise. Shannon says nothing about how to reach the limit.</li><li>Common mistake: putting SNR in dB into Shannon's formula. Always convert first: SNR = 10^(SNR_dB / 10).</li><li>Use both is the favourite 3-mark numerical. Do it twice on the board with different numbers.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-cap" data-label="Capacity lab" data-goal="Explorable: Nyquist and Shannon side by side; a red warning when Nyquist asks for more than the noise allows.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Nyquist against Shannon</h2>
+  <div class="plain guess" id="g-double"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A channel has SNR 1023 (about 30 dB). Which doubles Shannon's capacity: doubling the bandwidth, or doubling the SNR?</p>
+    <div class="gopts"><button data-right="1">Doubling the bandwidth</button><button>Doubling the SNR</button><button>Both do</button></div>
+    <div class="gfb">C rises in step with B but only with the log of SNR. Check it below.</div>
+  </div>
+  <div class="lab" id="lab-cap">
+    <div class="lab-title"><span class="pill">Explore</span> Capacity calculator</div>
+    <p class="lab-sub">Set the bandwidth, the number of levels and the SNR. The bars compare what Nyquist asks for and what Shannon allows.</p>
+    <div class="row">
+      <div class="field"><label for="cp-b">Bandwidth B: <b id="cp-bv">3000 Hz</b></label><input type="range" id="cp-b" min="0" max="23" step="1" value="6"></div>
+      <div class="field"><label for="cp-snr">SNR: <b id="cp-snrv">35 dB</b></label><input type="range" id="cp-snr" min="0" max="60" step="1" value="35"></div>
+    </div>
+    <div class="field" style="margin-top:6px"><label>Signal levels L</label>
+      <div class="seg" id="cp-l"><button data-v="2">2</button><button data-v="4">4</button><button data-v="8">8</button><button data-v="16">16</button><button data-v="32">32</button><button data-v="64">64</button><button data-v="256">256</button></div></div>
+    <div class="race" aria-live="polite">
+      <div class="rrow"><span class="nm">Nyquist</span><span class="rtrack"><span class="rbar" id="cp-nb"></span></span><span class="v" id="cp-nv"></span></div>
+      <div class="rrow mesh"><span class="nm">Shannon</span><span class="rtrack"><span class="rbar" id="cp-sb"></span></span><span class="v" id="cp-sv"></span></div>
+    </div>
+    <dl class="readout">
+      <div><dt>SNR as a ratio</dt><dd id="cp-ratio"></dd></div>
+      <div><dt>Nyquist rate</dt><dd id="cp-ny"></dd></div>
+      <div><dt>Shannon limit</dt><dd id="cp-sh"></dd></div>
+      <div><dt>Levels for the limit</dt><dd id="cp-lev"></dd></div>
+    </dl>
+    <div class="verdict" id="cp-verdict" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 4 min</span><ul><li>Set B = 3000 Hz and SNR = 35 dB to match the scroll scene, then ask what L gets close to 34.9 kbps (L = 64 gives 36 kbps, just above: red).</li><li>Levels for the limit uses L = √(1 + SNR): set 2B log₂ L equal to B log₂(1 + SNR) and solve.</li><li>Point at the red message: Nyquist on its own would promise a speed that the noise will not allow.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-perf" data-label="Performance" data-goal="Scroll scene: bandwidth, throughput, the four parts of latency, bandwidth-delay product, jitter.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>How do we measure a network?</h2>
+  <div class="scrolly" id="perf-scrolly">
+    <figure class="sfig" aria-label="A link between Meera and her supplier, with the parts of latency">
+      <svg id="perf" viewBox="0 0 360 220" role="img" aria-label="A link between Meera and her supplier, with the parts of latency"></svg>
+      <div class="wkey" id="perf-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="perf-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Bandwidth, two meanings</span>
+        <p><b>Bandwidth in hertz</b>: the range of frequencies a channel passes, for example 3000 Hz for a phone line.</p><p><b>Bandwidth in bits per second</b>: how many bits a link can send each second, for example a 100 Mbps Ethernet port. The two are related: more hertz allows more bps.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Throughput</span>
+        <p><b>Throughput</b> is what actually gets through. A road may carry 1000 cars a minute, but if a signal stops traffic, only 100 pass.</p><p>Example: a 10 Mbps link carries 12,000 frames a minute, each of 10,000 bits. <span class="math">Throughput = 12,000 × 10,000 / 60 = 2 Mbps</span>, one fifth of the bandwidth.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Latency</span>
+        <p><b>Latency</b> is the time from the first bit leaving the source to the whole message arriving:</p><p><span class="math">Latency = propagation + transmission + queuing + processing</span>. The bar under the picture shows the four parts.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Propagation time</span>
+        <p>One bit travelling the length of the link: <span class="math">propagation time = distance / propagation speed</span>.</p><p>Meera emails a supplier 12,000 km away; the signal moves at 2.4 × 10⁸ m/s in the cable. <span class="math">12 × 10⁶ / 2.4 × 10⁸ = 0.05 s = 50 ms</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Transmission time</span>
+        <p>Pushing every bit of the message onto the link: <span class="math">transmission time = message size / bandwidth</span>.</p><p>Her email is 2.5 KB = 20,000 bits on a 1 Gbps link: <span class="math">20,000 / 10⁹ = 0.02 ms</span>. Propagation (50 ms) is far bigger, so it dominates.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-photo"><span class="k">Guess first</span>
+        <p>Now she sends a 5 MB photo on a 1 Mbps link, same 12,000 km. Which part of latency dominates now?</p>
+        <div class="gopts"><button>Propagation</button><button data-right="1">Transmission</button><button>They are about equal</button></div>
+        <div class="gfb">5 MB = 40 × 10⁶ bits; 40 × 10⁶ / 10⁶ = 40 s, against 50 ms of propagation.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Queuing and processing</span>
+        <p><b>Queuing time</b>: a packet waits in a router's queue behind others. It changes with load: small at night, large on sale day.</p><p><b>Processing time</b>: the router reads the header, checks for errors and picks the next hop. Usually microseconds.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Bandwidth-delay product</span>
+        <p>Think of the link as a pipe. Bandwidth is its width; delay is its length. Their product is how many bits <b>fill</b> the pipe.</p><p>A 10 Mbps link with 20 ms delay: <span class="math">10⁷ × 0.02 = 200,000 bits</span> are on the wire at once. A sender should send that much before it stops to wait for a reply, or the pipe sits half empty. We use this in Lecture 8.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Jitter</span>
+        <p>Packets of a video call leave every 20 ms. They arrive after 40, 50, 75 and 80 ms of delay: the delay <b>varies</b>. That variation is <b>jitter</b>.</p><p>Email does not care. Video and voice do: the picture freezes and the voice breaks. Apps keep a small <b>playout buffer</b> to smooth it out.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Units are the biggest source of lost marks here. Write on the board: 1 KB = 1000 bytes (Forouzan's convention), 1 byte = 8 bits, 1 ms = 10⁻³ s, 1 µs = 10⁻⁶ s.</li><li>Students mix up transmission and propagation. Analogy: transmission is how long a train takes to pass the platform; propagation is how long one coach takes to travel to the next city.</li><li>Ask: a satellite link has huge propagation time. Does a faster modem help? (Only transmission time drops.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-lat" data-label="Latency lab" data-goal="Explorable: build latency from its four parts and see which one dominates; bandwidth-delay product readout.">
+  <div class="part-head"><span class="part-num">Stage 9 · 3 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Build the latency</h2>
+  <div class="plain guess" id="g-fast"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>An email of 2.5 KB goes 12,000 km. Meera upgrades the link from 100 Mbps to 1 Gbps. Roughly how much faster does it arrive?</p>
+    <div class="gopts"><button>About 10 times faster</button><button>About twice as fast</button><button data-right="1">Hardly any faster</button></div>
+    <div class="gfb">Hardly any faster: the 50 ms of propagation does not change with bandwidth. Check it below.</div>
+  </div>
+  <div class="lab" id="lab-lat">
+    <div class="lab-title"><span class="pill">Explore</span> Latency builder</div>
+    <p class="lab-sub">Pick a message, a link and a distance. The coloured bar shows the share of each part of latency.</p>
+    <div class="field"><label>Message</label>
+      <div class="seg" id="lt-msg"><button data-v="2500">Email 2.5 KB</button><button data-v="100000">Bill PDF 100 KB</button><button data-v="5000000">Photo 5 MB</button><button data-v="100000000">Video 100 MB</button></div></div>
+    <div class="field" style="margin-top:8px"><label>Link bandwidth</label>
+      <div class="seg" id="lt-bw"><button data-v="1e6">1 Mbps</button><button data-v="1e7">10 Mbps</button><button data-v="1e8">100 Mbps</button><button data-v="1e9">1 Gbps</button></div></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label for="lt-d">Distance: <b id="lt-dv">12,000 km</b></label><input type="range" id="lt-d" min="1" max="40000" step="1" value="12000"></div>
+      <div class="field"><label for="lt-q">Queuing: <b id="lt-qv">0 ms</b></label><input type="range" id="lt-q" min="0" max="200" step="1" value="0"></div>
+    </div>
+    <p class="dim" style="font-size:.82rem;margin:4px 0 0">Propagation speed is taken as 2.4 × 10⁸ m/s and processing as 1 ms in all.</p>
+    <div class="ldbar" id="lt-bar" aria-hidden="true"><span id="lt-b1" style="background:var(--w1)"></span><span id="lt-b2" style="background:var(--w2)"></span><span id="lt-b3" style="background:var(--w3)"></span><span id="lt-b4" style="background:var(--w5)"></span></div>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Propagation</span><span><i style="--c:var(--w2)"></i>Transmission</span><span><i style="--c:var(--w3)"></i>Queuing</span><span><i style="--c:var(--w5)"></i>Processing</span></div>
+    <dl class="readout">
+      <div><dt>Propagation</dt><dd id="lt-p"></dd></div>
+      <div><dt>Transmission</dt><dd id="lt-t"></dd></div>
+      <div><dt>Latency</dt><dd id="lt-l"></dd></div>
+      <div><dt>Bandwidth-delay</dt><dd id="lt-bdp"></dd></div>
+    </dl>
+    <div class="insight" id="lt-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Start at Email, 1 Gbps, 12,000 km: these are the plan's numbers (50 ms and 0.02 ms). Then switch to Photo and 1 Mbps.</li><li>Ask a student to find a setting where transmission and propagation are about equal. That is when the message size equals the bandwidth-delay product.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in three sets (dB and SNR; Nyquist and Shannon; latency and throughput): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 9 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · decibels and SNR</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A signal goes through a cable, an amplifier and another cable. What is the total gain or loss?</h3>
+    <ol>
+      <li>Cable 1: power falls from 10 mW to 5 mW. <span class="math">10 log₁₀(5/10) = −3 dB</span></li>
+      <li>Amplifier: it adds <span class="math">+7 dB</span>.</li>
+      <li>Cable 2: another <span class="math">−3 dB</span>.</li>
+      <li>Decibels add: <span class="math">−3 + 7 − 3 = +1 dB</span>. The signal ends a little stronger than it started.</li>
+      <li>Why this works: dB is a log, and logs turn multiplying powers into adding numbers.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A cable loses 0.3 dB per km. The signal enters with 2 mW. What is its power after 5 km?</h3>
+    <ol>
+      <li>Loss over 5 km: <span class="math">5 × 0.3 = 1.5 dB</span>, so dB = −1.5.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Write 10 log₁₀(P₂ / 2) = −1.5. What is P₂ / 2? (two decimals)
+        <div class="ans-in" data-ans="0.71|.71|0.708" data-why="10^(−0.15) = 0.708, about 0.71."><input inputmode="decimal" aria-label="Ratio P2/P1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Divide −1.5 by 10, then raise 10 to that power.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>So P₂ in mW? (two decimals)
+        <div class="ans-in" data-ans="1.42|1.41|1.4" data-why="2 × 0.708 = 1.42 mW."><input inputmode="decimal" aria-label="Power P2 in mW"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Multiply the ratio by the starting power, 2 mW.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>A signal of 10 mW reaches a receiver with noise of 1 µW.</h3>
+    <ol>
+      <li class="yours"><span class="tag">SNR</span><br>SNR as a plain ratio?
+        <div class="ans-in" data-ans="10000|10,000" data-why="10 mW / 1 µW = 10⁻² / 10⁻⁶ = 10⁴."><input inputmode="decimal" aria-label="SNR ratio"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">SNR_dB</span><br>SNR in decibels?
+        <div class="ans-in" data-ans="40" data-why="10 log₁₀ 10,000 = 10 × 4 = 40 dB."><input inputmode="decimal" aria-label="SNR in dB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set B · Nyquist and Shannon</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>A telephone line has B = 3000 Hz and SNR = 3162. What is its Shannon capacity?</h3>
+    <ol>
+      <li>Write the formula: <span class="math">C = B × log₂(1 + SNR)</span>. SNR is a ratio here, so no conversion.</li>
+      <li><span class="math">1 + SNR = 3163</span>.</li>
+      <li><span class="math">log₂ 3163 = log₁₀ 3163 / log₁₀ 2 = 3.5001 / 0.30103 = 11.627</span></li>
+      <li><span class="math">C = 3000 × 11.627 ≈ 34,881 bps</span>, about 34.9 kbps.</li>
+      <li>Check the dB: <span class="math">10 log₁₀ 3162 = 35 dB</span>, so the shortcut B × SNR_dB / 3 = 35,000 bps agrees.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>We want 265 kbps over a noiseless channel of 20 kHz. How many levels?</h3>
+    <ol>
+      <li>Nyquist: <span class="math">265,000 = 2 × 20,000 × log₂ L</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>log₂ L = ?
+        <div class="ans-in" data-ans="6.625" data-why="265,000 / 40,000 = 6.625."><input inputmode="decimal" aria-label="log2 L"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Divide 265,000 by 2 × 20,000.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>L must be a power of 2. The smallest power of 2 that reaches 265 kbps?
+        <div class="ans-in" data-ans="128" data-why="2^6.625 ≈ 98.7, which is not a power of 2. 128 levels give 280 kbps; 64 levels give only 240 kbps."><input inputmode="decimal" aria-label="Levels"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">2⁶ = 64 and 2⁷ = 128. Which one is big enough?</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own (use both)</span>
+    <h3>A channel has B = 1 MHz and SNR = 63.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Shannon</span><br>Upper limit C in Mbps?
+        <div class="ans-in" data-ans="6" data-why="10⁶ × log₂ 64 = 6 × 10⁶ bps."><input inputmode="decimal" aria-label="Capacity in Mbps"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Nyquist</span><br>We choose 4 Mbps to be safe. How many signal levels?
+        <div class="ans-in" data-ans="4" data-why="4 × 10⁶ = 2 × 10⁶ × log₂ L, so log₂ L = 2 and L = 4."><input inputmode="decimal" aria-label="Levels"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5">Show a hint</button><div class="hint" id="h-5">Solve 2 × B × log₂ L = 4 Mbps for L.</div></li>
+    </ol>
+  </div>
+  <h3>Set C · performance</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 7 · watch me</span>
+    <h3>Latency of a 2.5 KB email over 12,000 km on a 1 Gbps link (speed 2.4 × 10⁸ m/s)</h3>
+    <ol>
+      <li>Propagation: <span class="math">12,000 × 1000 m / 2.4 × 10⁸ m/s = 0.05 s = 50 ms</span></li>
+      <li>Message in bits: <span class="math">2.5 KB = 2500 × 8 = 20,000 bits</span></li>
+      <li>Transmission: <span class="math">20,000 / 10⁹ = 2 × 10⁻⁵ s = 0.02 ms</span></li>
+      <li>Ignoring queuing and processing: <span class="math">latency ≈ 50 + 0.02 = 50.02 ms</span>. Propagation dominates for a short message on a fast link.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 8 · you finish it</span>
+    <h3>A 5 MB photo goes 12,000 km on a 1 Mbps link (speed 2.4 × 10⁸ m/s).</h3>
+    <ol>
+      <li>Propagation: <span class="math">50 ms</span>, as before.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Transmission time in seconds?
+        <div class="ans-in" data-ans="40" data-why="5 × 10⁶ × 8 = 4 × 10⁷ bits; 4 × 10⁷ / 10⁶ = 40 s."><input inputmode="decimal" aria-label="Transmission in seconds"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-6">Show a hint</button><div class="hint" id="h-6">Turn bytes into bits first: × 8.</div></li>
+      <li>Now transmission (40 s) dominates and propagation hardly matters.</li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 9 · on your own</span>
+    <h3>Throughput and bandwidth-delay product.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Throughput</span><br>A 10 Mbps link carries 12,000 frames per minute, each 10,000 bits. Throughput in Mbps?
+        <div class="ans-in" data-ans="2" data-why="12,000 × 10,000 = 1.2 × 10⁸ bits per minute; / 60 = 2 × 10⁶ bps."><input inputmode="decimal" aria-label="Throughput Mbps"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-7">Show a hint</button><div class="hint" id="h-7">Bits per minute divided by 60.</div></li>
+      <li class="yours"><span class="tag">BDP</span><br>A 100 Mbps link has a one-way delay of 10 ms. How many bits fill it?
+        <div class="ans-in" data-ans="1000000|1,000,000|10^6" data-why="10⁸ × 0.01 = 10⁶ bits."><input inputmode="decimal" aria-label="Bandwidth-delay product"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-8">Show a hint</button><div class="hint" id="h-8">Multiply bandwidth by delay, in seconds.</div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul><li>Do Example 1 and Example 4 on the board yourself. Give two minutes each for the finish-it and do-it examples.</li><li>Calculator tip: log₂ x = log₁₀ x / 0.301. Many calculators have no log₂ key.</li><li>If time is short, set Examples 6 and 9 as homework; they are the most likely 3-mark numericals.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-att" data-term="Attenuation" data-short="Loss of signal energy as it travels; fixed by amplifiers or repeaters.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Attenuation</span><span class="defn-src">Forouzan 5e ch 3 · Tanenbaum 4e ch 2</span></div>
+    <p class="defn-body"><b>Attenuation</b> is the loss of energy of a signal as it travels through a medium, because the medium resists it and some energy turns into heat. Amplifiers (analog) or repeaters (digital) are used to make up for it.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is attenuation the same for every frequency?</p><button class="reveal">Show answer</button><div class="ans">No. In most media higher frequencies are attenuated more. That uneven loss also changes the shape, which links attenuation with distortion.</div></div>
+      <div class="check"><p class="q">2. Name the device that rebuilds a digital signal rather than just making it louder.</p><button class="reveal">Show answer</button><div class="ans">A <b>repeater</b> (regenerator). It reads the bits and sends fresh, clean pulses.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-db" data-term="Decibel" data-short="dB = 10 log10(P2/P1): relative strength of two signals or one signal at two points.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Decibel (dB)</span><span class="defn-src">Forouzan 5e ch 3</span></div>
+    <p class="defn-body">The <b>decibel</b> measures the relative strength of two signals, or of one signal at two points: <span class="math">dB = 10 log₁₀(P₂ / P₁)</span>. It is negative for a loss and positive for a gain. With voltages it is <span class="math">20 log₁₀(V₂ / V₁)</span>, because power goes as voltage squared.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Power is doubled. What is the gain in dB?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">10 log₁₀ 2 = +3 dB</span>.</div></div>
+      <div class="check"><p class="q">2. Why do engineers like decibels for a chain of cables and amplifiers?</p><button class="reveal">Show answer</button><div class="ans">Because dB values simply <b>add</b> along the chain, instead of multiplying ratios.</div></div>
+      <div class="check"><p class="q">3. What does dBm mean?</p><button class="reveal">Show answer</button><div class="ans">Power compared with 1 mW: <span class="math">dBm = 10 log₁₀(P / 1 mW)</span>. So 1 mW = 0 dBm.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dist" data-term="Distortion" data-short="Change of shape because frequency components arrive with different delays.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Distortion</span><span class="defn-src">Forouzan 5e ch 3</span></div>
+    <p class="defn-body"><b>Distortion</b> means the signal changes its form or shape. It happens in a composite signal because each frequency component has its own propagation speed, so the components reach the receiver with different delays and out of phase.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A single pure sine wave: can it suffer distortion of this kind?</p><button class="reveal">Show answer</button><div class="ans">No. Delay distortion needs several frequency components travelling at different speeds. A single sine wave arrives as a (weaker, later) sine wave.</div></div>
+      <div class="check"><p class="q">2. Which device at the receiver reduces distortion?</p><button class="reveal">Show answer</button><div class="ans">An <b>equaliser</b>, which delays or boosts components to bring them back in step.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-noise" data-term="Noise" data-short="Unwanted energy added to the signal: thermal, induced, crosstalk, impulse.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Noise</span><span class="defn-src">Forouzan 5e ch 3 · Tanenbaum 4e ch 2</span></div>
+    <p class="defn-body"><b>Noise</b> is unwanted energy added to the signal on its way. <b>Thermal noise</b> comes from the random motion of electrons. <b>Induced noise</b> comes from motors and appliances. <b>Crosstalk</b> is the effect of one wire on another. <b>Impulse noise</b> is a spike of high energy in a short time, from power lines or lightning.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A neighbour's call is faintly heard on your phone line. Which noise?</p><button class="reveal">Show answer</button><div class="ans"><b>Crosstalk</b>.</div></div>
+      <div class="check"><p class="q">2. Which noise can never be removed, because it exists in every conductor above absolute zero?</p><button class="reveal">Show answer</button><div class="ans"><b>Thermal</b> noise.</div></div>
+      <div class="check"><p class="q">3. Which noise is most likely to cause a burst error that wipes out several bits at once?</p><button class="reveal">Show answer</button><div class="ans"><b>Impulse</b> noise, because it is a short, strong spike.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-snr" data-term="SNR" data-short="Average signal power divided by average noise power; SNR_dB = 10 log10 SNR.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Signal-to-noise ratio (SNR)</span><span class="defn-src">Forouzan 5e ch 3</span></div>
+    <p class="defn-body"><b>SNR</b> is the ratio of average signal power to average noise power: <span class="math">SNR = average signal power / average noise power</span>, often given as <span class="math">SNR_dB = 10 log₁₀ SNR</span>. A high SNR means the signal is less corrupted by noise.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. SNR_dB = 30. What is SNR as a ratio?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">10^(30/10) = 1000</span>.</div></div>
+      <div class="check"><p class="q">2. Noise power is zero. What happens to SNR?</p><button class="reveal">Show answer</button><div class="ans">It becomes infinite. This is the ideal, noiseless channel that Nyquist assumes.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-nyq" data-term="Nyquist bit rate" data-short="Maximum bit rate of a noiseless channel: 2 × B × log2 L.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Nyquist bit rate</span><span class="defn-src">Forouzan 5e ch 3 · Tanenbaum 4e ch 2</span></div>
+    <p class="defn-body">For a <b>noiseless</b> channel, the theoretical maximum bit rate is <span class="math">BitRate = 2 × B × log₂ L</span>, where B is the bandwidth in hertz and L the number of signal levels used to represent data.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can we not raise L without limit?</p><button class="reveal">Show answer</button><div class="ans">More levels sit closer together, so the receiver needs a cleaner (less noisy) signal to tell them apart. Real channels are not noiseless.</div></div>
+      <div class="check"><p class="q">2. Doubling L from 4 to 8 multiplies the bit rate by?</p><button class="reveal">Show answer</button><div class="ans">log₂ 8 / log₂ 4 = 3/2, so by <b>1.5</b>, not 2.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-shan" data-term="Shannon capacity" data-short="Highest data rate of a noisy channel: C = B log2(1 + SNR).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Shannon capacity</span><span class="defn-src">Forouzan 5e ch 3 · Tanenbaum 4e ch 2</span></div>
+    <p class="defn-body">For a <b>noisy</b> channel, the highest data rate that can be achieved is <span class="math">C = B × log₂(1 + SNR)</span>, where B is the bandwidth in hertz and SNR is the plain ratio. It does not depend on the number of levels; it is a property of the channel.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Does Shannon's formula tell us how many levels to use?</p><button class="reveal">Show answer</button><div class="ans">No. It only gives the upper limit. We use Nyquist with a rate below C to pick the levels.</div></div>
+      <div class="check"><p class="q">2. SNR is given as 20 dB. What value do you put in the formula?</p><button class="reveal">Show answer</button><div class="ans">The ratio <span class="math">10^(20/10) = 100</span>, not 20.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-bw" data-term="Bandwidth" data-short="Range of frequencies in Hz, or number of bits per second a link can carry.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bandwidth (two meanings)</span><span class="defn-src">Forouzan 5e ch 3</span></div>
+    <p class="defn-body"><b>Bandwidth in hertz</b> is the range of frequencies in a composite signal or that a channel can pass. <b>Bandwidth in bits per second</b> is the number of bits per second that a channel, link or network can transmit. An increase in hertz means an increase in bps.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. "Our office has 100 Mbps bandwidth." Which meaning?</p><button class="reveal">Show answer</button><div class="ans">Bits per second.</div></div>
+      <div class="check"><p class="q">2. A voice channel passes 300 Hz to 3300 Hz. Its bandwidth?</p><button class="reveal">Show answer</button><div class="ans">3300 − 300 = <b>3000 Hz</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-thr" data-term="Throughput" data-short="The measured rate at which data actually crosses a point in the network.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Throughput</span><span class="defn-src">Forouzan 5e ch 3</span></div>
+    <p class="defn-body"><b>Throughput</b> is a measure of how fast we can actually send data through a network. Bandwidth is a potential; throughput is what is achieved. Throughput is never more than the bandwidth.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Can throughput be higher than bandwidth in bps?</p><button class="reveal">Show answer</button><div class="ans">No. Bandwidth is the most a link can carry.</div></div>
+      <div class="check"><p class="q">2. Give one reason throughput is lower than bandwidth.</p><button class="reveal">Show answer</button><div class="ans">Queues and congestion, errors and retransmissions, protocol overheads, or a slow device at one end.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-lat" data-term="Latency" data-short="Total time for a whole message to arrive: propagation + transmission + queuing + processing.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Latency (delay)</span><span class="defn-src">Forouzan 5e ch 3</span></div>
+    <p class="defn-body"><b>Latency</b> is how long it takes for an entire message to completely arrive at the destination from the time the first bit is sent out: <span class="math">latency = propagation time + transmission time + queuing time + processing delay</span>. Propagation time = distance / propagation speed. Transmission time = message size / bandwidth.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which part depends on the distance?</p><button class="reveal">Show answer</button><div class="ans"><b>Propagation time</b>.</div></div>
+      <div class="check"><p class="q">2. Which part depends on the size of the message?</p><button class="reveal">Show answer</button><div class="ans"><b>Transmission time</b>.</div></div>
+      <div class="check"><p class="q">3. Which part changes most with the load on the network?</p><button class="reveal">Show answer</button><div class="ans"><b>Queuing time</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-bdp" data-term="Bandwidth-delay product" data-short="Bandwidth × delay: number of bits that can fill the link.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bandwidth-delay product</span><span class="defn-src">Forouzan 5e ch 3</span></div>
+    <p class="defn-body">The <b>bandwidth-delay product</b> is the number of bits that can fill the link at one time: <span class="math">BDP = bandwidth × delay</span>. If we want the link always full, the sender must send this many bits before waiting for any reply (about twice this if we count the round trip).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Bandwidth 1 Mbps, delay 5 ms. BDP?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">10⁶ × 0.005 = 5000 bits</span>.</div></div>
+      <div class="check"><p class="q">2. Why does BDP matter for protocols?</p><button class="reveal">Show answer</button><div class="ans">A sender that stops after each small frame to wait for an acknowledgement leaves most of a large pipe empty. Lecture 8 measures this as utilisation.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-jit" data-term="Jitter" data-short="Variation in delay between packets of the same stream.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Jitter</span><span class="defn-src">Forouzan 5e ch 3</span></div>
+    <p class="defn-body"><b>Jitter</b> is a problem when different packets of data meet different delays, so they arrive at uneven gaps. Time-sensitive applications such as audio and video suffer most.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Packets arrive with delays of 20, 20, 20 ms. Is there jitter?</p><button class="reveal">Show answer</button><div class="ans">No. The delay is constant, so the jitter is zero, even though the delay is not zero.</div></div>
+      <div class="check"><p class="q">2. How does a video app hide jitter?</p><button class="reveal">Show answer</button><div class="ans">With a playout (jitter) buffer: it holds a few packets and plays them at an even pace.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Shannon needs SNR as a <b>ratio</b>. If the question gives dB, convert first: SNR = 10^(dB/10).</li>
+    <li>Nyquist uses log₂ of the <b>levels</b>, not the levels. 8 levels carry 3 bits each, not 8.</li>
+    <li>In Forouzan's numericals 1 KB = 1000 bytes and 1 MB = 10⁶ bytes. Multiply by 8 to get bits. State your convention in the answer.</li>
+    <li>dB = 10 log for <b>power</b> but 20 log for <b>voltage</b>.</li>
+    <li>Transmission time depends on the message and the bandwidth, never on distance. Propagation time depends on distance, never on the message.</li>
+    <li>Throughput can never be more than bandwidth; jitter is a variation, not the delay itself.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Ask students to answer each check aloud before revealing. Pick students who were quiet in the scenes.</li><li>Spend a minute on the traps. Each one is a mark lost every year.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including six 3-mark numericals.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Define attenuation.</p><button class="reveal">Model answer</button><div class="ans">Attenuation is the loss of energy of a signal as it travels through a medium; the signal becomes weaker with distance.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is jitter?</p><button class="reveal">Model answer</button><div class="ans">The variation in delay among packets of the same flow, so they arrive at uneven gaps. It harms real-time audio and video.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>State Shannon's capacity formula and explain each symbol.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">C = B × log₂(1 + SNR)</span>. C is the capacity in bits per second, B the bandwidth of the channel in hertz, SNR the ratio of average signal power to average noise power (a plain ratio, not dB).</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate bandwidth and throughput.</p><button class="reveal">Model answer</button><div class="ans">Bandwidth is the potential: the maximum bits per second a link can carry (or the range of frequencies in Hz). Throughput is the actual measured rate of data through the link. Throughput ≤ bandwidth.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A signal travels through three devices: a cable that halves the power, an amplifier of +10 dB and a cable of −2 dB. Find the overall gain or loss.</p><button class="reveal">Model answer</button><div class="ans">Halving the power: <span class="math">10 log₁₀ 0.5 = −3 dB</span>. Total: <span class="math">−3 + 10 − 2 = +5 dB</span>. The signal gains 5 dB overall. Power ratio <span class="math">10^0.5 ≈ 3.16</span> times.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A noiseless channel of 3000 Hz carries a signal with 2 levels, then 4 levels. Find the maximum bit rate in each case.</p><button class="reveal">Model answer</button><div class="ans">Nyquist: <span class="math">2 × 3000 × log₂ 2 = 6000 bps</span>; <span class="math">2 × 3000 × log₂ 4 = 12,000 bps</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A telephone line has bandwidth 3000 Hz and SNR 3162. Find its capacity. What is the SNR in dB?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">C = 3000 × log₂ 3163 = 3000 × 11.627 ≈ 34,881 bps</span> (about 34.9 kbps). <span class="math">SNR_dB = 10 log₁₀ 3162 ≈ 35 dB</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A channel has B = 1 MHz and SNR = 63. Find the upper limit, choose a working bit rate, and find the number of levels.</p><button class="reveal">Model answer</button><div class="ans">Shannon: <span class="math">C = 10⁶ × log₂ 64 = 6 Mbps</span>. Choose 4 Mbps (below the limit). Nyquist: <span class="math">4 × 10⁶ = 2 × 10⁶ × log₂ L ⇒ log₂ L = 2 ⇒ L = 4</span> levels.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Find the propagation and transmission time of a 2.5 KB message over 12,000 km on a 1 Gbps link, with propagation speed 2.4 × 10⁸ m/s. Which one dominates?</p><button class="reveal">Model answer</button><div class="ans">Propagation <span class="math">= 12 × 10⁶ / 2.4 × 10⁸ = 50 ms</span>. Transmission <span class="math">= 2500 × 8 / 10⁹ = 0.02 ms</span>. Propagation dominates; latency ≈ 50.02 ms (ignoring queuing and processing).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A link of 10 Mbps has a delay of 20 ms. Find the bandwidth-delay product and explain what it means.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">10⁷ × 0.02 = 200,000 bits</span>. That many bits are in flight on the link at once; the sender should send this much before waiting, to keep the link full.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Compare the Nyquist bit rate and the Shannon capacity. When do we use each, and how are they used together?</p><button class="reveal">Answer outline</button><div class="ans">Nyquist: noiseless channel, <span class="math">2B log₂ L</span>, depends on levels, says nothing about noise. Shannon: noisy channel, <span class="math">B log₂(1 + SNR)</span>, independent of levels, an absolute upper limit. Together: Shannon gives the ceiling C; choose a bit rate below it; Nyquist then gives the number of levels L. Include the 1 MHz, SNR 63 example (6 Mbps, choose 4 Mbps, L = 4).</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain the three causes of transmission impairment and the four components of latency, with a numerical.</p><button class="reveal">Answer outline</button><div class="ans">Impairment: attenuation (loss of energy, measured in dB, fixed by amplifiers or repeaters); distortion (change of shape, as components have different speeds, fixed by equalisers); noise (thermal, induced, crosstalk, impulse; measured by SNR). Draw a clean and an impaired pulse. Latency = propagation (distance/speed) + transmission (size/bandwidth) + queuing (waiting in routers) + processing (header checks). Work the 2.5 KB, 12,000 km, 1 Gbps example: 50 ms + 0.02 ms, propagation dominates; contrast with 5 MB on 1 Mbps: 40 s, transmission dominates.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Let students choose two numericals to attempt in three minutes, then reveal.</li><li>The 7-mark answer needs two diagrams: the impaired pulse and a bar or timeline showing the four parts of latency.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, a free source, the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Forouzan 5e, ch 3 Data and Signals: sections on transmission impairment, data rate limits and performance.</li>
+      <li>Tanenbaum 4e, ch 2 The Physical Layer: the theoretical basis for data communication, and the maximum data rate of a channel.</li>
+      <li>The original papers, for the curious: Shannon, "A Mathematical Theory of Communication" (1948); Nyquist, "Certain Topics in Telegraph Transmission Theory" (1928).</li>
+    </ul>
+    <p class="dim" style="margin:6px 0 0">No practical is linked to this lecture. Its numericals are for the theory exam.</p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-04.html"><span class="tag">Back</span><b>Lecture 4 · Data and signals</b><span>Amplitude, frequency, bandwidth and bit rate, which this lecture builds on.</span></a>
+    <a href="lecture-06.html"><span class="tag">Next story beat</span><b>One cable for every floor</b><span>On sale day the whole building shares one ISP cable. Multiplexing, spread spectrum and the cables themselves.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>DCN home</b><span>All lectures and practicals.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Set the reading: Forouzan ch 3 sections on impairment, data rate limits and performance.</li><li>Preview Lecture 6 with the story beat: one ISP cable for the whole building. Ask how four floors could share it.</li></ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>DCN · PG-C-DSC-422 · Unit 1. Built for teaching from a phone and a projector. Read with Forouzan 5e and Tanenbaum 4e.</p></footer>
+</div>
+</body>
+</html>

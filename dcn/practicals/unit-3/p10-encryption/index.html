@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.10 · String encryption and decryption · DCN</title>
+<meta name="description" content="Caesar, keyword substitution and XOR ciphers in C with a live simulator, frequency analysis and a Caesar breaker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical page: shared bits (only theme variables) */
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.codehead .btn{min-height:36px;padding:6px 14px;font-size:.85rem}
+pre.code.out{box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+pre.code.scroll{max-height:440px}
+.record{counter-reset:rec}
+.record h3{margin-top:18px}
+.record .box{border:1.5px dashed var(--rule-hard);border-radius:var(--radius-s);padding:10px 14px;background:var(--panel)}
+.tlwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px;background:var(--panel-2);padding:4px}
+.tlwrap svg{display:block;max-width:none;height:auto}
+.vq .qq{margin-bottom:6px}
+.grid{stroke:var(--rule);stroke-width:1}
+.lab .row{margin-bottom:10px}
+.field input[type=number]{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:1rem;min-height:44px;width:100%}
+.enscene{min-height:170px;padding:8px 4px}
+.mline{display:flex;gap:8px;align-items:baseline;margin:6px 0;flex-wrap:wrap}
+.mline .lb,.arow .lb{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);min-width:52px}
+.mline code{font-family:var(--mono);font-size:1rem;font-weight:700;color:var(--w1);background:none;word-break:break-word}
+.mline code.c{color:var(--w2)}
+.astrip{overflow-x:auto;margin:6px 0;border:1px solid var(--rule);border-radius:10px;background:var(--panel-2);padding:4px}
+.arow{display:flex;align-items:center;gap:1px;min-width:max-content}
+.arow span:not(.lb){display:inline-block;width:19px;text-align:center;font-family:var(--mono);font-size:.82rem;padding:2px 0;color:var(--muted)}
+.arow.c span:not(.lb){color:var(--w2);font-weight:700}
+.arow span.u{background:var(--signal-soft);color:var(--ink)}
+.arow.c span.u{background:var(--story-soft)}
+.arow.c span.same{outline:2px solid var(--bad);outline-offset:-2px}
+.fbars{display:flex;gap:2px;align-items:stretch;overflow-x:auto;padding:6px 2px}
+.fb1{display:flex;flex-direction:column;align-items:center;min-width:12px;flex:1}
+.fb1 .bb{position:relative;width:100%;height:110px;display:flex;align-items:flex-end;gap:1px}
+.fbars.small .fb1 .bb{height:80px}
+.fb1 .bb i{display:block;flex:1;border-radius:2px 2px 0 0}
+.fb1 .bb i.en{background:var(--w1)}
+.fb1 .bb i.tx{background:var(--w2)}
+.fb1 span{font-family:var(--mono);font-size:.66rem;color:var(--ink);line-height:1.1;text-align:center}
+.fb1 span small{display:block;color:var(--w1);font-size:.6rem}
+.brute{font-family:var(--mono);font-size:.85rem;line-height:1.7}
+.brute .hit{color:var(--ok);font-weight:700}
+table.xt{min-width:0;font-family:var(--mono);font-size:.74rem}
+table.xt th,table.xt td{padding:4px 6px;text-align:center}
+table.xt td:first-child{text-align:left;color:var(--muted);font-size:.66rem;text-transform:uppercase;letter-spacing:.06em}
+table.xt tr.m td:not(:first-child){color:var(--w1);font-weight:700}
+table.xt tr.k td:not(:first-child){color:var(--w2);font-weight:700}
+table.xt tr.x td:not(:first-child){color:var(--w3);font-weight:700}
+.xgrid{overflow-x:auto}
+.enro{grid-template-columns:1fr}
+.enro dd{font-family:var(--mono);font-size:1.05rem;word-break:break-all;min-height:1.4em}
+tr.best td{background:var(--ok-soft);font-weight:700}
+.okc{color:var(--ok)}
+.sm{font-size:.85rem}
+#lab-en input[type=text]{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:1rem;min-height:44px;width:100%}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.10 Encryption</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.10</div>
+  <h1>Keep the order secret: string encryption and decryption</h1>
+  <p class="lede">Lock a message with a Caesar shift, a keyword alphabet and an XOR key, unlock it again, then break the first two by counting letters. You will see why simple ciphers are weak, and write all of it in C.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Encrypt and decrypt a string with Caesar, substitution and XOR ciphers in C, and break a Caesar cipher</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-16.html">Lecture 16: The application layer, email and the web</a> (supporting: mail and web pages cross the network as plain text unless encrypted)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours (one lab session)</dd></div>
+    <div><dt>Submit in the record book</dt><dd>Aim, theory, algorithm, program, outputs for all four options, conclusion</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-prog">The program</a></li>
+    <li><a href="#s-expect">Expected output</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Hook: Meera's order crosses many machines; anyone on the path can read it. State the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>Anyone on the path can read the order</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.16</span>
+    <span class="who">Meera's shop · an email to the Delhi branch</span>
+    <p>Meera emails her Delhi branch: <b>"Send ten sarees to Delhi."</b> On its way the mail passes her Wi-Fi router, her internet provider, two or three mail servers and the branch's network. A plain email travels as readable text, so every one of those machines could read the order, or change it.</p>
+    <p class="ask">How can Meera turn the message into something only the branch can read, and how safe is each simple way of doing it?</p>
+  </div>
+  <p>The answer is <b>encryption</b>: a rule plus a secret <b>key</b> turn the <b>plaintext</b> into <b>ciphertext</b>. The branch, who knows the key, runs the rule backwards (<b>decryption</b>). Today you build three classic ciphers and then break them, which is the best way to learn why real systems such as HTTPS use much stronger ones.</p>
+  <div class="plain"><span class="who">What you will do in this lab</span>
+    <ol>
+      <li>Watch a message go through Caesar, a keyword alphabet and XOR.</li>
+      <li>Use the simulator: encrypt, decrypt and look at the letter counts.</li>
+      <li>Type, compile and run <code>encrypt.c</code> with all four menu options.</li>
+      <li>Break a Caesar cipher without the key, and see when breaking fails.</li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "When you open a website with a padlock, what does the padlock protect?" Collect answers; return to them in Stage 11.</li>
+    <li>Link to Lecture 16: SMTP and plain HTTP send text as it is. Encryption is added on top (for example TLS, which makes HTTPS).</li>
+  </ul></aside>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-teach six words used in the scene and the program.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Plaintext</b><span>Tap to flip</span></span><span class="b">The <b>readable</b> message before encryption.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Ciphertext</b><span>Tap to flip</span></span><span class="b">The <b>scrambled</b> message after encryption. It should look like nonsense.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Key</b><span>Tap to flip</span></span><span class="b">The <b>secret</b> value that decides how the rule scrambles: a shift, a keyword or a string of bytes.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Symmetric cipher</b><span>Tap to flip</span></span><span class="b">The <b>same key</b> is used to encrypt and to decrypt. All three ciphers today are symmetric.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>XOR</b><span>Tap to flip</span></span><span class="b">Exclusive OR: the result bit is <b>1</b> when the two bits <b>differ</b>, 0 when they are the same.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Cryptanalysis</b><span>Tap to flip</span></span><span class="b">Breaking a cipher <b>without</b> the key, for example by trying all keys or by counting letters.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Stress Kerckhoffs' idea early: the rule (algorithm) is public; only the key is secret. A cipher that is safe only while its rule is hidden is not safe.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: one message through Caesar, keyword substitution and XOR, and how each is attacked.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One message, three locks, three ways in</h2>
+  <p class="dim">The message is SEND TEN SAREES TO DELHI. Scroll slowly.</p>
+  <div class="scrolly" id="en-scrolly">
+    <figure class="sfig" aria-label="The message, the cipher alphabet and the result">
+      <div class="enscene" id="en-scene" aria-live="polite"></div>
+      <div class="wkey" id="en-scene-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="en-scene-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Plaintext</span>
+        <p>This is what travels if Meera does nothing. Every machine on the path can read it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Caesar, k = 3</span>
+        <p>Move every letter <b>3 places</b> along the alphabet: S becomes V, E becomes H, and Z wraps round to C. Spaces stay. The key is the number 3.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>The branch receives <b>VHQG</b> and knows k = 3. What was the word?</p>
+        <div class="gopts"><button data-right="1">SEND</button><button>YKTJ</button><button>TEND</button></div>
+        <div class="gfb">Decrypt by moving each letter 3 places back: V to S, H to E, Q to N, G to D. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Try every key</span>
+        <p>A thief does not know k, but there are only <b>25</b> useful shifts. Try them all; only one gives English. This is a <b>brute-force</b> attack.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Keyword alphabet</span>
+        <p>Better: build a mixed alphabet from a keyword. ZEBRAS first, then the unused letters in order: ZEBRASCDFG... Now A becomes Z, S becomes P, E becomes A.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>A substitution key can be <b>any</b> mixed order of the 26 letters. About how many keys is that?</p>
+        <div class="gopts"><button>26</button><button>26 × 25 = 650</button><button data-right="1">26! ≈ 4 × 10²⁶</button></div>
+        <div class="gfb">26 choices for A, 25 left for B, and so on: 26 × 25 × ... × 1 = 26!. Far too many to try. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">But letters keep their counts</span>
+        <p>Every plain E becomes the same cipher letter, so the most common cipher letter is probably E. Sorted by count, the bars of a long ciphertext have the <b>same shape</b> as English. This is <b>frequency analysis</b>, and it breaks the keyword cipher.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">XOR with a key</span>
+        <p>Now work on <b>bits</b>, not letters. Each byte of the message is XORed with a byte of the key KEY, repeated. S (01010011) XOR K (01001011) = 00011000, hex 18.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">XOR again undoes it</span>
+        <p>XOR the cipher with the <b>same key</b> and the message comes back, because x ⊕ k ⊕ k = x. One function both encrypts and decrypts.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Known plaintext</span>
+        <p>If a thief can guess part of the message (many orders start with SEND), cipher ⊕ guess gives the key bytes K, E, Y, K. A short repeating key falls at once.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Real systems</span>
+        <p>Modern ciphers such as <b>AES</b> mix substitution and bit operations over many rounds, with keys of 128 bits or more. Counting letters and trying keys no longer work. HTTPS uses them.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Stop at both guess cards for a show of hands.</li>
+    <li>On the frequency step, ask: "Why does a bigger key space not make the keyword cipher safe?" Because the attacker never tries keys; they count letters.</li>
+    <li>Board: write the XOR truth table (0⊕0=0, 0⊕1=1, 1⊕0=1, 1⊕1=0) before the XOR steps.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions of encryption, the three ciphers, and the attacks on each.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Three ciphers and how each is broken</h2>
+
+  <div class="defn" id="d-enc" data-term="Encryption" data-short="A rule plus a secret key turn plaintext into ciphertext; decryption reverses it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Encryption and decryption</span><span class="defn-src">Forouzan 5e, ch 31 Cryptography and Network Security; Tanenbaum 4e, ch 8 Network Security</span></div>
+    <p class="defn-body"><b>Encryption</b> turns plaintext P into ciphertext C using an algorithm E and a key K: <span class="math">C = E<sub>K</sub>(P)</span>. <b>Decryption</b> reverses it: <span class="math">P = D<sub>K</sub>(C)</span>. In a <b>symmetric-key</b> cipher both sides use the same secret key. The algorithm is assumed to be public; the safety rests on the key alone (Kerckhoffs' principle).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In a symmetric cipher, how many keys do Meera and the branch need?</p><button class="reveal">Show answer</button><div class="ans"><b>One</b> shared key, which both must keep secret.</div></div>
+      <div class="check"><p class="q">2. Why should the safety not depend on hiding the algorithm?</p><button class="reveal">Show answer</button><div class="ans">Programs get copied and studied; once the rule leaks, a cipher that relied on hiding it is broken for everyone. A key can simply be changed.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-caesar" data-term="Caesar cipher" data-short="Shift every letter k places: C = (P + k) mod 26.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Caesar (shift) cipher</span><span class="defn-src">Forouzan 5e, ch 31; Tanenbaum 4e, ch 8 (substitution ciphers)</span></div>
+    <p class="defn-body">Number the letters A = 0 to Z = 25. Each letter is shifted k places: <span class="math">C = (P + k) mod 26</span>, and decryption is <span class="math">P = (C − k) mod 26</span>, which is the same as a shift of 26 − k. The key k is a number from 1 to 25.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Encrypt Y with k = 3.</p><button class="reveal">Show answer</button><div class="ans">(24 + 3) mod 26 = 1, which is <b>B</b>.</div></div>
+      <div class="check"><p class="q">2. How many tries does a brute-force attack need at most?</p><button class="reveal">Show answer</button><div class="ans"><b>25</b> (k = 0 or 26 changes nothing).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-sub" data-term="Monoalphabetic substitution" data-short="Each letter is swapped for a fixed letter of a mixed key alphabet.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Monoalphabetic substitution</span><span class="defn-src">Forouzan 5e, ch 31; Tanenbaum 4e, ch 8</span></div>
+    <p class="defn-body">The key is a mixed order of the 26 letters. Each plaintext letter is replaced by the letter in the same place of the key alphabet. A keyword makes it easy to remember: write the keyword without repeats, then the rest of the alphabet. There are <span class="math">26! ≈ 4.03 × 10²⁶</span> possible keys, but the mapping is <b>fixed</b>, so letter frequencies survive.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write the key alphabet for the keyword ZEBRAS.</p><button class="reveal">Show answer</button><div class="ans"><code>ZEBRASCDFGHIJKLMNOPQTUVWXY</code></div></div>
+      <div class="check"><p class="q">2. Is a Caesar cipher a substitution cipher?</p><button class="reveal">Show answer</button><div class="ans">Yes: a special case where the key alphabet is the normal one, shifted by k.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-xor" data-term="XOR cipher" data-short="C = P ⊕ K bit by bit; P = C ⊕ K.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">XOR cipher</span><span class="defn-src">Forouzan 5e, ch 31 (XOR cipher, one-time pad)</span></div>
+    <p class="defn-body">Each byte of the message is XORed with a byte of the key; the key repeats when it is shorter: <span class="math">C<sub>i</sub> = P<sub>i</sub> ⊕ K<sub>i mod L</sub></span>. Because <span class="math">K ⊕ K = 0</span>, XORing again with the same key gives P back. If the key is truly random, as long as the message and never reused, this is the <b>one-time pad</b>, which cannot be broken. A short repeating key is weak.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is 1011 ⊕ 0110?</p><button class="reveal">Show answer</button><div class="ans"><b>1101</b>.</div></div>
+      <div class="check"><p class="q">2. You know one plaintext byte and its cipher byte. What do you learn?</p><button class="reveal">Show answer</button><div class="ans">The key byte: <span class="math">K = C ⊕ P</span>.</div></div>
+    </div>
+  </div>
+
+  <h3>The ciphers side by side</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Cipher</th><th>Key</th><th>Number of keys</th><th>Main attack</th></tr></thead>
+    <tbody>
+      <tr><td>Caesar</td><td>shift k</td><td>25</td><td>Try all keys (brute force)</td></tr>
+      <tr><td>Keyword substitution</td><td>mixed alphabet</td><td>26! ≈ 4 × 10²⁶</td><td>Frequency analysis</td></tr>
+      <tr><td>XOR, short key</td><td>L bytes</td><td>256<sup>L</sup></td><td>Known plaintext; repeats every L bytes</td></tr>
+      <tr><td>One-time pad</td><td>random, as long as the message</td><td>256<sup>n</sup></td><td>None if used once</td></tr>
+      <tr><td>AES-128</td><td>128 bits</td><td>2¹²⁸ ≈ 3.4 × 10³⁸</td><td>No practical attack known</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Frequency analysis in one paragraph</h3>
+  <p>In ordinary English text E is about 12.7% of all letters, T about 9.1%, A about 8.2%, while Q, J, X and Z are each below 0.2%. A substitution cipher only renames letters, so in a long ciphertext the most common letter is very likely E. The <b>chi-square</b> score <span class="math">χ² = Σ (observed − expected)² / expected</span> measures how far a text's counts are from English: the lower, the more English. The C program uses it to pick the best of the 25 Caesar shifts.</p>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Wrap round: X, Y, Z shifted by 3 become A, B, C, not symbols. That is why the formula has mod 26.</li>
+    <li>Decrypting Caesar with k is a shift of <b>26 − k</b>, not of −k typed into a program that only accepts 1 to 25.</li>
+    <li>A huge number of keys does not make a cipher strong. The keyword cipher has 26! keys and is still broken by counting.</li>
+    <li>XOR output is bytes, not letters. Show it in hex; some bytes are not printable.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Connect to Lecture 16: SMTP sends mail as plain text; TLS (HTTPS, SMTPS) encrypts it with ciphers like AES. These classic ciphers show the two ideas inside AES: substitution and mixing bits.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Encrypt, decrypt and attack with each cipher; frequency view updates live.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The cipher workbench</h2>
+
+  <div class="plain guess" id="g-en"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>You encrypt "Send silk" with a Caesar shift of 7 and ask the breaker to find the shift by counting letters. Will it find 7?</p>
+    <div class="gopts"><button>Yes, always</button><button data-right="1">No, the text is too short</button><button>No, counting never works on Caesar</button></div>
+    <div class="gfb">With only 8 letters the counts are too noisy; the breaker picks shift 17. Try it below, then add more words until it finds 7.</div>
+  </div>
+
+  <div class="lab" id="lab-en">
+    <div class="lab-title"><span class="pill">Simulate</span> Encrypt, decrypt, break</div>
+    <p class="lab-sub">Pick a cipher, type a message and a key. Switch to Decrypt to turn the output back. The bars below compare the ciphertext's letters with normal English.</p>
+    <div class="field"><label>Cipher</label><div class="seg" id="en-mode"><button data-v="caesar">Caesar</button><button data-v="sub">Keyword substitution</button><button data-v="xor">XOR</button></div></div>
+    <div class="field" style="margin-top:10px"><label>Direction</label><div class="seg" id="en-dir"><button data-v="enc">Encrypt</button><button data-v="dec">Decrypt</button></div></div>
+    <div class="field" style="margin-top:10px"><label for="en-text" id="en-in-label">Message (plaintext)</label><input type="text" id="en-text" value="Send ten sarees to Delhi" autocomplete="off" spellcheck="false"></div>
+    <div class="field kfield" data-m="caesar" style="margin-top:10px"><label for="en-k">Shift k: <b id="en-kv">3</b></label><input type="range" id="en-k" min="1" max="25" value="3"></div>
+    <div class="field kfield" data-m="sub" style="margin-top:10px"><label for="en-kw">Keyword</label><input type="text" id="en-kw" value="ZEBRAS" autocomplete="off" spellcheck="false"></div>
+    <div class="field kfield" data-m="xor" style="margin-top:10px"><label for="en-xk">Key</label><input type="text" id="en-xk" value="KEY" autocomplete="off" spellcheck="false"></div>
+    <div class="msg bad" id="en-err" style="display:none" aria-live="polite"></div>
+    <dl class="readout enro" aria-live="polite"><div><dt>Output</dt><dd id="en-out"></dd></div></dl>
+    <div id="en-extra"></div>
+    <h3>Frequency analysis of the ciphertext</h3>
+    <div id="en-fa"></div>
+    <div class="wkey" id="en-fa-key"></div>
+    <div id="en-break" aria-live="polite"></div>
+    <p class="dim" style="font-size:.85rem">In C, the same run is: <code>./encrypt</code> then type <code id="en-cmd"></code> (menu choice, message, key).</p>
+    <div class="insight" id="en-insight" aria-live="polite"></div>
+  </div>
+  <div class="plain"><span class="who">Try these</span>
+    <ol>
+      <li>Caesar, Encrypt "Send silk" with k = 7. Does the breaker find 7? Add "to Delhi by Monday" and look again.</li>
+      <li>Keyword substitution with the keyword ZEBRAS: which letters map to themselves? Now try the keyword ABC.</li>
+      <li>XOR "SEND 10" with the key KEY, then switch to Decrypt. Change one letter of the key while decrypting. What happens?</li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Answers: (1) no for "Send silk" (it picks 17); with the longer sentence it finds 7; (2) none map to themselves with ZEBRAS, but with ABC the key alphabet is the plain alphabet, so every letter maps to itself: the worst possible key; (3) every byte where that key letter is used comes out wrong, the rest stay right.</li>
+    <li>Pairs: one student encrypts a sentence of 15 words with a secret keyword, the other breaks it on paper using the bars.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Cipher numericals: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Encrypt MEERA with a Caesar shift of k = 4, then decrypt it.</h3>
+    <ol>
+      <li>Numbers: M = 12, E = 4, E = 4, R = 17, A = 0.</li>
+      <li>Add 4, mod 26: 16, 8, 8, 21, 4.</li>
+      <li>Letters: Q, I, I, V, E. Ciphertext <b>QIIVE</b>.</li>
+      <li>Decrypt: shift by 26 − 4 = 22 (or subtract 4): Q to M, I to E, V to R, E to A. Back to <b>MEERA</b>.</li>
+      <li>Notice the two E's became the same letter I: the pattern of repeated letters survives.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Keyword ZEBRAS. Plain alphabet ABCDEFGHIJKLMNOPQRSTUVWXYZ, key alphabet ZEBRASCDFGHIJKLMNOPQTUVWXY.</h3>
+    <ol>
+      <li>SEND: S is the 19th letter, the 19th key letter is P. E gives A, N gives K, D gives R. Ciphertext <b>PAKR</b>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Encrypt SILK.
+        <div class="ans-in" data-ans="pfih" data-why="S to P, I to F, L to I, K to H."><input aria-label="Ciphertext of SILK" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Decrypt QZWF (find each letter in the key alphabet, read the plain letter above it).
+        <div class="ans-in" data-ans="taxi" data-why="Q is under T, Z under A, W under X, F under I."><input aria-label="Plaintext of QZWF" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-e2">Show a hint</button><div class="hint" id="h-e2">Z is the 1st key letter, so Z decrypts to A.</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>XOR and Caesar on paper.</h3>
+    <ol>
+      <li class="yours"><span class="tag">XOR</span><br>A = 0x41 = 01000001 and K = 0x4B = 01001011. What is A ⊕ K in hex?
+        <div class="ans-in" data-ans="0a|0x0a|a|00001010" data-why="01000001 ⊕ 01001011 = 00001010 = 0x0A."><input aria-label="A XOR K in hex" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Known plaintext</span><br>A cipher byte is 0x18 and you know its plaintext is S (0x53). Which key character was used?
+        <div class="ans-in" data-ans="k|0x4b|4b" data-why="0x18 ⊕ 0x53 = 0x4B, which is K."><input aria-label="Key character" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Caesar</span><br>Decrypt WHQ, made with k = 3.
+        <div class="ans-in" data-ans="ten" data-why="W to T, H to E, Q to N."><input aria-label="Plaintext of WHQ" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Example 3's second item is the known-plaintext attack in one line. Ask: "How many bytes must you know to recover a 3-byte key?" (Three, at different positions mod 3.)</li>
+  </ul></aside>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-prog" data-label="The program" data-goal="Algorithm, full C source, compile and run with the real output for all four options.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">The program</span></div>
+  <h2>encrypt.c</h2>
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Show the menu and read the choice (1 to 4).</li>
+    <li><b>Caesar:</b> read the message and k. For each letter, <code>'A' + (c − 'A' + k) % 26</code> (same for lower case); other characters stay. Decrypt with 26 − k.</li>
+    <li><b>Substitution:</b> read the message and the keyword. Build the key alphabet (keyword letters without repeats, then the unused letters). Replace each letter by the key letter at the same position; decrypt by looking the letter up in the key alphabet.</li>
+    <li><b>XOR:</b> read the message and the key. <code>out[i] = text[i] ^ key[i % keylen]</code>; print each byte in hex. XOR again to decrypt. Print cipher ⊕ plain to show that it gives the key.</li>
+    <li><b>Break Caesar:</b> for k = 1 to 25, decrypt with k and compute the chi-square score against English frequencies. The smallest score is the best guess.</li>
+    <li>For options 1 and 2, print the three most common ciphertext letters (the first step of frequency analysis).</li>
+  </ol>
+
+  <div class="codehead"><span>encrypt.c · compile: <code>gcc -Wall -Wextra -std=c99 encrypt.c -o encrypt</code></span><span><a href="encrypt.c" download>Download</a> <button class="btn alt copy" type="button" data-copy="code-en">Copy</button></span></div>
+  <pre class="code scroll" id="code-en">/*
+ * DCN Practical 3.10 : String encryption and decryption
+ * -----------------------------------------------------
+ * 1. Caesar cipher       : every letter moves k places along the alphabet.
+ * 2. Substitution cipher : a keyword builds a mixed "key alphabet"
+ *                          (keyword letters first, repeats removed, then the
+ *                          rest of the alphabet); each letter is swapped for
+ *                          the letter in the same place of the key alphabet.
+ * 3. XOR with a key      : every byte is XORed with a byte of the key; the
+ *                          key repeats. XOR again with the same key to decrypt.
+ * 4. Break a Caesar cipher by trying all 25 shifts and scoring each result
+ *    against normal English letter frequencies (chi-square: lower = more
+ *    like English).
+ * Letters keep their case; spaces, digits and punctuation are not changed
+ * by options 1, 2 and 4.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 encrypt.c -o encrypt
+ * Run     : ./encrypt
+ */
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+#include &lt;ctype.h&gt;
+
+#define MAXT 256
+
+/* English letter frequencies in percent, A to Z */
+static const double EN[26] = {
+    8.167, 1.492, 2.782, 4.253, 12.702, 2.228, 2.015, 6.094, 6.966, 0.153,
+    0.772, 4.025, 2.406, 6.749, 7.507, 1.929, 0.095, 5.987, 6.327, 9.056,
+    2.758, 0.978, 2.360, 0.150, 1.974, 0.074};
+
+static void readLine(const char *prompt, char *buf)
+{
+    size_t n;
+    printf("%s", prompt);
+    if (!fgets(buf, MAXT, stdin)) buf[0] = '\0';
+    n = strlen(buf);
+    if (n &amp;&amp; buf[n - 1] == '\n') buf[n - 1] = '\0';
+}
+
+static void caesar(const char *in, char *out, int k)
+{
+    int i;
+    k = ((k % 26) + 26) % 26;
+    for (i = 0; in[i]; i++) {
+        char c = in[i];
+        if (isupper((unsigned char)c)) out[i] = (char)('A' + (c - 'A' + k) % 26);
+        else if (islower((unsigned char)c)) out[i] = (char)('a' + (c - 'a' + k) % 26);
+        else out[i] = c;
+    }
+    out[i] = '\0';
+}
+
+/* key alphabet from a keyword: returns 0 if the keyword has no letters */
+static int keyAlphabet(const char *word, char *key)
+{
+    int used[26] = {0}, n = 0, i;
+    for (i = 0; word[i]; i++) {
+        if (isalpha((unsigned char)word[i])) {
+            int c = toupper((unsigned char)word[i]) - 'A';
+            if (!used[c]) { used[c] = 1; key[n++] = (char)('A' + c); }
+        }
+    }
+    if (n == 0) return 0;
+    for (i = 0; i &lt; 26; i++) if (!used[i]) key[n++] = (char)('A' + i);
+    key[26] = '\0';
+    return 1;
+}
+
+static void substitute(const char *in, char *out, const char *from, const char *to)
+{
+    int i;
+    for (i = 0; in[i]; i++) {
+        char c = in[i];
+        if (isalpha((unsigned char)c)) {
+            char u = to[strchr(from, toupper((unsigned char)c)) - from];
+            out[i] = isupper((unsigned char)c) ? u : (char)tolower((unsigned char)u);
+        } else out[i] = c;
+    }
+    out[i] = '\0';
+}
+
+static void topLetters(const char *s)
+{
+    int cnt[26] = {0}, i, j, shown = 0, total = 0;
+    for (i = 0; s[i]; i++)
+        if (isalpha((unsigned char)s[i])) { cnt[toupper((unsigned char)s[i]) - 'A']++; total++; }
+    printf("Most common letters in the ciphertext (%d letters):", total);
+    for (j = 0; j &lt; 3; j++) {                 /* top 3, ties by letter */
+        int best = -1;
+        for (i = 0; i &lt; 26; i++)
+            if (cnt[i] &gt; 0 &amp;&amp; (best &lt; 0 || cnt[i] &gt; cnt[best])) best = i;
+        if (best &lt; 0) break;
+        printf(" %c(%d)", 'A' + best, cnt[best]);
+        cnt[best] = -1;
+        shown++;
+    }
+    if (!shown) printf(" none");
+    printf("\n");
+}
+
+static double chiSquare(const char *s)
+{
+    int cnt[26] = {0}, total = 0, i;
+    double chi = 0.0;
+    for (i = 0; s[i]; i++)
+        if (isalpha((unsigned char)s[i])) { cnt[toupper((unsigned char)s[i]) - 'A']++; total++; }
+    if (total == 0) return 0.0;
+    for (i = 0; i &lt; 26; i++) {
+        double e = EN[i] / 100.0 * total;
+        chi += (cnt[i] - e) * (cnt[i] - e) / e;
+    }
+    return chi;
+}
+
+int main(void)
+{
+    char text[MAXT], keyText[MAXT], out[MAXT], back[MAXT], key[27];
+    const char *plainAlpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    int choice, k, i, ch;
+
+    printf("1. Caesar cipher\n2. Substitution cipher (keyword alphabet)\n");
+    printf("3. XOR with a key\n4. Break a Caesar cipher\nChoice: ");
+    if (scanf("%d", &amp;choice) != 1 || choice &lt; 1 || choice &gt; 4) { printf("Bad choice\n"); return 1; }
+    while ((ch = getchar()) != '\n' &amp;&amp; ch != EOF) { }
+
+    if (choice == 1) {
+        readLine("Message: ", text);
+        printf("Shift k (1 to 25): ");
+        if (scanf("%d", &amp;k) != 1 || k &lt; 1 || k &gt; 25) { printf("Bad shift\n"); return 1; }
+        caesar(text, out, k);
+        caesar(out, back, 26 - k);
+        printf("\nPlaintext : %s\nCiphertext: %s\nDecrypted : %s\n", text, out, back);
+        topLetters(out);
+    } else if (choice == 2) {
+        readLine("Message: ", text);
+        readLine("Keyword: ", keyText);
+        if (!keyAlphabet(keyText, key)) { printf("The keyword needs at least one letter\n"); return 1; }
+        substitute(text, out, plainAlpha, key);
+        substitute(out, back, key, plainAlpha);
+        printf("\nPlain alphabet : %s\nCipher alphabet: %s\n", plainAlpha, key);
+        printf("Plaintext : %s\nCiphertext: %s\nDecrypted : %s\n", text, out, back);
+        topLetters(out);
+    } else if (choice == 3) {
+        size_t n, kl;
+        readLine("Message: ", text);
+        readLine("Key: ", keyText);
+        n = strlen(text);
+        kl = strlen(keyText);
+        if (kl == 0) { printf("The key cannot be empty\n"); return 1; }
+        printf("\nPlaintext      : %s\nCiphertext hex :", text);
+        for (i = 0; i &lt; (int)n; i++) {
+            out[i] = (char)(text[i] ^ keyText[i % kl]);
+            printf(" %02X", (unsigned char)out[i]);
+        }
+        for (i = 0; i &lt; (int)n; i++) back[i] = (char)(out[i] ^ keyText[i % kl]);
+        back[n] = '\0';
+        printf("\nDecrypted      : %s\n", back);
+        printf("Cipher XOR plain gives the key back:");
+        for (i = 0; i &lt; (int)n &amp;&amp; i &lt; 12; i++) printf(" %c", (char)(out[i] ^ text[i]));
+        printf("\n");
+    } else {
+        int best = 1;
+        double bestChi = 0.0;
+        readLine("Ciphertext: ", text);
+        printf("\nShift  Chi-square  Decryption\n");
+        for (k = 1; k &lt;= 25; k++) {
+            double c;
+            caesar(text, out, 26 - k);
+            c = chiSquare(out);
+            printf("%5d  %10.1f  %s\n", k, c, out);
+            if (k == 1 || c &lt; bestChi) { bestChi = c; best = k; }
+        }
+        caesar(text, out, 26 - best);
+        printf("Best guess: shift %d gives \"%s\"\n", best, out);
+    }
+    return 0;
+}
+</pre>
+  <div class="plain"><span class="who">Compile and run</span>
+    <p><code>gcc encrypt.c -o encrypt</code> then <code>./encrypt</code>. The message is read with <code>fgets</code>, so it may contain spaces. <code>(unsigned char)</code> casts keep <code>isupper</code> and friends safe for any byte.</p>
+  </div>
+
+  <h3>Output 1 (actual run): Caesar, k = 3</h3>
+  <pre class="code out">1. Caesar cipher
+2. Substitution cipher (keyword alphabet)
+3. XOR with a key
+4. Break a Caesar cipher
+Choice: 1
+Message: Send ten sarees to Delhi
+Shift k (1 to 25): 3
+
+Plaintext : Send ten sarees to Delhi
+Ciphertext: Vhqg whq vduhhv wr Ghokl
+Decrypted : Send ten sarees to Delhi
+Most common letters in the ciphertext (20 letters): H(5) V(3) G(2)
+</pre>
+  <h3>Output 2 (actual run): keyword substitution with ZEBRAS</h3>
+  <pre class="code out">1. Caesar cipher
+2. Substitution cipher (keyword alphabet)
+3. XOR with a key
+4. Break a Caesar cipher
+Choice: 2
+Message: Send ten sarees to Delhi
+Keyword: ZEBRAS
+
+Plain alphabet : ABCDEFGHIJKLMNOPQRSTUVWXYZ
+Cipher alphabet: ZEBRASCDFGHIJKLMNOPQTUVWXY
+Plaintext : Send ten sarees to Delhi
+Ciphertext: Pakr qak pzoaap ql Raidf
+Decrypted : Send ten sarees to Delhi
+Most common letters in the ciphertext (20 letters): A(5) P(3) K(2)
+</pre>
+  <h3>Output 3 (actual run): XOR with the key KEY</h3>
+  <pre class="code out">1. Caesar cipher
+2. Substitution cipher (keyword alphabet)
+3. XOR with a key
+4. Break a Caesar cipher
+Choice: 3
+Message: SEND 10
+Key: KEY
+
+Plaintext      : SEND 10
+Ciphertext hex : 18 00 17 0F 65 68 7B
+Decrypted      : SEND 10
+Cipher XOR plain gives the key back: K E Y K E Y K
+</pre>
+  <h3>Output 4 (actual run): breaking the ciphertext of Output 1</h3>
+  <pre class="code out">1. Caesar cipher
+2. Substitution cipher (keyword alphabet)
+3. XOR with a key
+4. Break a Caesar cipher
+Choice: 4
+Ciphertext: Vhqg whq vduhhv wr Ghokl
+
+Shift  Chi-square  Decryption
+    1       193.0  Ugpf vgp uctggu vq Fgnjk
+    2        94.8  Tfoe ufo tbsfft up Efmij
+    3        11.7  Send ten sarees to Delhi
+    4       166.3  Rdmc sdm rzqddr sn Cdkgh
+    5       564.9  Qclb rcl qypccq rm Bcjfg
+    6       364.6  Pbka qbk pxobbp ql Abief
+    7       424.4  Oajz paj ownaao pk Zahde
+    8      1736.8  Nziy ozi nvmzzn oj Yzgcd
+    9       212.8  Myhx nyh mulyym ni Xyfbc
+   10       863.4  Lxgw mxg ltkxxl mh Wxeab
+   11       231.0  Kwfv lwf ksjwwk lg Vwdza
+   12       512.4  Jveu kve jrivvj kf Uvcyz
+   13       262.5  Iudt jud iqhuui je Tubxy
+   14        56.7  Htcs itc hpgtth id Stawx
+   15       121.6  Gsbr hsb gofssg hc Rszvw
+   16       257.9  Fraq gra fnerrf gb Qryuv
+   17      1628.5  Eqzp fqz emdqqe fa Pqxtu
+   18       143.8  Dpyo epy dlcppd ez Opwst
+   19       172.9  Coxn dox ckbooc dy Novrs
+   20       174.6  Bnwm cnw bjannb cx Mnuqr
+   21       202.5  Amvl bmv aizmma bw Lmtpq
+   22       667.3  Zluk alu zhyllz av Klsop
+   23       607.8  Yktj zkt ygxkky zu Jkrno
+   24      1173.5  Xjsi yjs xfwjjx yt Ijqmn
+   25       169.2  Wirh xir weviiw xs Hiplm
+Best guess: shift 3 gives "Send ten sarees to Delhi"
+</pre>
+  <h3>Output 5 (actual run): a text too short to break</h3>
+  <p>"Send silk" encrypted with k = 7 gives "Zluk zpsr". With only 8 letters the counts are not English-like enough, and the breaker picks the wrong shift.</p>
+  <pre class="code out">1. Caesar cipher
+2. Substitution cipher (keyword alphabet)
+3. XOR with a key
+4. Break a Caesar cipher
+Choice: 4
+Ciphertext: Zluk zpsr
+
+Shift  Chi-square  Decryption
+    1       251.9  Yktj yorq
+    2       550.7  Xjsi xnqp
+    3        32.5  Wirh wmpo
+    4       189.6  Vhqg vlon
+    5        51.7  Ugpf uknm
+    6        95.8  Tfoe tjml
+    7        26.8  Send silk
+    8       112.9  Rdmc rhkj
+    9       624.0  Qclb qgji
+   10        53.5  Pbka pfih
+   11       260.0  Oajz oehg
+   12       191.2  Nziy ndgf
+   13       115.6  Myhx mcfe
+   14       111.6  Lxgw lbed
+   15        89.4  Kwfv kadc
+   16       518.9  Jveu jzcb
+   17        24.3  Iudt iyba
+   18       261.8  Htcs hxaz
+   19       209.8  Gsbr gwzy
+   20       252.1  Fraq fvyx
+   21       396.1  Eqzp euxw
+   22        37.7  Dpyo dtwv
+   23       116.1  Coxn csvu
+   24        45.9  Bnwm brut
+   25       154.1  Amvl aqts
+Best guess: shift 17 gives "Iudt iyba"
+</pre>
+  <aside class="tnote"><span class="who">Talking points · 30 min</span><ul>
+    <li>Students run options 1 to 4 with their own name or sentence and paste the outputs.</li>
+    <li>In Output 4, ask them to find shift 3 in the table and see that its score is far lower than the others.</li>
+    <li>Ask why the program reads the choice with <code>scanf</code> and then throws away the rest of the line (the newline would otherwise be read as an empty message).</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-expect" data-label="Expected output" data-goal="Checks a correct output must pass.">
+  <div class="part-head"><span class="part-num">Stage 8 · 5 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to check your output</h2>
+  <ol>
+    <li><b>Decrypted equals plaintext</b> in options 1, 2 and 3, character for character, spaces and case included.</li>
+    <li><b>Caesar of "Send ten sarees to Delhi" with k = 3</b> is "Vhqg whq vduhhv wr Ghokl".</li>
+    <li><b>Key alphabet for ZEBRAS</b> is ZEBRASCDFGHIJKLMNOPQTUVWXY: 26 letters, none repeated.</li>
+    <li><b>XOR of "SEND 10" with KEY</b> is 18 00 17 0F 65 68 7B, and cipher ⊕ plain prints K E Y K E Y K.</li>
+    <li><b>The breaker</b> finds shift 3 for Output 1's ciphertext. For a very short text it may fail; that is expected.</li>
+  </ol>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Common bugs: forgetting <code>% 26</code> (letters turn into symbols), using <code>strlen</code> on XOR output (a 0x00 byte ends the string early: see the 00 in Output 3), and losing the case of letters.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud first, then reveal.</p>
+  <div class="qlist">
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q1</span></div><div class="qq">What are plaintext, ciphertext and key?</div><button class="reveal">Show answer</button><div class="ans">Plaintext is the readable message, ciphertext is the scrambled result, and the key is the secret value that decides how the algorithm scrambles it.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q2</span></div><div class="qq">What is a symmetric-key cipher? Are the ciphers in this practical symmetric?</div><button class="reveal">Show answer</button><div class="ans">One where the <b>same key</b> encrypts and decrypts. Yes: Caesar, keyword substitution and XOR are all symmetric.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q3</span></div><div class="qq">Write the Caesar encryption and decryption formulas.</div><button class="reveal">Show answer</button><div class="ans">C = (P + k) mod 26 and P = (C − k) mod 26, with A = 0 to Z = 25. Decryption is the same as a shift of 26 − k.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q4</span></div><div class="qq">Why is the Caesar cipher easy to break?</div><button class="reveal">Show answer</button><div class="ans">It has only <b>25</b> useful keys, so an attacker tries all of them (brute force) and keeps the one that gives readable text.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q5</span></div><div class="qq">How is the key alphabet made from a keyword?</div><button class="reveal">Show answer</button><div class="ans">Write the keyword's letters in order without repeats, then the remaining letters of the alphabet in order. ZEBRAS gives ZEBRASCDFGHIJKLMNOPQTUVWXY.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q6</span></div><div class="qq">A substitution cipher has 26! keys. Why is it still weak?</div><button class="reveal">Show answer</button><div class="ans">Each plain letter always becomes the same cipher letter, so letter frequencies survive. <b>Frequency analysis</b> (E, T, A are most common in English) breaks it without trying keys.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q7</span></div><div class="qq">What is frequency analysis?</div><button class="reveal">Show answer</button><div class="ans">Counting how often each letter appears in the ciphertext and matching the counts with the known frequencies of the language, for example the most common cipher letter is probably E.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q8</span></div><div class="qq">Why does XOR with the same key decrypt?</div><button class="reveal">Show answer</button><div class="ans">Because K ⊕ K = 0 and P ⊕ 0 = P, so (P ⊕ K) ⊕ K = P.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q9</span></div><div class="qq">What is a known-plaintext attack on the XOR cipher?</div><button class="reveal">Show answer</button><div class="ans">If the attacker knows or guesses some plaintext bytes, cipher ⊕ plain gives the key bytes directly. With a short repeating key, a few known bytes reveal the whole key.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q10</span></div><div class="qq">What is a one-time pad?</div><button class="reveal">Show answer</button><div class="ans">An XOR cipher whose key is truly random, as long as the message and used only once. It cannot be broken, but sharing such long keys is hard.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q11</span></div><div class="qq">How does your program choose the best Caesar shift?</div><button class="reveal">Show answer</button><div class="ans">It decrypts with every shift from 1 to 25 and computes the <b>chi-square</b> distance between the letter counts and English frequencies; the shift with the smallest score wins.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q12</span></div><div class="qq">Which cipher protects a web page or an email today?</div><button class="reveal">Show answer</button><div class="ans">TLS (as in HTTPS) agrees a fresh key and encrypts the data with a modern symmetric cipher such as <b>AES</b>, with keys of 128 bits or more.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Pick two questions per student while checking record books.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp record" id="s-record" data-label="Record book" data-goal="Write-up template for the record book.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>What to write in your record book</h2>
+  <div class="box">
+    <h3>Practical 3.10 · String encryption and decryption</h3>
+    <p><b>Aim.</b> To encrypt and decrypt a string using the Caesar, keyword substitution and XOR ciphers in C, and to break a Caesar cipher by frequency analysis.</p>
+    <p><b>Software.</b> GCC C compiler on Linux or Windows (or any online C compiler).</p>
+    <p><b>Theory.</b> Define plaintext, ciphertext, key and symmetric cipher. Write C = (P + k) mod 26, the key alphabet rule, and C = P ⊕ K. Explain brute force and frequency analysis in two lines each.</p>
+    <p><b>Algorithm.</b> Copy the six steps from Stage 7.</p>
+    <p><b>Program.</b> Paste or write <code>encrypt.c</code>.</p>
+    <p><b>Output.</b> One run of each option with your own sentence, plus Output 5.</p>
+    <p><b>Result.</b> A table: cipher, key, ciphertext, decrypted text, how it can be broken.</p>
+    <p><b>Conclusion.</b> All three ciphers encrypt and decrypt correctly with the same key, but Caesar falls to trying 25 keys, keyword substitution to letter counting, and a short XOR key to a known-plaintext guess; real networks therefore use ciphers such as AES.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Sign the record only if every "Decrypted" line matches its plaintext.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to theory and the next practicals.">
+  <div class="part-head"><span class="part-num">Stage 11</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <p>The padlock in your browser means HTTPS: HTTP (Lecture 16) carried inside TLS, which agrees a fresh AES key for each visit. The ideas are the ones you built today, made strong.</p>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-16.html"><span class="tag">Theory</span><b>Lecture 16 · Email and the web</b><span>SMTP, HTTP and FTP: the plain-text protocols that encryption protects.</span></a>
+    <a href="../p09-shortest-path/index.html"><span class="tag">Previous practical</span><b>3.9 Shortest path routing</b><span>The cheapest road for every packet.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Units 3 and 4.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan, <i>Data Communications and Networking</i> 5e, ch 31 Cryptography and Network Security; Tanenbaum, <i>Computer Networks</i> 4e, ch 8 Network Security (substitution ciphers, one-time pads, AES).</p>
+</section>
+
+</main>
+</div>
+<footer class="foot wrap">Data Communication and Networking · PG-C-DSC-422 · Practical 3.10. Every number on this page is recomputed by <code>tools/verify/dcn-p3-06-10.py</code>; the simulator is checked against <code>encrypt.c</code> on many strings.</footer>
+</body>
+</html>

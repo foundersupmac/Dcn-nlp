@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L8 · Catching and fixing errors; data link protocols · DCN</title>
+<meta name="description" content="DCN Unit 1, Lecture 8: single-bit and burst errors, block coding and Hamming distance, parity, two-dimensional parity, CRC, checksum and the Hamming code; then the data link protocols: simplest, Stop-and-Wait, Go-Back-N, Selective Repeat, piggybacking, HDLC and PPP.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.lab .row{margin-bottom:6px}
+.field output{font-family:var(--mono)}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.readout dd small{font-size:.7rem;color:var(--muted);font-family:var(--mono)}
+.n-tiny{font-family:var(--mono);font-size:8px;fill:var(--muted)}
+.sig{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.axis{stroke:var(--rule-hard);stroke-width:1}
+.thr{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}
+.seg+.seg{margin-left:6px}
+.bits .bit.ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.bits .bit.bad{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.bits .bit.p{background:var(--def-soft);border-color:var(--def);color:var(--def)}
+.bitlbl{font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:10px 0 4px}
+.ctable td,.ctable th{text-align:center}
+
+.labsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.modef[hidden],.field[hidden]{display:none}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bits .bit.sm{width:24px;height:32px;font-size:.88rem}
+.bits .bit.gap{margin-left:8px}
+.chk{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;margin-top:10px}
+.chk .nm{font-weight:600}
+.chk .st{font-family:var(--mono);font-size:.82rem;padding:3px 9px;border-radius:8px;text-align:center}
+.chk .st.ok{background:var(--ok-soft);color:var(--ok)}
+.chk .st.bad{background:var(--bad-soft);color:var(--bad)}
+.chk .st.idle{background:var(--panel-2);color:var(--muted)}
+.chk small{grid-column:1/-1;color:var(--muted);font-family:var(--mono);font-size:.72rem;margin-top:-2px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-08.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 1 / <b>Lecture 8</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 1 · Lecture 8 of 16</div>
+  <h1>Catching and fixing errors; data link protocols</h1>
+  <p class="lede">Noise flips bits. We add a few extra bits so the receiver can notice, and sometimes repair, the damage. Then we build the protocols that resend what was lost, and finish Unit 1 with the two framing protocols every exam asks about: HDLC and PPP.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Error detection and correction; data link layer protocols</dd></div><div><dt>Time</dt><dd>About 61 minutes, 13 stages</dd></div><div><dt>Read with</dt><dd>Forouzan 5e ch 10 Error Detection and Correction, ch 11 Data Link Control, ch 23 (Go-Back-N, Selective Repeat); Tanenbaum 4e ch 3</dd></div><div><dt>You will be able to</dt><dd>Compute parity, CRC, checksum and Hamming codes by hand, find dmin, and trace Stop-and-Wait, Go-Back-N and Selective Repeat</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-err">Errors and codes</a></li><li><a href="#s-elab">Error lab</a></li><li><a href="#s-crc">CRC, checksum, Hamming</a></li><li><a href="#s-ham">Hamming lab</a></li><li><a href="#s-arq">Protocols</a></li><li><a href="#s-alab">ARQ lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: three flipped bits turn a bill of 1,250 rupees into 9,250.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>A bill for ₹1,250 arrives as ₹9,250</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>8</span>
+    <span class="who">The printer that could not count</span>
+    <p>Meera's billing PC sends ₹1,250 to the printer as 16 bits. A motor starts next to the cable, and the customer's bill comes out as <b>₹9,250</b>. Three bits flipped on the way, and nothing noticed.</p><p>The fix has two parts. First, add a few <b>check bits</b> so that the printer can tell a damaged frame from a good one, and maybe repair it. Second, agree on a <b>protocol</b>: the printer says which frames arrived, and the PC resends the rest.</p>
+    <p class="ask">How few extra bits can catch most errors, and how does the sender know what to resend?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Write 1250 and 9250 in binary on the board and circle the three bits that differ. This is the error the whole lecture is about.</li><li>Ask: would you rather the printer notice and ask again, or fix it itself? That is detection against correction.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 8 completes the data link layer and Unit 1.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Meera's shop grows a little in every lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Three billing PCs share one printer, then a second shop opens" data-topic="Uses of networks; LAN, MAN, WAN; topologies" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Why connect?</span></button>
+      <button class="unode" data-n="2" data-story="A Gujarati order reaches a Hindi-reading supplier through layers" data-topic="Protocol hierarchies, design issues, services" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Agreeing on rules</span></button>
+      <button class="unode" data-n="3" data-story="An email order goes down seven floors and up seven more" data-topic="OSI model, TCP/IP model, comparison" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">OSI or TCP/IP</span></button>
+      <button class="unode" data-n="4" data-story="A phone call and a WhatsApp photo share one wire" data-topic="Data and signals, analog and digital signals" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Signals</span></button>
+      <button class="unode" data-n="5" data-story="Bills from the far counter arrive garbled" data-topic="Impairment, Nyquist, Shannon, performance" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Limits</span></button>
+      <button class="unode" data-n="6" data-story="One ISP cable for every floor on sale day" data-topic="Multiplexing, spread spectrum, guided media" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Sharing</span></button>
+      <button class="unode" data-n="7" data-story="A phone call, a courier, and a fixed courier route" data-topic="Switching; data link layer, framing, DLC services" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Switching and frames</span></button>
+      <button class="unode here" data-n="8" data-story="A bill for 1,250 rupees arrives as 9,250" data-topic="Error detection and correction; data link protocols" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Errors</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Lecture 7 gave the data link layer framing. Today it gets error control and the protocols that use it. This ends Unit 1; Unit 2 starts with sharing a medium (the MAC sublayer).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Single-bit error</b><span>Tap to flip</span></span><span class="b">Only <b>one bit</b> of the data unit changes, 0 to 1 or 1 to 0.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Burst error</b><span>Tap to flip</span></span><span class="b"><b>Two or more</b> bits change. Its length runs from the first changed bit to the last.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Redundancy</b><span>Tap to flip</span></span><span class="b">Extra <b>check bits</b> sent with the data, computed from it, so errors can be found.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Hamming distance</b><span>Tap to flip</span></span><span class="b">The number of positions in which two words <b>differ</b>: count the 1s in their XOR.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>CRC</b><span>Tap to flip</span></span><span class="b">Cyclic redundancy check: the <b>remainder</b> of a modulo-2 division by a generator, sent with the data.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Checksum</b><span>Tap to flip</span></span><span class="b">The data cut into words, added in <b>one's complement</b>, and the sum's complement sent along.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ARQ</b><span>Tap to flip</span></span><span class="b">Automatic repeat request: <b>resend</b> a frame that was lost or damaged, using ACKs and timers.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Sliding window</b><span>Tap to flip</span></span><span class="b">Send <b>several frames</b> before waiting for an ACK; the window says how many.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Ask a student to compute the Hamming distance of 000 and 011 aloud before tapping the card.</li><li>ARQ links back to the error control service named in Lecture 7.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-err" data-label="Errors and codes" data-goal="Scroll scene: burst errors, block coding, Hamming distance and dmin rules, parity and 2D parity; two guesses.">
+  <div class="part-head"><span class="part-num">Stage 4 · 8 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>How extra bits expose an error</h2>
+  <div class="scrolly" id="err-scrolly">
+    <figure class="sfig" aria-label="Bits of the damaged bill and simple error-detecting codes">
+      <svg id="errv" viewBox="0 0 360 240" role="img" aria-label="Bits of the damaged bill and simple error-detecting codes"></svg>
+      <div class="wkey" id="errv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="errv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The damaged bill</span>
+        <p>Sent: <span class="math">1250 = 0000 0100 1110 0010</span>. Received: <span class="math">9250 = 0010 0100 0010 0010</span>.</p><p>Three bits changed (red). The first and last changed bits are 8 positions apart, so this is a <b>burst error of length 8</b>. Not all bits inside a burst need to change.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Single-bit and burst</span>
+        <p>A <b>single-bit error</b> changes one bit. It is rare on serial links: at 1 Mbps a bit lasts 1 µs, and noise usually lasts longer.</p><p>A <b>burst error</b> changes two or more bits. It is the common case: noise lasting 1 ms at 1 Mbps can damage up to 1000 bits.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Redundancy and block coding</span>
+        <p>To detect errors we send <b>redundant</b> bits. In <b>block coding</b> each <b>dataword</b> of k bits becomes a <b>codeword</b> of n = k + r bits.</p><p>Of the <span class="math">2ⁿ</span> possible n-bit words, only <span class="math">2ᵏ</span> are valid. Here k = 2, n = 3 (even parity): 4 valid codewords out of 8.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Detecting an error</span>
+        <p>The receiver checks whether the word is valid. Sent 011; one flip gives 001, which is <b>not</b> a codeword: error detected.</p><p>Two flips give 000, which <b>is</b> a valid codeword: the error passes undetected (red). The code detects only some errors.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Hamming distance</span>
+        <p>The <b>Hamming distance</b> d(x, y) is the number of positions where two words differ: XOR them and count the 1s. <span class="math">d(000, 011) = 2</span>.</p><p>The <b>minimum Hamming distance</b> d<sub>min</sub> is the smallest distance between any two valid codewords. For this code d<sub>min</sub> = 2.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-dmin"><span class="k">Guess first</span>
+        <p>To guarantee detection of up to 3 errors, what is the smallest dmin a code can have?</p>
+        <div class="gopts"><button>3</button><button data-right="1">4</button><button>6</button><button>7</button></div>
+        <div class="gfb">4. Three flips must never turn one codeword into another, so codewords must be at least 4 apart.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">dmin rules</span>
+        <p>To <b>detect</b> up to s errors: <span class="math">dmin ≥ s + 1</span>. To <b>correct</b> up to t errors: <span class="math">dmin ≥ 2t + 1</span>, so the circles of radius t around codewords do not touch.</p><p>Detect 3: dmin ≥ 4. Correct 2: dmin ≥ 5. To correct 2 and still detect 3 at the same time: <span class="math">dmin ≥ t + s + 1 = 6</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Simple parity</span>
+        <p><b>Even parity</b>: add one bit so the number of 1s is even. Data 1011 has three 1s, so the parity bit is 1: codeword <b>10111</b>. d<sub>min</sub> = 2.</p><p>One flip makes the count odd: caught (green).</p></div></div>
+      <div class="step"><div class="scard guess" id="g-par"><span class="k">Guess first</span>
+        <p>Two bits of 10111 flip, giving 01111. Does the parity check catch it?</p>
+        <div class="gopts"><button>Yes</button><button data-right="1">No</button></div>
+        <div class="gfb">No. Four 1s is even, so the receiver accepts it. Parity catches only an odd number of errors.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Two-dimensional parity</span>
+        <p>Arrange the data as a table. Add a parity bit to each <b>row</b> and each <b>column</b>.</p><p>One error spoils one row and one column: the receiver finds it where they cross and can even <b>correct</b> it. But four errors at the corners of a rectangle leave every parity right, and pass (red).</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Draw the cube of eight 3-bit words, mark the four even-parity codewords, and show that one flip always lands on an invalid corner.</li><li>For the dmin rules draw circles round two codewords. Correction needs non-overlapping circles of radius t; that gives 2t + 1.</li><li>2D parity: ask which single error it can correct, then show the rectangle of four errors it misses.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-elab" data-label="Error lab" data-goal="Explorable: flip bits of the bill and see whether parity, CRC and checksum catch the error.">
+  <div class="part-head"><span class="part-num">Stage 5 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Which check catches it?</h2>
+  <div class="plain guess" id="g-two"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>You flip two bits of the bill. Which check is sure to miss it?</p>
+    <div class="gopts"><button data-right="1">Parity</button><button>CRC</button><button>Checksum</button></div>
+    <div class="gfb">Parity: two flips leave the count of 1s even. Try it below.</div>
+  </div>
+  <div class="lab" id="lab-err">
+    <div class="lab-title"><span class="pill">Explore</span> Error lab</div>
+    <p class="lab-sub">The 16 bits of ₹1,250 were sent with three kinds of check bits. Tap bits to flip them on the wire (red), or pick a pattern. The check bits arrive unharmed.</p>
+    <div class="bitlbl">Received data bits (tap to flip)</div>
+    <div class="bits" id="el-bits"></div>
+    <div class="presets" id="el-pre">
+      <button class="btn" type="button" data-p="clear">No error</button>
+      <button class="btn" type="button" data-p="one">1 bit</button>
+      <button class="btn" type="button" data-p="two">2 bits</button>
+      <button class="btn" type="button" data-p="bill">The bill (3 bits)</button>
+      <button class="btn" type="button" data-p="burst">Burst of 4</button>
+      <button class="btn" type="button" data-p="crcmiss">CRC blind spot</button>
+      <button class="btn" type="button" data-p="csmiss">Checksum blind spot</button>
+    </div>
+    <div class="readout"><dl><div><dt>Amount received</dt><dd id="el-amt">₹1,250</dd></div><div><dt>Bits flipped</dt><dd id="el-n">0</dd></div><div><dt>Burst length</dt><dd id="el-len">0</dd></div></dl></div>
+    <div class="chk" id="el-chk"></div>
+    <div class="wkey"><span><i style="--c:var(--bad)"></i>Red bit: flipped on the wire</span><span><i style="--c:var(--ok)"></i>Green: check caught the error</span><span><i style="--c:var(--bad)" class="dash"></i>Red: error slipped through</span></div>
+    <div class="insight" id="el-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Press 2 bits: parity misses, CRC and checksum catch. Press the bill: all three catch (odd number of flips).</li><li>Press CRC blind spot: the error pattern is the generator 10011 itself, so it divides evenly and the CRC misses. Ask why a good generator makes such patterns rare.</li><li>Press Checksum blind spot: one word gains what the other loses, so the sum is unchanged. CRC still catches it.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-crc" data-label="CRC, checksum, Hamming" data-goal="Scroll scene: CRC division at sender and receiver, why it catches bursts, the checksum, and the Hamming code that corrects; one guess.">
+  <div class="part-head"><span class="part-num">Stage 6 · 8 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Three stronger checks</h2>
+  <div class="scrolly" id="crc-scrolly">
+    <figure class="sfig" aria-label="CRC division, checksum addition and Hamming code positions">
+      <svg id="crcv" viewBox="0 0 360 240" role="img" aria-label="CRC division, checksum addition and Hamming code positions"></svg>
+      <div class="wkey" id="crcv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="crcv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">CRC: the idea</span>
+        <p>Sender and receiver agree on a <b>generator</b> G of r + 1 bits. Tanenbaum's example: <span class="math">G = 10011</span> (x⁴ + x + 1), r = 4.</p><p>Data <span class="math">1101011011</span>. Append r = 4 zeros, divide by G in <b>modulo-2</b> arithmetic (subtract = XOR, no carries), keep the remainder.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The division</span>
+        <p>Each step: if the leading bit is 1, XOR with G; if 0, XOR with 0000 (bring the next bit down).</p><p>The remainder after the last step is <b>1110</b>. That is the CRC.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Codeword sent</span>
+        <p>Replace the four zeros with the remainder: the sender transmits <span class="math">1101011011 1110</span>.</p><p>In polynomial terms the codeword T(x) is now exactly divisible by G(x).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Receiver: no error</span>
+        <p>The receiver divides the whole received word by the same G. Remainder <b>0000</b>: accept the frame.</p><p>This remainder at the receiver is called the <b>syndrome</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-crc"><span class="k">Guess first</span>
+        <p>Bit 3 of the codeword flips in transit. What remainder does the receiver get?</p>
+        <div class="gopts"><button>0000</button><button data-right="1">Not 0000</button></div>
+        <div class="gfb">Not zero, so the frame is rejected. The next card shows the division.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Receiver: error</span>
+        <p>The received word is T(x) + E(x). Its remainder is the remainder of E(x) alone, and E(x) = x<sup>i</sup> is never divisible by G. <b>Rejected</b>.</p><p>CRC misses an error only when G(x) divides E(x). A good G with r check bits catches all single-bit errors, all odd numbers of errors when (x + 1) is a factor, and <b>every burst of length ≤ r</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Checksum</span>
+        <p>Cut the data into words, here three 8-bit words. Add them in <b>one's complement</b>: a carry out of the top wraps round and is added at the bottom.</p><p><span class="math">10110011 + 10101011 + 01011010 = 1 10111000 + 1 → 10111001</span>. The checksum is the complement: <b>01000110</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Checksum at the receiver</span>
+        <p>The receiver adds all words <b>and</b> the checksum: the wrapped sum is <span class="math">11111111</span>, whose complement is <span class="math">00000000</span>: accept.</p><p>The Internet checksum (IP, UDP, TCP) does the same with 16-bit words. It is easy to compute in software but weaker than CRC.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Hamming code</span>
+        <p>The <b>Hamming (7, 4)</b> code puts parity bits at positions 1, 2 and 4. Each covers the positions whose number has that bit set: p1 covers 1, 3, 5, 7; p2 covers 2, 3, 6, 7; p4 covers 4, 5, 6, 7.</p><p>Data 1011 goes in positions 3, 5, 6, 7. Even parity gives <b>0110011</b>. If position 6 flips, checks p2 and p4 fail: syndrome <span class="math">p4 p2 p1 = 110 = 6</span>. Flip bit 6 back: <b>corrected</b>. dmin = 3.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Do the CRC division on the board alongside the scene; students copy it. It is the most asked numerical of this unit.</li><li>Stress: modulo-2 subtraction is XOR. There are no borrows.</li><li>For the checksum, the common slip is forgetting to wrap the carry round.</li><li>Hamming: write positions 1 to 7 as 3-bit binary numbers; each parity bit covers the positions with a 1 in its column.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-ham" data-label="Hamming lab" data-goal="Explorable: set four data bits, flip a codeword bit, watch the syndrome point to it; try two flips.">
+  <div class="part-head"><span class="part-num">Stage 7 · 3 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Let the receiver fix it</h2>
+  <div class="plain guess" id="g-ham2"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Two bits of a Hamming (7, 4) codeword flip. What does the receiver do?</p>
+    <div class="gopts"><button>Fixes both</button><button>Fixes one, misses one</button><button data-right="1">Changes a third bit and gets it wrong</button></div>
+    <div class="gfb">With dmin = 3 it can correct only one error. Two errors give a syndrome that points to a third, innocent bit.</div>
+  </div>
+  <div class="lab" id="lab-ham">
+    <div class="lab-title"><span class="pill">Explore</span> Hamming (7, 4) lab</div>
+    <p class="lab-sub">Tap the data bits to set them. Then tap codeword bits to flip them on the wire.</p>
+    <div class="bitlbl">Data d1 d2 d3 d4 (tap to change)</div>
+    <div class="bits" id="hm-data"></div>
+    <div class="bitlbl">Codeword on the wire, positions 1 to 7 (tap to flip)</div>
+    <div class="bits" id="hm-code"></div>
+    <div class="bitlbl">Receiver's corrected word</div>
+    <div class="bits" id="hm-fix"></div>
+    <div class="readout"><dl><div><dt>Checks p4 p2 p1</dt><dd id="hm-syn">000</dd></div><div><dt>Points to</dt><dd id="hm-pos">none</dd></div><div><dt>Data handed up</dt><dd id="hm-out">1011</dd></div></dl></div>
+    <div class="wkey"><span><i style="--c:var(--def)"></i>Purple: parity bit (positions 1, 2, 4)</span><span><i style="--c:var(--bad)"></i>Red: flipped on the wire</span><span><i style="--c:var(--story)"></i>Orange: bit the receiver changed</span></div>
+    <div class="verdict" id="hm-verdict" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Flip each of the seven positions in turn and read the syndrome: it spells the position in binary.</li><li>Then flip two bits: the receiver confidently corrects the wrong bit. Detection plus retransmission is often cheaper than correction.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-arq" data-label="Protocols" data-goal="Scroll scene: simplest protocol, Stop-and-Wait with lost frame and lost ACK, utilisation, Go-Back-N, Selective Repeat, piggybacking, HDLC and PPP; two guesses.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Resending what was lost</h2>
+  <div class="scrolly" id="arq-scrolly">
+    <figure class="sfig" aria-label="Sender and receiver timelines for the data link protocols">
+      <svg id="arqv" viewBox="0 0 360 240" role="img" aria-label="Sender and receiver timelines for the data link protocols"></svg>
+      <div class="wkey" id="arqv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="arqv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Simplest protocol</span>
+        <p>Forouzan's <b>simple protocol</b> assumes a perfect, noiseless link and a receiver that is always ready. Frames go one way; no flow control, no error control, no ACKs.</p><p>Real links are not like this, so we add acknowledgements and timers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Stop-and-Wait</span>
+        <p>The sender sends <b>one</b> frame and waits for an <b>ACK</b> before the next. The receiver controls the flow simply by holding back the ACK.</p><p>Frames are numbered 0, 1, 0, 1 (mod 2). The ACK carries the number of the frame expected <b>next</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Lost frame</span>
+        <p>Frame 1 is lost (red). No ACK comes back. When the sender's <b>timer</b> runs out, it resends a copy (orange), which it kept just for this.</p><p>So the sender must keep a copy of each frame until it is acknowledged.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-ack"><span class="k">Guess first</span>
+        <p>Frame 1 arrives, but its ACK is lost. The sender times out and resends frame 1. What should the receiver do?</p>
+        <div class="gopts"><button>Deliver it again</button><button data-right="1">Discard it and resend the ACK</button><button>Ignore it silently</button></div>
+        <div class="gfb">It already has frame 1, so it discards the duplicate and acknowledges again. Without sequence numbers it could not tell.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Lost ACK</span>
+        <p>The ACK is lost (red), the sender resends frame 1, and the duplicate (grey) is <b>discarded</b> because the receiver expected frame 0 next. Then it resends the ACK.</p><p>This is why Stop-and-Wait needs <b>sequence numbers</b>; with one frame outstanding, numbers 0 and 1 are enough.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Stop-and-Wait is slow</span>
+        <p>1 Mbps link, round trip 20 ms: the bandwidth-delay product is <span class="math">10⁶ × 0.02 = 20,000 bits</span>. A 1000-bit frame fills only 1000 of them.</p><p>Utilisation <span class="math">≈ 1000 / 20,000 = 5%</span> (exactly <span class="math">Tf / (Tf + RTT) = 1 / 21 ≈ 4.8%</span>). The pipe is mostly empty while we wait.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Go-Back-N</span>
+        <p><b>Sliding window</b>: send up to W frames before waiting. With m-bit sequence numbers, Go-Back-N allows <span class="math">W ≤ 2ᵐ − 1</span>; here m = 2, so W = 3. ACKs are <b>cumulative</b>.</p><p>Frame 1 is lost. The receiver accepts only frames in order, so it discards 2 and 3 (grey). When the timer for frame 1 expires, the sender <b>goes back</b> and resends 1, 2, 3.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-gbn"><span class="k">Guess first</span>
+        <p>Sequence numbers use m = 3 bits. What is the largest window for Go-Back-N?</p>
+        <div class="gopts"><button>3</button><button data-right="1">7</button><button>8</button></div>
+        <div class="gfb">2³ − 1 = 7. With 8, the receiver could take a whole resent window for new frames.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Selective Repeat</span>
+        <p><b>Selective Repeat</b> buffers frames that arrive out of order and ACKs each frame on its own. Only the lost frame 1 is resent.</p><p>Its window is <span class="math">W ≤ 2ᵐ⁻¹</span>: 2 here (m = 2), 4 for m = 3, because send and receive windows must not overlap after wrap-around. Fewer resends, but a more complex receiver.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Piggybacking</span>
+        <p>When both sides send data, an ACK can ride inside a data frame going the other way instead of travelling alone. This is <b>piggybacking</b>.</p><p>Each frame carries a sequence number for its own data and an acknowledgement number for the other side's.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">HDLC</span>
+        <p><b>HDLC</b> is a bit-oriented protocol: <span class="math">Flag | Address | Control | Information | FCS | Flag</span>, flag 01111110 with bit stuffing.</p><p>Three frame types: <b>I-frames</b> (user data with piggybacked ACKs), <b>S-frames</b> (supervisory: RR, RNR, REJ, SREJ) and <b>U-frames</b> (unnumbered: link setup and teardown). Modes: <b>NRM</b> (primary polls secondaries) and <b>ABM</b> (peers).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">PPP</span>
+        <p><b>PPP</b> is byte-oriented, used on point-to-point links: <span class="math">Flag 7E | Address FF | Control 03 | Protocol | Data | FCS | Flag</span>, byte stuffing with escape 7D.</p><p>No flow control or retransmission. <b>LCP</b> sets up the link, <b>PAP</b> or <b>CHAP</b> authenticate, <b>NCP</b> (such as IPCP for IP) configures the network layer.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Draw the timeline with time going down: sender on the left, receiver on the right, frames as slanted lines. Students must be able to draw lost-frame and lost-ACK cases.</li><li>Forouzan 5e discusses Go-Back-N and Selective Repeat in the transport layer chapter (ch 23); the ideas are the same at the data link layer. Tanenbaum 4e ch 3 puts them in the data link layer.</li><li>HDLC and PPP: ask students to compare them in a table: bit or byte oriented, flag, stuffing, error control, use.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-alab" data-label="ARQ lab" data-goal="Explorable: choose a protocol, window and lost frame; watch the timeline and count the resends; compute utilisation.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Race the three protocols</h2>
+  <div class="plain guess" id="g-resend"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Six frames, sequence numbers of 2 bits, frame 1 lost. Which protocol sends the most frames in total?</p>
+    <div class="gopts"><button>Stop-and-Wait</button><button data-right="1">Go-Back-N</button><button>Selective Repeat</button></div>
+    <div class="gfb">Go-Back-N resends the lost frame and everything after it that was already in flight. Check the counts below.</div>
+  </div>
+  <div class="lab" id="lab-arq">
+    <div class="lab-title"><span class="pill">Explore</span> ARQ timeline</div>
+    <p class="lab-sub">Six frames go from sender to receiver. Time runs down. One-way delay is two frame times; the timer runs out six frame times after a send.</p>
+    <div class="row">
+      <div class="field"><label>Protocol</label><div class="seg" id="aq-p"><button data-v="sw">Stop-and-Wait</button><button data-v="gbn">Go-Back-N</button><button data-v="sr">Selective Repeat</button></div></div>
+      <div class="field" id="aq-mf"><label>Sequence number bits m</label><div class="seg" id="aq-m"><button data-v="2">2</button><button data-v="3">3</button></div></div>
+      <div class="field"><label>Lose the first copy of</label><div class="seg" id="aq-l"><button data-v="-1">none</button><button data-v="1">frame 1</button><button data-v="3">frame 3</button></div></div>
+    </div>
+    <svg id="aq-svg" class="labsvg" viewBox="0 0 360 300" role="img" aria-label="Timeline of frames and acknowledgements"></svg>
+    <div class="wkey" id="aq-key"></div>
+    <div class="readout"><dl><div><dt>Window W</dt><dd id="aq-w"></dd></div><div><dt>Frames sent in all</dt><dd id="aq-sent"></dd></div><div><dt>Resent</dt><dd id="aq-re"></dd></div><div><dt>Done after</dt><dd id="aq-t"></dd></div></dl></div>
+    <div class="insight" id="aq-insight"></div>
+    <div class="bitlbl" style="margin-top:14px">Utilisation of the link</div>
+    <div class="row">
+      <div class="field"><label for="aq-f">Frame size: <b id="aq-fv">1000 bits</b></label><input type="range" id="aq-f" min="1000" max="12000" step="1000" value="1000"></div>
+      <div class="field"><label for="aq-r">Round trip time: <b id="aq-rv">20 ms</b></label><input type="range" id="aq-r" min="1" max="100" step="1" value="20"></div>
+      <div class="field"><label>Data rate</label><div class="seg" id="aq-b"><button data-v="1e6">1 Mbps</button><button data-v="1e7">10 Mbps</button></div></div>
+    </div>
+    <div class="readout"><dl><div><dt>Bandwidth-delay product</dt><dd id="aq-bdp"></dd></div><div><dt>Utilisation</dt><dd id="aq-u"></dd></div><div><dt>Window to fill the pipe</dt><dd id="aq-need"></dd></div></dl></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Set frame 1 lost and switch between the three protocols: compare 'Frames sent in all'.</li><li>Raise m from 2 to 3 for Go-Back-N: a bigger window finishes sooner, but loses more frames to a single error.</li><li>In the utilisation part, raise the round trip time: Stop-and-Wait collapses, which is why long links need windows.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples: CRC, checksum, Hamming code, dmin, utilisation, windows.">
+  <div class="part-head"><span class="part-num">Stage 10 · 7 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · detection</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Find the CRC for data 1101011011 with generator 10011 (Tanenbaum's example).</h3>
+    <ol>
+      <li>r = 4, so append four zeros: <span class="math">11010110110000</span>.</li>
+      <li>Divide by 10011 using XOR: 11010 ⊕ 10011 = 01001; bring down bits; XOR whenever the leading bit is 1.</li>
+      <li>Keep going to the last bit. The remainder is <span class="math">1110</span>.</li>
+      <li>Transmit <span class="math">11010110111110</span>.</li>
+      <li>Check: dividing the transmitted word by 10011 gives remainder 0000.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Dataword 1001, generator 1011 (Forouzan's example).</h3>
+    <ol>
+      <li>r = 3, so divide 1001000 by 1011.</li>
+      <li class="yours"><span class="tag">Your step</span><br>What is the remainder? (3 bits)
+        <div class="ans-in" data-ans="110" data-why="1001000 ÷ 1011 leaves 110."><input autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="CRC remainder"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">1001 ⊕ 1011 = 0010; bring down bits; XOR only when the leading bit is 1.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>What codeword is sent? (7 bits)
+        <div class="ans-in" data-ans="1001110" data-why="Data 1001 followed by remainder 110."><input autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Codeword"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Two 8-bit words: 11001100 and 10101010. Find the checksum.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Sum</span><br>Wrapped one's complement sum? (8 bits)
+        <div class="ans-in" data-ans="01110111" data-why="11001100 + 10101010 = 1 01110110; wrap the carry: 01110111."><input autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Wrapped sum"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Add as binary, then add any carry out of the top back at the bottom.</div></li>
+      <li class="yours"><span class="tag">Checksum</span><br>Checksum? (8 bits)
+        <div class="ans-in" data-ans="10001000" data-why="Complement of 01110111."><input autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Checksum"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set B · distance and correction</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Build the Hamming (7, 4) codeword for data 1011, then correct an error in position 6.</h3>
+    <ol>
+      <li>Put the data in positions 3, 5, 6, 7: <span class="math">_ _ 1 _ 0 1 1</span>.</li>
+      <li>p1 covers 1, 3, 5, 7: bits 1, 0, 1 → p1 = 0. p2 covers 2, 3, 6, 7: bits 1, 1, 1 → p2 = 1. p4 covers 4, 5, 6, 7: bits 0, 1, 1 → p4 = 0.</li>
+      <li>Codeword: <b>0110011</b>.</li>
+      <li>Position 6 flips: received 0110001. Recheck: p1 group 0,1,0,1 even (0); p2 group 1,1,0,1 odd (1); p4 group 0,0,0,1 odd (1).</li>
+      <li>Syndrome p4 p2 p1 = 110 = 6. Flip bit 6: 0110011, data 1011.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>A code must detect up to 3 errors, or correct up to 2.</h3>
+    <ol>
+      <li>Detection: dmin ≥ s + 1.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Smallest dmin to detect up to 3 errors?
+        <div class="ans-in" data-ans="4" data-why="3 + 1 = 4."><input inputmode="decimal" aria-label="dmin for detection"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Smallest dmin to correct up to 2 errors?
+        <div class="ans-in" data-ans="5" data-why="2 × 2 + 1 = 5."><input inputmode="decimal" aria-label="dmin for correction"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Correction needs dmin ≥ 2t + 1.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>Distances.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Distance</span><br>Hamming distance between 10101 and 11110?
+        <div class="ans-in" data-ans="3" data-why="XOR = 01011, three 1s."><input inputmode="decimal" aria-label="Hamming distance"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">XOR the two words and count the 1s.</div></li>
+      <li class="yours"><span class="tag">Correction</span><br>A code has dmin = 7. How many errors can it correct?
+        <div class="ans-in" data-ans="3" data-why="dmin ≥ 2t + 1 gives t = (7 − 1) / 2 = 3."><input inputmode="decimal" aria-label="Errors corrected"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set C · protocols</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 7 · watch me</span>
+    <h3>A 1 Mbps link has a round trip of 20 ms. Frames are 1000 bits. Find the Stop-and-Wait utilisation and the window that fills the link.</h3>
+    <ol>
+      <li>Bandwidth-delay product: <span class="math">10⁶ × 20 × 10⁻³ = 20,000 bits</span>.</li>
+      <li>Stop-and-Wait sends 1000 bits per round trip: utilisation <span class="math">≈ 1000 / 20,000 = 5%</span>.</li>
+      <li>Exactly: Tf = 1 ms, so <span class="math">U = Tf / (Tf + RTT) = 1 / 21 ≈ 4.76%</span>.</li>
+      <li>To fill the pipe the sender needs about <span class="math">20,000 / 1000 = 20</span> frames in flight (21 counting the frame time).</li>
+      <li>So a sliding window protocol with W ≥ 21 keeps the link busy.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 8 · you finish it</span>
+    <h3>Sequence numbers use m = 3 bits.</h3>
+    <ol>
+      <li>Go-Back-N: W ≤ 2ᵐ − 1.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Largest Go-Back-N window?
+        <div class="ans-in" data-ans="7" data-why="2³ − 1 = 7."><input inputmode="decimal" aria-label="GBN window"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Largest Selective Repeat window?
+        <div class="ans-in" data-ans="4" data-why="2³⁻¹ = 4."><input inputmode="decimal" aria-label="SR window"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5">Show a hint</button><div class="hint" id="h-5">Selective Repeat needs W ≤ 2^(m − 1).</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 9 · on your own</span>
+    <h3>A sender has frames 0, 1, 2, 3 in flight with window 4. Frame 1 is lost; the others arrive.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Go-Back-N</span><br>How many frames does Go-Back-N resend?
+        <div class="ans-in" data-ans="3" data-why="Frames 1, 2 and 3: the receiver discarded 2 and 3 because they came out of order."><input inputmode="decimal" aria-label="GBN resends"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Selective Repeat</span><br>How many does Selective Repeat resend?
+        <div class="ans-in" data-ans="1" data-why="Only frame 1; 2 and 3 were buffered."><input inputmode="decimal" aria-label="SR resends"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 7 min</span><ul><li>Examples 1, 4 and 7 are the three classic 3-mark numericals. Do them on the board in full.</li><li>Example 2 is Forouzan's own CRC example, so students can check against the book.</li><li>Give Sets B and C as pair work while you walk round.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 11 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-single" data-term="Single-bit error" data-short="Only one bit of a data unit changes.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Single-bit error</span><span class="defn-src">Forouzan 5e ch 10</span></div>
+    <p class="defn-body">A <b>single-bit error</b> means that only one bit of a given data unit (byte, character or packet) is changed from 1 to 0 or from 0 to 1.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why are single-bit errors rare in serial transmission?</p><button class="reveal">Show answer</button><div class="ans">Noise usually lasts longer than one bit time; at 1 Mbps a bit lasts only 1 µs.</div></div>
+      <div class="check"><p class="q">2. Which simple check always catches a single-bit error?</p><button class="reveal">Show answer</button><div class="ans">Parity (any code with dmin ≥ 2).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-burst" data-term="Burst error" data-short="Two or more bits change; length is from the first changed bit to the last.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Burst error</span><span class="defn-src">Forouzan 5e ch 10</span></div>
+    <p class="defn-body">A <b>burst error</b> means that two or more bits in the data unit have changed. The <b>length</b> of the burst is measured from the first corrupted bit to the last corrupted bit; some bits in between may not be corrupted.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. The bill changed bits at positions 2, 8 and 9 (counting from 0 at the left). Burst length?</p><button class="reveal">Show answer</button><div class="ans">9 − 2 + 1 = 8.</div></div>
+      <div class="check"><p class="q">2. How many bits can 1 ms of noise damage at 10 Mbps?</p><button class="reveal">Show answer</button><div class="ans">Up to 10,000 bits.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-block" data-term="Block coding" data-short="k-bit datawords become n-bit codewords; only 2ᵏ of the 2ⁿ words are valid.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Block coding</span><span class="defn-src">Forouzan 5e ch 10</span></div>
+    <p class="defn-body">In <b>block coding</b> the message is divided into blocks of k bits called <b>datawords</b>; r redundant bits are added to each to make n-bit <b>codewords</b>, n = k + r. Only 2ᵏ of the 2ⁿ possible words are valid, so an invalid received word shows an error. The extra bits are the <b>redundancy</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. For k = 4 and n = 7, how many words are valid and how many invalid?</p><button class="reveal">Show answer</button><div class="ans">16 valid, 128 − 16 = 112 invalid.</div></div>
+      <div class="check"><p class="q">2. When does block coding fail to detect an error?</p><button class="reveal">Show answer</button><div class="ans">When the errors change one valid codeword into another valid codeword.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ham" data-term="Hamming distance" data-short="Number of positions where two words differ; count the 1s in their XOR.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Hamming distance</span><span class="defn-src">Forouzan 5e ch 10</span></div>
+    <p class="defn-body">The <b>Hamming distance</b> between two words of the same size is the number of differences between corresponding bits, found by XOR-ing the words and counting the 1s. It is written d(x, y).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. d(10101, 11110)?</p><button class="reveal">Show answer</button><div class="ans">3.</div></div>
+      <div class="check"><p class="q">2. d(000, 111)?</p><button class="reveal">Show answer</button><div class="ans">3.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dmin" data-term="Minimum Hamming distance" data-short="Smallest distance between valid codewords; detect s needs s + 1, correct t needs 2t + 1.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Minimum Hamming distance (dmin)</span><span class="defn-src">Forouzan 5e ch 10</span></div>
+    <p class="defn-body">The <b>minimum Hamming distance</b> is the smallest Hamming distance between all possible pairs of codewords. To guarantee detection of up to s errors, <b>dmin = s + 1</b>; to guarantee correction of up to t errors, <b>dmin = 2t + 1</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. dmin to detect 3 errors? To correct 2?</p><button class="reveal">Show answer</button><div class="ans">4; 5. To do both at once: t + s + 1 = 6.</div></div>
+      <div class="check"><p class="q">2. What is dmin of the even-parity code and of Hamming (7, 4)?</p><button class="reveal">Show answer</button><div class="ans">2 and 3.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-par" data-term="Parity check" data-short="One extra bit makes the count of 1s even (or odd); catches any odd number of errors.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Simple parity-check code</span><span class="defn-src">Forouzan 5e ch 10</span></div>
+    <p class="defn-body">In a <b>simple parity-check code</b>, a k-bit dataword becomes a (k + 1)-bit codeword; the extra parity bit makes the total number of 1s even (even parity). dmin = 2. It detects any <b>odd</b> number of errors and misses any even number.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Even parity bit for 1101001?</p><button class="reveal">Show answer</button><div class="ans">Four 1s, so the parity bit is 0.</div></div>
+      <div class="check"><p class="q">2. Which errors does it miss?</p><button class="reveal">Show answer</button><div class="ans">Any even number of flipped bits.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-2d" data-term="Two-dimensional parity" data-short="Row and column parity bits; corrects a single error, misses four errors at rectangle corners.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Two-dimensional parity check</span><span class="defn-src">Forouzan 5e ch 10 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">In a <b>two-dimensional parity check</b> the data is arranged in a table; a parity bit is computed for each row and each column. A single error is located at the crossing of the failing row and column, and can be corrected; most burst errors are detected, but errors at the four corners of a rectangle are not.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How does 2D parity correct a single error?</p><button class="reveal">Show answer</button><div class="ans">The failing row and the failing column cross at the bad bit; flip it.</div></div>
+      <div class="check"><p class="q">2. Give an error pattern it misses.</p><button class="reveal">Show answer</button><div class="ans">Four errors at the corners of a rectangle.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-crc" data-term="CRC" data-short="Remainder of modulo-2 division of data plus r zeros by an (r + 1)-bit generator.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Cyclic redundancy check (CRC)</span><span class="defn-src">Forouzan 5e ch 10 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">A <b>cyclic redundancy check</b> appends r zeros to the data, divides by an agreed (r + 1)-bit <b>generator</b> in modulo-2 arithmetic, and sends the r-bit remainder with the data. The receiver divides the received word by the same generator; a zero remainder (<b>syndrome</b>) means no error detected. An error E(x) is missed only if G(x) divides E(x); a good generator catches all bursts of length ≤ r.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. CRC of 1101011011 with generator 10011?</p><button class="reveal">Show answer</button><div class="ans">1110.</div></div>
+      <div class="check"><p class="q">2. Why does CRC catch every burst of length ≤ r?</p><button class="reveal">Show answer</button><div class="ans">Such an E(x) is x^i times a polynomial of degree below r, which G(x) of degree r cannot divide (when G has a constant term).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-cs" data-term="Checksum" data-short="Add words in one&#x27;s complement, send the complement of the sum; receiver&#x27;s total complements to 0.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Checksum</span><span class="defn-src">Forouzan 5e ch 10</span></div>
+    <p class="defn-body">A <b>checksum</b> divides the data into m-bit words, adds them using <b>one's complement</b> arithmetic (wrapping carries round), and sends the complement of the sum. The receiver adds all words and the checksum; if the complement of the result is zero the data is accepted. The Internet checksum uses 16-bit words.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Checksum of 11001100 and 10101010?</p><button class="reveal">Show answer</button><div class="ans">Sum 01110111 after wrapping; checksum 10001000.</div></div>
+      <div class="check"><p class="q">2. Give an error the checksum misses.</p><button class="reveal">Show answer</button><div class="ans">One word increases by a value and another decreases by the same value, such as the same bit position flipping 0 to 1 in one word and 1 to 0 in another.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-hamc" data-term="Hamming code" data-short="Parity bits at positions 1, 2, 4, …; the syndrome gives the position of a single error.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Hamming code</span><span class="defn-src">Forouzan 5e ch 10 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">A <b>Hamming code</b> is a single-error-correcting code with dmin = 3. In Tanenbaum's form the bits at positions that are powers of 2 are check bits; check bit p covers every position whose binary number has bit p set. At the receiver the failing checks, read as a binary number, give the position of the error (the <b>syndrome</b>). Needs 2ʳ ≥ m + r + 1 for m data bits.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Hamming (7, 4) codeword for 1011?</p><button class="reveal">Show answer</button><div class="ans">0110011.</div></div>
+      <div class="check"><p class="q">2. How many check bits for 7 data bits?</p><button class="reveal">Show answer</button><div class="ans">r = 4, since 2⁴ = 16 ≥ 7 + 4 + 1.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sw" data-term="Stop-and-Wait" data-short="Send one frame, keep a copy, wait for its ACK; resend on timeout; sequence numbers 0 and 1.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Stop-and-Wait protocol</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">In the <b>Stop-and-Wait</b> protocol the sender sends one frame at a time, keeps a copy and starts a timer; it sends the next frame only when the acknowledgement arrives. A lost or damaged frame, or a lost ACK, causes a timeout and retransmission. Sequence numbers (0 and 1 suffice) let the receiver discard duplicates.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does Stop-and-Wait need sequence numbers?</p><button class="reveal">Show answer</button><div class="ans">A lost ACK makes the sender resend a frame the receiver already has; the number shows it is a duplicate.</div></div>
+      <div class="check"><p class="q">2. Utilisation at 1 Mbps, RTT 20 ms, 1000-bit frames?</p><button class="reveal">Show answer</button><div class="ans">About 5% (1000 / 20,000).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-gbn" data-term="Go-Back-N" data-short="Window W ≤ 2ᵐ − 1, cumulative ACKs, receiver keeps order; a loss resends it and all after it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Go-Back-N ARQ</span><span class="defn-src">Forouzan 5e ch 23 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">In <b>Go-Back-N</b> the sender may have up to W ≤ 2ᵐ − 1 unacknowledged frames. The receiver accepts only the next expected frame and discards others; ACKs are cumulative. On a timeout the sender resends all outstanding frames starting from the lost one.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why W ≤ 2ᵐ − 1 and not 2ᵐ?</p><button class="reveal">Show answer</button><div class="ans">With 2ᵐ, if all ACKs are lost, the resent window carries the same numbers the receiver now expects as new frames, so it would accept duplicates.</div></div>
+      <div class="check"><p class="q">2. Window 4, frames 0 to 3 sent, frame 1 lost. Frames resent?</p><button class="reveal">Show answer</button><div class="ans">3: frames 1, 2, 3.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sr" data-term="Selective Repeat" data-short="Window W ≤ 2ᵐ⁻¹; receiver buffers out-of-order frames; only lost frames are resent.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Selective Repeat ARQ</span><span class="defn-src">Forouzan 5e ch 23 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">In <b>Selective Repeat</b> both sender and receiver have windows of size W ≤ 2ᵐ⁻¹. The receiver accepts and buffers frames that arrive out of order within its window, and acknowledges each one; the sender resends only frames that time out (or are negatively acknowledged).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Largest Selective Repeat window for m = 3?</p><button class="reveal">Show answer</button><div class="ans">4.</div></div>
+      <div class="check"><p class="q">2. Give one advantage and one cost compared with Go-Back-N.</p><button class="reveal">Show answer</button><div class="ans">Fewer resends on a noisy link; the receiver needs buffers and more complex logic.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-pig" data-term="Piggybacking" data-short="Carrying an ACK inside a data frame going the other way.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Piggybacking</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body"><b>Piggybacking</b> is the technique of temporarily delaying outgoing acknowledgements so that they can be carried in the next outgoing data frame, when data flows in both directions. It saves bandwidth and frames.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What two numbers does a piggybacked frame carry?</p><button class="reveal">Show answer</button><div class="ans">A sequence number for its own data and an acknowledgement number for the other direction.</div></div>
+      <div class="check"><p class="q">2. Which HDLC frames piggyback ACKs?</p><button class="reveal">Show answer</button><div class="ans">I-frames (information frames).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-hdlc" data-term="HDLC" data-short="Bit-oriented protocol: flag 01111110, address, control, information, FCS; I, S and U frames; NRM and ABM.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">High-level Data Link Control (HDLC)</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body"><b>HDLC</b> is a bit-oriented protocol for point-to-point and multipoint links. Frame: flag (01111110), address, control, information, FCS (CRC), flag; bit stuffing keeps the flag unique. Three frame types: <b>I-frames</b> (data and piggybacked ACKs), <b>S-frames</b> (flow and error control: RR, RNR, REJ, SREJ) and <b>U-frames</b> (link management). Two transfer modes: <b>normal response mode</b> (a primary station polls secondaries) and <b>asynchronous balanced mode</b> (combined stations, peer to peer).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the three HDLC frame types.</p><button class="reveal">Show answer</button><div class="ans">Information, supervisory, unnumbered.</div></div>
+      <div class="check"><p class="q">2. How does HDLC keep the flag from appearing in the data?</p><button class="reveal">Show answer</button><div class="ans">Bit stuffing: a 0 after every five 1s.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ppp" data-term="PPP" data-short="Byte-oriented point-to-point protocol: 7E, FF, 03, protocol, data, FCS; LCP, PAP or CHAP, NCP.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Point-to-Point Protocol (PPP)</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body"><b>PPP</b> is a byte-oriented protocol for point-to-point links. Frame: flag 0x7E, address 0xFF (broadcast), control 0x03, protocol field, payload, FCS, flag; byte stuffing with the escape byte 0x7D. It provides framing and error detection but no flow control or retransmission. <b>LCP</b> (Link Control Protocol) sets up, maintains and ends the link; <b>PAP</b> or <b>CHAP</b> authenticate; <b>NCPs</b> such as <b>IPCP</b> configure the network-layer protocol.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name PPP's control protocols.</p><button class="reveal">Show answer</button><div class="ans">LCP for the link, PAP and CHAP for authentication, NCPs such as IPCP for the network layer.</div></div>
+      <div class="check"><p class="q">2. Does PPP retransmit damaged frames?</p><button class="reveal">Show answer</button><div class="ans">No; it detects errors with the FCS and discards bad frames. Higher layers recover.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Burst length counts from the first <b>changed</b> bit to the last, not the number of changed bits.</li>
+    <li>Detection needs dmin ≥ s + 1; correction needs dmin ≥ 2t + 1. Do not swap them.</li>
+    <li>In CRC, append <b>r</b> zeros where r is one less than the generator's length.</li>
+    <li>Modulo-2 division uses XOR: no borrows, no carries.</li>
+    <li>Checksum: wrap the carry round, then <b>complement</b>. The receiver's sum should be all 1s.</li>
+    <li>Go-Back-N window 2ᵐ − 1; Selective Repeat window 2ᵐ⁻¹.</li>
+    <li>Stop-and-Wait ACK numbers name the frame expected <b>next</b> (Forouzan's convention).</li>
+    <li>PPP is byte-oriented with byte stuffing; HDLC is bit-oriented with bit stuffing.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Ask the dmin and window questions aloud; they are short and come as 1 and 2 markers.</li><li>Trap 1 is a favourite trick: the bill had 3 changed bits but a burst length of 8.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including four numericals.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Define Hamming distance.</p><button class="reveal">Model answer</button><div class="ans">The number of positions in which two words of the same length differ; found by XOR-ing them and counting the 1s.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is a burst error?</p><button class="reveal">Model answer</button><div class="ans">An error in which two or more bits of a data unit change; its length runs from the first corrupted bit to the last.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>What minimum Hamming distance is needed to detect 3 errors? To correct 2 errors?</p><button class="reveal">Model answer</button><div class="ans">Detect s errors: dmin = s + 1 = <b>4</b>. Correct t errors: dmin = 2t + 1 = <b>5</b>. (To correct 2 and detect 3 at the same time: t + s + 1 = 6.)</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate Go-Back-N and Selective Repeat.</p><button class="reveal">Model answer</button><div class="ans">GBN: W ≤ 2ᵐ − 1, receiver window 1, discards out-of-order frames, cumulative ACK, resends the lost frame and all after it. SR: W ≤ 2ᵐ⁻¹, receiver buffers out-of-order frames, individual ACK or NAK, resends only the lost frame; more complex receiver.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Find the CRC for the data 1101011011 using the generator x⁴ + x + 1, and the transmitted frame.</p><button class="reveal">Model answer</button><div class="ans">G = 10011. Divide 11010110110000 by 10011 with XOR. Remainder <b>1110</b>. Transmitted: <b>11010110111110</b>. Receiver dividing it gets 0000.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Compute the checksum of 10110011, 10101011 and 01011010, and show the receiver's check.</p><button class="reveal">Model answer</button><div class="ans">Sum = 1 10111000; wrap: 10111001; checksum = complement = <b>01000110</b>. Receiver: 10111001 + 01000110 = 11111111; complement 00000000, so accept.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Find the Hamming (7, 4) codeword for 1011. If bit 6 is received in error, show how it is corrected.</p><button class="reveal">Model answer</button><div class="ans">Data in positions 3, 5, 6, 7. p1 = 0, p2 = 1, p4 = 0: codeword <b>0110011</b>. Received 0110001: checks p4 = 1, p2 = 1, p1 = 0; syndrome 110 = 6; flip bit 6.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A 1 Mbps link has a round trip of 20 ms and 1000-bit frames. Find the Stop-and-Wait utilisation.</p><button class="reveal">Model answer</button><div class="ans">BDP = 10⁶ × 0.02 = 20,000 bits. U ≈ 1000 / 20,000 = <b>5%</b> (exactly 1 / 21 ≈ 4.76%).</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain Stop-and-Wait ARQ with diagrams for normal operation, a lost frame and a lost acknowledgement.</p><button class="reveal">Answer outline</button><div class="ans">Sender keeps a copy, starts a timer, waits for ACK. Lost frame: no ACK, timeout, resend. Lost ACK: timeout, resend, receiver discards the duplicate using the sequence number and resends the ACK. Sequence numbers mod 2. Three timeline diagrams. Mention low utilisation on long links.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Describe the HDLC frame format, its frame types and transfer modes. How does PPP differ?</p><button class="reveal">Answer outline</button><div class="ans">Flag | Address | Control | Information | FCS | Flag, flag 01111110, bit stuffing. I, S (RR, RNR, REJ, SREJ), U frames. NRM and ABM. PPP: byte-oriented, 7E FF 03 Protocol Data FCS 7E, byte stuffing with 7D, no flow control or retransmission, LCP, PAP or CHAP, NCP (IPCP).</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain CRC at the sender and the receiver with a worked division. Why does CRC catch burst errors?</p><button class="reveal">Answer outline</button><div class="ans">Generator of r + 1 bits; append r zeros; modulo-2 division; remainder is the CRC; codeword divisible by G. Receiver divides; zero syndrome means accept. Worked example 1101011011 / 10011 → 1110, with the full division shown. Polynomial view: received = T(x) + E(x); undetected only if G(x) divides E(x). Catches all single-bit errors, all odd numbers of errors if (x + 1) divides G, all bursts of length ≤ r, and most longer bursts.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Give the four numericals as a timed quiz, two minutes each, then reveal.</li><li>The 7-mark CRC question needs the full division written out. Insist students show every XOR line.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, linked practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Forouzan 5e, ch 10 Error Detection and Correction (block coding, cyclic codes, checksum, forward error correction).</li>
+      <li>Forouzan 5e, ch 11 Data Link Control (DLC services, data-link layer protocols, HDLC, Point-to-Point Protocol).</li>
+      <li>Forouzan 5e, ch 23 Introduction to the Transport Layer (Go-Back-N and Selective-Repeat protocols).</li>
+      <li>Tanenbaum 4e, ch 3 The Data Link Layer (error detection and correction, elementary data link protocols, sliding window protocols, example data link protocols: HDLC and PPP).</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p03-parity/index.html"><span class="tag">Practical · Unit 3</span><b>3.3 Parity</b><span>Even and odd parity, and 2D parity, in C.</span></a>
+    <a href="../practicals/unit-3/p04-crc/index.html"><span class="tag">Practical · Unit 3</span><b>3.4 CRC</b><span>Write CRC at the sender and receiver in C.</span></a>
+    <a href="../practicals/unit-3/p05-checksum/index.html"><span class="tag">Practical · Unit 3</span><b>3.5 Checksum</b><span>Write the one's complement checksum in C.</span></a>
+    <a href="lecture-07.html"><span class="tag">Back</span><b>Lecture 7 · Switching and framing</b><span>Circuit, datagram, virtual circuit; byte and bit stuffing.</span></a>
+    <a href="lecture-01.html"><span class="tag">Unit 1 again</span><b>Back to the start</b><span>Revise Unit 1 from Lecture 1 before Unit 2.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>DCN home</b><span>All lectures and practicals; Unit 2 starts with sharing a medium.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Set practicals 3.3, 3.4 and 3.5. Students can check their C output against the error lab and the worked examples here.</li><li>Unit 1 ends here. Suggest a revision pass with the eight lecture notes before Unit 2.</li></ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>DCN · PG-C-DSC-422 · Unit 1. Built for teaching from a phone and a projector. Read with Forouzan 5e and Tanenbaum 4e.</p></footer>
+</div>
+</body>
+</html>

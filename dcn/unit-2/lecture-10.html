@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L10 · Taking turns, splitting the channel, joining networks · DCN Unit 2</title>
+<meta name="description" content="DCN Unit 2, Lecture 10: controlled access (reservation, polling, token passing, bitmap protocol, binary countdown), channelization (FDMA, TDMA, CDMA with Walsh codes) and connecting devices (repeater, hub, bridge, switch, router, gateway).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-10.js?v=1" defer></script>
+<style>
+/* Lecture 10 pieces. Only theme variables are used, so light and dark both work. */
+.math{font-family:var(--mono);font-size:.93em;background:var(--signal-soft);border-radius:6px;padding:1px 6px}
+.tl-ax{stroke:var(--rule-hard);stroke-width:1.2}
+.tl-grid{stroke:var(--rule-hard);stroke-width:1;stroke-dasharray:3 4}
+.fr{fill:var(--panel-2);stroke:var(--wbase);stroke-width:2}
+.fr.c1{stroke:var(--w1)}.fr.c2{stroke:var(--w2)}.fr.c3{stroke:var(--w3)}.fr.c4{stroke:var(--w4)}.fr.c5{stroke:var(--w5)}
+.fr.ok{fill:var(--ok-soft);stroke:var(--ok)}.fr.bad{fill:var(--bad-soft);stroke:var(--bad)}
+.fr.sel{fill:var(--signal-soft);stroke:var(--signal)}.fr.hi{fill:var(--story-soft);stroke:var(--story)}
+.band{fill-opacity:.22}.band.c1{fill:var(--w1)}.band.c2{fill:var(--w2)}.band.c3{fill:var(--w3)}.band.c4{fill:var(--w4)}
+.tx{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+.tx.m{fill:var(--muted)}.tx.ok{fill:var(--ok);font-weight:700}.tx.bad{fill:var(--bad);font-weight:700}
+.tx.sig{fill:var(--signal);font-weight:700}.tx.st{fill:var(--story);font-weight:700}
+.tx.c1{fill:var(--w1);font-weight:700}.tx.c2{fill:var(--w2);font-weight:700}.tx.c3{fill:var(--w3);font-weight:700}.tx.c4{fill:var(--w4);font-weight:700}
+.tx.big{font-family:var(--display);font-size:15px;font-weight:800}
+.stn{fill:var(--panel);stroke:var(--ink);stroke-width:1.4}
+.stn.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.stn.off{fill:var(--bad-soft);stroke:var(--bad)}
+.stn.good{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2.2}
+.tok{fill:var(--w2);stroke:var(--panel);stroke-width:1.5}
+.arrow{stroke:var(--ink);stroke-width:1.4;fill:none}
+/* chip tables */
+.chips{display:grid;grid-template-columns:96px repeat(4,minmax(38px,1fr));gap:4px;align-items:center;font-family:var(--mono);font-size:.86rem;margin:10px 0}
+.chips .h{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.chips .c{text-align:center;border:1.5px solid var(--rule-hard);border-radius:8px;padding:5px 0;background:var(--panel);font-weight:700}
+.chips .c.sum{border-color:var(--signal);background:var(--signal-soft)}
+.chips .lab1{color:var(--w1);font-weight:700}.chips .lab2{color:var(--w2);font-weight:700}.chips .lab3{color:var(--w3);font-weight:700}.chips .lab4{color:var(--w4);font-weight:700}
+.stack{display:grid;gap:4px;margin:8px 0}
+.stack div{border:1.5px solid var(--rule-hard);border-radius:8px;padding:6px 10px;font-weight:600;font-size:.88rem;background:var(--panel);transition:background .3s,border-color .3s}
+.stack div.on{background:var(--signal-soft);border-color:var(--signal);color:var(--signal)}
+.devbtns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.devbtns button{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:10px;padding:7px 11px;font-weight:600;cursor:pointer;min-height:40px;color:var(--ink);font-size:.86rem}
+.devbtns button[aria-pressed="true"]{background:var(--signal);border-color:var(--signal);color:#fff}
+html[data-theme="dark"] .devbtns button[aria-pressed="true"]{color:#0c161d}
+.cols2{display:grid;gap:12px}
+@media(min-width:700px){.cols2{grid-template-columns:200px 1fr}}
+.arb{font-family:var(--mono);font-size:.88rem;border-collapse:collapse;margin-top:8px}
+.arb td,.arb th{border:1px solid var(--rule-hard);padding:4px 8px;text-align:center}
+.arb th{font-size:.7rem;color:var(--muted)}
+.arb td.out{background:var(--bad-soft);color:var(--bad)}
+.arb td.win{background:var(--ok-soft);color:var(--ok);font-weight:700}
+.arb td.or{background:var(--signal-soft);font-weight:700}
+.slots{display:flex;flex-wrap:wrap;gap:3px;margin-top:8px}
+.slots span{width:26px;height:30px;display:inline-grid;place-items:center;border:1.5px solid var(--rule-hard);border-radius:6px;font-family:var(--mono);font-size:.8rem;background:var(--panel)}
+.slots span.set{background:var(--signal-soft);border-color:var(--signal);color:var(--signal);font-weight:700}
+.slots span small{display:block;font-size:.55rem;color:var(--muted);line-height:1}
+.lab .stage{margin-top:10px}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 2 / <b>L10 · Turns, channels, devices</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 2 · Lecture 10</div>
+  <h1>Taking turns, splitting the channel, joining networks</h1>
+  <p class="lede">Random access wastes most of the channel on collisions. Today the stations stop fighting: they take turns (controlled access), split the channel into private shares (channelization), and we meet the boxes that join one network to another.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>MAC: controlled access, channelization, connecting devices</dd></div>
+    <div><dt>Time</dt><dd>About 60 minutes</dd></div>
+    <div><dt>Read with</dt><dd>Forouzan 5e ch 12 (Media Access Control) and ch 17 (Connecting Devices and Virtual LANs); Tanenbaum 4e ch 4</dd></div>
+    <div><dt>You will be able to</dt><dd>Explain reservation, polling and token passing, run bitmap and binary countdown, decode CDMA, and name the layer of each device</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-turns">Taking turns</a></li>
+    <li><a href="#s-chan">Splitting the channel</a></li>
+    <li><a href="#s-dev">Joining networks</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: after the sale-day chaos Meera makes rules for taking turns.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>A talking stick, a roll call, and a share for each branch</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>10</span>
+    <span class="who">Meera's shop and branches</span>
+    <p>After the sale-day mess, Meera makes rules. In the billing room a small brass token goes round the counters: only the counter holding it may print. In the stock room the manager calls each person in turn: "Ravi, anything to send? Asha?"</p>
+    <p>The leased line that joins Surat to the new Ahmedabad and Mumbai branches is shared too, so each branch gets its own fixed share. Then the cable man asks: "To join the shop LAN to the branches, do you want a hub, a switch or a router?"</p>
+    <p class="ask">By the end of this page you will pick the right turn-taking rule, split a channel four ways, and answer the cable man.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Ask: "In a classroom, how do we stop everyone talking at once?" Raise hands (reservation), the teacher calls names (polling), a talking stick (token).</li>
+    <li>Link to Lecture 9: random access is a crowd; controlled access is a queue.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Finish the MAC tree: controlled access and channelization; then step up to devices.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>Meera's business goes online</h3>
+    <p class="sub">Each lecture follows one order further up the stack. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Ten phones fight for the shop Wi-Fi" data-topic="MAC: random access: ALOHA, CSMA, CSMA/CD, CSMA/CA" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Random access</span></button>
+      <button class="unode here" data-n="10" data-story="A talking stick, a roll call, and a share for each branch" data-topic="MAC: controlled access, channelization, connecting devices" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Taking turns</span></button>
+      <button class="unode" data-n="11" data-story="An order crosses routers to the Mumbai branch" data-topic="Network layer: services, packet switching, performance" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Network layer</span></button>
+      <button class="unode" data-n="12" data-story="Every branch gets its own block of addresses" data-topic="IPv4 addressing, forwarding of IP packets" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">Addresses</span></button>
+      <button class="unode" data-n="13" data-story="The cheapest route for the saree truck" data-topic="Unicast routing algorithms, multicast routing" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">Routing</span></button>
+      <button class="unode" data-n="14" data-story="The order reaches the server once, in full" data-topic="Transport service, primitives, connection set-up and release" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">Transport</span></button>
+      <button class="unode" data-n="15" data-story="Do not drown the Mumbai server on sale day" data-topic="Flow control, multiplexing, buffering" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Flow control</span></button>
+      <button class="unode" data-n="16" data-story="Orders by email, a website, catalogues by FTP" data-topic="Email, World Wide Web, HTTP, FTP, SMTP" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Email and web</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <div class="plain"><span class="who">The MAC family tree</span>
+    <p><b>Random access</b> (Lecture 9): ALOHA, CSMA, CSMA/CD, CSMA/CA. <b>Controlled access</b> (today): reservation, polling, token passing; Tanenbaum's collision-free bitmap and binary countdown belong here too. <b>Channelization</b> (today): FDMA, TDMA, CDMA.</p>
+    <p>The last part of today climbs one step: the devices that join cables, LANs and whole networks.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Redraw the three-branch tree from Lecture 9 and fill in the two new branches.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words for turns, channels and devices.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Controlled access</b><span>Tap to flip</span></span><span class="b">Stations <b>ask or wait for permission</b> before sending. No two send together, so there are no collisions.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Reservation</b><span>Tap to flip</span></span><span class="b">Stations first <b>book a turn</b> in short minislots; then the booked frames go in order.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Polling</b><span>Tap to flip</span></span><span class="b">A <b>primary</b> station asks each <b>secondary</b> in turn whether it has data. All traffic passes through the primary.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Token</b><span>Tap to flip</span></span><span class="b">A special frame that <b>gives the right to send</b>. It passes from station to station around a logical ring.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Binary countdown</b><span>Tap to flip</span></span><span class="b">Stations shout their address <b>one bit at a time</b>, highest bit first. A station drops out when it sees a 1 where it has a 0. Highest address wins.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Channelization</b><span>Tap to flip</span></span><span class="b">Splitting the link into shares by <b>frequency</b> (FDMA), <b>time</b> (TDMA) or <b>code</b> (CDMA).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Chip sequence</b><span>Tap to flip</span></span><span class="b">A station's <b>code</b> in CDMA, such as [+1 −1 +1 −1]. Codes of different stations are <b>orthogonal</b>: their inner product is 0.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Collision domain</b><span>Tap to flip</span></span><span class="b">The set of devices whose frames can <b>collide</b> with each other. A hub keeps one; a switch gives each port its own.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Collision domain is not in the syllabus wording, but every hub vs switch answer needs it.</li>
+    <li>"Orthogonal" is the only maths word today: multiply position by position and add; the answer is 0.</li>
+  </ul></aside>
+</section>
+
+<!-- 4a. TURNS -->
+<section class="part tp" id="s-turns" data-label="Taking turns" data-goal="Scroll scene: reservation, polling (poll and select), token passing, token management, bitmap protocol and binary countdown.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Controlled access: nobody sends without permission</h2>
+  <p class="dim">Scroll slowly. The picture changes with each card.</p>
+
+  <div class="scrolly" id="turn-scrolly">
+    <figure class="sfig" aria-label="Five stations taking turns on one line">
+      <svg id="tu-sv" viewBox="0 0 360 240" role="img" aria-label="Stations taking turns"></svg>
+      <div class="wkey" id="tu-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="tu-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Five counters, one line</span>
+        <p>Five billing counters share one line. In <b>controlled access</b> the stations consult one another, and a station may send only when it has been <b>given the right</b> by the others or by a boss.</p>
+        <p>Forouzan lists three methods: <b>reservation</b>, <b>polling</b> and <b>token passing</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Reservation</span>
+        <p>Time is split into intervals. Each interval begins with a <b>reservation frame</b> of N tiny <b>minislots</b>, one per station.</p>
+        <p>A station that wants to send puts a 1 in its own minislot. Here stations 1, 3 and 4 book. Then their data frames follow, in that order. No collisions.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-res"><span class="k">Guess first</span>
+        <p>In the next interval only stations 2 and 5 set their bits. How many data frames follow that reservation frame?</p>
+        <div class="gopts"><button>1</button><button data-right="1">2</button><button>5</button></div>
+        <div class="gfb">Scroll on to see the next interval.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Only those who booked</span>
+        <p>Exactly <b>2</b> frames: station 2, then station 5. The interval is as long as it needs to be. An idle station costs only one minislot.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Polling: the poll function</span>
+        <p>Now one device is the <b>primary</b> (the manager); the others are <b>secondaries</b>. All data goes through the primary.</p>
+        <p>To collect data, the primary sends <b>POLL</b> to each secondary in turn. Station 1 has nothing and answers <b>NAK</b>. Station 2 sends its data, and the primary replies <b>ACK</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Polling: the select function</span>
+        <p>To send data <i>to</i> a secondary, the primary first sends <b>SEL</b> (select) to warn it. Station 3 answers <b>ACK</b>: "I am ready". Then the data goes, and station 3 acknowledges it.</p>
+        <p>Weak point: if the primary fails, the whole system stops.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Token passing</span>
+        <p>The stations form a <b>logical ring</b>: each knows its predecessor and its successor. A special frame, the <b>token</b>, goes round.</p>
+        <p>Station 2 holds the token, so only station 2 may send. When it is done (or its holding time runs out), it passes the token to station 3.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-tok"><span class="k">Guess first</span>
+        <p>Station 3 crashes while holding the token. What happens next?</p>
+        <div class="gopts"><button>The line stops for ever</button><button data-right="1">A monitor station makes a new token</button><button>Everyone sends at once</button></div>
+        <div class="gfb">Scroll on: this is token management.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Token management</span>
+        <p>The token must be managed: a <b>holding time</b> limits how long a station keeps it, a <b>monitor</b> checks that it is not lost or duplicated and makes a new one if needed, and <b>priorities</b> can be given to stations or kinds of data.</p>
+        <p>The logical ring can run on a physical ring, a dual ring (the second ring is a spare), a bus (token bus) or a star (star ring, which survives a broken cable).</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Bitmap protocol</span>
+        <p>Tanenbaum's <b>basic bit-map protocol</b> is a reservation scheme. A contention period has N slots, numbered 0 to N − 1. Station j puts a 1 in slot j if it has a frame.</p>
+        <p>With 8 stations, stations 1, 3 and 7 set their bits. Then they send <b>in numerical order</b>: 1, 3, 7. The cost is N bits per contention period.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Binary countdown</span>
+        <p>With many stations, N bits per round is too many. In <b>binary countdown</b> every waiting station broadcasts its address one bit at a time, <b>high-order bit first</b>. The channel ORs the bits together.</p>
+        <p>A station gives up as soon as it sees a 1 in a place where its own address has a 0. Addresses 0010, 0100, 1001 and 1010: after bit 1, only 1001 and 1010 remain; after bit 3, only <b>1010</b> remains. The highest address wins, using only log₂N bits.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Board sketch for reservation: a row of N small boxes, then the data frames. Ask: "What is the overhead if nobody wants to send?" N minislots, nothing else.</li>
+    <li>Polling: act it out. You are the primary; point at students with "POLL"; they answer "NAK" or say a word of data.</li>
+    <li>Binary countdown: write the four addresses one under another and go column by column. Ask after each column who drops out.</li>
+    <li>Fairness: binary countdown always favours high addresses. Tanenbaum notes a variant that rotates virtual station numbers to fix this.</li>
+  </ul></aside>
+</section>
+
+<!-- 4b. CHANNELIZATION -->
+<section class="part tp" id="s-chan" data-label="Splitting the channel" data-goal="Scroll scene: FDMA, TDMA, CDMA; Walsh codes, orthogonality, encoding, channel sum and decoding with a silent station.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Channelization: a private share for each station</h2>
+  <p class="dim">Four users share one link: the Surat shop (A), Ahmedabad (B), Mumbai (C) and the website server (D).</p>
+
+  <div class="scrolly" id="chan-scrolly">
+    <figure class="sfig" aria-label="One channel shared by frequency, time or code">
+      <svg id="ch-sv" viewBox="0 0 360 240" role="img" aria-label="Channel shared four ways"></svg>
+      <div class="wkey" id="ch-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ch-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">FDMA: split by frequency</span>
+        <p>In <b>frequency-division multiple access</b> the bandwidth is divided into bands. Each station gets its own band <b>all the time</b>, with small <b>guard bands</b> between them.</p>
+        <p>The picture shows frequency going up and time going right: four long stripes.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">TDMA: split by time</span>
+        <p>In <b>time-division multiple access</b> every station uses the <b>whole bandwidth</b>, but only in its own <b>time slot</b>: A, B, C, D, then A again.</p>
+        <p>Stations must be synchronised, and small guard times are added between slots.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">CDMA: split by code</span>
+        <p>In <b>code-division multiple access</b> all stations send <b>at the same time over the whole band</b>. They are told apart by <b>codes</b>, like people in a room speaking different languages: you follow the one you know.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Walsh codes</span>
+        <p>The codes come from a <b>Walsh table</b>. Start with <span class="math">W₁ = [+1]</span>. Build <span class="math">W₂ₙ</span> from <span class="math">Wₙ</span> as four blocks: <span class="math">Wₙ Wₙ</span> on top, <span class="math">Wₙ −Wₙ</span> below.</p>
+        <p>Each row of <span class="math">W₄</span> is one station's <b>chip sequence</b>. The number of stations must be a power of 2.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-orth"><span class="k">Guess first</span>
+        <p>Multiply A's code [+1 +1 +1 +1] and B's code [+1 −1 +1 −1] position by position and add. What do you get?</p>
+        <div class="gopts"><button>4</button><button data-right="1">0</button><button>−4</button></div>
+        <div class="gfb">Scroll on: this is the property that makes CDMA work.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Orthogonal codes</span>
+        <p><span class="math">1 − 1 + 1 − 1 = 0</span>. Any two different rows give <b>0</b>. A row with itself gives <b>N</b> (here 4). This is called <b>orthogonality</b>.</p>
+        <p>Data is coded as: bit 0 → <b>−1</b>, bit 1 → <b>+1</b>, silent → <b>0</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Encode</span>
+        <p>A sends 0 (−1), B sends 1 (+1), C is silent (0), D sends 1 (+1). Each station multiplies its data by its code:</p>
+        <p>A: [−1 −1 −1 −1], B: [+1 −1 +1 −1], C: [0 0 0 0], D: [+1 −1 −1 +1].</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">The channel adds them</span>
+        <p>All four go on the channel together. The signals simply <b>add</b>, chip by chip:</p>
+        <p><span class="math">[−1+1+0+1, −1−1+0−1, −1+1+0−1, −1−1+0+1] = [1, −3, −1, −1]</span></p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-dec"><span class="k">Guess first</span>
+        <p>The receiver wants station C, which was silent. Multiply [1, −3, −1, −1] by C's code [+1 +1 −1 −1], add, divide by 4. What comes out?</p>
+        <div class="gopts"><button>−1</button><button data-right="1">0</button><button>+1</button></div>
+        <div class="gfb">Scroll on to decode all four.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Decode</span>
+        <p>Inner product with each code, divided by 4:</p>
+        <p>A: <span class="math">(1 − 3 − 1 − 1)/4 = −1</span> → bit 0. B: <span class="math">(1 + 3 − 1 + 1)/4 = +1</span> → bit 1.</p>
+        <p>C: <span class="math">(1 − 3 + 1 + 1)/4 = 0</span> → silent. D: <span class="math">(1 + 3 + 1 − 1)/4 = +1</span> → bit 1. Every station is recovered from one shared signal.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>FDMA vs FDM: FDMA is a data link layer access method that asks the physical layer for a band; FDM is the physical layer technique itself. Same for TDMA and TDM.</li>
+    <li>Make students build W₈ from W₄ on the board. It takes two minutes and is a common exam part.</li>
+    <li>Why divide by N? The code with itself gives N; dividing brings the data back to −1, 0 or +1.</li>
+  </ul></aside>
+</section>
+
+<!-- 4c. DEVICES -->
+<section class="part tp" id="s-dev" data-label="Joining networks" data-goal="Scroll scene: repeater, hub, switch filtering and learning, router, gateway, with the layer each works at.">
+  <div class="part-head"><span class="part-num">Stage 6 · 9 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Connecting devices: who reads how much of the frame</h2>
+  <p class="dim">A device that works at a higher layer reads more of the frame, and so can make smarter choices about where to send it.</p>
+
+  <div class="scrolly" id="dev-scrolly">
+    <figure class="sfig" aria-label="Four PCs joined by a device">
+      <svg id="dv-sv" viewBox="0 0 360 240" role="img" aria-label="A device joining four PCs"></svg>
+      <div class="wkey" id="dv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="dv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Repeater</span>
+        <p>A long cable weakens the signal. A <b>repeater</b> receives the signal and <b>regenerates</b> the original bit pattern before it gets too weak. It does not amplify noise.</p>
+        <p>It works at the <b>physical layer</b>, joins two segments of the <b>same</b> LAN, and has no filtering: every bit is passed on.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Hub</span>
+        <p>An <b>active hub</b> is a multiport repeater: the centre of a star. A <b>passive hub</b> is just a connector that joins the wires.</p>
+        <p>PC1 sends a frame for PC3. The hub copies the signal out of <b>every other port</b>.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-hub"><span class="k">Guess first</span>
+        <p>PC2 and PC4 also start sending while PC1's frame is going through the hub. Do their frames collide with PC1's?</p>
+        <div class="gopts"><button data-right="1">Yes, all of them</button><button>No, the hub keeps them apart</button></div>
+        <div class="gfb">Scroll on to see why a hub is one collision domain.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">One collision domain</span>
+        <p>Yes. A hub has no memory and does not read addresses. Everything connected to it shares one channel, so it is <b>one collision domain</b>, and it still needs CSMA/CD.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Switch: the table is empty</span>
+        <p>A <b>link-layer switch</b> (a bridge with many ports) works at the physical and <b>data link</b> layers. It reads the <b>MAC addresses</b> in each frame and keeps a <b>switching table</b>.</p>
+        <p>At first the table is empty. PC1 sends to PC3: the switch writes "PC1 is on port 1", but it does not know PC3 yet, so it <b>floods</b> the frame out of all other ports.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Switch: learning and filtering</span>
+        <p>PC3 replies to PC1. The switch learns "PC3 is on port 3". It already knows PC1 is on port 1, so it forwards the frame <b>only</b> to port 1. This is <b>filtering</b>.</p>
+        <p>Each port is now its own collision domain. Frames between PC2 and PC4 can travel at the same time as frames between PC1 and PC3.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Loops and spanning tree</span>
+        <p>Two switches joined twice (for backup) make a <b>loop</b>: a flooded frame circles for ever and copies multiply. Switches run the <b>spanning tree</b> algorithm to block one path and keep a loop-free tree; the blocked path wakes up if the main one fails.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Router</span>
+        <p>A <b>router</b> works at the physical, data link and <b>network</b> layers. It joins <b>different networks</b>, here the Surat LAN and the Mumbai LAN, and chooses the next hop using the <b>IP address</b>.</p>
+        <p>It does not pass on LAN broadcasts, so each side is a separate broadcast domain. It also rewrites the MAC addresses of the frame at every hop.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Gateway</span>
+        <p>A <b>gateway</b> (in the older, strict sense) works at <b>all five layers</b>. It joins networks that use different protocol suites, and translates a message from one format to the other, for example between two email systems.</p>
+        <p>Today, "default gateway" on your phone simply means the router that leads out of your LAN.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul>
+    <li>Draw the device ladder: passive hub (below physical), repeater and active hub (physical), bridge and switch (physical + data link), router (up to network), gateway (all layers).</li>
+    <li>Common confusion: a switch also "regenerates" signals, because every device that works at a layer also works at the layers below.</li>
+    <li>Ask: "Which device would you buy for Meera's billing room today?" A switch. "And to join the shop to the internet?" A router.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. PLAY -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="CDMA mixer, bitmap versus binary countdown arena, and the device ladder.">
+  <div class="part-head"><span class="part-num">Stage 7 · 7 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Mix, arbitrate, connect</h2>
+
+  <div class="plain guess" id="g-mix"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>If <b>all four</b> stations send bit 1, what is the channel signal?</p>
+    <div class="gopts"><button>[4, 4, 4, 4]</button><button data-right="1">[4, 0, 0, 0]</button><button>[1, 1, 1, 1]</button></div>
+    <div class="gfb">Set all four to 1 in the mixer and check.</div>
+  </div>
+
+  <div class="lab" id="lab-cdma">
+    <div class="lab-title"><span class="pill">Explore</span> CDMA mixer</div>
+    <p class="lab-sub">Choose what each station sends. Then pick the station to listen to.</p>
+    <div class="row" id="cm-pick">
+      <div class="field"><label>A (Surat)</label><div class="seg" data-st="0"><button data-v="0">0</button><button data-v="1">1</button><button data-v="s">silent</button></div></div>
+      <div class="field"><label>B (Ahmedabad)</label><div class="seg" data-st="1"><button data-v="0">0</button><button data-v="1">1</button><button data-v="s">silent</button></div></div>
+      <div class="field"><label>C (Mumbai)</label><div class="seg" data-st="2"><button data-v="0">0</button><button data-v="1">1</button><button data-v="s">silent</button></div></div>
+      <div class="field"><label>D (website)</label><div class="seg" data-st="3"><button data-v="0">0</button><button data-v="1">1</button><button data-v="s">silent</button></div></div>
+    </div>
+    <div class="chips" id="cm-grid" aria-live="polite"></div>
+    <div class="field"><label>Listen to</label><div class="seg" id="cm-rx"><button data-v="0">A</button><button data-v="1">B</button><button data-v="2">C</button><button data-v="3">D</button></div></div>
+    <div class="insight" id="cm-out"></div>
+  </div>
+
+  <div class="lab" id="lab-arb">
+    <div class="lab-title"><span class="pill">Explore</span> Who sends first? Bitmap vs binary countdown</div>
+    <p class="lab-sub">Sixteen stations, numbered 0 to 15 (4-bit addresses). Type the stations that have a frame ready, separated by commas.</p>
+    <div class="row">
+      <div class="field"><label for="ar-in">Ready stations</label><input type="text" id="ar-in" value="2, 4, 9, 10" autocomplete="off"></div>
+      <div class="field"><label>Method</label><div class="seg" id="ar-mode"><button data-v="bitmap">Bitmap</button><button data-v="count">Binary countdown</button></div></div>
+    </div>
+    <div id="ar-view" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Sending order</dt><dd id="ar-order">0</dd></div>
+      <div><dt>Bits spent deciding</dt><dd id="ar-bits">0</dd></div>
+    </dl>
+    <div class="insight" id="ar-insight"></div>
+  </div>
+
+  <div class="lab" id="lab-dev">
+    <div class="lab-title"><span class="pill">Explore</span> Device ladder</div>
+    <p class="lab-sub">Tap a device. The layer stack shows where it works, and the picture shows where PC1's frame for PC3 goes.</p>
+    <div class="devbtns" id="dl-btns">
+      <button data-v="passive">Passive hub</button><button data-v="repeater">Repeater</button><button data-v="hub">Active hub</button><button data-v="bridge">Bridge</button><button data-v="switch">Switch</button><button data-v="router">Router</button><button data-v="gateway">Gateway</button>
+    </div>
+    <div class="cols2">
+      <div class="stack" id="dl-stack"><div data-l="5">5 Application</div><div data-l="4">4 Transport</div><div data-l="3">3 Network</div><div data-l="2">2 Data link</div><div data-l="1">1 Physical</div></div>
+      <figure class="stage"><svg id="dl-sv" viewBox="0 0 300 170" role="img" aria-label="Where the frame goes"></svg></figure>
+    </div>
+    <div class="wkey" id="dl-key"></div>
+    <dl class="readout">
+      <div><dt>Reads</dt><dd id="dl-reads" style="font-size:1rem">0</dd></div>
+      <div><dt>Collision domains here</dt><dd id="dl-cd">0</dd></div>
+    </dl>
+    <div class="insight" id="dl-out"></div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 7 min</span><ul>
+    <li>Mixer: ask a student to predict the channel row before you tap. Then make two stations silent and show that the silent ones decode to 0.</li>
+    <li>Arena: type 15 and 0 and compare. Bitmap always spends 16 bits per round; countdown spends 4 bits per frame. With few ready stations countdown is cheaper; with almost all 16 ready, bitmap wins.</li>
+    <li>Ladder: ask which devices could stop a broadcast storm. Only the router (and gateway).</li>
+  </ul></aside>
+</section>
+
+<!-- 6. SOLVE -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="CDMA decoding and binary countdown: watch, finish, do on your own.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Walsh codes A [+1 +1 +1 +1], B [+1 −1 +1 −1], C [+1 +1 −1 −1], D [+1 −1 −1 +1]. A sends 0, B sends 1, C is silent, D sends 1. Find the channel signal and decode every station.</h3>
+    <ol>
+      <li>Data values: A = −1, B = +1, C = 0, D = +1.</li>
+      <li>Products: A [−1 −1 −1 −1], B [+1 −1 +1 −1], C [0 0 0 0], D [+1 −1 −1 +1].</li>
+      <li>Channel (add each position): <span class="math">[1, −3, −1, −1]</span>.</li>
+      <li>Decode A: <span class="math">(1)(1) + (−3)(1) + (−1)(1) + (−1)(1) = −4</span>; <span class="math">−4/4 = −1</span> → bit 0.</li>
+      <li>B: <span class="math">1 + 3 − 1 + 1 = 4 → +1</span> → bit 1. C: <span class="math">1 − 3 + 1 + 1 = 0 → 0</span> → silent. D: <span class="math">1 + 3 + 1 − 1 = 4 → +1</span> → bit 1.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Same codes. A sends 1, B sends 0, C sends 1, D is silent.</h3>
+    <ol>
+      <li>Products: A [+1 +1 +1 +1], B [−1 +1 −1 +1], C [+1 +1 −1 −1], D [0 0 0 0].</li>
+      <li>Channel: first chip <span class="math">1 − 1 + 1 + 0 = 1</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Second chip of the channel signal?
+        <div class="ans-in" data-ans="3|+3" data-why="1 + 1 + 1 + 0 = 3. The full channel is [1, 3, −1, 1]."><input inputmode="numeric" aria-label="Second chip"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Add the second number of each product row.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The channel is [1, 3, −1, 1]. Decode B: what value do you get after dividing by 4?
+        <div class="ans-in" data-ans="-1|−1" data-why="(1)(1) + (3)(−1) + (−1)(1) + (1)(−1) = −4; −4/4 = −1, so B sent bit 0."><input aria-label="Decoded value for B"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Decode D (value after dividing by 4)?
+        <div class="ans-in" data-ans="0" data-why="1 − 3 + 1 + 1 = 0, so D was silent."><input inputmode="numeric" aria-label="Decoded value for D"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 3 · watch me</span>
+    <h3>Binary countdown among stations 0010, 0100, 1001 and 1010. Who wins?</h3>
+    <ol>
+      <li>Bit 1 (leftmost): the stations send 0, 0, 1, 1. The channel shows OR = 1. Stations 0010 and 0100 see a 1 where they have 0: they drop out.</li>
+      <li>Bit 2: 1001 sends 0, 1010 sends 0. OR = 0. Nobody drops.</li>
+      <li>Bit 3: 1001 sends 0, 1010 sends 1. OR = 1. Station 1001 drops out.</li>
+      <li>Bit 4: only 1010 is left. <b>Station 1010 (decimal 10) wins</b> and sends its frame. The losers try again in the next round.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 4 · on your own</span>
+    <h3>Stations 0101, 0110, 0011 and 1000 want to send.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Step 1</span><br>Which station wins the first round? (type the 4 bits)
+        <div class="ans-in" data-ans="1000" data-why="Only 1000 has a 1 in the first bit, so the others drop out at once."><input inputmode="numeric" aria-label="Winner of round one"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Step 2</span><br>Which station wins the second round?
+        <div class="ans-in" data-ans="0110" data-why="Bit 2: 0101 and 0110 have 1, so 0011 drops. Bit 3: 0110 has 1, 0101 has 0, so 0110 wins."><input inputmode="numeric" aria-label="Winner of round two"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Step 3</span><br>With 16 stations and 1000-bit frames, binary countdown spends log₂16 bits per frame. What is the efficiency, in percent, to one decimal place?
+        <div class="ans-in" data-ans="99.6|99.60" data-why="1000 / (1000 + 4) = 0.996, so 99.6%."><input inputmode="decimal" aria-label="Efficiency percent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4c">Show a hint</button><div class="hint" id="h-4c">Efficiency = d / (d + log₂N), with d the frame length in bits.</div></li>
+    </ol>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>In CDMA answers, students forget the 0 for a silent station. Insist on the three values −1, 0, +1.</li>
+    <li>Bitmap efficiency (Tanenbaum): at low load one frame pays N bits, d/(d + N); at high load N frames share N bits, d/(d + 1).</li>
+  </ul></aside>
+</section>
+
+<!-- 7. CHECK -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, and the exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-ca" data-term="Controlled access" data-short="Stations consult one another; a station sends only when authorised. Reservation, polling, token passing.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Controlled access</span><span class="defn-src">Forouzan 5e ch 12</span></div>
+    <p class="defn-body">In <b>controlled access</b> the stations consult one another to find which station has the right to send. A station cannot send unless it has been authorised by other stations. The three methods are <b>reservation</b>, <b>polling</b> and <b>token passing</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why do controlled access methods have no collisions?</p><button class="reveal">Show answer</button><div class="ans">Only one station has the right to send at any moment, so two frames never share the channel.</div></div>
+      <div class="check"><p class="q">2. What is the price of having no collisions?</p><button class="reveal">Show answer</button><div class="ans">Overhead: reservation minislots, poll and select frames, or token passing time, even when few stations have data.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-res" data-term="Reservation" data-short="A station books a minislot in a reservation frame before sending its data frame.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Reservation</span><span class="defn-src">Forouzan 5e ch 12</span></div>
+    <p class="defn-body">In the <b>reservation</b> method a station must make a reservation before sending data. Time is divided into intervals; each begins with a reservation frame of N minislots, one per station. A station that wants to send sets its own minislot; then the reserved stations send their data frames in order.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In a system of 6 stations, how many minislots does each reservation frame have?</p><button class="reveal">Show answer</button><div class="ans">6, one for each station.</div></div>
+      <div class="check"><p class="q">2. How is the bitmap protocol related to reservation?</p><button class="reveal">Show answer</button><div class="ans">It is a reservation protocol: the N contention slots are the minislots, and stations then send in numerical order.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-poll" data-term="Polling" data-short="A primary device polls secondaries for data (poll) and selects them to receive data (select).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Polling</span><span class="defn-src">Forouzan 5e ch 12</span></div>
+    <p class="defn-body"><b>Polling</b> works where one device is the <b>primary</b> and the others are <b>secondaries</b>. All data exchange goes through the primary. The <b>poll</b> function asks secondaries whether they have data (a NAK means no; data is answered with ACK). The <b>select</b> function tells a secondary that data is coming (SEL, then ACK from the secondary, then the data).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which frame does a secondary send when it is polled but has nothing to send?</p><button class="reveal">Show answer</button><div class="ans">A NAK frame.</div></div>
+      <div class="check"><p class="q">2. Give the main drawback of polling.</p><button class="reveal">Show answer</button><div class="ans">If the primary station fails, the whole system goes down. Polling also adds delay and overhead frames.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-tok" data-term="Token passing" data-short="A token circulates in a logical ring; only the holder may send. Needs token management.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Token passing</span><span class="defn-src">Forouzan 5e ch 12</span></div>
+    <p class="defn-body">In <b>token passing</b> the stations are organised in a <b>logical ring</b>: each station has a predecessor and a successor. A special packet, the <b>token</b>, circulates; a station may send only while it holds the token, and passes it on when it has finished. <b>Token management</b> limits holding time, monitors the token so it is not lost or destroyed, and can assign priorities.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name four physical topologies that can carry a logical ring.</p><button class="reveal">Show answer</button><div class="ans">Physical ring, dual ring, bus ring (token bus) and star ring.</div></div>
+      <div class="check"><p class="q">2. Why is a token holding time needed?</p><button class="reveal">Show answer</button><div class="ans">So that one station cannot keep the token for ever; every station gets a turn within a bounded time.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-bc" data-term="Binary countdown" data-short="Stations broadcast addresses bit by bit, high bit first, OR on the channel; highest address wins with log₂N bits.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bitmap protocol and binary countdown</span><span class="defn-src">Tanenbaum 4e ch 4</span></div>
+    <p class="defn-body">In the <b>basic bit-map protocol</b> each contention period has N slots; station j sets slot j to 1 if it has a frame, and then the ready stations send in numerical order. In <b>binary countdown</b> each ready station broadcasts its binary address, high-order bit first; the channel ORs the bits, and a station gives up when a 1 overwrites a 0 position of its own address. The highest address wins. Efficiency is <span class="math">d / (d + log₂N)</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many bits of overhead does the bitmap protocol need per contention period with 32 stations?</p><button class="reveal">Show answer</button><div class="ans">32 bits, one slot per station.</div></div>
+      <div class="check"><p class="q">2. With 32 stations, how many bit times does one binary countdown round take?</p><button class="reveal">Show answer</button><div class="ans">log₂32 = 5 bit times.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-fdma" data-term="FDMA and TDMA" data-short="FDMA: each station its own frequency band all the time. TDMA: whole band, own time slot.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">FDMA and TDMA</span><span class="defn-src">Forouzan 5e ch 12</span></div>
+    <p class="defn-body">In <b>FDMA</b> the available bandwidth is divided into frequency bands; each station is allocated a band to send its data, all the time, with guard bands between bands. In <b>TDMA</b> the stations share the whole bandwidth in time: each station is allocated a time slot, and the stations must be synchronised.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What separates neighbouring bands in FDMA?</p><button class="reveal">Show answer</button><div class="ans">Small unused guard bands, to stop interference.</div></div>
+      <div class="check"><p class="q">2. What is the main difficulty in TDMA?</p><button class="reveal">Show answer</button><div class="ans">Synchronisation between stations, especially far-apart ones with different propagation delays; guard times are added to cope.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-cdma" data-term="CDMA" data-short="All stations send at once over the whole band; orthogonal chip codes (Walsh) separate them.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">CDMA</span><span class="defn-src">Forouzan 5e ch 12 · Tanenbaum 4e ch 2</span></div>
+    <p class="defn-body">In <b>CDMA</b> one channel carries all transmissions at the same time. Each station has a code, a <b>chip sequence</b>, and the codes are <b>orthogonal</b>: the inner product of two different codes is 0 and of a code with itself is N. A station sends data × code (bit 1 = +1, bit 0 = −1, silent = 0). The receiver takes the inner product of the channel signal with the wanted code and divides by N.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write W₂ and W₄.</p><button class="reveal">Show answer</button><div class="ans">W₂: [+1 +1], [+1 −1]. W₄: [+1 +1 +1 +1], [+1 −1 +1 −1], [+1 +1 −1 −1], [+1 −1 −1 +1].</div></div>
+      <div class="check"><p class="q">2. A network has 90 stations. How long must the chip sequences be?</p><button class="reveal">Show answer</button><div class="ans">The next power of 2: 128 chips.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-hub" data-term="Repeater and hub" data-short="Physical layer: regenerate and pass on every bit; a hub is a multiport repeater; one collision domain.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Repeater and hub</span><span class="defn-src">Forouzan 5e ch 17 · Tanenbaum 4e ch 4</span></div>
+    <p class="defn-body">A <b>repeater</b> works at the physical layer. It receives a signal and, before it becomes too weak or corrupted, <b>regenerates</b> the original bit pattern and sends it on. It joins segments of one LAN and has no filtering. An <b>active hub</b> is a multiport repeater used as the centre of a star; a <b>passive hub</b> is just a connector.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is a repeater an amplifier?</p><button class="reveal">Show answer</button><div class="ans">No. An amplifier boosts signal and noise alike; a repeater rebuilds the clean bit pattern.</div></div>
+      <div class="check"><p class="q">2. How many collision domains does a 24-port hub have?</p><button class="reveal">Show answer</button><div class="ans">One. All ports share the same channel.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-sw" data-term="Bridge and switch" data-short="Physical + data link layer: filter frames by MAC address using a learned table; each port its own collision domain.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bridge and link-layer switch</span><span class="defn-src">Forouzan 5e ch 17 · Tanenbaum 4e ch 4</span></div>
+    <p class="defn-body">A <b>bridge</b> (and its many-port form, the <b>link-layer switch</b>) works at the physical and data link layers. It reads the destination <b>MAC address</b> and uses a switching table to <b>filter</b>: forward the frame only to the right port. A transparent switch <b>learns</b> the table from the source addresses of frames, floods frames for unknown destinations, and uses the <b>spanning tree</b> algorithm to avoid loops.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. From which address does a switch learn: source or destination?</p><button class="reveal">Show answer</button><div class="ans">Source. The source address of an arriving frame tells the switch which port that station is on.</div></div>
+      <div class="check"><p class="q">2. Does a switch change the MAC addresses in a frame?</p><button class="reveal">Show answer</button><div class="ans">No. It forwards the frame unchanged. A router does change the link-layer addresses.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-rt" data-term="Router and gateway" data-short="Router: up to the network layer, joins different networks using IP addresses. Gateway: all layers, translates protocols.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Router and gateway</span><span class="defn-src">Forouzan 5e ch 17 · Tanenbaum 4e ch 4</span></div>
+    <p class="defn-body">A <b>router</b> is a three-layer device (physical, data link, network). It connects independent networks, routes packets by their <b>network-layer (IP) address</b>, has an address on each interface, and rewrites the link-layer addresses of each frame it forwards. A <b>gateway</b> in the traditional sense works at all layers and connects networks that use different protocols, translating messages between them.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which device separates broadcast domains?</p><button class="reveal">Show answer</button><div class="ans">The router: it does not forward link-layer broadcasts from one network to another.</div></div>
+      <div class="check"><p class="q">2. What does "default gateway" mean in your phone's Wi-Fi settings?</p><button class="reveal">Show answer</button><div class="ans">The address of the router that takes packets out of the local network.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>FDMA and TDMA are <b>access methods</b> (data link layer); FDM and TDM are <b>physical layer</b> multiplexing. Do not use the words as if they were the same.</li>
+    <li>In binary countdown the <b>highest</b> address wins, not the lowest.</li>
+    <li>CDMA decoding: divide by N at the end. A result of 0 means "silent", not "bit 0".</li>
+    <li>A switch learns from the <b>source</b> address and forwards by the <b>destination</b> address.</li>
+    <li>A repeater regenerates; it does not amplify.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Cold-call the check questions. Spend most time on CDMA and the switch: these are the most examined.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXAM -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is a token?</p><button class="reveal">Model answer</button><div class="ans">A special frame that circulates among the stations of a logical ring; only the station holding it has the right to send.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is a chip sequence?</p><button class="reveal">Model answer</button><div class="ans">The code of a station in CDMA, a sequence of +1 and −1 values (a row of the Walsh table), orthogonal to the codes of other stations.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate a hub and a switch.</p><button class="reveal">Model answer</button><div class="ans">Hub: physical layer, multiport repeater, sends every frame out of all ports, no addresses read, all ports are one collision domain, half duplex. Switch: physical and data link layers, reads MAC addresses, forwards a frame only to the destination's port using a learned table, each port its own collision domain, supports full duplex.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate FDMA and TDMA.</p><button class="reveal">Model answer</button><div class="ans">FDMA: bandwidth divided into bands; each station keeps its own band all the time; guard bands. TDMA: each station uses the whole bandwidth but only in its own time slot; needs synchronisation and guard times.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Explain the poll and select functions of polling.</p><button class="reveal">Model answer</button><div class="ans">Select: used when the primary has data for a secondary. Primary sends SEL; the secondary replies ACK if ready; the primary sends data; the secondary acknowledges. Poll: used to collect data. The primary polls each secondary in turn; a secondary with nothing sends NAK; one with data sends it, and the primary replies ACK. Draw both exchanges as time lines.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Four stations use the Walsh codes of W₄. Station A sends 0, B sends 1, C is silent and D sends 1. Find the channel signal and show how a receiver recovers B's bit.</p><button class="reveal">Model answer</button><div class="ans">Data: −1, +1, 0, +1. Channel = −1[1 1 1 1] + 1[1 −1 1 −1] + 0 + 1[1 −1 −1 1] = <b>[1, −3, −1, −1]</b>. For B: [1, −3, −1, −1]·[1, −1, 1, −1] = 1 + 3 − 1 + 1 = 4; 4/4 = +1, so B sent <b>bit 1</b>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Stations with addresses 0010, 0100, 1001 and 1010 use binary countdown. Show the bit times and find the winner.</p><button class="reveal">Model answer</button><div class="ans">Bit 1: OR = 1, so 0010 and 0100 drop out. Bit 2: OR = 0, nobody drops. Bit 3: OR = 1, so 1001 drops out. Bit 4: OR = 0 (only 1010 left). Winner: <b>1010</b> (station 10). Four bit times were used: log₂16.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the controlled access methods with diagrams.</p><button class="reveal">Answer outline</button><div class="ans">Definition of controlled access. Reservation: intervals, reservation frame with N minislots, diagram with stations 1, 3, 4 reserving. Polling: primary and secondaries, select (SEL, ACK, data, ACK) and poll (POLL, NAK or data, ACK) diagrams; drawback if primary fails. Token passing: logical ring, predecessor and successor, token management (holding time, monitoring, priorities), four topologies (physical ring, dual ring, bus ring, star ring). Optional: bitmap and binary countdown as collision-free protocols from Tanenbaum.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Explain CDMA. Show how Walsh codes are generated and prove, with an example, that a receiver can recover each station's data.</p><button class="reveal">Answer outline</button><div class="ans">Idea: one channel, all stations at once, separated by codes (analogy of languages). Walsh table: W₁ = [+1]; W₂ₙ = [[Wₙ, Wₙ], [Wₙ, −Wₙ]]; write W₂ and W₄. Orthogonality: different codes give 0, same code gives N. Encoding: 1 → +1, 0 → −1, silent → 0. Worked example: the four-station example giving [1, −3, −1, −1] and decoding all four. Note: N must be a power of 2.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain the connecting devices repeater, hub, bridge, switch, router and gateway, with the layers at which each works.</p><button class="reveal">Answer outline</button><div class="ans">Draw the five-layer ladder with each device beside its layers. Repeater (physical; regenerates; joins segments; no filtering). Hub (passive: connector; active: multiport repeater; one collision domain). Bridge and switch (physical + data link; MAC table, filtering, learning from source addresses, flooding, spanning tree for loops; each port its own collision domain). Router (up to network; joins different networks; IP routing; separates broadcast domains; changes MAC addresses). Gateway (all layers; protocol translation). End with a table: layer, address used, what it filters, collision and broadcast domains.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The 7-mark devices answer is a favourite. Have students draw the ladder from memory in 90 seconds.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Book chapters, practicals and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Forouzan 5e, ch 12 Media Access Control (controlled access, channelization).</li>
+      <li>Forouzan 5e, ch 17 Connecting Devices and Virtual LANs (hubs, link-layer switches, routers).</li>
+      <li>Tanenbaum 4e, ch 4 The Medium Access Control Sublayer (collision-free protocols: bit-map and binary countdown; repeaters, hubs, bridges, switches, routers and gateways).</li>
+      <li>Forouzan 5e, ch 6 Bandwidth Utilization (FDM and TDM at the physical layer, for comparison).</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p07-bitmap/index.html"><span class="tag">Practical 3.7</span><b>Bitmap protocol</b><span>Contention slots, then transmissions in order, in C.</span></a>
+    <a href="../practicals/unit-3/p08-binary-countdown/index.html"><span class="tag">Practical 3.8</span><b>Binary countdown</b><span>Bit-by-bit arbitration in C: the highest address wins.</span></a>
+    <a href="../practicals/unit-4/p01-components/index.html"><span class="tag">Practical 4.1</span><b>Network components</b><span>Identify a hub, a switch, connectors and cables in the lab.</span></a>
+    <a href="../practicals/unit-3/p17-packet-tracer/index.html"><span class="tag">Practical 3.17</span><b>Cisco Packet Tracer</b><span>Place hubs, switches and routers and watch frames in simulation mode.</span></a>
+    <a href="lecture-11.html"><span class="tag">Next story beat · L11</span><b>An order leaves for Mumbai</b><span>It crosses routers it has never seen. What does the network layer promise it?</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Homework: the 6-mark CDMA question with W₈ written out.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>
