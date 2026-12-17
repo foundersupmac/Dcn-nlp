@@ -182,7 +182,76 @@ function testL3() {
   generic(P, 3, 2);
 }
 
-[['L1', testL1], ['L2', testL2], ['L3', testL3]].forEach(([n, f]) => {
+function testL4() {
+  const P = load('dcn/unit-1/lecture-04.html');
+  generic(P, 4, 2);
+  const { w, d } = P;
+  /* scenes: key steps */
+  ok(/\?/.test(stepCount(P, 'ana-scrolly', 3)), 'L4 mains guess step asks');
+  ok(/20 ms/.test(stepCount(P, 'ana-scrolly', 5)), 'L4 frequency step shows 20 ms');
+  ok(/4000 Hz/.test(stepCount(P, 'ana-scrolly', 11)), 'L4 bandwidth step shows 4000 Hz');
+  ok(/3/.test(stepCount(P, 'dig-scrolly', 3)) && /log₂8/.test(stepCount(P, 'dig-scrolly', 3)), 'L4 eight levels step');
+  ok(d.querySelectorAll('#dig-svg rect.pad').length === 1, 'L4 eight-level step shows one padding bit');
+  ok(/500 kHz/.test(stepCount(P, 'dig-scrolly', 9)), 'L4 N/2 step');
+  /* sine lab */
+  has(d, '#sn-T', '1 ms', 'L4 sine default period');
+  has(d, '#sn-l', '300 km', 'L4 sine default wavelength');
+  has(d, '#sn-rad', '0 rad', 'L4 sine default phase');
+  has(d, '#sn-bw', 'one frequency', 'L4 sine default bandwidth');
+  const sa = d.getElementById('sn-a'), sf = d.getElementById('sn-f'), sp = d.getElementById('sn-p');
+  setVal(w, sf, 2); has(d, '#sn-T', '0.5 ms', 'L4 2 kHz period'); has(d, '#sn-l', '150 km', 'L4 2 kHz wavelength');
+  setVal(w, sf, 4); has(d, '#sn-T', '0.25 ms', 'L4 4 kHz period'); has(d, '#sn-l', '75 km', 'L4 4 kHz wavelength');
+  setVal(w, sf, 1.5); has(d, '#sn-T', '0.667 ms', 'L4 1.5 kHz period');
+  setVal(w, sp, 90); has(d, '#sn-rad', '1.571 rad', 'L4 90 degrees'); has(d, '#sn-pv', '90', 'L4 phase label');
+  setVal(w, sp, 180); has(d, '#sn-rad', '3.142 rad', 'L4 180 degrees');
+  setVal(w, sf, 1); pick(w, d, '#sn-mix', '5'); has(d, '#sn-bw', '4 kHz', 'L4 f, 3f, 5f bandwidth');
+  has(d, '#sn-key', 'Purple: 5f', 'L4 key names 5f');
+  ok(d.querySelectorAll('#sn-svg circle').length === 3, 'L4 three spikes');
+  setVal(w, sf, 2); pick(w, d, '#sn-mix', '3'); has(d, '#sn-bw', '4 kHz', 'L4 f, 3f bandwidth at 2 kHz');
+  ok(d.querySelectorAll('#sn-svg circle').length === 2, 'L4 two spikes');
+  pick(w, d, '#sn-mix', '1');
+  ok(d.querySelectorAll('#sn-svg circle').length === 1, 'L4 one spike');
+  const msg = d.getElementById('sn-msg');
+  click(w, d.getElementById('sn-tgt'));
+  ok(/Target: period 0.5 ms/.test(msg.textContent) && !msg.classList.contains('ok'), 'L4 first target shown, not yet matched');
+  has(d, '#sn-key', 'target wave', 'L4 key names the target');
+  setVal(w, sa, 2); setVal(w, sf, 2); setVal(w, sp, 0);
+  ok(msg.classList.contains('ok') && /Matched/.test(msg.textContent), 'L4 target matched turns green');
+  setVal(w, sa, 2.5); ok(!msg.classList.contains('ok'), 'L4 target unmatched again');
+  click(w, d.getElementById('sn-tgt')); setVal(w, sa, 4); setVal(w, sf, 0.5); setVal(w, sp, 90);
+  ok(msg.classList.contains('ok'), 'L4 second target matched');
+  pick(w, d, '#sn-mix', '3'); ok(!msg.classList.contains('ok'), 'L4 target needs one sine wave');
+  pick(w, d, '#sn-mix', '1');
+  click(w, d.getElementById('sn-tgt')); setVal(w, sa, 5); setVal(w, sf, 4); setVal(w, sp, 180);
+  ok(msg.classList.contains('ok'), 'L4 third target matched');
+  /* digital builder */
+  const R = id => txt(d, '#' + id);
+  ok(R('dg-r') === '1' && R('dg-e') === '12' && R('dg-pad') === '0', 'L4 builder defaults ' + [R('dg-r'), R('dg-e'), R('dg-pad')]);
+  ok(R('dg-bd') === '0.167 μs' && R('dg-s') === '6 M' && R('dg-b') === '3 MHz', 'L4 builder default timing ' + [R('dg-bd'), R('dg-s'), R('dg-b')]);
+  pick(w, d, '#dg-l', '4'); ok(R('dg-r') === '2' && R('dg-e') === '6', 'L4 four levels: 6 elements');
+  ok(R('dg-s') === '3 M' && R('dg-b') === '1.5 MHz', 'L4 four levels timing');
+  pick(w, d, '#dg-l', '8'); ok(R('dg-r') === '3' && R('dg-e') === '4' && R('dg-pad') === '0', 'L4 eight levels: 4 elements');
+  ok(R('dg-s') === '2 M' && R('dg-b') === '1 MHz', 'L4 eight levels timing');
+  const bi = d.getElementById('dg-bits');
+  setVal(w, bi, '1011001011101'); ok(R('dg-pad') === '2' && R('dg-e') === '5', 'L4 13 bits, 8 levels: 2 padding bits, 5 elements');
+  ok(d.querySelectorAll('#dg-svg rect.pad').length === 2, 'L4 padding bits drawn');
+  ok(/2 padding 0s are added/.test(txt(d, '#dg-msg')), 'L4 padding message');
+  setVal(w, d.getElementById('dg-n'), 12); pick(w, d, '#dg-l', '4');
+  ok(R('dg-bd') === '0.083 μs' && R('dg-s') === '6 M' && R('dg-b') === '3 MHz', 'L4 12 Mbps, four levels ' + [R('dg-bd'), R('dg-s'), R('dg-b')]);
+  ok(R('dg-pad') === '1' && R('dg-e') === '7', 'L4 13 bits, 4 levels: 1 padding bit');
+  setVal(w, bi, '10a1');
+  ok(d.getElementById('dg-msg').classList.contains('bad') && R('dg-e') === 'none', 'L4 bad input is red');
+  has(d, '#dg-key', 'Red', 'L4 key explains red');
+  setVal(w, bi, '1'.repeat(25)); ok(d.getElementById('dg-msg').classList.contains('bad'), 'L4 more than 24 bits refused');
+  setVal(w, bi, '0110'); pick(w, d, '#dg-l', '2');
+  ok(d.getElementById('dg-msg').classList.contains('ok') && R('dg-e') === '4', 'L4 back to a good input');
+  /* models */
+  const m = w.L4.levelModel('10110010', 4);
+  ok(JSON.stringify(m.vals) === '[2,3,0,2]', 'L4 levelModel values');
+  ok(w.L4.sineModel(3, 1, 0).lambdaM === 300000, 'L4 sineModel wavelength');
+}
+
+[['L1', testL1], ['L2', testL2], ['L3', testL3], ['L4', testL4]].forEach(([n, f]) => {
   const before = fails;
   try { f(); } catch (e) { fails++; console.log('  FAIL: ' + n + ' threw ' + e.stack); }
   console.log(n + ': ' + (fails === before ? 'ok' : (fails - before) + ' failures'));

@@ -186,6 +186,110 @@ if 2 in PAGES:
 
 # @@L3L4@@
 
+# ================================================================= L4
+def period_from_f(f):
+    return 1.0 / f
+
+
+def wavelength(c, f):
+    return c / f
+
+
+def bits_per_level(L):
+    return math.log2(L)
+
+
+def levels(bits, L):
+    r = int(round(math.log2(L)))
+    pad = (r - len(bits) % r) % r
+    allb = bits + '0' * pad
+    groups = [allb[i:i + r] for i in range(0, len(allb), r)]
+    return {'r': r, 'pad': pad, 'elements': len(groups), 'vals': [int(g, 2) for g in groups]}
+
+
+if 4 in PAGES:
+    print('L4 · data and signals')
+    C = 3e8
+    close(period_from_f(1e3), 1e-3, 'L4 1 kHz period')
+    close(1 / 1e-3, 1000, 'L4 period 1 ms gives 1000 Hz')
+    shown(4, 'f = 1 / T = 1 / (1 × 10⁻³ s) = 1000 Hz = 1 kHz')
+    close(wavelength(C, 1e6), 300, 'L4 1 MHz wavelength')
+    shown(4, '3 × 10⁸ / 10⁶ = 300 m', notes=True)
+    close(period_from_f(50), 0.02, 'L4 mains period')
+    shown(4, 'T = 1 / 50 = 0.02 s = 20 ms', notes=True)
+    close(230 * math.sqrt(2), 325.27, 'L4 mains peak', tol=1e-4)
+    shown(4, '230 × √2 ≈ 325 V', notes=True)
+    close(360 / 6, 60, 'L4 one sixth of a cycle')
+    eq('%.3f' % (math.pi / 3), '1.047', 'L4 60 degrees in radians')
+    shown(4, 'π/3 ≈ 1.047 rad', notes=True)
+    eq('%.3f' % (math.pi / 2), '1.571', 'L4 90 degrees in radians')
+    shown(4, 'π/2 ≈ 1.571 rad')
+    close(wavelength(C, 2.4e9) * 100, 12.5, 'L4 Wi-Fi wavelength in cm')
+    shown(4, '0.125 m = 12.5 cm', notes=True)
+    close(wavelength(C, 1e8), 3, 'L4 FM 100 MHz wavelength')
+    shown(4, 'λ = 3 × 10⁸ / 10⁸ = 3 m')
+    eq(5000 - 1000, 4000, 'L4 bandwidth 1000 to 5000')
+    shown(4, 'B = 5000 − 1000 = 4000 Hz', notes=True)
+    eq(900 - 100, 800, 'L4 bandwidth five sines')
+    shown(4, '900 − 100 = 800 Hz', notes=True)
+    eq(60 - 20, 40, 'L4 lowest frequency')
+    shown(4, '60 − 20 = 40 Hz', notes=True)
+    eq(3400 - 300, 3100, 'L4 telephone band')
+    shown(4, '3400 − 300 = 3100 Hz')
+    for L, r in ((2, 1), (4, 2), (8, 3), (16, 4)):
+        close(bits_per_level(L), r, 'L4 bits per level for %d levels' % L)
+    eq('%.2f' % bits_per_level(9), '3.17', 'L4 nine levels')
+    shown(4, 'log₂9 ≈ 3.17', notes=True)
+    eq(24 * 80 * 8, 15360, 'L4 bits per page')
+    eq(100 * 15360, 1536000, 'L4 bits per minute')
+    eq(1536000 // 60, 25600, 'L4 text bit rate')
+    shown(4, '1,536,000 / 60 = 25,600 bps = 25.6 kbps')
+    COUNT[0] += 1
+    assert '25,600 bps' in NOTE[4]
+    eq(2 * 4000 * 8, 64000, 'L4 digitised voice')
+    shown(4, '8000 × 8 = 64,000 bps = 64 kbps')
+    hd = 1920 * 1080 * 30 * 24
+    eq(hd, 1492992000, 'L4 HDTV bits per second')
+    eq(round(hd / 1e9, 1), 1.5, 'L4 HDTV about 1.5 Gbps')
+    shown(4, 'about 1.5 Gbps', notes=True)
+    close(1 / 1e6, 1e-6, 'L4 bit interval at 1 Mbps')
+    close(2e8 * 1e-9, 0.2, 'L4 bit length fibre 1 Gbps')
+    shown(4, '2 × 10⁸ × 10⁻⁹ = 0.2 m', notes=True)
+    close(2e8 * 1e-8, 2, 'L4 bit length copper 100 Mbps')
+    shown(4, '2 × 10⁸ × 10⁻⁸ = 2 m')
+    close(1 / 1e7 * 1e9, 100, 'L4 bit interval at 10 Mbps in ns')
+    shown(4, '1 / 10⁷ s = 0.1 μs = 100 ns')
+    for k, want in ((1, 500e3), (3, 1.5e6), (5, 2.5e6)):
+        close(k * 1e6 / 2, want, 'L4 baseband %dN/2' % k)
+    shown(4, 'N/2 = <b>500 kHz</b>'.replace('<b>', '').replace('</b>', ''))
+    shown(4, '1.5 MHz (better), 2.5 MHz (better still)')
+    eq(2 * 100, 200, 'L4 low-pass 100 kHz carries 200 kbps')
+    shown(4, 'N = 2B = 2 × 100 kHz = 200 kbps')
+    close(1 / 0.5e-3, 2000, 'L4 exam period 0.5 ms')
+    close(wavelength(C, 2000), 150000, 'L4 exam wavelength')
+    shown(4, '3 × 10⁸ / 2000 = 150,000 m = 150 km')
+    eq(int(math.log2(16)) * 1000, 4000, 'L4 exam 16 levels')
+    shown(4, 'Bit rate = 1000 × 4 = 4000 bps')
+    COUNT[0] += 1
+    assert '4000 bps' in NOTE[4] and '150 km' in NOTE[4] and '200 kbps' in NOTE[4]
+    # scene B: the byte 10110010 with 2, 4 and 8 levels
+    eq(levels('10110010', 2)['elements'], 8, 'L4 byte with 2 levels')
+    eq(levels('10110010', 4)['vals'], [2, 3, 0, 2], 'L4 byte with 4 levels')
+    eq((levels('10110010', 8)['elements'], levels('10110010', 8)['pad']), (3, 1), 'L4 byte with 8 levels')
+    # guess cards and builder default
+    eq(levels('101100101110', 4)['elements'], 6, 'L4 guess: 12 bits with 4 levels')
+    eq(levels('1011001011101', 8)['pad'], 2, 'L4 builder: 13 bits with 8 levels need 2 padding bits')
+    # answer boxes, in page order
+    want4 = ['20', '60', '12.5', '4000', '40', '64000', '4', '1', '20', '500']
+    for i, w in enumerate(want4):
+        answer(4, i, w, 'L4')
+    eq(len(ANSWERS[4]), 10, 'L4 number of answer boxes')
+    # lab defaults shown in the static page
+    for s_ in ('1 ms', '300 km', '0.167 μs', '3 MHz'):
+        shown(4, s_)
+    close(1 / 6, 0.16667, 'L4 bit interval at 6 Mbps', tol=1e-4)
+    close(6 / 1 / 2, 3, 'L4 least bandwidth at 6 Mbps with 2 levels')
+
 
 # ================================================================= JS cross-checks
 HARNESS = r"""
@@ -232,5 +336,28 @@ if 2 in PAGES:
     for (q, co), k in zip(p2, res['pk']):
         eq(k, packets(q, co), 'L2 JS packets %r' % [q, co])
 # @@JS34@@
+if 4 in PAGES:
+    s4 = [[random.choice([1, 1.5, 2, 2.5, 3, 4, 5]), random.choice([0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]), random.choice(range(0, 360, 30))] for _ in range(150)]
+    m4 = [[random.choice([0.5, 1, 2, 4]), random.choice([1, 3, 5])] for _ in range(60)]
+    b4 = [[''.join(random.choice('01') for _ in range(random.randint(1, 24))), random.choice([2, 4, 8])] for _ in range(200)]
+    r4 = [[random.randint(1, 12), random.choice([2, 4, 8])] for _ in range(100)]
+    res = run_js(4, 'console.log(JSON.stringify({s: %s.map(c => w.L4.sineModel(...c)), m: %s.map(c => w.L4.compositeModel(...c)), b: %s.map(c => w.L4.levelModel(...c)), r: %s.map(c => w.L4.rateModel(...c))}));' % (json.dumps(s4), json.dumps(m4), json.dumps(b4), json.dumps(r4)))
+    for (A, f, p), m in zip(s4, res['s']):
+        close(m['periodMs'], 1000 * period_from_f(f * 1000), 'L4 JS period %r' % [A, f, p])
+        close(m['lambdaM'], wavelength(3e8, f * 1000), 'L4 JS wavelength %r' % [A, f, p])
+        close(m['rad'], p * math.pi / 180, 'L4 JS phase %r' % [A, f, p])
+    for (f, mix), m in zip(m4, res['m']):
+        fs = [k * f for k in range(1, mix + 1, 2)]
+        for a, b in zip(m['freqs'], fs):
+            close(a, b, 'L4 JS composite freqs %r' % [f, mix])
+        close(m['bw'], fs[-1] - fs[0], 'L4 JS composite bandwidth %r' % [f, mix])
+    for (bits, L), m in zip(b4, res['b']):
+        want = levels(bits, L)
+        eq((m['r'], m['pad'], m['elements'], m['vals']), (want['r'], want['pad'], want['elements'], want['vals']), 'L4 JS levelModel %r' % [bits, L])
+    for (N, L), m in zip(r4, res['r']):
+        r = int(math.log2(L))
+        close(m['bitUs'], 1 / N, 'L4 JS bit interval %r' % [N, L])
+        close(m['baudM'], N / r, 'L4 JS signal rate %r' % [N, L])
+        close(m['bminMHz'], N / r / 2, 'L4 JS least bandwidth %r' % [N, L])
 
 print('All %d checks passed for lectures %s.' % (COUNT[0], ', '.join(map(str, LECTURES))))

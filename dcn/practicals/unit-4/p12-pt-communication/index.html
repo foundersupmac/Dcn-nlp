@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.12 · Communication between devices in Packet Tracer · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.12: two LANs joined by a router in Cisco Packet Tracer. Default gateway, ARP, ICMP ping across the router, hop-by-hop MAC changes and TTL, simulation mode and the event list, and a third network reached by static routes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical guide pieces (own to this practical; theme variables only) */
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.anno pre.code{white-space:pre}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.ostabs{margin:12px 0 4px}
+[data-os][hidden]{display:none!important}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:10px 0 10px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+.tick input{accent-color:var(--ok);width:18px;height:18px}
+li.ticked{opacity:.72}
+li.ticked::before{background:var(--ok)!important}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:12px 14px;font-family:var(--mono);font-size:.8rem;line-height:1.5;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word;min-height:4em;margin:8px 0}
+.rec td:nth-child(2){min-width:180px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.n-bad .n-body{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+.svgtag{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+.svgt{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+.svgb{font-family:var(--display);font-size:12px;font-weight:700;fill:var(--ink)}
+.cellr{fill:var(--panel-2);stroke:var(--rule-hard);stroke-width:1}
+.cellr.hl{fill:var(--signal-soft);stroke:var(--signal);stroke-width:1.8}
+.pmap .unode .dot{font-size:.74rem}
+.addr td,.addr th{font-family:var(--mono);font-size:.8rem}
+/* 4.12 extras: simulator controls, event list, PDU card */
+.simrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0}
+.simrow label{display:flex;flex-direction:column;gap:4px;font-size:.82rem;color:var(--muted);font-weight:600}
+.simrow select{min-height:44px;border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:11px;padding:6px 10px;font-family:var(--mono);font-size:.85rem;max-width:100%}
+.faults{display:grid;gap:4px;margin:8px 0;padding:10px 12px;border:1px dashed var(--rule-hard);border-radius:var(--radius-s)}
+.faults b{font-size:.86rem}
+.evwrap{max-height:260px;overflow:auto;border:1px solid var(--rule);border-radius:var(--radius-s)}
+.evt{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.76rem}
+.evt th{position:sticky;top:0;background:var(--panel-2);text-align:left;padding:5px 6px;border-bottom:1px solid var(--rule-hard)}
+.evt td{padding:4px 6px;border-bottom:1px solid var(--rule);cursor:pointer}
+.evt tr td:first-child{border-left:5px solid var(--wbase)}
+.evt tr.k-arpreq td:first-child,.evt tr.k-arprep td:first-child{border-left-color:var(--w2)}
+.evt tr.k-echo td:first-child{border-left-color:var(--w1)}
+.evt tr.k-reply td:first-child{border-left-color:var(--w3)}
+.evt tr.k-unreach td:first-child,.evt tr.k-drop td:first-child{border-left-color:var(--bad)}
+.evt tr.k-drop td,.evt tr.k-unreach td{color:var(--bad)}
+.evt tr.on td{background:var(--signal-soft)}
+.pdubox{margin-top:10px;padding:10px 12px;border-radius:var(--radius-s);background:var(--panel-2);border:1px solid var(--rule);font-size:.9rem;min-height:3em}
+.pdu{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-top:8px}
+.pdu span{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:5px 8px;font-family:var(--mono);font-size:.8rem}
+.pdu small{display:block;font-family:var(--body);font-size:.68rem;color:var(--muted)}
+.stepbar{display:flex;gap:8px;align-items:center;margin:8px 0}
+.mono{font-family:var(--mono)}
+.cols2{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+.small{font-size:.8rem;color:var(--muted);margin:0}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.12 · PT communication</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 4 · Practical 4.12</div>
+  <h1>A ping from the godown to the shop, hop by hop</h1>
+  <p class="lede">Communication between devices in Cisco Packet Tracer. Two LANs joined by one router: send a ping across it, watch ARP find each next MAC address, see which header fields change at the router and which do not, then add a third network that needs static routes.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Make devices in two different networks communicate through a router, and follow each packet in simulation mode</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-11.html">Lecture 11: The network layer</a> (forwarding, packet switching), <a href="../../../unit-2/lecture-13.html">Lecture 13: Routing</a> (routing tables, static and dynamic routes)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Your .pkt file, ping and tracert outputs, the Event List of the first ping, ARP tables and show ip route (Stage 11)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-proc">Lab procedure</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. AIM AND STORY -->
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook with the godown clerk and the billing server; set the aim, equipment, addressing plan and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>The godown clerk needs the billing server</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>4.12</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>The router from 4.11 is configured. The godown clerk checks stock on the shop's billing server, 192.168.10.20. The clerk's PC is 192.168.20.11, in a different network.</p>
+    <p>The clerk asks: "My PC and the server are in different networks. How does my request even find the server? And what does the router do to it on the way?"</p>
+    <p class="ask">By the end of this practical you will ping from one LAN to the other, follow every frame in simulation mode, and explain each MAC address, IP address and TTL value you see. Then you will add a branch office that needs static routes.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Software:</b> Cisco Packet Tracer (installed in Practical <a href="../../unit-3/p17-packet-tracer/index.html">3.17</a>) on Windows 10/11 or Ubuntu.</li>
+      <li><b>Start from:</b> your saved file from <a href="../p11-pt-config/index.html">4.11</a> (router Shop-R1 configured, two switches, two PCs). If you do not have it, Stage 7 lists every command again.</li>
+      <li><b>Add today:</b> one Server-PT named Billing in the shop LAN. For Part B: a second 2911 router, a 2960 switch and a PC for the branch.</li>
+      <li><b>To submit:</b> the .pkt file, the outputs listed in Stage 11, and the Event List of the first ping in simulation mode.</li>
+    </ul>
+  </div>
+  <div class="tablewrap"><table class="t addr">
+    <caption>Addressing plan (continues the plan of 4.11)</caption>
+    <thead><tr><th>Device</th><th>Interface</th><th>IP address / prefix</th><th>Gateway</th><th>MAC used on this page</th></tr></thead>
+    <tbody>
+      <tr><td>Shop-R1</td><td>G0/0 (shop)</td><td>192.168.10.1/24</td><td>none</td><td>0001.6410.0001</td></tr>
+      <tr><td>Shop-R1</td><td>G0/1 (godown)</td><td>192.168.20.1/24</td><td>none</td><td>0001.6410.0002</td></tr>
+      <tr><td>Counter1 PC</td><td>Fa0</td><td>192.168.10.11/24</td><td>192.168.10.1</td><td>00D0.BA11.0011</td></tr>
+      <tr><td>Billing server</td><td>Fa0</td><td>192.168.10.20/24</td><td>192.168.10.1</td><td>00D0.BA11.0020</td></tr>
+      <tr><td>GodownPC</td><td>Fa0</td><td>192.168.20.11/24</td><td>192.168.20.1</td><td>0060.2F20.0011</td></tr>
+      <tr><td>Shop-R1 (Part B)</td><td>G0/2 (to branch)</td><td>10.0.0.1/30</td><td>none</td><td>0001.6410.0003</td></tr>
+      <tr><td>Branch-R2 (Part B)</td><td>G0/0 (to shop)</td><td>10.0.0.2/30</td><td>none</td><td>0030.A330.0001</td></tr>
+      <tr><td>Branch-R2 (Part B)</td><td>G0/1 (branch)</td><td>192.168.30.1/24</td><td>none</td><td>0030.A330.0002</td></tr>
+      <tr><td>BranchPC (Part B)</td><td>Fa0</td><td>192.168.30.11/24</td><td>192.168.30.1</td><td>0002.1730.0011</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small">Packet Tracer gives every device its own MAC addresses, so yours will differ from this column. Write your own in the record book.</p>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "The clerk's PC knows the server's IP address. Is that enough to put a frame on the godown cable?" (No: a frame needs a MAC address, and the server is not on that cable.)</li>
+    <li>Keep the addressing table on the board for the whole lab. Students will fill the MAC column with their own values.</li>
+    <li>Board sketch: godown LAN on the right, shop LAN on the left, the router in the middle with its two addresses.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. WHERE WE ARE -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 4.12 in the Unit 4 chain and in the theory of forwarding and routing.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each practical builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-story="Identify connectors, cables, NIC, hub and switch" data-topic="Practical 4.1" data-href="../p01-components/index.html"><span class="dot">1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-story="Draw the wiring diagram of a 10-system lab" data-topic="Practical 4.2" data-href="../p02-wiring-diagram/index.html"><span class="dot">2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-story="Find the Ethernet card, its MAC address and link status" data-topic="Practical 4.3" data-href="../p03-nic/index.html"><span class="dot">3</span><span class="nm">NIC</span></button>
+      <button class="unode" data-n="4.4" data-story="Make and test straight and crossover cables" data-topic="Practical 4.4" data-href="../p04-cables/index.html"><span class="dot">4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-story="Join PCs to a switch, set addresses, ping" data-topic="Practical 4.5" data-href="../p05-lan/index.html"><span class="dot">5</span><span class="nm">LAN</span></button>
+      <button class="unode" data-n="4.6" data-story="Static IP or DHCP, file sharing, checking with commands" data-topic="Practical 4.6" data-href="../p06-lan-protocols/index.html"><span class="dot">6</span><span class="nm">Protocols</span></button>
+      <button class="unode" data-n="4.7" data-story="Layer-by-layer fault finding" data-topic="Practical 4.7" data-href="../p07-troubleshooting/index.html"><span class="dot">7</span><span class="nm">Faults</span></button>
+      <button class="unode" data-n="4.8" data-story="Find and install a NIC driver on Windows and Linux" data-topic="Practical 4.8" data-href="../p08-drivers/index.html"><span class="dot">8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-story="Shared folder between peers, and a server that clients reach" data-topic="Practical 4.9" data-href="../p09-p2p-client-server/index.html"><span class="dot">9</span><span class="nm">P2P and server</span></button>
+      <button class="unode" data-n="4.10" data-story="Install Squid, point a browser at it, read the access log" data-topic="Practical 4.10" data-href="../p10-proxy/index.html"><span class="dot">10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-story="Configure a switch and a router in Packet Tracer" data-topic="Practical 4.11" data-href="../p11-pt-config/index.html"><span class="dot">11</span><span class="nm">PT config</span></button>
+      <button class="unode here" data-n="4.12" data-story="Two LANs joined by a router; ping and follow the packet" data-topic="Practical 4.12" data-href="../p12-pt-communication/index.html"><span class="dot">12</span><span class="nm">PT two LANs</span></button>
+      <button class="unode" data-n="4.13" data-story="Capture, filter and read statistics" data-topic="Practical 4.13" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>In <a href="../../unit-3/p17-packet-tracer/index.html">3.17</a> you pinged between two PCs on one switch: one network, no router. In <a href="../p11-pt-config/index.html">4.11</a> you configured the router. Today traffic crosses it. In <a href="../p13-wireshark-monitoring/index.html">4.13</a> you will watch real traffic of the same kinds (ARP, ICMP) with Wireshark.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-11.html">Lecture 11</a> explained that a router forwards each packet by its destination IP address, one hop at a time (packet switching). <a href="../../../unit-2/lecture-13.html">Lecture 13</a> explained routing tables and how routes get into them.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask: "In 3.17 the two PCs were in one network. What changes when they are in two?" (A router is needed, and each PC needs a default gateway.)</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words students need before sending the first ping across a router.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Default gateway</b><span>Tap to flip</span></span><span class="b">The router address a host sends to when the destination is in <b>another network</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ARP</b><span>Tap to flip</span></span><span class="b">Address Resolution Protocol: finds the <b>MAC address</b> that belongs to an IP address on the same LAN.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ARP table</b><span>Tap to flip</span></span><span class="b">A device's short-term memory of IP to MAC pairs it has learned. Also called the ARP cache.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ICMP echo</b><span>Tap to flip</span></span><span class="b">What ping sends: an echo <b>request</b>, answered by an echo <b>reply</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>TTL</b><span>Tap to flip</span></span><span class="b">Time to live: a number in the IP header. Each router takes 1 off and drops the packet at 0.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Hop</b><span>Tap to flip</span></span><span class="b">One link crossed between two layer 3 devices. Crossing one router means two hops.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Static route</b><span>Tap to flip</span></span><span class="b">A route typed by hand: "to reach this network, send to that next router".</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>PDU</b><span>Tap to flip</span></span><span class="b">Protocol data unit: a frame or packet. In simulation mode each PDU is an envelope you can open.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Pair the words: default gateway with static route (both about "where next"), ARP with MAC, TTL with hop.</li>
+    <li>Courier analogy: the address on the parcel (IP) stays the same; the label for the next van (MAC) is rewritten at each depot (router).</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: default gateway and the same-network test, ARP, hop-by-hop forwarding and TTL, static routes; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Gateway, ARP, hops and routes</h2>
+
+  <div class="defn" id="d-gw" data-term="Default gateway" data-short="The router interface a host sends to for every destination outside its own network.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Default gateway and the same-network test</span><span class="defn-src">Forouzan 5e, ch 18 Introduction to Network Layer (IPv4 addresses) · Lecture 12</span></div>
+    <p class="defn-body">Before sending, a host does the <b>same-network test</b>: it ANDs its own address and the destination address with its own mask. If the two network parts are equal, the destination is on the same LAN and the host sends to it directly. If not, the host sends the packet to its <b>default gateway</b>, the address of the router interface on its own LAN. For 192.168.20.11/24 sending to 192.168.10.20: <span class="math">192.168.20.0 ≠ 192.168.10.0</span>, so the packet goes to 192.168.20.1.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Counter1 (192.168.10.11/24) pings Billing (192.168.10.20). Does it use the gateway?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Both are in 192.168.10.0/24, so Counter1 sends straight to Billing through the switch.</div></div>
+      <div class="check"><p class="q">2. GodownPC has no gateway set. Can it ping Shop-R1's G0/1 (192.168.20.1)? Can it ping Billing?</p><button class="reveal">Show answer</button><div class="ans">It <b>can</b> ping 192.168.20.1 (same network, no gateway needed). It <b>cannot</b> ping Billing: that is another network and it has no gateway to send to.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-arp" data-term="ARP" data-short="Finds the MAC address for an IP address on the same LAN, with a broadcast request and a unicast reply.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">ARP (Address Resolution Protocol)</span><span class="defn-src">Forouzan 5e, ch 9 Introduction to Data-Link Layer (link-layer addressing, ARP) · RFC 826</span></div>
+    <p class="defn-body">A frame on a LAN needs the <b>MAC address</b> of the next device. When a host or router knows only the next IP address, it sends an <b>ARP request</b> as a <b>broadcast</b> (destination MAC FFFF.FFFF.FFFF): "Who has 192.168.20.1? Tell 192.168.20.11". Every device on the LAN receives it; only the owner of that IP answers with a <b>unicast ARP reply</b> carrying its MAC. Both sides store the pair in their <b>ARP table</b> for a while, so later packets need no ARP. ARP works only inside one LAN: routers do not forward ARP broadcasts.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. GodownPC pings Billing. Whose MAC address does GodownPC ask for with ARP?</p><button class="reveal">Show answer</button><div class="ans">The <b>router's</b> (192.168.20.1, Shop-R1 G0/1). Billing is in another network, so GodownPC never needs Billing's MAC.</div></div>
+      <div class="check"><p class="q">2. Why is the ARP request a broadcast but the reply a unicast?</p><button class="reveal">Show answer</button><div class="ans">The asker does not yet know who owns the IP, so it asks everyone. The owner knows exactly who asked (the request carries the asker's MAC), so it replies to that one device.</div></div>
+      <div class="check"><p class="q">3. Does an ARP request from the godown reach Billing?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> A broadcast stays inside its LAN. The router is the edge of the broadcast domain.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-hop" data-term="Hop-by-hop forwarding" data-short="At each router the frame is rebuilt with new MAC addresses; the IP addresses stay the same and TTL drops by 1.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Hop-by-hop forwarding and TTL</span><span class="defn-src">Forouzan 5e, ch 18 Introduction to Network Layer (forwarding) and ch 19 Network-Layer Protocols (IPv4 datagram) · Lecture 11</span></div>
+    <p class="defn-body">A router receives a frame addressed to <b>its own</b> MAC, removes the Ethernet header, and looks up the <b>destination IP</b> in its routing table to choose the outgoing interface and next hop. It lowers <b>TTL</b> by 1 (and recomputes the IP header checksum), then builds a <b>new frame</b>: source MAC = its outgoing interface, destination MAC = the next device on that LAN (found with ARP). So <b>MAC addresses change at every hop; source and destination IP addresses stay the same</b> end to end (no NAT here). If TTL reaches 0 the packet is dropped. A switch, by contrast, forwards the frame unchanged.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Billing replies with TTL 128. What TTL does GodownPC see, and why?</p><button class="reveal">Show answer</button><div class="ans"><b>127.</b> The reply crosses one router, which takes 1 off.</div></div>
+      <div class="check"><p class="q">2. In the frame from Shop-R1 to Billing, what is the source MAC?</p><button class="reveal">Show answer</button><div class="ans">Shop-R1's <b>G0/0</b> MAC (0001.6410.0001 on this page), not GodownPC's. The router built a new frame for the shop LAN.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-static" data-term="Static route" data-short="A routing-table entry typed by the administrator: destination network, mask and next-hop address.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Routing table and static routes</span><span class="defn-src">Forouzan 5e, ch 20 Unicast Routing · Cisco IOS IP routing configuration guide · Lecture 13</span></div>
+    <p class="defn-body">A router knows the networks on its own up interfaces (code <b>C</b>, connected) without help. To reach any other network it needs a route learned from a routing protocol (dynamic) or typed by hand (<b>static</b>, code <b>S</b>): <code>ip route 192.168.30.0 255.255.255.0 10.0.0.2</code> means "for 192.168.30.0/24, send to the next router at 10.0.0.2". A <b>default route</b> <code>ip route 0.0.0.0 0.0.0.0 10.0.0.1</code> (code <b>S*</b>) matches every destination not matched by a longer prefix. Routes are needed <b>in both directions</b>: the reply is a new packet that the far router must also be able to route.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Shop-R1 has the route to 192.168.30.0/24, but Branch-R2 has no route back. What does Counter1's ping show?</p><button class="reveal">Show answer</button><div class="ans"><b>Request timed out.</b> The echo request reaches BranchPC, but Branch-R2 drops the reply because it does not know where 192.168.10.0/24 is.</div></div>
+      <div class="check"><p class="q">2. Why does Shop-R1 not need a static route to 192.168.20.0/24?</p><button class="reveal">Show answer</button><div class="ans">It is <b>directly connected</b> on G0/1 (a C route), as long as G0/1 is up.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>"The first ping failed, so the network is wrong." Not always: a router drops the packet that made it send an ARP request. Ping again before you start fixing.</li>
+    <li>Forgetting the default gateway on a PC. Pings inside the LAN work, pings to other networks fail.</li>
+    <li>Saying "the router changes the IP addresses". It changes the MAC addresses (and TTL and the IP checksum). IP source and destination stay the same here.</li>
+    <li>Adding a static route on one router only. The reply needs a route back too.</li>
+    <li>Reading "Reply from 192.168.10.1: Destination host unreachable" as success. It is a reply from the router saying it could not deliver.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Do the same-network test on the board in binary for one octet only (the third), to show why 20 and 10 differ under a /24 mask.</li>
+    <li>Draw two frames one above the other: godown side and shop side. Fill MAC and IP boxes with students. Circle what changed.</li>
+    <li>Where students go wrong: they think ARP is used to find the far host's MAC. Ask "Can a broadcast cross the router?"</li>
+  </ul></aside>
+</section>
+
+<!-- 5. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: the first ping from GodownPC to Billing, frame by frame, with ARP on both sides and the first echo dropped.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One ping across the router, frame by frame</h2>
+  <p class="dim">Scroll slowly. The top row is the path. The boxes below show the frame on the wire at that moment; blue cells changed at this step. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="hop-scrolly">
+    <figure class="sfig" aria-label="GodownPC, Godown-SW1, Shop-R1, Shop-SW1 and Billing in a row, with the current frame's headers below">
+      <svg id="hop-svg" viewBox="0 0 360 236" role="img" aria-label="The path from GodownPC to Billing and the header fields of the current frame"></svg>
+      <div class="wkey" id="hop-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="hop-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The question</span>
+        <p>In GodownPC's Command Prompt the clerk types <code>ping 192.168.10.20</code>. All ARP tables are empty, as after a fresh start.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Same network?</span>
+        <p>GodownPC ANDs both addresses with its mask 255.255.255.0. Its own network is 192.168.20.0; the server's is 192.168.10.0. They differ.</p>
+        <p>So the packet goes to the <b>default gateway</b>, 192.168.20.1.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">ARP request</span>
+        <p>GodownPC knows the gateway's IP but not its MAC. It broadcasts an ARP request to <b>FFFF.FFFF.FFFF</b>: who has 192.168.20.1? Godown-SW1 floods it out of every port.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">ARP reply</span>
+        <p>Shop-R1 owns 192.168.20.1 on G0/1. It replies, unicast, with its G0/1 MAC. GodownPC stores it. Shop-R1 also stores GodownPC's pair, taken from the request.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-dmac"><span class="k">Guess first</span>
+        <p>GodownPC now builds the ICMP echo request for 192.168.10.20. Which <b>destination MAC</b> does it put on the frame?</p>
+        <div class="gopts"><button>Billing's MAC</button><button data-right="1">Shop-R1 G0/1's MAC</button><button>FFFF.FFFF.FFFF</button><button>Shop-R1 G0/0's MAC</button></div>
+        <div class="gfb">The frame only travels on the godown cable, so it is addressed to the next device on that cable: the router's G0/1. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Echo 1, godown side</span>
+        <p>Destination MAC: Shop-R1 G0/1. Destination IP: the billing server. TTL 128 (the starting value of Windows and Packet Tracer PCs).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">At the router</span>
+        <p>Shop-R1 removes the frame, reads destination 192.168.10.20, and finds <b>C 192.168.10.0/24, G0/0</b> in its table. TTL becomes 127.</p>
+        <p>It has no MAC for 192.168.10.20 yet, so it broadcasts an ARP request on the shop LAN and <b>drops echo 1</b> while it waits.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Request timed out</span>
+        <p>Billing answers the ARP. Now Shop-R1 knows Billing's MAC, and Billing knows Shop-R1's G0/0 MAC.</p>
+        <p>GodownPC heard nothing for echo 1, so after the timeout it prints <b>Request timed out.</b></p></div></div>
+      <div class="step"><div class="scard"><span class="k">Echo 2 crosses</span>
+        <p>Echo 2 arrives at Shop-R1 like echo 1. This time it goes straight out of G0/0 in a <b>new frame</b>: source MAC Shop-R1 G0/0, destination MAC Billing, TTL 127. The IP addresses did not change.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-ttl"><span class="k">Guess first</span>
+        <p>Billing sends the echo reply with TTL 128. What TTL does GodownPC print?</p>
+        <div class="gopts"><button>128</button><button data-right="1">127</button><button>126</button><button>255</button></div>
+        <div class="gfb">One router on the way back takes 1 off: 128 − 1 = 127. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The reply</span>
+        <p>Billing to Shop-R1 (TTL 128), then Shop-R1 to GodownPC (TTL 127) in a new frame. Every ARP table already has what it needs, so no ARP this time.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The result</span>
+        <p>Echoes 3 and 4 go the same way. GodownPC prints one <i>Request timed out.</i> and three replies with <b>TTL=127</b>: 25% loss. Ping again and all four succeed.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>After the scene, run exactly this in Packet Tracer simulation mode on the projector. Click the envelope at Shop-R1 and show the Inbound and Outbound PDU details side by side.</li>
+    <li>At the first guess, many students pick Billing's MAC. Ask: "Is Billing on the godown cable?"</li>
+    <li>Real routers drop the packet that started an ARP request; a PC holds its packet until ARP finishes. That is why exactly one echo is lost here.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="A small simulator: choose source and destination, ping, step through the event list, break the network and see what fails.">
+  <div class="part-head"><span class="part-num">Stage 6 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Ping, step through the events, then break it</h2>
+  <div class="plain guess" id="g-again"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>After the first ping from GodownPC to Billing (3 of 4 replies), the clerk pings again at once. How many of the 4 echoes get a reply?</p>
+    <div class="gopts"><button>3</button><button data-right="1">4</button><button>2</button><button>0</button></div>
+    <div class="gfb">All the ARP tables are now full, so nothing waits and nothing is dropped. Press Ping twice below to see it.</div>
+  </div>
+  <div class="lab" id="lab-sim">
+    <div class="lab-title"><span class="pill">Simulate</span> Ping across the router</div>
+    <p class="lab-sub">A teaching model of this practical's network. It follows the same rules as Packet Tracer: the same-network test, ARP with a broadcast request, routers dropping the packet that waits for ARP, TTL, and the routing table. Pick a source and a destination and press Ping. Then step through the event list.</p>
+    <div class="stage"><svg id="sim-svg" viewBox="0 0 380 212" role="img" aria-label="Shop LAN, Shop-R1, godown LAN, and the optional branch with Branch-R2"></svg></div>
+    <div class="wkey" id="sim-key" aria-live="polite"></div>
+    <div class="simrow">
+      <label>From <select id="sim-src"><option value="GodownPC">GodownPC</option><option value="Counter1">Counter1</option><option value="Billing">Billing</option><option value="BranchPC">BranchPC</option></select></label>
+      <label>Ping <select id="sim-dst"></select></label>
+      <button class="btn sig" type="button" id="sim-ping">Ping</button>
+      <button class="btn alt" type="button" id="sim-clear">Clear ARP tables</button>
+    </div>
+    <label class="tick"><input type="checkbox" id="sim-branch"> Part B: add the branch (Branch-R2, its LAN and the static routes)</label>
+    <div class="faults" id="sim-faults-box"><b>Break something (one at a time is best)</b><div id="sim-faults"></div></div>
+    <div class="term" id="sim-out" aria-live="polite">Press Ping.</div>
+    <div class="msg" id="sim-msg" aria-live="polite"></div>
+    <div class="stepbar"><button class="btn alt" type="button" id="sim-prev">Previous event</button><span class="mono" id="sim-pos">0 / 0</span><button class="btn sig" type="button" id="sim-next">Next event</button></div>
+    <div class="evwrap"><table class="evt"><thead><tr><th>#</th><th>Echo</th><th>Last device</th><th>At device</th><th>Type</th></tr></thead><tbody id="sim-events"></tbody></table></div>
+    <div class="pdubox" id="sim-pdu" aria-live="polite"></div>
+    <div class="cols2">
+      <div><p class="small">ARP tables now</p><div class="term" id="sim-arp"></div></div>
+      <div><p class="small">Shop-R1#show ip route (codes list left out)</p><div class="term" id="sim-rt"></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>First run: GodownPC to Billing, twice. Ask students to explain why the event count drops on the second ping (no ARP).</li>
+    <li>Then one fault each, and the class predicts the output before pressing Ping: no gateway (all time out), G0/1 shut (GodownPC times out; Counter1 gets "unreachable" from 192.168.10.1), wrong gateway (no ARP reply).</li>
+    <li>Part B: tick the branch box, ping Counter1 to BranchPC. Two echoes are lost the first time: one router ARPs on the 10.0.0.0/30 link, the other on the branch LAN.</li>
+    <li>Then remove Branch-R2's default route. The request arrives but the reply is dropped: the classic "one-way route" fault.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. LAB PROCEDURE -->
+<section class="part tp" id="s-proc" data-label="Lab procedure" data-goal="Step by step in Packet Tracer: two LANs, realtime ping, simulation mode and the event list; then the branch with static routes.">
+  <div class="part-head"><span class="part-num">Stage 7 · 35 min</span><span class="part-tag">Lab procedure</span></div>
+  <h2>Do it in Packet Tracer</h2>
+  <p>Part A uses the network of 4.11 plus a server. Part B adds the branch. Tick each step as you finish it. Command blocks have a Copy button.</p>
+  <div class="seg ostabs" data-group="part" role="group" aria-label="Part of the procedure">
+    <button data-v="a">Part A: two LANs</button><button data-v="b">Part B: branch and static routes</button>
+  </div>
+
+  <div data-os="a" data-group="part">
+    <ol class="proc" data-count="a-count">
+      <li><b>Open your 4.11 file.</b> File, Open, <b>4.11-shop-godown.pkt</b>. On Shop-R1's CLI check that both interfaces are up:
+<div class="codebar"><span>Shop-R1#</span><button class="cpy" type="button" data-copy="c-a1">Copy</button></div>
+<pre class="code" id="c-a1"><code>show ip interface brief</code></pre>
+        G0/0 192.168.10.1 and G0/1 192.168.20.1 must both read <b>up up</b>. If you have no 4.11 file, configure the router first:
+<div class="codebar"><span>Router CLI (only if starting fresh)</span><button class="cpy" type="button" data-copy="c-a0">Copy</button></div>
+<pre class="code" id="c-a0"><code>enable
+configure terminal
+hostname Shop-R1
+interface g0/0
+ ip address 192.168.10.1 255.255.255.0
+ no shutdown
+interface g0/1
+ ip address 192.168.20.1 255.255.255.0
+ no shutdown
+end</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Add the billing server.</b> From End Devices, Servers, drag a <b>Server-PT</b> and name it Billing. Cable its FastEthernet0 to Shop-SW1 Fa0/2 with Copper Straight-Through. Desktop, IP Configuration, Static: 192.168.10.20, 255.255.255.0, gateway 192.168.10.1.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Check every host.</b> On GodownPC and Counter1 open Desktop, Command Prompt and type <code>ipconfig</code>. Address, mask and default gateway must match the plan. Wait until every link light is green (or press Fast Forward Time).
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Ping in realtime, from near to far.</b> On GodownPC:
+<div class="codebar"><span>GodownPC C:\&gt;</span><button class="cpy" type="button" data-copy="c-a2">Copy</button></div>
+<pre class="code" id="c-a2"><code>ping 192.168.20.1
+ping 192.168.10.1
+ping 192.168.10.20
+ping 192.168.10.20</code></pre>
+        Own gateway first, then the router's far side, then the server. Note how many replies each one gets. The first ping to the server may lose one echo.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Look at the ARP tables and the path.</b>
+<div class="codebar"><span>GodownPC C:\&gt; then Shop-R1#</span><button class="cpy" type="button" data-copy="c-a3">Copy</button></div>
+<pre class="code" id="c-a3"><code>arp -a
+tracert 192.168.10.20
+show arp</code></pre>
+        Type the first two on GodownPC and <code>show arp</code> on Shop-R1. GodownPC's table has only the gateway; the router's table has hosts on both sides.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Empty the ARP tables, then switch to Simulation.</b> On GodownPC type <code>arp -d</code>; on Shop-R1 type <code>clear arp-cache</code>; on Billing type <code>arp -d</code>. Click the <b>Simulation</b> tab (bottom right). In <b>Edit Filters</b> keep only <b>ARP</b> and <b>ICMP</b>.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Send one ping and follow it.</b> Type <code>ping 192.168.10.20</code> on GodownPC (or use Add Simple PDU: click GodownPC, then Billing). Press <b>Capture/Forward</b> (or Play) one step at a time. Watch the envelopes: ARP first, then ICMP.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Open the PDUs at the router.</b> Click the envelope (or the Event List row) when it is at Shop-R1. In <b>OSI Model</b> read what the router did at each layer. In <b>Inbound PDU Details</b> and <b>Outbound PDU Details</b> write down the source and destination MAC, source and destination IP, and TTL. Compare them with Stage 5.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Save.</b> Copy the Event List into your record (or take a screenshot). Back to Realtime. File, Save As: <b>4.12-two-lans.pkt</b>.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+    </ol>
+    <p class="msg" id="a-count">0 of 9 steps done</p>
+  </div>
+
+  <div data-os="b" data-group="part" hidden>
+    <ol class="proc" data-count="b-count">
+      <li><b>Add the branch devices.</b> Drag a 2911 router (name it Branch-R2), a 2960 switch (Branch-SW1) and a PC (BranchPC). Cables: Shop-R1 <b>G0/2</b> to Branch-R2 <b>G0/0</b> with <b>Copper Cross-Over</b> (router to router: like devices); Branch-R2 G0/1 to Branch-SW1 G0/1 and BranchPC Fa0 to Branch-SW1 Fa0/1 with Copper Straight-Through. BranchPC: 192.168.30.11, 255.255.255.0, gateway 192.168.30.1.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Address the link between the routers.</b> A /30 block has 4 addresses: 10.0.0.0 (network), 10.0.0.1 and 10.0.0.2 (the two routers), 10.0.0.3 (broadcast).
+<div class="codebar"><span>Shop-R1(config)#</span><button class="cpy" type="button" data-copy="c-b1">Copy</button></div>
+<pre class="code" id="c-b1"><code>interface g0/2
+ description Link to branch
+ ip address 10.0.0.1 255.255.255.252
+ no shutdown
+ end</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Configure Branch-R2.</b>
+<div class="codebar"><span>Branch-R2 CLI</span><button class="cpy" type="button" data-copy="c-b2">Copy</button></div>
+<pre class="code" id="c-b2"><code>enable
+configure terminal
+hostname Branch-R2
+interface g0/0
+ ip address 10.0.0.2 255.255.255.252
+ no shutdown
+interface g0/1
+ ip address 192.168.30.1 255.255.255.0
+ no shutdown
+end</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Ping before any route.</b> From Counter1: <code>ping 192.168.30.11</code>. Expect <b>Reply from 192.168.10.1: Destination host unreachable.</b> Shop-R1 has no route to 192.168.30.0/24. Check with <code>show ip route</code> on Shop-R1: no line for 192.168.30.0.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Add the route on Shop-R1 only, and ping again.</b>
+<div class="codebar"><span>Shop-R1(config)#</span><button class="cpy" type="button" data-copy="c-b3">Copy</button></div>
+<pre class="code" id="c-b3"><code>ip route 192.168.30.0 255.255.255.0 10.0.0.2</code></pre>
+        Ping from Counter1 again. Now expect <b>Request timed out.</b>: the request reaches BranchPC but Branch-R2 cannot route the reply back. (Check with simulation mode if you like: the reply envelope stops at Branch-R2.)
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Give Branch-R2 a way back.</b> The branch has one way out, so one default route is enough:
+<div class="codebar"><span>Branch-R2(config)#</span><button class="cpy" type="button" data-copy="c-b4">Copy</button></div>
+<pre class="code" id="c-b4"><code>ip route 0.0.0.0 0.0.0.0 10.0.0.1</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Test from every side.</b> Ping BranchPC from Counter1 twice (the first time up to two echoes may be lost while two routers ARP). Then <code>tracert 192.168.30.11</code> from Counter1, and <code>ping 192.168.20.11</code> from BranchPC. Replies across two routers show <b>TTL=126</b>.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Read both routing tables and save.</b>
+<div class="codebar"><span>Shop-R1# and Branch-R2#</span><button class="cpy" type="button" data-copy="c-b5">Copy</button></div>
+<pre class="code" id="c-b5"><code>show ip route
+copy running-config startup-config</code></pre>
+        Look for <b>S</b> on Shop-R1 and <b>S*</b> with "Gateway of last resort is 10.0.0.1" on Branch-R2. Save the file as <b>4.12-branch.pkt</b>.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+    </ol>
+    <p class="msg" id="b-count">0 of 8 steps done</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 35 min</span><ul>
+    <li>Insist on "near to far" pinging in step 4 of Part A. It is the habit that finds faults fastest: own gateway, far side of the router, then the host.</li>
+    <li>Part B steps 4 and 5 are failures on purpose. Ask students to predict each output before they press Enter.</li>
+    <li>Common lab problems: a straight-through cable between the two routers (link stays red), the /30 mask typed as /24 on one side, BranchPC's gateway missing.</li>
+    <li>If time is short, do Part A in class and give Part B as the record-book extension.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read ping, tracert, ARP tables, the routing table and the event list line by line.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs for this page's addressing plan. MAC addresses and times will differ on your screen, and spacing can differ a little between Packet Tracer releases. Tap a marked line to read what it means.</p>
+
+<div class="anno">
+<div class="codebar"><span>GodownPC C:\&gt; ping 192.168.10.20 (first time)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="A PC sends &lt;b&gt;4&lt;/b&gt; echo requests with &lt;b&gt;32 bytes&lt;/b&gt; of data by default.">Pinging 192.168.10.20 with 32 bytes of data:</span><span class="al" tabindex="0" data-note="Echo 1 was dropped by Shop-R1 while it asked ARP for Billing's MAC. A lost &lt;b&gt;first&lt;/b&gt; echo across a router is normal.">Request timed out.</span><span class="al" tabindex="0" data-note="&lt;b&gt;Success line.&lt;/b&gt; Billing answered. &lt;b&gt;TTL=127&lt;/b&gt;: it started at 128 and crossed one router.">Reply from 192.168.10.20: bytes=32 time&lt;1ms TTL=127
+Reply from 192.168.10.20: bytes=32 time&lt;1ms TTL=127
+Reply from 192.168.10.20: bytes=32 time&lt;1ms TTL=127</span><span class="al" tabindex="0" data-note="3 of 4 replies: &lt;b&gt;25% loss&lt;/b&gt; (1 ÷ 4). Ping again and you should see 0% loss.">Ping statistics for 192.168.10.20:
+    Packets: Sent = 4, Received = 3, Lost = 1 (25% loss),</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>GodownPC C:\&gt; arp -a, then Shop-R1# show arp</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="GodownPC's table holds &lt;b&gt;only the gateway&lt;/b&gt;. It never learns Billing's MAC, because Billing is not on its LAN.">  Internet Address      Physical Address      Type
+  192.168.20.1          0001.6410.0002        dynamic</span><span class="al" tabindex="0" data-note="The router's own interface addresses, with Age &lt;b&gt;-&lt;/b&gt; (they never expire).">Protocol  Address          Age (min)  Hardware Addr   Type   Interface
+Internet  192.168.10.1            -   0001.6410.0001  ARPA   GigabitEthernet0/0</span><span class="al" tabindex="0" data-note="Learned on the shop side when the router asked for Billing. Age in minutes since it was learned.">Internet  192.168.10.20           0   00D0.BA11.0020  ARPA   GigabitEthernet0/0</span><span class="al" tabindex="0" data-note="Its own G0/1 address, and GodownPC: learned from GodownPC's ARP request for the gateway.">Internet  192.168.20.1            -   0001.6410.0002  ARPA   GigabitEthernet0/1
+Internet  192.168.20.11           0   0060.2F20.0011  ARPA   GigabitEthernet0/1</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Simulation mode: Event List of the first ping (ARP and ICMP filter, echo 1 and 2)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Columns as Packet Tracer shows them (the Time column is left out here). One row each time a PDU reaches a device.">Last Device   At Device     Type</span><span class="al" tabindex="0" data-note="&lt;b&gt;ARP request&lt;/b&gt; from GodownPC, flooded by the switch to the router.">--            GodownPC      ARP
+GodownPC      Godown-SW1    ARP
+Godown-SW1    Shop-R1       ARP</span><span class="al" tabindex="0" data-note="&lt;b&gt;ARP reply&lt;/b&gt; from Shop-R1 back to GodownPC.">Shop-R1       Godown-SW1    ARP
+Godown-SW1    GodownPC      ARP</span><span class="al" tabindex="0" data-note="Echo 1 reaches the router. Next rows: the router's ARP on the shop side (to Counter1 and Billing), and the reply from Billing. Echo 1 goes no further.">GodownPC      Godown-SW1    ICMP
+Godown-SW1    Shop-R1       ICMP
+Shop-R1       Shop-SW1      ARP
+Shop-SW1      Counter1      ARP
+Shop-SW1      Billing       ARP
+Billing       Shop-SW1      ARP
+Shop-SW1      Shop-R1       ARP</span><span class="al" tabindex="0" data-note="&lt;b&gt;Echo 2&lt;/b&gt; goes all the way: four ICMP rows out (request) and four back (reply). From here on there is no ARP.">GodownPC      Godown-SW1    ICMP
+Godown-SW1    Shop-R1       ICMP
+Shop-R1       Shop-SW1      ICMP
+Shop-SW1      Billing       ICMP
+Billing       Shop-SW1      ICMP
+...</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Counter1 C:\&gt; tracert 192.168.30.11 (Part B, after a ping)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="tracert sends probes with TTL 1, then 2, then 3. Each router that drops a probe at TTL 0 reports back, so it reveals itself.">Tracing route to 192.168.30.11 over a maximum of 30 hops:</span><span class="al" tabindex="0" data-note="Hop 1: Shop-R1, the address on Counter1's own LAN (its default gateway).">  1   0 ms      0 ms      0 ms      192.168.10.1</span><span class="al" tabindex="0" data-note="Hop 2: Branch-R2, seen by its address on the link it received the probe on (10.0.0.2).">  2   0 ms      0 ms      0 ms      10.0.0.2</span><span class="al" tabindex="0" data-note="&lt;b&gt;Success line.&lt;/b&gt; Hop 3 is the destination itself: two routers on the way.">  3   0 ms      0 ms      0 ms      192.168.30.11</span><span class="al" tabindex="0" data-note="The destination answered, so the trace stops early.">Trace complete.</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Shop-R1# show ip route (Part B, after the codes list)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Shop-R1 has no default route. It knows only its connected networks and one static route.">Gateway of last resort is not set</span><span class="al" tabindex="0" data-note="The /30 link to Branch-R2 on G0/2: a C line for the network and an L line for its own address.">     10.0.0.0/8 is variably subnetted, 2 subnets, 2 masks
+C       10.0.0.0/30 is directly connected, GigabitEthernet0/2
+L       10.0.0.1/32 is directly connected, GigabitEthernet0/2</span><span class="al" tabindex="0" data-note="The two LANs from 4.11, each as a C and an L line.">     192.168.10.0/24 is variably subnetted, 2 subnets, 2 masks
+C       192.168.10.0/24 is directly connected, GigabitEthernet0/0
+L       192.168.10.1/32 is directly connected, GigabitEthernet0/0
+     192.168.20.0/24 is variably subnetted, 2 subnets, 2 masks
+C       192.168.20.0/24 is directly connected, GigabitEthernet0/1
+L       192.168.20.1/32 is directly connected, GigabitEthernet0/1</span><span class="al" tabindex="0" data-note="&lt;b&gt;S = static.&lt;/b&gt; [1/0] is [administrative distance / metric]: 1 is the default distance of a static route. &lt;b&gt;via 10.0.0.2&lt;/b&gt; is the next hop.">S       192.168.30.0/24 [1/0] via 10.0.0.2</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+  <div class="plain"><span class="who">How to know you are done</span>
+    <ul>
+      <li class="hl-ok">GodownPC to Billing: replies with TTL=127 (after at most one lost echo the first time).</li>
+      <li class="hl-ok">Event List: ARP request and reply before the first ICMP on each LAN; no ARP on later pings.</li>
+      <li class="hl-ok">At Shop-R1, inbound and outbound PDUs have different MAC addresses, the same IP addresses, and TTL one lower.</li>
+      <li class="hl-ok">Part B: Counter1 to BranchPC replies with TTL=126; tracert shows 3 lines.</li>
+      <li class="hl-bad">"Destination host unreachable" from a router: that router has no route. "Request timed out" every time: a missing gateway, a shut interface, or a missing route back.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask: "Why does GodownPC's ARP table never contain Billing?"</li>
+    <li>Ask: "In tracert, why is hop 2 shown as 10.0.0.2 and not 192.168.30.1?" (A router answers from the interface the probe came in on.)</li>
+  </ul></aside>
+</section>
+
+<!-- 9. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Hops, TTL, MAC addresses on each link and the missing route: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 9 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Counter1 pings BranchPC (Part B). Which MACs are on each link, and what TTL does Counter1 print?</h3>
+    <ol>
+      <li>Same-network test: 192.168.10.0 ≠ 192.168.30.0, so Counter1 sends to its gateway, Shop-R1 G0/0.</li>
+      <li>Link 1 (shop LAN): source MAC Counter1, destination MAC Shop-R1 G0/0. TTL 128.</li>
+      <li>Shop-R1 finds <b>S 192.168.30.0/24 via 10.0.0.2</b>. Link 2 (10.0.0.0/30): source MAC Shop-R1 G0/2, destination MAC Branch-R2 G0/0. TTL 127.</li>
+      <li>Branch-R2 finds <b>C 192.168.30.0/24, G0/1</b>. Link 3 (branch LAN): source MAC Branch-R2 G0/1, destination MAC BranchPC. TTL 126.</li>
+      <li>The reply starts at 128 and crosses the same two routers: Counter1 prints <span class="math">TTL = 128 − 2 = 126</span>. IP addresses were 192.168.10.11 and 192.168.30.11 on every link.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>GodownPC pings Billing for the first time, with every ARP table empty.</h3>
+    <ol>
+      <li>The frame from GodownPC goes to Shop-R1 G0/1 (MAC 0001.6410.0002).</li>
+      <li class="yours"><span class="tag">Your step</span><br>Echo 2 leaves Shop-R1 for Billing. What is its destination MAC address? (Use the table in Stage 1.)
+        <div class="ans-in" data-ans="00D0.BA11.0020|00d0ba110020|00:d0:ba:11:00:20" data-why="The next device on the shop cable is Billing itself."><input aria-label="Destination MAC" spellcheck="false"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-12a">Show a hint</button><div class="hint" id="h-12a">On the shop LAN the last stop is the server. Its MAC is in the Billing row.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>What TTL is in that frame?
+        <div class="ans-in" data-ans="127" data-why="128 from GodownPC, minus 1 at Shop-R1."><input inputmode="numeric" aria-label="TTL"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>One of four echoes was lost. What percentage loss does ping print? (number only)
+        <div class="ans-in" data-ans="25|25%" data-why="1 ÷ 4 × 100 = 25%."><input inputmode="numeric" aria-label="Percentage loss"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>In Part B a classmate's Counter1 shows this for <code>ping 192.168.30.11</code>:</h3>
+    <pre class="code"><code>Reply from 192.168.10.1: Destination host unreachable.
+Reply from 192.168.10.1: Destination host unreachable.</code></pre>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Which router has no route to 192.168.30.0/24? (its name)
+        <div class="ans-in" data-ans="Shop-R1|shopr1|r1" data-why="192.168.10.1 is Shop-R1's G0/0. It answered, so it is the router that could not forward."><input aria-label="Router name" spellcheck="false"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Type the static route that fixes it, as you would at Shop-R1(config)#.
+        <div class="ans-in" data-ans="ip route 192.168.30.0 255.255.255.0 10.0.0.2" data-why="Destination network, its mask in dotted decimal, then the next hop on the shared /30 link."><input aria-label="Static route command" spellcheck="false" autocapitalize="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-12b">Show a hint</button><div class="hint" id="h-12b">ip route, then the network, then the mask, then Branch-R2's address on the link: 10.0.0.2.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The link between the routers is 10.0.0.0/30. How many addresses in it can be given to interfaces?
+        <div class="ans-in" data-ans="2|two" data-why="2² = 4 addresses, minus the network and broadcast addresses: 2."><input inputmode="numeric" aria-label="Usable addresses"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Example 1 is the board answer for the long viva question "trace a packet across two routers". Make students draw the three frames.</li>
+    <li>Example 3: stress who sent the error message. The source address of the unreachable reply names the router that failed.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>Why does a PC need a default gateway?</p><button class="reveal">Model answer</button><div class="ans">To reach any host outside its own network. The PC can deliver frames only on its own LAN, so for another network it hands the packet to the router interface on its LAN, the default gateway.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>How does a PC decide whether the destination is in its own network?</p><button class="reveal">Model answer</button><div class="ans">It ANDs its own IP address and the destination IP address with its own subnet mask. Equal network parts: same network, send directly. Different: send to the default gateway.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What is ARP, and why is the ARP request a broadcast?</p><button class="reveal">Model answer</button><div class="ans">ARP finds the MAC address for a known IP address on the same LAN. The request is broadcast (FFFF.FFFF.FFFF) because the sender does not know which device owns the IP; only the owner replies, by unicast.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Why is the first ping across a router often missing one reply?</p><button class="reveal">Model answer</button><div class="ans">The router does not yet know the destination's MAC address. It sends an ARP request and drops the packet that is waiting. Later echoes find the MAC in the ARP table and go through.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Which addresses change when a packet crosses a router, and which stay the same?</p><button class="reveal">Model answer</button><div class="ans">The source and destination MAC addresses change on every link (the router builds a new frame). The source and destination IP addresses stay the same end to end (when there is no NAT). TTL drops by 1 and the IP header checksum is recomputed.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>A reply shows TTL=126. What does that tell you?</p><button class="reveal">Model answer</button><div class="ans">If the replying host started at 128 (as Windows and Packet Tracer PCs do), the reply crossed 128 − 126 = 2 routers.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What does the Event List show in simulation mode, and how do you see a PDU's headers?</p><button class="reveal">Model answer</button><div class="ans">One row each time a PDU reaches a device: time, last device, at device and type (ARP, ICMP and so on). Clicking an envelope or a row opens the PDU Information window, with the OSI Model view and the inbound and outbound PDU details.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>What is a static route? Write one.</p><button class="reveal">Model answer</button><div class="ans">A route typed by the administrator, shown as S in the routing table. Example: <code>ip route 192.168.30.0 255.255.255.0 10.0.0.2</code>: to reach 192.168.30.0/24, send to the next router at 10.0.0.2.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Why did the ping fail after adding the route on Shop-R1 only?</p><button class="reveal">Model answer</button><div class="ans">The echo request reached BranchPC, but the reply is a new packet to 192.168.10.11, and Branch-R2 had no route to 192.168.10.0/24. Routes must exist in both directions; a default route on Branch-R2 fixes it.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Differentiate "Request timed out" and "Destination host unreachable".</p><button class="reveal">Model answer</button><div class="ans">Request timed out: no answer of any kind came back in time. Destination host unreachable: a router (named in the "Reply from" address) answered with an ICMP error saying it could not deliver the packet, for example because it has no route.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>How does tracert find the routers on the path?</p><button class="reveal">Model answer</button><div class="ans">It sends probes with TTL 1, 2, 3 and so on. The router where TTL reaches 0 drops the probe and returns an ICMP time-exceeded message, which reveals its address. The destination itself answers the last probe.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>What is the difference between what a switch and a router do with the ping's frame?</p><button class="reveal">Model answer</button><div class="ans">The switch forwards the frame unchanged inside one LAN, using the destination MAC. The router ends the frame, routes the packet by destination IP to another network, lowers TTL and builds a new frame with new MAC addresses.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Ask Q4, Q5 and Q9 at each student's own screen: they must point to the evidence in their Event List or ping output.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To establish communication between devices in two (and then three) networks joined by routers in Cisco Packet Tracer, and to follow the packets in simulation mode.</p>
+    <p><b>Apparatus:</b> PC with Cisco Packet Tracer (write the version); routers 2911 (two for Part B), switches 2960, PCs, one Server-PT; copper straight-through and cross-over cables.</p>
+    <p><b>Theory (half a page):</b> default gateway and the same-network test; ARP; what a router changes in a packet (MAC addresses, TTL) and what it keeps (IP addresses); static and default routes.</p>
+    <p><b>Procedure:</b> the topology diagram with addresses, then the commands and settings in order.</p>
+    <p><b>Observations:</b> fill this table from your own Packet Tracer file.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>First ping GodownPC to Billing: sent, received, lost</td><td class="blank"></td><td>GodownPC Command Prompt</td></tr>
+      <tr><td>TTL in the replies</td><td class="blank"></td><td>ping output</td></tr>
+      <tr><td>GodownPC ARP table</td><td class="blank"></td><td>arp -a</td></tr>
+      <tr><td>Shop-R1 ARP table</td><td class="blank"></td><td>show arp</td></tr>
+      <tr><td>At Shop-R1: inbound source and destination MAC, TTL</td><td class="blank"></td><td>PDU Information, Inbound PDU Details</td></tr>
+      <tr><td>At Shop-R1: outbound source and destination MAC, TTL</td><td class="blank"></td><td>PDU Information, Outbound PDU Details</td></tr>
+      <tr><td>Event List of the first ping (rows)</td><td class="blank"></td><td>Simulation panel</td></tr>
+      <tr><td>Part B: ping output before routes, after one route, after both</td><td class="blank"></td><td>Counter1 Command Prompt</td></tr>
+      <tr><td>Part B: tracert to BranchPC</td><td class="blank"></td><td>Counter1 Command Prompt</td></tr>
+      <tr><td>Part B: S and S* lines</td><td class="blank"></td><td>show ip route on both routers</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> Hosts in 192.168.10.0/24 and 192.168.20.0/24 communicated through router Shop-R1 (reply TTL ______). In simulation mode the MAC addresses changed at the router while the IP addresses stayed the same. After static routes were added in both directions, 192.168.30.0/24 was also reachable (reply TTL ______).</p>
+    <p><b>Precautions:</b> set the default gateway on every host; ping from near to far; ping twice before deciding a path is broken; add routes for both directions; use a cross-over cable between the two routers; save the configuration and the .pkt file.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The inbound and outbound rows at Shop-R1 are the heart of the record. Check them in every book.</li>
+  </ul></aside>
+</section>
+
+<!-- 12. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Book chapters, sources, linked practicals and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Forouzan 5e, ch 9 Introduction to Data-Link Layer (link-layer addressing and ARP); ch 18 Introduction to Network Layer (forwarding); ch 19 Network-Layer Protocols (IPv4, ICMPv4); ch 20 Unicast Routing.</li>
+    <li>Tanenbaum 4e, ch 5 The Network Layer (routing algorithms; ICMP and ARP in the Internet's network layer).</li>
+    <li>RFC 826 (ARP) and RFC 792 (ICMP), at the RFC Editor site.</li>
+    <li>Packet Tracer's own Help on simulation mode, and the Packet Tracer courses on the Cisco Networking Academy site.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-11.html"><span class="tag">Theory</span><b>Lecture 11 · The network layer</b><span>Forwarding, packet switching, delay and throughput.</span></a>
+    <a href="../../../unit-2/lecture-13.html"><span class="tag">Theory</span><b>Lecture 13 · Finding the path: routing</b><span>Routing tables, Dijkstra and distance vector.</span></a>
+    <a href="../p11-pt-config/index.html"><span class="tag">Previous practical</span><b>4.11 Configuring devices</b><span>The router and switch this practical uses.</span></a>
+    <a href="../p13-wireshark-monitoring/index.html"><span class="tag">Next practical</span><b>4.13 Traffic monitoring with Wireshark</b><span>Watch real ARP, DNS, ICMP and TCP traffic and measure it.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>4.13</span>
+    <span class="who">Next story beat</span>
+    <p>The network works. Now Meera's nephew asks: "Which PC uses the most of our internet line, and what is it doing?" A simulator cannot answer that. A capture of the real traffic can.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask students to install Wireshark (or check that it is installed) before the next lab.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>
