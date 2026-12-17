@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.8 · Installing network device drivers · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.8: find the exact network card model, find and install the right driver on Windows and Linux, verify it and roll it back, with a decision tree for no network after install.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical guide pieces (own to this practical; theme variables only) */
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.anno pre.code{white-space:pre}
+.anno pre.code .al,.anno pre.code .al0{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em}
+.anno pre.code .al{cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.ostabs{margin:12px 0 4px}
+[data-os][hidden]{display:none!important}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:10px 0 10px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+.tick input{accent-color:var(--ok);width:18px;height:18px}
+li.ticked{opacity:.72}
+li.ticked::before{background:var(--ok)!important}
+.tree{display:grid;gap:10px}
+.tree .tq{background:var(--panel-2);border:1px solid var(--rule-hard);border-radius:var(--radius-s);padding:12px 14px}
+.tree .tq p{margin:0 0 8px;font-weight:600}
+.tree .tq .opts{display:flex;gap:8px;flex-wrap:wrap}
+.tree .trail{display:flex;flex-wrap:wrap;gap:6px;font-size:.8rem}
+.tree .trail span{background:var(--signal-soft);color:var(--signal);border-radius:999px;padding:2px 10px;font-weight:600}
+.tree .leaf{border-radius:var(--radius-s);padding:12px 14px;border:1px solid var(--rule-hard)}
+.tree .leaf.fix{background:var(--ok-soft);border-color:var(--ok)}
+.tree .leaf.broken{background:var(--bad-soft);border-color:var(--bad)}
+.tree .leaf .lt{display:block;font-family:var(--mono);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px}
+.tree .leaf.fix .lt{color:var(--ok)} .tree .leaf.broken .lt{color:var(--bad)}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:12px 14px;font-family:var(--mono);font-size:.84rem;line-height:1.55;max-height:340px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.term .er{color:var(--bad)} .term .okl{color:var(--ok)} .term .pr{color:var(--w1)}
+.termin{display:flex;gap:8px;margin-top:8px;align-items:center}
+.termin .pmt{font-family:var(--mono);font-size:.85rem;color:var(--signal);font-weight:700;white-space:nowrap}
+.termin input{flex:1;min-width:0;border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:8px 10px;font-family:var(--mono);font-size:1rem;min-height:44px;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1px solid var(--rule-hard);background:var(--panel-2);border-radius:999px;padding:4px 11px;font-family:var(--mono);font-size:.76rem;cursor:pointer;min-height:34px;color:var(--ink)}
+.chips button:hover{border-color:var(--signal)}
+.tasks{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px}
+.tasks li{display:flex;gap:8px;align-items:flex-start;font-size:.92rem;padding:6px 10px;border-radius:10px;background:var(--panel-2);border:1px solid var(--rule)}
+.tasks li::before{content:"";flex:none;width:14px;height:14px;margin-top:5px;border-radius:50%;border:2px solid var(--rule-hard)}
+.tasks li.done{background:var(--ok-soft);border-color:var(--ok)}
+.tasks li.done::before{background:var(--ok);border-color:var(--ok)}
+.rec td:nth-child(2){min-width:180px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.n-bad .n-body{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+.svgtag{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+.svgt{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+.svgb{font-family:var(--display);font-size:12px;font-weight:700;fill:var(--ink)}
+.pmap .unode .dot{font-size:.74rem}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.8 · Drivers</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 4 · Practical 4.8</div>
+  <h1>The new card is in. Why is there no network?</h1>
+  <p class="lede">Installation of network device drivers. Find out exactly which network card a computer has, get the right driver for it, install it, prove it works, and undo it when an update goes wrong. On Windows and on Linux.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Identify a NIC by its hardware ID, install and verify its driver, and roll it back</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-03.html">Lecture 3: OSI and TCP/IP</a> (where the driver sits)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record write-up with the observation table filled from your own PC</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-proc">Lab procedure</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. AIM AND STORY -->
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook with Meera's dead counter; set the aim, equipment and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>A new card, and a yellow warning sign</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>4.8</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>The network port on billing counter 3 stops working on a busy Saturday. The shop technician fits a new gigabit network card that cost ₹650. He powers on the PC. The network icon shows a red cross, and Device Manager shows only "Ethernet Controller" with a yellow warning sign. The card is in the PC, but Windows does not know how to talk to it.</p>
+    <p class="ask">By the end of this practical you will name the exact chip on that card, install the right driver, and prove that the counter is back on the network.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Equipment:</b> one lab PC with Windows 10 or 11, or Ubuntu (the Ubuntu VM from Practical 3.15 also works); administrator (sudo) rights; a network card (onboard, PCIe or a USB-to-Ethernet adapter); a pen drive; a patch cable to the lab switch.</li>
+      <li><b>Safety:</b> shut down and unplug the PC before you fit or remove a PCIe card. Touch the metal case first to discharge static. Hold the card by its edges.</li>
+      <li><b>Golden rule:</b> download drivers only from the chip maker, the PC or board maker, or Windows Update. Never from "free driver" sites.</li>
+      <li><b>To submit:</b> the record write-up (Stage 11), with the hardware ID, driver name, driver version, link speed and a ping result from <i>your</i> PC.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "The card is physically there and the light may even blink. So what is missing?" Let three students answer before you say "software".</li>
+    <li>If the lab has no spare cards, use the VirtualBox trick in Stage 7 (change the virtual adapter type). Every student can then see a driver change.</li>
+    <li>Board sketch: a stack of five boxes (App, OS, Driver, NIC, Cable). Keep it on the board for the whole session.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. WHERE WE ARE -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 4.8 in the Unit 4 chain and in the OSI model.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each practical builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-story="Identify connectors, cables, NIC, hub and switch" data-topic="Practical 4.1" data-href="../p01-components/index.html"><span class="dot">1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-story="Draw the wiring diagram of a 10-system lab" data-topic="Practical 4.2" data-href="../p02-wiring-diagram/index.html"><span class="dot">2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-story="Find the Ethernet card, its MAC address and link status" data-topic="Practical 4.3" data-href="../p03-nic/index.html"><span class="dot">3</span><span class="nm">NIC</span></button>
+      <button class="unode" data-n="4.4" data-story="Make and test straight and crossover cables" data-topic="Practical 4.4" data-href="../p04-cables/index.html"><span class="dot">4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-story="Join PCs to a switch, set addresses, ping" data-topic="Practical 4.5" data-href="../p05-lan/index.html"><span class="dot">5</span><span class="nm">LAN</span></button>
+      <button class="unode" data-n="4.6" data-story="Static IP or DHCP, file sharing, checking with commands" data-topic="Practical 4.6" data-href="../p06-lan-protocols/index.html"><span class="dot">6</span><span class="nm">Protocols</span></button>
+      <button class="unode" data-n="4.7" data-story="Layer-by-layer fault finding" data-topic="Practical 4.7" data-href="../p07-troubleshooting/index.html"><span class="dot">7</span><span class="nm">Faults</span></button>
+      <button class="unode here" data-n="4.8" data-story="Find and install a NIC driver on Windows and Linux" data-topic="Practical 4.8" data-href="../p08-drivers/index.html"><span class="dot">8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-story="Shared folder between peers, and a server that clients reach" data-topic="Practical 4.9" data-href="../p09-p2p-client-server/index.html"><span class="dot">9</span><span class="nm">P2P and server</span></button>
+      <button class="unode" data-n="4.10" data-story="Install Squid, point a browser at it, read the access log" data-topic="Practical 4.10" data-href="../p10-proxy/index.html"><span class="dot">10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-story="Configure a switch and a router in Packet Tracer" data-topic="Practical 4.11" data-href="../p11-pt-config/index.html"><span class="dot">11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-story="Two LANs joined by a router; ping and follow the packet" data-topic="Practical 4.12" data-href="../p12-pt-communication/index.html"><span class="dot">12</span><span class="nm">PT two LANs</span></button>
+      <button class="unode" data-n="4.13" data-story="Capture, filter and read statistics" data-topic="Practical 4.13" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>In <a href="../p03-nic/index.html">4.3</a> you found the network card and its MAC address. In <a href="../p07-troubleshooting/index.html">4.7</a> you hunted faults layer by layer. A missing or wrong driver is one of the most common faults, so it gets its own practical.</p>
+  <p>Theory: in <a href="../../../unit-1/lecture-03.html">Lecture 3</a> you met the OSI layers. The driver is the piece of software that joins the operating system's network layer code to the card, which does the data link and physical layer work.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask: "Which OSI layers live inside the card itself?" (Physical and most of data link: framing, MAC address, CRC.)</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words students need before the lab.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Device driver</b><span>Tap to flip</span></span><span class="b">A program that lets the <b>operating system</b> control one kind of hardware. It translates "send this frame" into the card's own commands.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>NIC</b><span>Tap to flip</span></span><span class="b"><b>Network interface card</b>: the hardware that connects a computer to the network. It has the MAC address and the RJ-45 port.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Chipset</b><span>Tap to flip</span></span><span class="b">The main <b>chip</b> on the card, for example Realtek RTL8111 or Intel 82540EM. The driver is written for the chip, not for the box.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Hardware ID</b><span>Tap to flip</span></span><span class="b">A text label Windows builds from the card's IDs, like <b>PCI\VEN_10EC&amp;DEV_8168</b>. It names the exact chip.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Vendor ID</b><span>Tap to flip</span></span><span class="b">A 4-digit hex number for the <b>maker</b> of the chip. 8086 is Intel, 10EC is Realtek.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Kernel module</b><span>Tap to flip</span></span><span class="b">On Linux, a driver is usually a <b>module</b> (like e1000 or r8169) that the kernel loads when it finds matching hardware.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>INF file</b><span>Tap to flip</span></span><span class="b">On Windows, the <b>setup file</b> of a driver package. It lists the hardware IDs the driver supports and what to copy.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Roll back</b><span>Tap to flip</span></span><span class="b">Go back to the <b>previous driver</b> version when a new one causes trouble. Windows keeps the old one for this.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Point out that vendor IDs are hexadecimal. 8086 is a nod to the Intel 8086 processor, which students remember.</li>
+    <li>Where students go wrong: they search for the brand on the box (TP-Link, D-Link) instead of the chip inside.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definition boxes for driver, NIC, hardware ID and kernel module, with checks and traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>What a driver is, and how the computer recognises a card</h2>
+  <p>Think of the NIC as a courier van and the operating system as Meera's office. The office knows <i>what</i> to send. The van knows <i>how</i> to drive. The driver is the van's driver: it takes the parcel from the office and handles the van's own controls. Change the van model, and you need a driver who knows that model.</p>
+
+  <div class="defn" id="d-driver" data-term="Device driver" data-short="Software that lets the operating system control one kind of hardware device.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Device driver</span><span class="defn-src">Microsoft Learn, What is a driver? · Linux kernel docs, networking drivers</span></div>
+    <p class="defn-body">A <b>device driver</b> is a software component that lets the operating system communicate with a hardware device. The OS gives the driver requests in a standard form (for a NIC: "send this frame", "give me received frames"). The driver turns them into the reads and writes that this particular chip understands. On Windows, network card drivers are <b>NDIS miniport drivers</b>; on Linux they are kernel modules that register a <b>network device</b> such as <code>enp3s0</code>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can the same Windows run on PCs with completely different network cards?</p><button class="reveal">Show answer</button><div class="ans">Because the OS talks to every card through the same standard driver interface. Each card's own driver hides the differences.</div></div>
+      <div class="check"><p class="q">2. Without a driver, can the PC still use the card's MAC address?</p><button class="reveal">Show answer</button><div class="ans">No. The MAC address is stored on the card, but the OS can only read it and use the card through a driver. With no driver, no network interface exists at all.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-nic" data-term="NIC" data-short="Network interface card: the hardware that joins a computer to the network.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network interface card (NIC)</span><span class="defn-src">Forouzan 5e, ch 1 and ch 2 · Tanenbaum 4e, ch 1</span></div>
+    <p class="defn-body">A <b>NIC</b> (network adapter) is the hardware that connects a computer to a network medium. It works at the <b>physical</b> and <b>data link</b> layers: it puts bits on the cable, builds and checks frames, and holds the 48-bit <b>MAC address</b>. It can be onboard (soldered on the motherboard), a PCIe card, or a USB adapter.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the two OSI layers the NIC works at.</p><button class="reveal">Show answer</button><div class="ans">Physical (bits on the wire) and data link (frames, MAC address, error check).</div></div>
+      <div class="check"><p class="q">2. A laptop has Wi-Fi and an Ethernet port. How many NICs does it have?</p><button class="reveal">Show answer</button><div class="ans">Two: a wireless NIC and a wired Ethernet NIC. Each needs its own driver and has its own MAC address.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-hwid" data-term="Hardware ID" data-short="Text built from the vendor ID and device ID that names the exact chip, e.g. PCI\VEN_10EC&DEV_8168.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Hardware ID (vendor ID and device ID)</span><span class="defn-src">Microsoft Learn, Hardware IDs · PCI ID Repository</span></div>
+    <p class="defn-body">Every PCI or PCIe chip stores a 16-bit <b>vendor ID</b> (who made it) and a 16-bit <b>device ID</b> (which model). A USB device has a vendor ID (VID) and a product ID (PID). When the computer starts, the OS reads these numbers. Windows writes them as a <b>hardware ID</b>, for example <code>PCI\VEN_10EC&amp;DEV_8168&amp;SUBSYS_86771043&amp;REV_15</code>. Linux shows the same numbers as <code>[10ec:8168]</code> in <code>lspci -nn</code>. These IDs, not the brand on the box, decide which driver is needed.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In PCI\VEN_8086&amp;DEV_100E, what are the vendor and the device?</p><button class="reveal">Show answer</button><div class="ans">Vendor 8086 = Intel. Device 100E = the 82540EM gigabit controller (the card VirtualBox pretends to be).</div></div>
+      <div class="check"><p class="q">2. What does SUBSYS_86771043 tell you?</p><button class="reveal">Show answer</button><div class="ans">Who built the board around the chip: subsystem ID 8677 from subsystem vendor 1043 (ASUS). The chip is still Realtek, so the Realtek driver is the one you need.</div></div>
+      <div class="check"><p class="q">3. Two IDs, PCI\VEN_10EC&amp;DEV_8168 and USB\VID_0BDA&amp;PID_8153. What is the same and what differs?</p><button class="reveal">Show answer</button><div class="ans">Both are Realtek (Realtek has PCI vendor ID 10EC and USB vendor ID 0BDA). They are different chips on different buses, so they need different drivers (r8169 and r8152 on Linux).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-mod" data-term="Kernel module" data-short="A Linux driver loaded into the running kernel, e.g. e1000, r8169.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Kernel module and firmware</span><span class="defn-src">Linux man pages: modprobe(8), lspci(8)</span></div>
+    <p class="defn-body">On Linux most NIC drivers come <b>inside the kernel</b> as <b>modules</b>. When the kernel finds a device, it matches the device's IDs against the aliases each module declares and loads the right one (<code>e1000</code> for the Intel 82540EM, <code>r8169</code> for Realtek RTL8111/8168). Some chips also need <b>firmware</b>: a small program that runs on the card itself, shipped on Ubuntu in the <code>linux-firmware</code> package.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which command shows the driver in use for each PCI device?</p><button class="reveal">Show answer</button><div class="ans"><code>lspci -k</code> (look at the line "Kernel driver in use").</div></div>
+      <div class="check"><p class="q">2. Driver and firmware: which runs on the card and which runs in the OS?</p><button class="reveal">Show answer</button><div class="ans">Firmware runs on the card's own processor. The driver runs in the operating system (the kernel).</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam and viva traps</span><ol>
+    <li>The <b>MAC address</b> identifies one card. The <b>hardware ID</b> identifies the chip model. Ten identical cards have ten MAC addresses and one hardware ID.</li>
+    <li>"Driver installed" is not "network working". After the driver, you still need a link (cable, switch port) and an IP address. Check all three.</li>
+    <li>Box brand is not chip brand. A TP-Link card may carry a Realtek chip. Search by the hardware ID.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Draw PCI\VEN_10EC&amp;DEV_8168&amp;SUBSYS_86771043&amp;REV_15 on the board and box each part: bus, vendor, device, subsystem (board maker), revision.</li>
+    <li>Ask: "Why does Linux often 'just work' with a new card but Windows asks for a driver?" (Most NIC drivers ship inside the Linux kernel; Windows ships drivers for many but not all cards, and fetches the rest through Windows Update, which needs a network.)</li>
+    <li>Common confusion: firmware vs driver. Use the van analogy: firmware is the van's engine computer, the driver is the person driving.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: the driver's place in the stack, what breaks without it, how the OS picks a driver, rolling back.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>A bill goes down the stack, and meets a missing driver</h2>
+  <p class="dim">Scroll slowly. The picture stays put and changes with each card. The arrows on the picture also move you one step.</p>
+
+  <div class="scrolly" id="drv-scrolly">
+    <figure class="sfig" aria-label="The network stack of billing counter 3">
+      <svg id="drv-svg" viewBox="0 0 360 262" role="img" aria-label="A stack of five boxes: billing app, OS network stack, driver, NIC and cable, with a Device Manager panel beside it"></svg>
+      <div class="wkey" id="drv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="drv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The stack</span>
+        <p>Counter 3 has five parts between the billing app and the shop switch: the <b>app</b>, the OS <b>network stack</b> (TCP/IP), the <b>driver</b>, the <b>NIC</b> and the <b>cable</b>.</p>
+        <p>The blue lines show the path every bill must take.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Down the stack</span>
+        <p>The app sends a bill to the shop server. The OS network stack adds a TCP header and an IP header (Lecture 3: transport and network layers).</p>
+        <p>The OS does not know anything about the card's chip. It only knows the standard way to hand a frame to "a network driver".</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The driver</span>
+        <p>The <b>driver</b> takes the frame and writes it into the card's memory, then tells the chip "send". On Windows this standard handover is called <b>NDIS</b>; on Linux the driver registers a network device like <code>enp3s0</code>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">On the wire</span>
+        <p>The NIC adds the Ethernet preamble and CRC, turns the frame into signals, and sends it on the cable to the switch.</p>
+        <p>Every box did its job. The bill reached the server.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-stuck"><span class="k">Guess first</span>
+        <p>Now the new card is fitted, but it has <b>no driver</b>. The app sends a bill. Where does the bill get stuck?</p>
+        <div class="gopts"><button>In the app</button><button data-right="1">In the OS stack</button><button>On the cable</button><button>At the switch</button></div>
+        <div class="gfb">Scroll on to see where it stops.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">No driver</span>
+        <p>The bill stops in the <b>OS stack</b>. There is no network device to hand it to, so the OS reports "no network". The app itself is fine.</p>
+        <p>Device Manager shows the card as <b>Ethernet Controller</b> under "Other devices", with a yellow warning sign. On Linux, <code>lshw</code> marks it <b>UNCLAIMED</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">How the OS sees the card</span>
+        <p>At start-up the OS scans the PCI bus. Every chip answers with two numbers: <b>vendor ID</b> and <b>device ID</b>. This card answers <span class="math">10EC : 8168</span>.</p>
+        <p>The orange line is that question and answer. It works even with no driver, which is why Device Manager can show the hardware ID.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Finding a match</span>
+        <p>The OS looks for a driver that lists this ID. On Windows each driver's <b>INF file</b> lists the hardware IDs it supports. On Linux each module lists aliases, and <span class="math">10ec:8168 → r8169</span>.</p>
+        <p>No match means no driver. You must supply one that lists this ID.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-brand"><span class="k">Guess first</span>
+        <p>A TP-Link card and a D-Link card both carry the same Realtek RTL8111 chip. Do they need two different drivers?</p>
+        <div class="gopts"><button>Yes, one per brand</button><button data-right="1">No, the same chip driver</button></div>
+        <div class="gfb">Scroll on to see why.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Driver installed</span>
+        <p>The driver follows the <b>chip</b>, not the box. Install the Realtek driver that lists <span class="math">VEN_10EC &amp; DEV_8168</span> and both cards work.</p>
+        <p>Now the frame goes down again. Green means the whole path works: Device Manager shows the adapter under <b>Network adapters</b>, with no warning.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Roll back</span>
+        <p>A month later a new driver version arrives and the link keeps dropping. Windows kept the <b>previous</b> version. One click on <b>Roll Back Driver</b> brings it back.</p>
+        <p>The driver box notes what happened, and Device Manager shows the previous version back in place, with the link up again.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>At the first guess card, take a show of hands for each option. Many say "the cable", because that is where they look first.</li>
+    <li>On the "How the OS sees the card" step, stress that ID reading needs no driver. That is why the hardware ID is always available to us.</li>
+    <li>At the brand guess, show two cards (or two pictures) with different brands and the same chip, if you have them.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Hardware ID decoder lab, then the no-network decision tree.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Decode a hardware ID, then fix a dead network</h2>
+
+  <div class="plain guess" id="g-ven"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A hardware ID starts with <code>PCI\VEN_10EC</code>. Which company made the chip?</p>
+    <div class="gopts"><button>Intel</button><button data-right="1">Realtek</button><button>Broadcom</button><button>Qualcomm</button></div>
+    <div class="gfb">Paste it into the decoder below and check.</div>
+  </div>
+
+  <div class="lab" id="lab-hwid">
+    <div class="lab-title"><span class="pill">Explore</span> Hardware ID decoder</div>
+    <p class="lab-sub">Pick an example or paste an ID from Device Manager, or a line from <code>lspci -nn</code> or <code>lsusb</code>. The decoder splits it and names the chip and its Linux driver.</p>
+    <div class="seg" id="hw-ex" role="group" aria-label="Example IDs">
+      <button data-v="0">Realtek PCIe</button><button data-v="1">VirtualBox Intel</button><button data-v="2">USB adapter</button><button data-v="3">lspci line</button><button data-v="4">Unknown</button>
+    </div>
+    <div class="field" style="margin-top:10px"><label for="hw-in">Hardware ID or lspci / lsusb line</label><input type="text" id="hw-in" spellcheck="false" autocomplete="off"></div>
+    <dl class="readout" id="hw-out">
+      <div><dt>Bus</dt><dd id="hw-bus">?</dd></div>
+      <div><dt>Vendor ID</dt><dd id="hw-ven">?</dd></div>
+      <div><dt>Device ID</dt><dd id="hw-dev">?</dd></div>
+      <div><dt>Linux driver</dt><dd id="hw-drv">?</dd></div>
+    </dl>
+    <div class="insight" id="hw-insight"></div>
+  </div>
+
+  <h3>Decision tree: no network after installing a card</h3>
+  <p>Answer each question about the PC in front of you. The tree takes you to the most likely cause and the fix. Use it in the lab whenever a PC shows no network.</p>
+  <div class="lab" id="lab-tree">
+    <div class="lab-title"><span class="pill">Troubleshoot</span> No network after install</div>
+    <div class="tree">
+      <div class="trail" id="tree-trail" aria-live="polite"></div>
+      <div id="tree-node"></div>
+      <div><button class="btn alt" type="button" id="tree-reset">Start again</button></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Let each student open Device Manager (or run <code>lspci -nn</code>) on their own PC and paste their real ID into the decoder. Collect the vendor IDs on the board: most labs have only two or three chips.</li>
+    <li>For the tree, play "patient and doctor": one student describes a symptom, another walks the tree aloud.</li>
+    <li>Where students go wrong: a 169.254.x.x address is not a driver problem. The driver is working; DHCP did not answer.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. LAB PROCEDURE -->
+<section class="part tp" id="s-proc" data-label="Lab procedure" data-goal="Step-by-step: identify, get, install, verify, roll back, on Windows and on Linux.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">Lab procedure</span></div>
+  <h2>Do it on your PC</h2>
+  <p>Pick your operating system. Tick each step as you finish it. Commands have a Copy button.</p>
+  <div class="seg ostabs" data-group="proc" role="group" aria-label="Operating system">
+    <button data-v="win">Windows 10 / 11</button><button data-v="linux">Ubuntu Linux</button>
+  </div>
+
+  <div data-os="win" data-group="proc">
+    <ol class="proc" data-count="win-count">
+      <li><b>Open Device Manager.</b> Press Win + X and choose Device Manager, or run <code>devmgmt.msc</code>. Expand <b>Network adapters</b>. A card with no driver sits under <b>Other devices</b> as "Ethernet Controller" with a yellow warning sign.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Read the hardware ID.</b> Right-click the device, Properties, <b>Details</b> tab, choose <b>Hardware Ids</b> in the list. Write the first line in your record. You can also list all network devices from an administrator Command Prompt:
+<div class="codebar"><span>Command Prompt (Admin) · Windows 10 version 2004 or later</span><button class="cpy" type="button" data-copy="c-w1">Copy</button></div>
+<pre class="code" id="c-w1"><code>pnputil /enum-devices /class Net</code></pre>
+        or from PowerShell:
+<div class="codebar"><span>PowerShell</span><button class="cpy" type="button" data-copy="c-w2">Copy</button></div>
+<pre class="code" id="c-w2"><code>Get-PnpDevice -Class Net | Format-Table Status, FriendlyName, InstanceId -AutoSize</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Find the right driver.</b> Decode the vendor ID (use the decoder above). Download the driver for <b>your Windows version and 64-bit</b> from the chip maker's support site, or the PC or motherboard maker's support page for your model. On a PC with no network, download it on another PC and carry it on the pen drive. Windows Update can also offer drivers: on Windows 11 under Settings, Windows Update, Advanced options, Optional updates; on Windows 10 under Windows Update, View optional updates.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Install it.</b> If the download has a setup program, run it as administrator. If it is a folder with an <code>.inf</code> file: Device Manager, right-click the device, <b>Update driver</b>, <b>Browse my computer for drivers</b>, choose the folder, tick "Include subfolders", Next. Or from an administrator Command Prompt:
+<div class="codebar"><span>Command Prompt (Admin) · change the path to your driver folder</span><button class="cpy" type="button" data-copy="c-w3">Copy</button></div>
+<pre class="code" id="c-w3"><code>pnputil /add-driver "D:\Drivers\Realtek\*.inf" /subdirs /install</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Verify.</b> The device moves to <b>Network adapters</b> with its real name and no warning. In Properties, <b>Driver</b> tab, note Driver Provider, Driver Date and Driver Version. Then check link and address:
+<div class="codebar"><span>PowerShell</span><button class="cpy" type="button" data-copy="c-w4">Copy</button></div>
+<pre class="code" id="c-w4"><code>Get-NetAdapter | Format-Table Name, InterfaceDescription, Status, LinkSpeed, MacAddress -AutoSize</code></pre>
+<div class="codebar"><span>Command Prompt · use your lab gateway address</span><button class="cpy" type="button" data-copy="c-w5">Copy</button></div>
+<pre class="code" id="c-w5"><code>ipconfig /all
+ping 192.168.10.1</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Roll back (practise it).</b> Properties, <b>Driver</b> tab, <b>Roll Back Driver</b>, give a reason, Yes. The button is greyed out when Windows has no previous driver for this device. To start clean instead: <b>Uninstall device</b>, tick the box that also removes the driver (its wording differs between Windows versions), then Action, <b>Scan for hardware changes</b>.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+    </ol>
+    <p class="msg" id="win-count">0 of 6 steps done</p>
+  </div>
+
+  <div data-os="linux" data-group="proc" hidden>
+    <ol class="proc" data-count="lin-count">
+      <li><b>Find the card.</b> List PCI network devices with their IDs, and USB devices:
+<div class="codebar"><span>Terminal</span><button class="cpy" type="button" data-copy="c-l1">Copy</button></div>
+<pre class="code" id="c-l1"><code>lspci -nn | grep -iE 'ethernet|network'
+lsusb</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>See which driver claims it.</b> Use the bus address from the first column of <code>lspci</code> (here 00:03.0). <code>lshw</code> shows <b>driver=</b> when a driver is bound, and <b>UNCLAIMED</b> when none is.
+<div class="codebar"><span>Terminal</span><button class="cpy" type="button" data-copy="c-l2">Copy</button></div>
+<pre class="code" id="c-l2"><code>lspci -k -s 00:03.0
+sudo lshw -C network</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Check the module and firmware.</b> Most drivers are already in the kernel. See the module's details, and look for firmware errors in the kernel log:
+<div class="codebar"><span>Terminal · replace e1000 with your driver name</span><button class="cpy" type="button" data-copy="c-l3">Copy</button></div>
+<pre class="code" id="c-l3"><code>modinfo e1000 | head -n 5
+sudo dmesg | grep -iE 'e1000|firmware|eth'</code></pre>
+        If the log says firmware is missing, install it (needs internet on another interface, or the package carried on a pen drive):
+<div class="codebar"><span>Terminal</span><button class="cpy" type="button" data-copy="c-l4">Copy</button></div>
+<pre class="code" id="c-l4"><code>sudo apt update
+sudo apt install linux-firmware</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Load (or reload) the driver.</b> <code>modprobe</code> loads a module and anything it depends on; <code>-r</code> removes it. Your link drops while it is removed.
+<div class="codebar"><span>Terminal</span><button class="cpy" type="button" data-copy="c-l5">Copy</button></div>
+<pre class="code" id="c-l5"><code>sudo modprobe -r e1000
+sudo modprobe e1000
+lsmod | grep e1000</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Verify.</b> The interface exists, is UP, and has an address; the driver name and link speed are right; the gateway answers.
+<div class="codebar"><span>Terminal · use your interface name and gateway</span><button class="cpy" type="button" data-copy="c-l6">Copy</button></div>
+<pre class="code" id="c-l6"><code>ip link
+ethtool -i enp0s3
+ip addr show enp0s3
+ping -c 4 192.168.10.1</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>See a driver change (VirtualBox).</b> Shut the Ubuntu VM down. In VirtualBox: Settings, Network, Adapter 1, Advanced, <b>Adapter Type</b>. Change "Intel PRO/1000 MT Desktop (82540EM)" to "PCnet-FAST III (Am79C973)". Start the VM and run <code>lspci -nn</code> and <code>lspci -k</code> again: the vendor becomes AMD (1022) and the driver becomes <b>pcnet32</b>. Change it back afterwards.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Roll back on Linux.</b> If an add-on driver package (for example <code>r8168-dkms</code> for some Realtek cards) causes trouble, remove it and the kernel's own driver (<code>r8169</code>) takes over after a reboot. If a kernel update broke the card, choose the previous kernel under <b>Advanced options for Ubuntu</b> in the GRUB boot menu.
+<div class="codebar"><span>Terminal · only if you installed this package</span><button class="cpy" type="button" data-copy="c-l7">Copy</button></div>
+<pre class="code" id="c-l7"><code>sudo apt remove r8168-dkms
+sudo reboot</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+    </ol>
+    <p class="msg" id="lin-count">0 of 7 steps done</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 40 min</span><ul>
+    <li>Half the class on Windows, half on Ubuntu; swap after 20 minutes if time allows.</li>
+    <li>Do not let students remove the driver of the only adapter on a PC you need for the rest of the class without a pen-drive copy of the driver ready.</li>
+    <li>The VirtualBox adapter swap (Linux step 6) is the safest way to show a real driver change on every PC.</li>
+    <li>Check each record: the hardware ID must be copied exactly, including the hex letters.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read sample outputs line by line and know what proves success.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>These sample outputs come from an Ubuntu VM in VirtualBox and a Windows PC with a Realtek card. Your numbers will differ a little. Tap a marked line to read what it means.</p>
+
+<div class="anno">
+<div class="codebar"><span>Windows · Device Manager, Details tab, Hardware Ids</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The most exact ID: bus PCI, vendor &lt;b&gt;10EC&lt;/b&gt; (Realtek), device &lt;b&gt;8168&lt;/b&gt; (RTL8111/8168 family), board maker 1043 (ASUS) with board ID 8677, chip revision 15.">PCI\VEN_10EC&amp;DEV_8168&amp;SUBSYS_86771043&amp;REV_15</span><span class="al" tabindex="0" data-note="The same without the revision. Windows tries the most exact ID first, then less exact ones.">PCI\VEN_10EC&amp;DEV_8168&amp;SUBSYS_86771043</span><span class="al" tabindex="0" data-note="Vendor and device plus the &lt;b&gt;class code&lt;/b&gt; 020000: class 02 = network controller, subclass 00 = Ethernet.">PCI\VEN_10EC&amp;DEV_8168&amp;CC_020000</span><span class="al" tabindex="0" data-note="Vendor, device and class only. A Realtek driver whose INF lists VEN_10EC&amp;amp;DEV_8168 matches this card.">PCI\VEN_10EC&amp;DEV_8168&amp;CC_0200</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Linux · lspci -nn | grep -i ethernet</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="&lt;b&gt;00:03.0&lt;/b&gt; is the bus address (bus 00, device 03, function 0). &lt;b&gt;[0200]&lt;/b&gt; is the class (Ethernet). &lt;b&gt;[8086:100e]&lt;/b&gt; is vendor:device, the same two numbers as VEN_8086&amp;amp;DEV_100E on Windows.">00:03.0 Ethernet controller [0200]: Intel Corporation 82540EM Gigabit Ethernet Controller [8086:100e] (rev 02)</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Linux · lspci -k -s 00:03.0</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The device line, without the numbers this time.">00:03.0 Ethernet controller: Intel Corporation 82540EM Gigabit Ethernet Controller (rev 02)</span><span class="al" tabindex="0" data-note="The &lt;b&gt;subsystem&lt;/b&gt;: the product built around the chip. VirtualBox shows &quot;PRO/1000 MT Desktop&quot;, the name in its adapter list.">	Subsystem: Intel Corporation PRO/1000 MT Desktop Adapter</span><span class="al" tabindex="0" data-note="&lt;b&gt;Success line.&lt;/b&gt; The e1000 module is bound to this card. If this line is missing, no driver claimed the card.">	Kernel driver in use: e1000</span><span class="al" tabindex="0" data-note="The modules that &lt;i&gt;could&lt;/i&gt; drive this card. A module listed here but no &quot;driver in use&quot; line means it exists but did not bind (check dmesg).">	Kernel modules: e1000</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Linux · sudo lshw -C network (shortened)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="A network device. If this read &lt;b&gt;*-network UNCLAIMED&lt;/b&gt;, no driver is bound: the problem in our story.">  *-network</span><span class="al" tabindex="0" data-note="&quot;Ethernet interface&quot; appears only when a driver has created an interface. Without a driver it says &quot;Ethernet controller&quot;.">       description: Ethernet interface</span><span class="al" tabindex="0" data-note="The chip model, from the PCI ID database.">       product: 82540EM Gigabit Ethernet Controller</span><span class="al" tabindex="0" data-note="Chip maker, decoded from vendor ID 8086.">       vendor: Intel Corporation</span><span class="al" tabindex="0" data-note="The interface name the driver created. &quot;en&quot; = Ethernet, &quot;p0&quot; = PCI bus 0, &quot;s3&quot; = slot 3.">       logical name: enp0s3</span><span class="al" tabindex="0" data-note="The MAC address. 08:00:27 is the prefix VirtualBox uses for its virtual cards.">       serial: 08:00:27:5a:3c:11</span><span class="al" tabindex="0" data-note="&lt;b&gt;All in one line:&lt;/b&gt; driver name, full duplex, the IP address, link detected, and the negotiated speed.">       configuration: driver=e1000 duplex=full ip=192.168.10.21 link=yes speed=1Gbit/s</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Linux · ethtool -i enp0s3 (first lines)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The driver bound to this interface.">driver: e1000</span><span class="al" tabindex="0" data-note="For in-kernel drivers, newer kernels report the kernel version here. Yours will match &lt;code&gt;uname -r&lt;/code&gt;.">version: 6.8.0-49-generic</span><span class="al" tabindex="0" data-note="Empty: this virtual card has no separate firmware. Real cards often show a version here.">firmware-version:</span><span class="al" tabindex="0" data-note="The PCI address, linking this interface back to the lspci line 00:03.0.">bus-info: 0000:00:03.0</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Windows · PowerShell Get-NetAdapter</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Column headings.">Name     InterfaceDescription                     Status LinkSpeed MacAddress</span><span class="al" tabindex="0" data-note="Separator line.">----     --------------------                     ------ --------- ----------</span><span class="al" tabindex="0" data-note="&lt;b&gt;Success line.&lt;/b&gt; The driver&#x27;s name for the card, Status &lt;b&gt;Up&lt;/b&gt; (link detected) and LinkSpeed &lt;b&gt;1 Gbps&lt;/b&gt;. &quot;Disconnected&quot; here means driver fine, cable or switch port not.">Ethernet Realtek PCIe GbE Family Controller       Up     1 Gbps    A8-5E-45-1C-22-9B</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+  <div class="plain"><span class="who">How to know you are done</span>
+    <ul>
+      <li class="hl-ok">Device listed under Network adapters (Windows) or "Kernel driver in use" shown (Linux).</li>
+      <li class="hl-ok">Status Up or <code>state UP</code>, with the expected link speed.</li>
+      <li class="hl-ok">An address from the lab plan (not 169.254.x.x) and replies from the gateway to ping.</li>
+      <li class="hl-bad">Still a yellow sign, UNCLAIMED, or no interface: the driver is wrong or missing. Go back to the decision tree.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Project the lshw output and ask students to find the driver name, the MAC address and the speed without help.</li>
+    <li>Ask: "Which line would change if we swapped to the PCnet adapter?" (product, vendor, driver=, and the speed drops to 100 Mbit/s.)</li>
+  </ul></aside>
+</section>
+
+<!-- 9. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Decode IDs: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Device Manager shows PCI\VEN_8086&amp;DEV_100E&amp;SUBSYS_001E8086&amp;REV_02. Which driver do we need?</h3>
+    <ol>
+      <li>Split at the &amp; signs: bus <b>PCI</b>, VEN <b>8086</b>, DEV <b>100E</b>, SUBSYS 001E8086, REV 02.</li>
+      <li>Vendor 8086 is <b>Intel</b>. Device 100E is the <b>82540EM</b> gigabit controller.</li>
+      <li>SUBSYS_001E8086 means board ID 001E from vendor 8086: Intel also made the board (the PRO/1000 MT Desktop).</li>
+      <li>On Linux this chip uses the in-kernel <b>e1000</b> module. On Windows, use Intel's driver that lists VEN_8086&amp;DEV_100E in its INF.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A USB-to-Ethernet adapter shows USB\VID_0BDA&amp;PID_8153&amp;REV_3000.</h3>
+    <ol>
+      <li>Bus: <b>USB</b>, so it is VID (vendor) and PID (product) instead of VEN and DEV.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Type the vendor ID (4 hex digits).
+        <div class="ans-in" data-ans="0bda|0x0bda" data-why="VID_0BDA: the 4 hex digits after VID_."><input aria-label="Vendor ID"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Read the digits after VID_.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Which company is that? (one word)
+        <div class="ans-in" data-ans="realtek" data-why="0BDA is Realtek's USB vendor ID; the chip is the RTL8153."><input aria-label="Company"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2b">Show a hint</button><div class="hint" id="h-2b">Try the decoder in Stage 6 with the USB example.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Linux module name for the RTL8153?
+        <div class="ans-in" data-ans="r8152" data-why="The r8152 module drives Realtek's USB Ethernet chips RTL8152 and RTL8153."><input aria-label="Linux module"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2c">Show a hint</button><div class="hint" id="h-2c">It is r followed by four digits, named after the first chip it supported.</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>An old lab PC shows this lspci line: <code>02:01.0 Ethernet controller [0200]: Realtek Semiconductor Co., Ltd. RTL-8100/8101L/8139 PCI Fast Ethernet Adapter [10ec:8139] (rev 10)</code></h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Device ID?
+        <div class="ans-in" data-ans="8139|0x8139" data-why="The second number in [10ec:8139]."><input aria-label="Device ID"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Is this card Fast Ethernet (100 Mbps) or Gigabit? Type 100 or 1000.
+        <div class="ans-in" data-ans="100" data-why="The name says Fast Ethernet: 100 Mbps."><input inputmode="numeric" aria-label="Speed in Mbps"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Linux module name? (the decoder knows it)
+        <div class="ans-in" data-ans="8139too" data-why="The in-kernel driver for the RTL8139 is 8139too."><input aria-label="Linux module"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Example 1 on the board, step by step. Then students do 2 and 3 alone; walk around.</li>
+    <li>Point out that the class code [0200] in lspci and CC_0200 in Windows are the same number.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Ten viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+<div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is a device driver?</p><button class="reveal">Model answer</button><div class="ans">Software that lets the operating system control a hardware device. For a NIC it takes frames from the OS network stack and turns them into commands for that particular chip, and passes received frames back up.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Where does a NIC driver sit in the OSI model?</p><button class="reveal">Model answer</button><div class="ans">Between the network layer code of the OS (IP) and the NIC, which does the data link and physical layer work. It is the bottom of the OS's part of the data link layer.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>How do you find the exact model of a network card on Windows?</p><button class="reveal">Model answer</button><div class="ans">Device Manager, right-click the adapter, Properties, Details tab, Hardware Ids. The VEN_ and DEV_ values name the chip maker and model. <code>pnputil /enum-devices /class Net</code> lists the same.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>How do you find it on Linux?</p><button class="reveal">Model answer</button><div class="ans"><code>lspci -nn</code> for PCI cards (vendor:device in square brackets), <code>lsusb</code> for USB adapters, <code>sudo lshw -C network</code> for a summary that also shows the driver, and <code>lspci -k</code> for the driver in use.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What do VEN_10EC and DEV_8168 mean?</p><button class="reveal">Model answer</button><div class="ans">Vendor ID 10EC is Realtek. Device ID 8168 is the RTL8111/8168 gigabit Ethernet chip family. Both are hexadecimal.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What does "UNCLAIMED" mean in lshw output?</p><button class="reveal">Model answer</button><div class="ans">The hardware was found on the bus, but no driver is bound to it. No network interface exists for it until a driver loads.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is the difference between a driver and firmware?</p><button class="reveal">Model answer</button><div class="ans">The driver runs inside the operating system and controls the device. Firmware is a program that runs on the device's own processor. Some Linux drivers need firmware files from the linux-firmware package.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>What is driver roll back and when is it used?</p><button class="reveal">Model answer</button><div class="ans">Going back to the previously installed driver version, through Device Manager, Driver tab, Roll Back Driver. It is used when a new driver causes problems such as a dropping link. It works only if a previous driver is stored.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>After installing the driver, the adapter shows "Media disconnected". Is the driver at fault?</p><button class="reveal">Model answer</button><div class="ans">No. The driver is working, because the adapter exists. "Media disconnected" means no link: check the cable, the switch port and the link light.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>The adapter gets an address 169.254.20.7. What does that tell you?</p><button class="reveal">Model answer</button><div class="ans">The driver and link work, but no DHCP server answered, so Windows gave itself an automatic private (link-local) address. Check the DHCP server or set the static address from the lab plan.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>Why should drivers be downloaded only from the chip maker, PC maker or Windows Update?</p><button class="reveal">Model answer</button><div class="ans">Drivers run with full system rights. A driver from an unknown site can be the wrong version or carry malware. Official sources give signed drivers built for that chip and that OS version.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>Two cards from different brands have the same hardware ID. Do they need different drivers?</p><button class="reveal">Model answer</button><div class="ans">No. The driver is written for the chip, and the hardware ID names the chip. The same driver works for both.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask questions 1, 3, 6 and 9 to every student; they test whether the student actually did the lab.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To identify the network interface card of a computer, install and verify its device driver on Windows and Linux, and roll back the driver.</p>
+    <p><b>Apparatus:</b> PC with Windows 10/11 and/or Ubuntu Linux, network interface card, driver files on a pen drive, patch cable, lab switch.</p>
+    <p><b>Theory (half a page):</b> what a device driver is; where it sits between the OS network stack and the NIC; vendor ID, device ID and hardware ID; how Windows (INF files) and Linux (kernel modules) match a driver to a device; roll back.</p>
+    <p><b>Procedure:</b> write the steps you actually did, in your own words, with the exact commands.</p>
+    <p><b>Observations:</b> fill this table from your PC.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Operating system and version</td><td class="blank"></td><td>winver / lsb_release -a</td></tr>
+      <tr><td>NIC chip name</td><td class="blank"></td><td>Device Manager / lspci</td></tr>
+      <tr><td>Hardware ID (VEN, DEV)</td><td class="blank"></td><td>Details tab / lspci -nn</td></tr>
+      <tr><td>Driver name and version</td><td class="blank"></td><td>Driver tab / ethtool -i</td></tr>
+      <tr><td>MAC address</td><td class="blank"></td><td>ipconfig /all / ip link</td></tr>
+      <tr><td>Link speed and status</td><td class="blank"></td><td>Get-NetAdapter / ethtool</td></tr>
+      <tr><td>IP address and gateway</td><td class="blank"></td><td>ipconfig / ip addr</td></tr>
+      <tr><td>Ping to gateway (sent, received)</td><td class="blank"></td><td>ping</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> The NIC (chip ______, hardware ID ______) was identified, driver ______ version ______ was installed and verified with a successful ping to the gateway. Roll back was performed and the adapter worked again afterwards.</p>
+    <p><b>Precautions:</b> power off before fitting cards; use official driver sources; keep a copy of the driver on a pen drive before removing it; note the old version before updating.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Sign records only when the observation table has real values from the student's own PC.</li>
+  </ul></aside>
+</section>
+
+<!-- 12. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Book chapters, sources, linked practicals and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 12</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Forouzan 5e, ch 2 Network Models (where the NIC and driver sit); Tanenbaum 4e, ch 1 Introduction (network hardware and software).</li>
+    <li>Microsoft Learn: "Device Manager" and "Hardware IDs" pages in the Windows driver documentation.</li>
+    <li>Linux manual pages: <code>man lspci</code>, <code>man lshw</code>, <code>man modprobe</code>, <code>man ethtool</code>.</li>
+    <li>The PCI ID Repository (the public list of vendor and device IDs that <code>lspci</code> uses).</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-1/lecture-03.html"><span class="tag">Theory</span><b>Lecture 3 · OSI and TCP/IP</b><span>The layers the driver joins together.</span></a>
+    <a href="../p07-troubleshooting/index.html"><span class="tag">Previous practical</span><b>4.7 Troubleshooting</b><span>The layer-by-layer checklist this tree belongs to.</span></a>
+    <a href="../p09-p2p-client-server/index.html"><span class="tag">Next practical</span><b>4.9 Peer-to-peer and client-server</b><span>Counter 3 is back online. Now the counters share bills.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>4.9</span>
+    <span class="who">Next story beat</span>
+    <p>All three counters are online again. Meera wants each counter to see the others' bills folder, and the stock-room PC to serve the price list to everyone.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Homework: each student lists the vendor ID, device ID and driver of the network card on a home PC or laptop if they have one, or else on a second lab PC.</li>
+    <li>Tell students to bring the record book with the observation table filled; check the hardware ID against the PC.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

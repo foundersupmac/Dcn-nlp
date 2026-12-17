@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.5 · Establishment of a LAN · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.5: connect PCs to a switch, give each an IP address and mask on Windows and Linux, and test with ping. A scroll scene of ARP and ping through a switch, a LAN builder with a ping simulator, sample outputs explained line by line, and the lab procedure.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<style>
+/* Unit 4 practical guides: small extras, theme variables only */
+.pmap{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius);padding:14px 14px 12px;box-shadow:var(--shadow);margin:16px 0}
+.pmap h3{margin:0 0 2px;font-size:1rem}
+.pmap .sub{margin:0 0 10px;color:var(--muted);font-size:.88rem}
+.pmap .unode .dot{font-size:.68rem}
+.kit{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:12px 0;padding:0;list-style:none}
+.kit li{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius-s);padding:8px 11px;font-size:.9rem;line-height:1.45}
+.kit li b{display:block;font-family:var(--display)}
+.chkbar{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:.78rem;color:var(--muted);margin:10px 0}
+.chkbar .track{flex:1;height:10px;background:var(--panel-2);border:1px solid var(--rule);border-radius:99px;overflow:hidden}
+.chkbar .fill{display:block;height:100%;width:0;background:var(--ok);transition:width .4s}
+.chk{list-style:none;margin:12px 0;padding:0}
+.chk>li{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius-s);padding:12px 14px 12px 50px;margin:10px 0;box-shadow:var(--shadow);transition:border-color .3s,background .3s}
+.chk>li>input.tick{position:absolute;left:14px;top:14px;width:22px;height:22px;accent-color:var(--ok);cursor:pointer;margin:0}
+.chk>li>b{font-family:var(--display);font-size:1.02rem}
+.chk>li p{margin:4px 0}
+.chk>li.done{border-color:var(--ok);background:var(--ok-soft)}
+.chk .exp{font-size:.92rem;border-left:3px solid var(--ok);padding-left:9px;margin-top:6px}
+.chk .exp b{color:var(--ok)}
+.chk pre.code{margin:8px 0}
+.cmdbar{display:flex;justify-content:flex-end;margin:6px 0 -8px}
+.cmdbar .tbtn{min-height:32px;padding:4px 12px}
+pre.code .ln{display:block;cursor:pointer;border-radius:4px;padding:0 6px;margin:0 -6px;white-space:pre}
+pre.code .ln:hover{background:color-mix(in srgb,var(--signal) 22%,transparent)}
+pre.code .ln.on{background:color-mix(in srgb,var(--signal) 42%,transparent)}
+.outx pre.code{margin-bottom:0;border-radius:var(--radius-s) var(--radius-s) 0 0}
+.xbox{padding:10px 13px;border-radius:0 0 12px 12px;background:var(--signal-soft);border:1px solid var(--rule);border-top:0;border-left:4px solid var(--signal);font-size:.94rem;min-height:2.8em;margin-bottom:14px}
+.xbox b{color:var(--signal)}
+.ostabs{margin:10px 0}
+.osp{display:none}
+.osp.on{display:block;animation:fade .3s ease}
+.rec{background:var(--panel);border:1px dashed var(--rule-hard);border-radius:var(--radius-s);padding:12px 16px;margin:12px 0}
+.rec h4{margin:12px 0 4px;font-family:var(--display);font-size:.98rem;color:var(--signal)}
+.rec h4:first-child{margin-top:0}
+.rec p,.rec li{font-size:.94rem}
+.math{font-family:var(--mono);font-size:.92em}
+.vtag{display:inline-block;font-family:var(--mono);font-size:.62rem;font-weight:700;letter-spacing:.08em;padding:2px 8px;border-radius:999px;background:var(--panel-2);border:1px solid var(--rule-hard);color:var(--muted)}
+.okt{color:var(--ok);font-weight:700}
+.badt{color:var(--bad);font-weight:700}
+.modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}
+.steps-gui{margin:8px 0 14px 18px}
+.steps-gui li{margin:4px 0}
+.hl .n-body{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.4}
+.led-on{fill:var(--ok)} .led-off{fill:var(--bad)}
+.msgline{fill:none;stroke-width:3;stroke-linecap:round}
+.ml1{stroke:var(--w1)} .ml2{stroke:var(--w2);stroke-dasharray:6 4} .ml3{stroke:var(--w3)} .ml4{stroke:var(--w4)}
+.iplab{font-family:var(--mono);font-size:8.5px;fill:var(--ink)}
+.iplab.badip{fill:var(--bad);font-weight:700}
+.sctab{font-family:var(--mono);font-size:9px;fill:var(--ink)}
+.outbox{white-space:pre;overflow-x:auto}
+.pcpick{margin:8px 0}
+.lanfields{display:grid;grid-template-columns:1fr;gap:10px;background:var(--panel-2);border:1px solid var(--rule);border-radius:var(--radius-s);padding:10px 12px;margin:8px 0}
+@media(min-width:620px){.lanfields{grid-template-columns:1fr 1fr}}
+.lanfields .seg button{min-height:36px;padding:6px 10px;font-size:.82rem}
+.ptab td,.ptab th{font-size:.84rem}
+.ptab td.okc{color:var(--ok);font-weight:700}
+.ptab td.badc{color:var(--bad);font-weight:700}
+</style>
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.5 · Establish a LAN</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · PG-C-DSC-422 · Unit 4 · Practical 4.5</div>
+  <h1>Four PCs, one switch, the first ping</h1>
+  <p class="lede">Establishment of a LAN. Join PCs to a switch with straight cables, give each one an IP address and a subnet mask on Windows or Linux, and prove the LAN works with ping. Watch what really happens on the wire, then break and fix a LAN in the simulator.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Connect PCs to a switch, set IP addresses and test the LAN with ping</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-01.html">L1</a> LAN and star topology; <a href="../../../unit-2/lecture-12.html">L12</a> IPv4 addresses and masks</dd></div>
+    <div><dt>Lab time</dt><dd>One lab session, about 2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record book: IP plan table, ipconfig or ip addr output, ping results between every pair</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The path through this practical">
+    <li><a href="#s-aim">Aim</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">First ping</a></li>
+    <li><a href="#s-play">LAN builder</a></li>
+    <li><a href="#s-lab">Lab procedure</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check your work</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook, aim, kit, safety and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 10 min</span><span class="part-tag">Story and aim</span></div>
+
+  <h2>The cables are in. Now make them talk.</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>4.5</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>The training room upstairs is wired: every desk has a cable to the switch, made and tested by Kabir in Practical 4.4. Meera switches on the four billing PCs and asks the obvious question: "Can the counter PC now see the stock-room PC?" The lights blink, but nobody knows yet.</p>
+    <p class="ask">By the end of this lab you will join PCs into one LAN, give each an address, and prove with ping that every PC can reach every other PC.</p>
+  </div>
+  <div class="pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each one builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-topic="Identify connectors, cables, NIC, hub, switch, router" data-href="../p01-components/index.html"><span class="dot">4.1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-topic="Wiring diagram for a lab of 10 systems" data-href="../p02-wiring-diagram/index.html"><span class="dot">4.2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-topic="Interfacing with the Ethernet card" data-href="../p03-nic/index.html"><span class="dot">4.3</span><span class="nm">Network card</span></button>
+      <button class="unode" data-n="4.4" data-topic="Preparing straight and crossover cables" data-href="../p04-cables/index.html"><span class="dot">4.4</span><span class="nm">Cables</span></button>
+      <button class="unode here" data-n="4.5" data-topic="Connect PCs to a switch, set IPs, ping" data-href="../p05-lan/index.html"><span class="dot">4.5</span><span class="nm">Build a LAN</span></button>
+      <button class="unode" data-n="4.6" data-topic="Static IP, DHCP, ARP, file sharing" data-href="../p06-lan-protocols/index.html"><span class="dot">4.6</span><span class="nm">LAN protocols</span></button>
+      <button class="unode" data-n="4.7" data-topic="Layer-by-layer fault finding" data-href="../p07-troubleshooting/index.html"><span class="dot">4.7</span><span class="nm">Troubleshoot</span></button>
+      <button class="unode" data-n="4.8" data-topic="Installing network device drivers" data-href="../p08-drivers/index.html"><span class="dot">4.8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-topic="Peer-to-peer and client-server set-up" data-href="../p09-p2p-client-server/index.html"><span class="dot">4.9</span><span class="nm">P2P and servers</span></button>
+      <button class="unode" data-n="4.10" data-topic="Use and installation of a proxy server" data-href="../p10-proxy/index.html"><span class="dot">4.10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-topic="Configure devices in Packet Tracer" data-href="../p11-pt-config/index.html"><span class="dot">4.11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-topic="Communication between devices in Packet Tracer" data-href="../p12-pt-communication/index.html"><span class="dot">4.12</span><span class="nm">PT comms</span></button>
+      <button class="unode" data-n="4.13" data-topic="Traffic monitoring with Wireshark" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">4.13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+
+  <h3>Aim</h3>
+  <p>To establish a local area network by connecting computers to a switch in a star topology, assigning each a static IPv4 address and subnet mask, and testing connectivity between them with the ping command.</p>
+  <h3>What you need</h3>
+  <ul class="kit">
+    <li><b>Devices</b>4 to 10 PCs with working NICs (Practical 4.3), one switch with enough ports</li>
+    <li><b>Cables</b>One straight-through patch cord per PC (your cables from Practical 4.4)</li>
+    <li><b>Software</b>Windows (Command Prompt, Control Panel) or Linux (terminal, Settings); an administrator or sudo account</li>
+    <li><b>For you</b>Record book and the IP plan from Stage 6</li>
+  </ul>
+  <h3>What you submit</h3>
+  <p>The IP plan table for your bench, the <code>ipconfig</code> or <code>ip addr</code> output of your own PC, and a ping result table (who pinged whom, replies or not, and why).</p>
+  <div class="trap"><span class="who">Safety</span><ol>
+    <li>Switch the switch on last, after every cable is in, and keep its power adapter off the floor where feet and chairs can reach it.</li>
+    <li>Never plug the lab switch into the college network socket unless your teacher says so. Two DHCP servers or a loop can stop the whole college network.</li>
+    <li>Note down each PC's original IP settings before you change them, and put them back at the end. Other classes use these PCs.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask: "If the cables are in and the lights blink, is the LAN working?" Collect answers. Lights only prove layer 1. Today we prove layer 3.</li>
+    <li>Decide before class: will benches use a separate small switch (safest) or the lab switch? If the lab switch already has DHCP, use the separate switch for this practical.</li>
+    <li>Students need administrator rights to change IP settings. Check the lab accounts in advance.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words for building a LAN.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>LAN</b><span>Tap to flip</span></span><span class="b">Local area network: computers in <b>one room or building</b> joined so they can share data.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>IPv4 address</b><span>Tap to flip</span></span><span class="b">A <b>32-bit</b> logical address written as four numbers 0 to 255, such as 192.168.10.11.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Subnet mask</b><span>Tap to flip</span></span><span class="b">Says which bits are the <b>network part</b>: 255.255.255.0, also written /24.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Static IP</b><span>Tap to flip</span></span><span class="b">An address <b>typed in by hand</b>. It stays until someone changes it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Same network</b><span>Tap to flip</span></span><span class="b">Two PCs whose addresses have the <b>same network part</b>. They can talk without a router.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ping</b><span>Tap to flip</span></span><span class="b">A command that sends ICMP <b>echo requests</b> and waits for <b>echo replies</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ARP</b><span>Tap to flip</span></span><span class="b">Asks the LAN "<b>who has this IP?</b>" to learn the matching MAC address.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Link light</b><span>Tap to flip</span></span><span class="b">The LED by the port that shows the <b>cable and the other end are working</b>.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask a student to read their own PC's IP address from the sticker or from ipconfig. Point out the four numbers.</li>
+    <li>Students often think the mask is "just a number you copy". Today they will see a wrong mask break the LAN.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="LAN, IPv4 address and mask, the same-network test, ARP and ping.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+
+  <h2>What a LAN needs before the first ping</h2>
+  <p>Three things must be right, one per layer: a <b>link</b> (layer 1: cable, NIC, switch port), <b>frames</b> delivered by MAC address (layer 2: the switch), and <b>addresses on the same network</b> (layer 3: IP address and mask). Read <a href="../../../unit-1/lecture-01.html">Lecture 1</a> for LANs and topologies and <a href="../../../unit-2/lecture-12.html">Lecture 12</a> for IPv4 addressing.</p>
+
+  <div class="defn" id="d-lan" data-term="Local area network" data-short="A privately owned network inside one building or campus; today usually switched Ethernet in a star.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Local area network (LAN)</span><span class="defn-src">Forouzan 5e, ch 1 Introduction; Tanenbaum 4e, ch 1</span></div>
+    <p class="defn-body">A <b>LAN</b> is a privately owned network that links devices in one office, lab, building or campus. A modern wired LAN is <b>switched Ethernet</b>: every PC has its own cable to a switch, so the <b>physical topology is a star</b>. The switch learns which MAC address is on which port and sends each frame only where it must go.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the physical topology of PCs joined to one switch?</p><button class="reveal">Show answer</button><div class="ans">A <b>star</b>, with the switch at the centre.</div></div>
+      <div class="check"><p class="q">2. Which device joins two different LANs?</p><button class="reveal">Show answer</button><div class="ans">A <b>router</b>. A switch only joins devices of one LAN.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ip" data-term="IPv4 address and subnet mask" data-short="32-bit address in dotted decimal; the mask marks the network bits (1s) and host bits (0s).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">IPv4 address and subnet mask</span><span class="defn-src">Forouzan 5e, ch 18 Introduction to Network Layer; RFC 791</span></div>
+    <p class="defn-body">An <b>IPv4 address</b> is 32 bits, written as four bytes in decimal: <code>192.168.10.11</code>. The <b>subnet mask</b> has 1s for the <b>network part</b> and 0s for the <b>host part</b>: <code>255.255.255.0</code> is 24 ones, written <b>/24</b>. The host part may not be all 0s (that is the <b>network address</b>, 192.168.10.0) or all 1s (the <b>broadcast address</b>, 192.168.10.255). A /24 network therefore has <span class="math">2⁸ − 2 = 254</span> usable host addresses.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Can you give a PC the address 192.168.10.255 with mask /24?</p><button class="reveal">Show answer</button><div class="ans">No. Host part all 1s: it is the <b>broadcast address</b> of 192.168.10.0/24.</div></div>
+      <div class="check"><p class="q">2. How many usable hosts does a /26 network have?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">32 − 26 = 6</span> host bits, so <span class="math">2⁶ − 2 = 62</span>.</div></div>
+      <div class="check"><p class="q">3. Why do labs use 192.168.x.x addresses?</p><button class="reveal">Show answer</button><div class="ans">192.168.0.0/16 is a <b>private</b> range (RFC 1918). It is free to use inside any LAN and is never routed on the public internet.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-same" data-term="Same-network test" data-short="A host ANDs the destination address with its own mask; if the result equals its own network address, it delivers directly on the LAN.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">The same-network test (AND with the mask)</span><span class="defn-src">Forouzan 5e, ch 18 Introduction to Network Layer</span></div>
+    <p class="defn-body">Before sending, a host takes the destination address, does a bitwise <b>AND</b> with <b>its own</b> mask, and compares the result with its own network address. <b>Equal</b>: the destination is on this LAN, so send it directly (after ARP). <b>Not equal</b>: send it to the <b>default gateway</b>. With no gateway set, the packet cannot be sent at all. Both PCs must agree: each one runs the test with its own mask.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. PC1 is 192.168.10.11/24. Is 192.168.10.200 on its network?</p><button class="reveal">Show answer</button><div class="ans"><b>Yes.</b> Both AND to 192.168.10.0.</div></div>
+      <div class="check"><p class="q">2. PC1 is 192.168.10.11/24. Is 192.168.11.12 on its network?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> 192.168.11.12 ANDs to 192.168.11.0, not 192.168.10.0. Without a router they cannot talk.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ping" data-term="ping and ARP" data-short="ping sends ICMP echo requests; before the first one, ARP finds the MAC address of the destination on the LAN.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">ping (ICMP echo) and ARP</span><span class="defn-src">Forouzan 5e, ch 19 Network-Layer Protocols; RFC 792, RFC 826</span></div>
+    <p class="defn-body"><b>ping</b> sends ICMP <b>echo request</b> messages and reports each <b>echo reply</b> with its round-trip time. But a frame on Ethernet needs a <b>destination MAC</b>. So before the first echo request the PC sends an <b>ARP request</b> to the broadcast MAC (FF-FF-FF-FF-FF-FF): "Who has 192.168.10.13?" Only that PC answers, with an <b>ARP reply</b> carrying its MAC. Both PCs keep the pair in their ARP cache.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is the ARP request unicast or broadcast? And the reply?</p><button class="reveal">Show answer</button><div class="ans">Request: <b>broadcast</b>, every PC on the LAN gets it. Reply: <b>unicast</b>, straight back to the asker.</div></div>
+      <div class="check"><p class="q">2. Which command shows the ARP cache?</p><button class="reveal">Show answer</button><div class="ans">Windows: <code>arp -a</code>. Linux: <code>ip neigh</code>.</div></div>
+    </div>
+  </div>
+
+  <div class="plain guess" id="g-mask"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>PC1 is 192.168.10.11 with mask 255.255.255.0. PC2 is 192.168.10.12 with mask 255.255.0.0. Both are on the same switch. Can they ping each other?</p>
+    <div class="gopts"><button>No: the masks differ</button><button data-right="1">Yes: each sees the other on its own network</button><button>Only PC2 can ping PC1</button></div>
+    <div class="gfb">PC1 ANDs 192.168.10.12 with /24: 192.168.10.0, its own network. PC2 ANDs 192.168.10.11 with /16: 192.168.0.0, its own network. Both tests pass, so ping works. It is still a bad plan: give every PC the same mask. Try it in the LAN builder.</div>
+  </div>
+  <div class="trap"><span class="who">Exam and lab traps</span><ol>
+    <li>Link lights on does not mean the LAN works. It only proves layer 1.</li>
+    <li>The network address (.0) and the broadcast address (.255 in a /24) cannot be given to a PC.</li>
+    <li>"Request timed out" and "Destination host unreachable" are different faults. The first means no echo reply came back; the second means ARP got no answer, so not even one echo request was sent.</li>
+    <li>A PC does not need a default gateway to talk inside its own LAN. It needs one only to leave the LAN.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Board work: write 192.168.10.11 and 255.255.255.0 in binary, AND them, and circle the network part. Then do 192.168.11.12.</li>
+    <li>Take the guess with a show of hands. Most say "No". The point: each host tests with its own mask, so the result can be lopsided. Show the lopsided case in Stage 5.</li>
+    <li>Ask why ARP must come before the first ping. (No MAC address, no Ethernet frame.)</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="First ping" data-goal="Scroll scene: cables, addresses, ARP broadcast, ARP reply, echo request and reply through the switch, and a wrong address.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+
+  <h2>What happens on the wire during the first ping</h2>
+  <p class="dim">Scroll slowly. Four PCs and one switch. Each kind of message has its own colour; the key under the picture says what each colour means at that step.</p>
+  <div class="scrolly" id="lan-scrolly">
+    <figure class="sfig" aria-label="Four PCs joined to a switch">
+      <svg id="lansv" viewBox="0 0 360 260" role="img" aria-label="Four PCs joined to one switch, with messages between them"></svg>
+      <div class="wkey" id="lan-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="lan-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Four PCs, one switch</span>
+        <p>Counter (PC1), Billing (PC2), Stock room (PC3) and Office (PC4), and an 8-port switch in the middle. Nothing is plugged in yet.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Plug in the cables</span>
+        <p>One <b>straight-through</b> cable from each PC to a switch port. When both ends are alive, the <b>link light</b> comes on at the NIC and at the switch port. That is layer 1 done.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Give each PC an address</span>
+        <p>Every PC gets an address on <b>192.168.10.0/24</b>: .11, .12, .13 and .14, all with mask 255.255.255.0. No gateway is needed inside one LAN.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>PC1 types <code>ping 192.168.10.13</code>. PC1 has never talked to PC3. What does PC1 put on the wire first?</p>
+        <div class="gopts"><button>An echo request to PC3</button><button data-right="1">An ARP request to everyone</button><button>A DNS query</button></div>
+        <div class="gfb">It needs PC3's MAC address before it can build any frame for PC3. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">ARP request: broadcast</span>
+        <p>PC1 sends "Who has 192.168.10.13? Tell 192.168.10.11" to <b>FF-FF-FF-FF-FF-FF</b>. The switch <b>floods</b> a broadcast out of every other port, so PC2, PC3 and PC4 all receive it. The switch also learns: PC1's MAC is on port 1.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">ARP reply: unicast</span>
+        <p>Only PC3 owns 192.168.10.13, so only PC3 answers: "192.168.10.13 is at 00-00-5E-00-53-13". The switch already knows PC1 is on port 1, so the reply goes <b>only</b> there. PC2 and PC4 stay quiet.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Echo request</span>
+        <p>Now PC1 builds an IP packet carrying ICMP <b>echo request</b>, puts it in a frame for PC3's MAC, and sends it. The switch knows port 3, so only PC3 receives it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Echo reply</span>
+        <p>PC3 answers with an ICMP <b>echo reply</b>. PC1 prints <code>Reply from 192.168.10.13: bytes=32 time&lt;1ms TTL=128</code>. No router on the way, so the TTL arrives as it left (128 from Windows, 64 from Linux).</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Someone typed PC4's address as <b>192.168.20.14</b>/24 by mistake. Its cable and link light are fine. Can PC1 ping 192.168.20.14?</p>
+        <div class="gopts"><button>Yes, same switch</button><button data-right="1">No, different network</button><button>Only with a crossover cable</button></div>
+        <div class="gfb">Same switch is not enough. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Wrong network</span>
+        <p>PC1 ANDs 192.168.20.14 with /24 and gets 192.168.20.0, not its own 192.168.10.0. So the address is "outside", and PC1 has no gateway. It cannot send anything: no ARP, no echo. Fix PC4's address to 192.168.10.14 and the ping works.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">What the switch learned</span>
+        <p>From the source MAC of every frame, the switch filled its <b>MAC address table</b>: port 1 for PC1, port 3 for PC3. Every later frame between them goes straight to the right port. This is why a switch is faster than a hub.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>At the ARP request step, ask: "Why do PC2 and PC4 get the request?" (It is a broadcast; the switch floods it.) Then: "Do they answer?" (No: not their IP.)</li>
+    <li>At the echo reply step, connect TTL to Practical 3.13: no router, so nothing is subtracted.</li>
+    <li>If you have Wireshark on the teacher PC, capture this exact sequence live: two ARP frames, then the ICMP pairs. Practical 4.13 does this in full.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="LAN builder" data-goal="Explorable LAN: change each PC's address, mask, cable and firewall, then ping and read the result.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+
+  <h2>Build the LAN, then break it</h2>
+  <div class="plain guess" id="g-off"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>PC1 pings PC3, but PC3's cable has been pulled out. Windows on PC1 prints four lines. What do they say?</p>
+    <div class="gopts"><button>Request timed out.</button><button data-right="1">Destination host unreachable.</button><button>Reply from 192.168.10.13</button></div>
+    <div class="gfb">No PC answers the ARP request, so PC1 never learns a MAC and cannot send the echo. Windows reports "Reply from 192.168.10.11: Destination host unreachable." from its own address. Try it below: pick PC3, set its cable to Unplugged, then ping.</div>
+  </div>
+  <div class="lab" id="lab-lan">
+    <div class="lab-title"><span class="pill">Explore</span> LAN builder and ping</div>
+    <p class="lab-sub">Pick a PC to change its settings. Then choose who pings whom and press Ping. The output is written the way Windows prints it.</p>
+    <svg id="buildsv" viewBox="0 0 360 230" role="img" aria-label="Four PCs and a switch built from your settings"></svg>
+    <div class="wkey" id="b-key" aria-live="polite"></div>
+    <div class="modebar pcpick"><span class="dim" style="font-size:.85rem">Change settings of:</span><div class="seg" id="b-pc"><button data-v="0">PC1</button><button data-v="1">PC2</button><button data-v="2">PC3</button><button data-v="3">PC4</button></div></div>
+    <div class="lanfields">
+      <div class="field"><label for="b-ip">IPv4 address</label><input type="text" id="b-ip" autocomplete="off" spellcheck="false" inputmode="decimal"></div>
+      <div class="field"><label for="b-mask">Subnet mask</label>
+        <select id="b-mask"><option value="8">255.0.0.0 (/8)</option><option value="16">255.255.0.0 (/16)</option><option value="24">255.255.255.0 (/24)</option><option value="25">255.255.255.128 (/25)</option><option value="26">255.255.255.192 (/26)</option></select></div>
+      <div class="field"><label>Cable</label><div class="seg" id="b-cab"><button data-v="in">Plugged in</button><button data-v="out">Unplugged</button></div></div>
+      <div class="field"><label>Firewall: incoming ping</label><div class="seg" id="b-fw"><button data-v="allow">Allowed</button><button data-v="block">Blocked</button></div></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="b-src">Ping from</label><select id="b-src"><option value="0">PC1</option><option value="1">PC2</option><option value="2">PC3</option><option value="3">PC4</option></select></div>
+      <div class="field"><label for="b-dst">Ping to</label><select id="b-dst"><option value="0">PC1</option><option value="1">PC2</option><option value="2" selected>PC3</option><option value="3">PC4</option><option value="x">192.168.10.99 (no PC)</option></select></div>
+    </div>
+    <div class="controls"><button class="btn sig" id="b-ping" type="button">Ping</button><button class="btn alt" id="b-reset" type="button">Reset the LAN</button></div>
+    <pre class="code outbox" id="b-out" aria-live="polite"></pre>
+    <div class="msg" id="b-msg" aria-live="polite"></div>
+  </div>
+  <p class="dim" style="font-size:.88rem">Try these: unplug PC3; block ping on PC3; give PC2 the address 192.168.11.12; give PC3 the mask /25 and the address 192.168.10.200; give two PCs the same address; type 192.168.10.255.</p>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Give each bench one fault to make in the builder, then swap phones and let the other bench diagnose it from the ping output alone.</li>
+    <li>The lopsided mask case (PC3 192.168.10.200/25) is the best one: PC1's echo request reaches PC3, but PC3 thinks PC1 is on another network and cannot reply. Result: Request timed out.</li>
+    <li>Point out the Windows quirk: for "Destination host unreachable" the statistics still say Received = 4, because an error reply did come back from the PC's own stack. Read the lines, not only the totals.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-lab" data-label="Lab procedure" data-goal="Hands-on: cable, address, verify and ping on Windows or Linux; tick each step.">
+  <div class="part-head"><span class="part-num">Stage 6 · 35 min</span><span class="part-tag">Lab procedure</span></div>
+
+  <h2>Build your bench LAN</h2>
+  <h3>The IP plan</h3>
+  <p>Use one network for the whole lab. Write the plan in your book before you touch any PC.</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>PC</th><th>IPv4 address</th><th>Subnet mask</th><th>Gateway</th><th>Switch port</th></tr></thead>
+    <tbody>
+      <tr><td>PC01</td><td>192.168.10.11</td><td>255.255.255.0</td><td>blank</td><td>1</td></tr>
+      <tr><td>PC02</td><td>192.168.10.12</td><td>255.255.255.0</td><td>blank</td><td>2</td></tr>
+      <tr><td>PC03</td><td>192.168.10.13</td><td>255.255.255.0</td><td>blank</td><td>3</td></tr>
+      <tr><td>…</td><td>…</td><td>…</td><td>…</td><td>…</td></tr>
+      <tr><td>PC10</td><td>192.168.10.20</td><td>255.255.255.0</td><td>blank</td><td>10</td></tr>
+    </tbody></table></div>
+  <p class="dim" style="font-size:.88rem">The rule: PC number n gets 192.168.10.(10 + n). The gateway stays blank because this LAN has no router yet. If your teacher adds a router, it gets 192.168.10.1 and every PC uses it as the gateway.</p>
+
+  <h3>How to set a static address</h3>
+  <p>Pick your operating system.</p>
+  <div class="seg ostabs" data-group="os"><button data-v="win">Windows</button><button data-v="lx">Linux</button></div>
+  <div class="osp" data-group="os" data-os="win">
+    <h3>Windows 10 and 11 (Control Panel way)</h3>
+    <ol class="steps-gui">
+      <li>Press Windows + R, type <code>ncpa.cpl</code>, press Enter. The Network Connections window opens.</li>
+      <li>Right-click <b>Ethernet</b> and choose <b>Properties</b>.</li>
+      <li>Select <b>Internet Protocol Version 4 (TCP/IPv4)</b> and click <b>Properties</b>.</li>
+      <li>Choose <b>Use the following IP address</b>. Type the IP address and the subnet mask from your plan. Leave Default gateway and DNS blank.</li>
+      <li>Click <b>OK</b>, then <b>Close</b>.</li>
+    </ol>
+    <p>Or the same in one command, in a Command Prompt opened with <b>Run as administrator</b> (the adapter name must match the one in ipconfig):</p>
+    <pre class="code cmd"><code>netsh interface ipv4 set address name="Ethernet" static 192.168.10.11 255.255.255.0</code></pre>
+    <h3>Check it, then ping</h3>
+    <pre class="code cmd"><code>ipconfig
+ping 192.168.10.13</code></pre>
+    <div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="ipconfig shows the address you just set. Run it first, every time.">C:\&gt; ipconfig</span>
+
+<span class="ln" data-h="Adapter heading" data-x="The wired NIC. A Wi-Fi block may appear too: ignore it for this LAN.">Ethernet adapter Ethernet:</span>
+
+<span class="ln" data-h="IPv4 Address" data-x="Your static address. If it shows 169.254.x.x, the static address was not saved, or the cable is out.">   IPv4 Address. . . . . . . . . . . : 192.168.10.11</span>
+<span class="ln" data-h="Subnet Mask" data-x="/24. It must be the same on every PC of the bench.">   Subnet Mask . . . . . . . . . . . : 255.255.255.0</span>
+<span class="ln" data-h="Default Gateway" data-x="Blank is correct here: there is no router in this LAN.">   Default Gateway . . . . . . . . . :</span>
+
+<span class="ln" data-h="ping command" data-x="Windows sends 4 echo requests of 32 bytes by default.">C:\&gt; ping 192.168.10.13</span>
+
+<span class="ln" data-h="Pinging line" data-x="The target and the size of the data in each echo request.">Pinging 192.168.10.13 with 32 bytes of data:</span>
+<span class="ln" data-h="Reply" data-x="An echo reply came back. &lt;b&gt;time&lt;1ms&lt;/b&gt;: on one switch the round trip is under a millisecond. &lt;b&gt;TTL=128&lt;/b&gt;: PC3 runs Windows, which starts TTL at 128; no router took any off.">Reply from 192.168.10.13: bytes=32 time&lt;1ms TTL=128</span>
+Reply from 192.168.10.13: bytes=32 time&lt;1ms TTL=128
+Reply from 192.168.10.13: bytes=32 time&lt;1ms TTL=128
+<span class="ln" data-h="Fourth reply" data-x="All four echo requests got replies.">Reply from 192.168.10.13: bytes=32 time&lt;1ms TTL=128</span>
+
+<span class="ln" data-h="Statistics" data-x="Sent = 4, Received = 4, Lost = 0 (0% loss): the LAN works between these two PCs.">Ping statistics for 192.168.10.13:
+    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),</span>
+<span class="ln" data-h="Round trip times" data-x="All under 1 ms, so Windows prints 0ms.">Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+    <h3>If you see "Request timed out"</h3>
+    <p>Windows Defender Firewall often blocks incoming echo requests. On the PC being pinged, in an administrator Command Prompt, allow them for this practical:</p>
+    <pre class="code cmd"><code>netsh advfirewall firewall add rule name="Lab ping in" protocol=icmpv4:8,any dir=in action=allow</code></pre>
+    <p class="dim" style="font-size:.88rem">Remove it at the end with <code>netsh advfirewall firewall delete rule name="Lab ping in"</code>. Do not switch the whole firewall off.</p>
+  </div>
+  <div class="osp" data-group="os" data-os="lx">
+    <h3>Ubuntu desktop (Settings way)</h3>
+    <ol class="steps-gui">
+      <li>Open <b>Settings</b>, then <b>Network</b>. Under <b>Wired</b>, click the gear icon.</li>
+      <li>Open the <b>IPv4</b> tab and choose <b>Manual</b>.</li>
+      <li>Under Addresses, type the Address (192.168.10.11) and the Netmask (255.255.255.0). Leave Gateway and DNS empty.</li>
+      <li>Click <b>Apply</b>. Switch the wired connection off and on again so the new address is used.</li>
+    </ol>
+    <p>Or with NetworkManager from the terminal. First find the connection name:</p>
+    <pre class="code cmd"><code>nmcli connection show</code></pre>
+    <p>Then set the address (use your connection name in the quotes):</p>
+    <pre class="code cmd"><code>sudo nmcli connection modify "Wired connection 1" ipv4.method manual ipv4.addresses 192.168.10.11/24
+sudo nmcli connection up "Wired connection 1"</code></pre>
+    <p class="dim" style="font-size:.88rem">A quick test address that disappears at the next restart: <code>sudo ip addr add 192.168.10.11/24 dev enp3s0</code>. Use your own interface name from <code>ip link</code>.</p>
+    <h3>Check it, then ping</h3>
+    <pre class="code cmd"><code>ip addr show enp3s0
+ping -c 4 192.168.10.13</code></pre>
+    <div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Shows the addresses on one interface.">$ ip addr show enp3s0</span>
+<span class="ln" data-h="Interface line" data-x="&lt;b&gt;UP,LOWER_UP&lt;/b&gt; and &lt;b&gt;state UP&lt;/b&gt;: enabled and the cable link is present.">2: enp3s0: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 qdisc fq_codel state UP group default qlen 1000</span>
+<span class="ln" data-h="MAC" data-x="The NIC's MAC address from Practical 4.3.">    link/ether 00:00:5e:00:53:11 brd ff:ff:ff:ff:ff:ff</span>
+<span class="ln" data-h="inet" data-x="Your address and prefix: 192.168.10.11/24. brd 192.168.10.255 is the broadcast address of this network.">    inet 192.168.10.11/24 brd 192.168.10.255 scope global noprefixroute enp3s0</span>
+<span class="ln" data-h="Lifetimes" data-x="forever: a static address, not leased from DHCP.">       valid_lft forever preferred_lft forever</span>
+<span class="ln" data-h="ping command" data-x="-c 4 sends 4 echo requests and stops. Without it Linux pings until you press Ctrl+C.">$ ping -c 4 192.168.10.13</span>
+<span class="ln" data-h="PING line" data-x="56 bytes of data; with the 8-byte ICMP header and the 20-byte IP header that is 84 bytes.">PING 192.168.10.13 (192.168.10.13) 56(84) bytes of data.</span>
+<span class="ln" data-h="Reply" data-x="One echo reply. &lt;b&gt;ttl=64&lt;/b&gt;: PC3 runs Linux, which starts at 64. &lt;b&gt;time=0.412 ms&lt;/b&gt;: round trip through one switch.">64 bytes from 192.168.10.13: icmp_seq=1 ttl=64 time=0.412 ms</span>
+64 bytes from 192.168.10.13: icmp_seq=2 ttl=64 time=0.388 ms
+64 bytes from 192.168.10.13: icmp_seq=3 ttl=64 time=0.401 ms
+<span class="ln" data-h="Fourth reply" data-x="icmp_seq 1 to 4 all present: nothing lost.">64 bytes from 192.168.10.13: icmp_seq=4 ttl=64 time=0.395 ms</span>
+
+<span class="ln" data-h="Summary" data-x="4 sent, 4 received, 0% loss.">--- 192.168.10.13 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3062ms</span>
+<span class="ln" data-h="RTT line" data-x="Minimum, average, maximum and mdev (spread) of the round-trip times. Average = (0.412 + 0.388 + 0.401 + 0.395) / 4 = 0.399 ms.">rtt min/avg/max/mdev = 0.388/0.399/0.412/0.009 ms</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+    <p class="dim" style="font-size:.88rem">Ubuntu does not block incoming ping by default. If a lab Linux PC uses the ufw firewall, ask your teacher before changing it.</p>
+  </div>
+
+  <h3>Steps</h3>
+  <div class="chkbar" data-for="proc"><span class="track"><span class="fill"></span></span><span class="n"></span></div>
+  <ol class="chk" id="proc">
+    <li><input type="checkbox" class="tick" aria-label="Step 1 done"><b>1. Record the old settings</b><p>Run <code>ipconfig /all</code> (Windows) or <code>ip addr</code> and <code>nmcli connection show</code> (Linux). Write down the current IP settings so you can put them back.</p><p class="exp"><b>Expected:</b> A note of the address, mask, gateway and DNS, or "DHCP".</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 2 done"><b>2. Cable each PC to the switch</b><p>Use straight-through cables. Plug each PC into the switch port with its own number. Switch the switch on.</p><p class="exp"><b>Expected:</b> Link light on at the NIC and at each switch port.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 3 done"><b>3. Set the static address</b><p>Follow the Windows or Linux steps above, using your PC's row of the IP plan.</p><p class="exp"><b>Expected:</b> No error message. Settings saved.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 4 done"><b>4. Verify the address</b><p>Run <code>ipconfig</code> or <code>ip addr</code>.</p><p class="exp"><b>Expected:</b> Your planned address and mask 255.255.255.0 (/24). Not 169.254.x.x.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 5 done"><b>5. Ping yourself</b><p><code>ping 127.0.0.1</code>, then <code>ping</code> your own address.</p><p class="exp"><b>Expected:</b> Replies to both. This proves the TCP/IP software works, before any cable is involved.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 6 done"><b>6. Ping a neighbour</b><p>Ping the PC next to you by its address.</p><p class="exp"><b>Expected:</b> 4 replies, time under 1 ms, 0% loss. If "Request timed out", allow ping in the neighbour's firewall.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 7 done"><b>7. Ping every PC</b><p>Ping each other PC of the bench and fill a table: from, to, result.</p><p class="exp"><b>Expected:</b> Replies from every PC in the plan.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 8 done"><b>8. Look at the ARP cache</b><p><code>arp -a</code> (Windows) or <code>ip neigh</code> (Linux).</p><p class="exp"><b>Expected:</b> One line per PC you pinged: its IP address and its MAC address, learned by ARP.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 9 done"><b>9. Break it once</b><p>With your teacher's permission, change your mask to 255.255.255.128 and your address to 192.168.10.200. Ping a neighbour and note what happens. Then put your planned settings back.</p><p class="exp"><b>Expected:</b> The ping fails. Write the exact message and explain it with the same-network test.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 10 done"><b>10. Restore the PC</b><p>Put back the original settings from step 1 (often "Obtain an IP address automatically"). Remove the firewall rule if you added one.</p><p class="exp"><b>Expected:</b> The PC is as you found it.</p></li>
+  </ol>
+
+  <aside class="tnote"><span class="who">Talking points · 35 min</span><ul>
+    <li>Walk the room with the IP plan. The most common error is two students typing the same address: Windows then warns of an address conflict.</li>
+    <li>Step 5 matters: if ping 127.0.0.1 fails, nothing about the cable or switch can help. That PC needs Practical 4.8 (drivers) or a repair of its TCP/IP settings.</li>
+    <li>Step 9 shows the lopsided-mask fault from the builder for real. Allow 5 minutes.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Same-network test and host counts: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 7 · 10 min</span><span class="part-tag">Solve it</span></div>
+
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>PC1 is 192.168.10.70 with mask 255.255.255.192 (/26). Can it reach 192.168.10.60 without a router?</h3>
+    <ol>
+      <li>Only the last byte matters, because the mask's first three bytes are 255. Mask last byte = 192 = <span class="math">1100 0000</span>.</li>
+      <li>PC1: 70 = <span class="math">0100 0110</span>. AND with 1100 0000 gives <span class="math">0100 0000 = 64</span>. PC1's network is <b>192.168.10.64</b>.</li>
+      <li>Target: 60 = <span class="math">0011 1100</span>. AND gives <span class="math">0000 0000 = 0</span>. Its network is <b>192.168.10.0</b>.</li>
+      <li>64 ≠ 0, so they are on <b>different networks</b>. Without a router, PC1 cannot reach it, even on the same switch.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Same PC1 (192.168.10.70/26). Its network is 192.168.10.64.</h3>
+    <ol>
+      <li>A /26 block holds <span class="math">2⁶ = 64</span> addresses: 192.168.10.64 to 192.168.10.127.</li>
+      <li class="yours"><span class="tag">Your step</span><br>What is the broadcast address of this network? (last number only)
+        <div class="ans-in" data-ans="127|192.168.10.127" data-why="Last address of the block: 64 + 64 − 1 = 127."><input inputmode="numeric" aria-label="Broadcast address last byte"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">The block starts at 64 and has 64 addresses. The broadcast is the last one.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many PCs can this network hold?
+        <div class="ans-in" data-ans="62" data-why="64 addresses minus the network and broadcast addresses: 64 − 2 = 62."><input inputmode="numeric" aria-label="Usable hosts"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Plan and check addresses.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Hosts</span><br>How many usable addresses does 192.168.10.0/24 give?
+        <div class="ans-in" data-ans="254" data-why="2⁸ − 2 = 256 − 2 = 254."><input inputmode="numeric" aria-label="Hosts in /24"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Plan</span><br>By the rule 192.168.10.(10 + n), what is the last number of PC07's address?
+        <div class="ans-in" data-ans="17" data-why="10 + 7 = 17, so 192.168.10.17."><input inputmode="numeric" aria-label="PC07 last byte"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Test</span><br>PC is 192.168.10.11/25. Is 192.168.10.130 on its network? (yes or no)
+        <div class="ans-in" data-ans="no|n" data-why="/25 splits at 128: .11 is in 192.168.10.0 to .127; .130 is in 192.168.10.128 to .255."><input aria-label="Same network yes or no"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">ping</span><br>Linux ping times 0.412, 0.388, 0.401 and 0.395 ms. Average in ms, to 3 decimal places?
+        <div class="ans-in" data-ans="0.399" data-why="(0.412 + 0.388 + 0.401 + 0.395) / 4 = 1.596 / 4 = 0.399 ms."><input inputmode="decimal" aria-label="Average round trip"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Do Example 1 on the board in binary. Students who only memorise "/24 means first three numbers" get stuck on /25 and /26.</li>
+    <li>Link to Practical 3.14, which computes network, broadcast and host range in C.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check your work" data-goal="Expected outputs, the ping result table, and the messages that point to each fault.">
+  <div class="part-head"><span class="part-num">Stage 8 · 5 min</span><span class="part-tag">Expected output</span></div>
+
+  <h2>What a working LAN shows</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Check</th><th>Expected when it works</th></tr></thead>
+    <tbody>
+      <tr><td>Link light</td><td>On at the NIC and at the switch port</td></tr>
+      <tr><td>ipconfig / ip addr</td><td>192.168.10.(10 + n), mask 255.255.255.0 (/24)</td></tr>
+      <tr><td>ping 127.0.0.1</td><td>4 replies</td></tr>
+      <tr><td>ping each PC</td><td>4 replies, time under 1 ms, 0% loss, TTL 128 (Windows) or 64 (Linux)</td></tr>
+      <tr><td>arp -a / ip neigh</td><td>One entry per PC pinged, with its MAC</td></tr>
+    </tbody></table></div>
+  <h3>When it does not work: read the message</h3>
+  <div class="tablewrap"><table class="t ptab">
+    <thead><tr><th>Windows prints</th><th>It means</th><th>Look at</th></tr></thead>
+    <tbody>
+      <tr><td class="okc">Reply from 192.168.10.13 …</td><td>Working</td><td>Nothing to fix</td></tr>
+      <tr><td class="badc">Request timed out.</td><td>Echo request sent, no echo reply</td><td>Target's firewall, or the target's own mask or address</td></tr>
+      <tr><td class="badc">Reply from 192.168.10.11: Destination host unreachable.</td><td>ARP got no answer: no PC with that address is reachable</td><td>Target's cable, power, address typo</td></tr>
+      <tr><td class="badc">PING: transmit failed. General failure.</td><td>Your PC has no way to send to that address</td><td>Your own address and mask, your own cable</td></tr>
+    </tbody></table></div>
+  <div class="trap"><span class="who">Common mistakes</span><ol>
+    <li>Two PCs with the same address. Windows warns about an address conflict; one of them stops working.</li>
+    <li>Different masks on different PCs. It may work one way and fail the other way.</li>
+    <li>Forgetting to allow ping in the Windows firewall, then blaming the cable.</li>
+    <li>Leaving the lab PCs on static addresses at the end, so the next class has no network.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Sign the record book only when the ping table is filled for every PC of the bench.</li>
+    <li>The exact wording of error messages changes a little between Windows versions. Teach the meaning, not the spelling.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with model answers, asked aloud in pairs.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud to your partner first, then open the model answer.</p>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva 1</span><p>What is a LAN, and what topology does a switched Ethernet LAN use?</p><button class="reveal">Model answer</button><div class="ans">A local area network links devices in one room, building or campus and is privately owned. Switched Ethernet uses a <b>star</b>: each PC has its own cable to the central switch.</div></div>
+    <div class="eq"><span class="mk">Viva 2</span><p>What three things must be right for two PCs on one switch to ping each other?</p><button class="reveal">Model answer</button><div class="ans">A working <b>link</b> at both ends (cable, NIC, switch port), <b>addresses on the same network</b> with suitable masks, and the target must <b>answer</b> (powered on, firewall allowing ICMP echo).</div></div>
+    <div class="eq"><span class="mk">Viva 3</span><p>What is a subnet mask used for?</p><button class="reveal">Model answer</button><div class="ans">It marks which bits of an IP address are the <b>network part</b>. A host ANDs a destination address with its own mask to decide whether to deliver directly on the LAN or send to the default gateway.</div></div>
+    <div class="eq"><span class="mk">Viva 4</span><p>Which addresses of 192.168.10.0/24 cannot be given to a PC, and why?</p><button class="reveal">Model answer</button><div class="ans"><b>192.168.10.0</b>, the network address (host bits all 0), and <b>192.168.10.255</b>, the broadcast address (host bits all 1). That leaves 254 usable addresses.</div></div>
+    <div class="eq"><span class="mk">Viva 5</span><p>Why does the first ping to a new PC cause an ARP request?</p><button class="reveal">Model answer</button><div class="ans">The echo request must travel in an Ethernet frame, which needs the destination <b>MAC</b> address. ARP broadcasts "who has this IP?" and the owner replies with its MAC, which is then cached.</div></div>
+    <div class="eq"><span class="mk">Viva 6</span><p>What is the difference between "Request timed out" and "Destination host unreachable"?</p><button class="reveal">Model answer</button><div class="ans"><b>Request timed out</b>: the echo request was sent but no reply came back (often the target's firewall, or a wrong mask on the target). <b>Destination host unreachable</b> from your own address: ARP got no answer, so no echo request could be sent (target off, unplugged, or wrong address).</div></div>
+    <div class="eq"><span class="mk">Viva 7</span><p>Does a PC need a default gateway to ping another PC on the same switch?</p><button class="reveal">Model answer</button><div class="ans">No. The gateway is used only for destinations on <b>other</b> networks. Inside one LAN the PC delivers directly after ARP.</div></div>
+    <div class="eq"><span class="mk">Viva 8</span><p>What does ping 127.0.0.1 test?</p><button class="reveal">Model answer</button><div class="ans">The <b>loopback</b> address: the packet never leaves the PC. A reply proves the TCP/IP software of that PC works; it says nothing about the cable or the switch.</div></div>
+    <div class="eq"><span class="mk">Viva 9</span><p>Which cable joins a PC to a switch, and which joins two PCs directly?</p><button class="reveal">Model answer</button><div class="ans">PC to switch: <b>straight-through</b>. PC to PC: <b>crossover</b>, unless both ports support Auto-MDI-X, when a straight cable also works.</div></div>
+    <div class="eq"><span class="mk">Viva 10</span><p>How does a switch know which port a PC is on?</p><button class="reveal">Model answer</button><div class="ans">It reads the <b>source MAC</b> of every frame that arrives and records the port in its MAC address table. Frames for an unknown MAC, and broadcasts, are flooded to all other ports.</div></div>
+    <div class="eq"><span class="mk">Viva 11</span><p>How do you set a static IP address on Windows and on Linux?</p><button class="reveal">Model answer</button><div class="ans">Windows: ncpa.cpl, Ethernet, Properties, Internet Protocol Version 4, Use the following IP address (or <code>netsh interface ipv4 set address</code>). Linux: Settings, Network, Wired, IPv4, Manual (or <code>nmcli connection modify … ipv4.method manual ipv4.addresses …</code>).</div></div>
+    <div class="eq"><span class="mk">Viva 12</span><p>Ping replies show TTL=128 from one PC and TTL=64 from another on the same switch. Why?</p><button class="reveal">Model answer</button><div class="ans">The first runs <b>Windows</b> (starts TTL at 128), the second <b>Linux</b> (starts at 64). No router lies between them, so nothing was subtracted.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Questions 2, 6 and 7 test understanding. Ask them to every pair.</li><li>Question 6 is the single most useful fact for Practical 4.7.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+
+  <h2>Record-book write-up</h2>
+  <div class="rec" id="rec-text">
+    <h4>Aim</h4><p>To establish a LAN by connecting computers to a switch, assigning static IP addresses and testing connectivity with ping.</p>
+    <h4>Apparatus and software</h4><p>PCs with Ethernet NICs, a switch, straight-through UTP patch cords; Windows (ipconfig, ping, arp) and / or Linux (ip, nmcli, ping).</p>
+    <h4>Theory (write in your own words, about one page)</h4><p>Explain the LAN and the star topology, IPv4 addresses and subnet masks, the same-network test with AND, ARP, and ICMP echo (ping). Draw the four PCs and switch with the ARP and ping messages.</p>
+    <h4>Procedure</h4><ol><li>Recorded the original IP settings.</li><li>Connected each PC to the switch with a straight-through cable and checked the link lights.</li><li>Assigned static addresses from the IP plan (192.168.10.11 to 192.168.10.20, mask 255.255.255.0).</li><li>Verified with ipconfig or ip addr.</li><li>Pinged the loopback, then every other PC.</li><li>Viewed the ARP cache.</li><li>Changed the mask to make a fault, observed it, and restored the settings.</li></ol>
+    <h4>Observations</h4><p>IP plan table; ipconfig or ip addr output; ping result table (from, to, replies, time, TTL); ARP cache entries; the fault message from step 9.</p>
+    <h4>Result</h4><p>A LAN of ____ PCs was established on network 192.168.10.0/24 and every PC could ping every other PC.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The ping table must have real times and TTLs from the lab, not copies of this page.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links onward and references.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">What's next</span></div>
+
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p06-lan-protocols/index.html"><span class="tag">Next practical · 4.6</span><b>Protocols in the LAN</b><span>Let DHCP hand out the addresses, and share files over the LAN.</span></a>
+    <a href="../p07-troubleshooting/index.html"><span class="tag">Practical · 4.7</span><b>Troubleshooting</b><span>Every ping message on this page becomes a clue.</span></a>
+    <a href="../../../unit-1/lecture-01.html"><span class="tag">Theory · Lecture 1</span><b>Why connect computers</b><span>LANs, WANs and topologies.</span></a>
+    <a href="../../../unit-2/lecture-12.html"><span class="tag">Theory · Lecture 12</span><b>An address for every device</b><span>IPv4 addressing, masks and subnets.</span></a>
+    <a href="../../unit-3/p14-ip-details/index.html"><span class="tag">Practical · 3.14</span><b>Network details from an IP address</b><span>Network, broadcast and host range in C.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Forouzan, Data Communications and Networking 5e: ch 1 Introduction (LANs, topologies), ch 13 Wired LANs: Ethernet, ch 18 Introduction to Network Layer (IPv4 addresses), ch 19 Network-Layer Protocols (ARP, ICMP).</li>
+    <li>Tanenbaum, Computer Networks 4e: ch 1 Introduction, ch 5 The Network Layer (IP addresses, ARP, ICMP).</li>
+    <li>RFC 1918 (private address ranges), RFC 826 (ARP), RFC 792 (ICMP).</li>
+  </ul>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask students to keep their IP plan: 4.6 replaces it with DHCP, and 4.7 uses it to diagnose faults.</li>
+  </ul></aside>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

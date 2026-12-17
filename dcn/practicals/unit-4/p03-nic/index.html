@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.3 · Interfacing with the Ethernet card · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.3: find the network interface card, its MAC address, link speed and status on Windows and Linux, read sample outputs line by line, and decode a MAC address into its OUI and device part.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<style>
+/* Unit 4 practical guides: small extras, theme variables only */
+.pmap{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius);padding:14px 14px 12px;box-shadow:var(--shadow);margin:16px 0}
+.pmap h3{margin:0 0 2px;font-size:1rem}
+.pmap .sub{margin:0 0 10px;color:var(--muted);font-size:.88rem}
+.pmap .unode .dot{font-size:.68rem}
+.kit{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:12px 0;padding:0;list-style:none}
+.kit li{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius-s);padding:8px 11px;font-size:.9rem;line-height:1.45}
+.kit li b{display:block;font-family:var(--display)}
+.chkbar{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:.78rem;color:var(--muted);margin:10px 0}
+.chkbar .track{flex:1;height:10px;background:var(--panel-2);border:1px solid var(--rule);border-radius:99px;overflow:hidden}
+.chkbar .fill{display:block;height:100%;width:0;background:var(--ok);transition:width .4s}
+.chk{list-style:none;margin:12px 0;padding:0}
+.chk>li{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius-s);padding:12px 14px 12px 50px;margin:10px 0;box-shadow:var(--shadow);transition:border-color .3s,background .3s}
+.chk>li>input.tick{position:absolute;left:14px;top:14px;width:22px;height:22px;accent-color:var(--ok);cursor:pointer;margin:0}
+.chk>li>b{font-family:var(--display);font-size:1.02rem}
+.chk>li p{margin:4px 0}
+.chk>li.done{border-color:var(--ok);background:var(--ok-soft)}
+.chk .exp{font-size:.92rem;border-left:3px solid var(--ok);padding-left:9px;margin-top:6px}
+.chk .exp b{color:var(--ok)}
+.chk pre.code{margin:8px 0}
+.cmdbar{display:flex;justify-content:flex-end;margin:6px 0 -8px}
+.cmdbar .tbtn{min-height:32px;padding:4px 12px}
+pre.code .ln{display:block;cursor:pointer;border-radius:4px;padding:0 6px;margin:0 -6px;white-space:pre}
+pre.code .ln:hover{background:color-mix(in srgb,var(--signal) 22%,transparent)}
+pre.code .ln.on{background:color-mix(in srgb,var(--signal) 42%,transparent)}
+.outx pre.code{margin-bottom:0;border-radius:var(--radius-s) var(--radius-s) 0 0}
+.xbox{padding:10px 13px;border-radius:0 0 12px 12px;background:var(--signal-soft);border:1px solid var(--rule);border-top:0;border-left:4px solid var(--signal);font-size:.94rem;min-height:2.8em;margin-bottom:14px}
+.xbox b{color:var(--signal)}
+.ostabs{margin:10px 0}
+.osp{display:none}
+.osp.on{display:block;animation:fade .3s ease}
+.rec{background:var(--panel);border:1px dashed var(--rule-hard);border-radius:var(--radius-s);padding:12px 16px;margin:12px 0}
+.rec h4{margin:12px 0 4px;font-family:var(--display);font-size:.98rem;color:var(--signal)}
+.rec h4:first-child{margin-top:0}
+.rec p,.rec li{font-size:.94rem}
+.math{font-family:var(--mono);font-size:.92em}
+.vtag{display:inline-block;font-family:var(--mono);font-size:.62rem;font-weight:700;letter-spacing:.08em;padding:2px 8px;border-radius:999px;background:var(--panel-2);border:1px solid var(--rule-hard);color:var(--muted)}
+.okt{color:var(--ok);font-weight:700}
+.badt{color:var(--bad);font-weight:700}
+
+.fseg{font-family:var(--mono);font-size:9px;fill:var(--ink)}
+.fs-pre{fill:var(--wbase)} .fs-dst{fill:var(--w1)} .fs-src{fill:var(--w2)} .fs-typ{fill:var(--w3)} .fs-dat{fill:var(--panel);stroke:var(--ink);stroke-width:1} .fs-fcs{fill:var(--w5)}
+.frm{transition:transform .7s var(--ease),opacity .4s}
+.frm.bad .fs-fcs{fill:var(--bad)}
+.ftxt{font-family:var(--mono);font-size:8.5px;font-weight:700;fill:var(--ink)}
+.verdict{font-family:var(--display);font-size:14px;font-weight:800}
+.verdict.ok{fill:var(--ok)} .verdict.no{fill:var(--bad)}
+.macbits{display:flex;gap:3px;flex-wrap:wrap;margin:8px 0}
+.macbits span{width:28px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--rule-hard);border-radius:7px;font-family:var(--mono);font-weight:700;background:var(--panel)}
+.macbits span.ig{border-color:var(--w1);background:var(--signal-soft);color:var(--w1)}
+.macbits span.ul{border-color:var(--w2);color:var(--w2)}
+.macsplit{font-family:var(--mono);font-size:1.15rem;font-weight:700;letter-spacing:.04em;margin:8px 0}
+.macsplit .o{color:var(--w1)} .macsplit .d{color:var(--w2)}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.presets .tbtn{min-height:34px}
+.steps-gui{margin:8px 0 14px 18px}
+.steps-gui li{margin:4px 0}
+</style>
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.3 · Ethernet card</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · PG-C-DSC-422 · Unit 4 · Practical 4.3</div>
+  <h1>Find the card, read its address</h1>
+  <p class="lede">Interfacing with the Ethernet card. Find the network interface card on Windows and Linux, read its MAC address, link speed and status from real command outputs, and learn to decode any MAC address.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Find the NIC, its MAC address, link speed and status on Windows and Linux</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-07.html">L7</a> data link layer: framing and addressing</dd></div>
+    <div><dt>Lab time</dt><dd>One lab session, about 2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record book: NIC details table for your PC, decoded MAC, command outputs</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The path through this practical">
+    <li><a href="#s-aim">Aim</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">Inside the NIC</a></li>
+    <li><a href="#s-out">Read the outputs</a></li>
+    <li><a href="#s-play">MAC reader</a></li>
+    <li><a href="#s-lab">Lab procedure</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check your work</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook, aim, kit, what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 10 min</span><span class="part-tag">Story and aim</span></div>
+
+  <h2>The new billing PC will not connect</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>4.3</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>A new billing PC arrives. The cable is plugged in, but the billing app says "No network". The cable man asks Kabir on the phone: "Does the PC even see its LAN card? What is its MAC address? Is the link up, and at what speed?" Kabir does not know where to look.</p>
+    <p class="ask">By the end of this lab you will answer all four questions in under two minutes, on Windows and on Linux.</p>
+  </div>
+  <div class="pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each one builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-topic="Identify connectors, cables, NIC, hub, switch, router" data-href="../p01-components/index.html"><span class="dot">4.1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-topic="Wiring diagram for a lab of 10 systems" data-href="../p02-wiring-diagram/index.html"><span class="dot">4.2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode here" data-n="4.3" data-topic="Interfacing with the Ethernet card" data-href="../p03-nic/index.html"><span class="dot">4.3</span><span class="nm">Network card</span></button>
+      <button class="unode" data-n="4.4" data-topic="Preparing straight and crossover cables" data-href="../p04-cables/index.html"><span class="dot">4.4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-topic="Connect PCs to a switch, set IPs, ping" data-href="../p05-lan/index.html"><span class="dot">4.5</span><span class="nm">Build a LAN</span></button>
+      <button class="unode" data-n="4.6" data-topic="Static IP, DHCP, ARP, file sharing" data-href="../p06-lan-protocols/index.html"><span class="dot">4.6</span><span class="nm">LAN protocols</span></button>
+      <button class="unode" data-n="4.7" data-topic="Layer-by-layer fault finding" data-href="../p07-troubleshooting/index.html"><span class="dot">4.7</span><span class="nm">Troubleshoot</span></button>
+      <button class="unode" data-n="4.8" data-topic="Installing network device drivers" data-href="../p08-drivers/index.html"><span class="dot">4.8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-topic="Peer-to-peer and client-server set-up" data-href="../p09-p2p-client-server/index.html"><span class="dot">4.9</span><span class="nm">P2P and servers</span></button>
+      <button class="unode" data-n="4.10" data-topic="Use and installation of a proxy server" data-href="../p10-proxy/index.html"><span class="dot">4.10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-topic="Configure devices in Packet Tracer" data-href="../p11-pt-config/index.html"><span class="dot">4.11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-topic="Communication between devices in Packet Tracer" data-href="../p12-pt-communication/index.html"><span class="dot">4.12</span><span class="nm">PT comms</span></button>
+      <button class="unode" data-n="4.13" data-topic="Traffic monitoring with Wireshark" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">4.13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+
+  <h3>Aim</h3>
+  <p>To study the interfacing of the network interface card (Ethernet card) with the computer: identify the NIC, and find its MAC address, link status, speed and duplex on Windows and Linux.</p>
+  <h3>What you need</h3>
+  <ul class="kit">
+    <li><b>Hardware</b>A lab PC with a wired NIC, a patch cord to the lab switch</li>
+    <li><b>Windows</b>Command Prompt, PowerShell, Device Manager</li>
+    <li><b>Linux</b>A terminal; <code>ethtool</code> (may need sudo)</li>
+    <li><b>For you</b>Record book</li>
+  </ul>
+  <div class="trap"><span class="who">Safety</span><ol>
+    <li>Do not open the PC case in this lab. If you handle a spare NIC card, hold it by the metal bracket and edges, never by the gold fingers or chips, and touch a metal part of the bench first to discharge static.</li>
+    <li>Pull a patch cord out by pressing its clip, never by yanking the cable.</li>
+    <li>Unplug the cable only when your teacher says so, one bench at a time, so others stay online.</li>
+  </ol></div>
+  <h3>What you submit</h3>
+  <p>A table of your PC's NIC details (model, MAC, OUI, link state, speed, duplex, IP), your MAC decoded bit by bit, and the commands you used with one line of output each.</p>
+  <p class="dim" style="font-size:.88rem">All addresses on this page come from ranges set aside for documentation (MAC 00-00-5E-00-53-xx, IP 192.0.2.x). Your PC will show its own values.</p>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask students to look at the back of their own PC first: where is the NIC port, are its lights on?</li>
+    <li>Remind them a MAC is not secret, but in the record book they should still write their own PC's value, not the sample one.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: six words.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>NIC</b><span>Tap to flip</span></span><span class="b">Network interface card: the <b>hardware</b> that joins a PC to the network cable.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>MAC address</b><span>Tap to flip</span></span><span class="b">The <b>48-bit</b> hardware address of a NIC, written as 12 hex digits.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>OUI</b><span>Tap to flip</span></span><span class="b">The <b>first 3 bytes</b> of a MAC: they name the maker of the card.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Link</b><span>Tap to flip</span></span><span class="b">A working <b>signal</b> between the NIC and the switch port. Shown by the link light.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Duplex</b><span>Tap to flip</span></span><span class="b"><b>Full</b>: send and receive together. <b>Half</b>: one direction at a time.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Interface</b><span>Tap to flip</span></span><span class="b">The <b>name</b> the OS gives a NIC: Ethernet on Windows, enp3s0 or eth0 on Linux.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Revise hexadecimal quickly: one hex digit is 4 bits, so 12 digits are 48 bits.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="NIC, MAC address structure, link negotiation.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+
+  <h2>What the card is and how it is addressed</h2>
+  <div class="defn" id="d-nic" data-term="Network interface card" data-short="Hardware that connects a host to the medium; works at the physical and data link layers; has a MAC address.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network interface card (NIC)</span><span class="defn-src">Forouzan 5e, ch 13 Wired LANs: Ethernet</span></div>
+    <p class="defn-body">A <b>NIC</b> is the hardware that connects a station to the transmission medium. At the <b>physical layer</b> it turns bits into signals and back. At the <b>data link layer</b> it builds and checks frames: it adds the destination and source <b>MAC addresses</b> and the FCS (CRC) when sending, and on receiving it keeps only frames meant for it. The OS talks to it through a <b>driver</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the two layers a NIC works at.</p><button class="reveal">Show answer</button><div class="ans">Physical (layer 1) and data link (layer 2).</div></div>
+      <div class="check"><p class="q">2. What software lets the OS use the NIC?</p><button class="reveal">Show answer</button><div class="ans">The device driver.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-mac" data-term="MAC address" data-short="48-bit data link address: 24-bit OUI plus 24-bit device part; I/G and U/L bits in the first byte.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">MAC address</span><span class="defn-src">Forouzan 5e, ch 13 Wired LANs: Ethernet; Tanenbaum 4e, ch 4</span></div>
+    <p class="defn-body">An Ethernet <b>MAC address</b> is <b>48 bits</b>, written as 6 bytes in hex: <code>00-00-5E-00-53-1A</code> (Windows) or <code>00:00:5e:00:53:1a</code> (Linux). The first 3 bytes are the <b>OUI</b>, given by the IEEE to the maker; the last 3 bytes number the card. In the first byte, the lowest bit is the <b>I/G bit</b> (0 = unicast, 1 = multicast) and the next bit is the <b>U/L bit</b> (0 = set by the maker, 1 = set locally by software). <code>FF-FF-FF-FF-FF-FF</code> is the broadcast address.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many hex digits are in a MAC address?</p><button class="reveal">Show answer</button><div class="ans">12 (48 bits ÷ 4 bits per hex digit).</div></div>
+      <div class="check"><p class="q">2. The first byte is 01. Unicast or multicast?</p><button class="reveal">Show answer</button><div class="ans">01 = 0000 0001: the I/G bit is 1, so multicast.</div></div>
+      <div class="check"><p class="q">3. Who chooses the last 3 bytes?</p><button class="reveal">Show answer</button><div class="ans">The maker, under its own OUI.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-neg" data-term="Auto-negotiation" data-short="NIC and switch port exchange abilities when the link comes up and agree the best common speed and duplex.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Link status, speed and auto-negotiation</span><span class="defn-src">Forouzan 5e, ch 13 Wired LANs: Ethernet</span></div>
+    <p class="defn-body">When a cable joins the NIC to a switch port, both ends send link pulses. If they hear each other, the <b>link is up</b> and the link light comes on. With <b>auto-negotiation</b> they exchange what they can do and choose the best common <b>speed</b> (10, 100 or 1000 Mb/s) and <b>duplex</b> (half or full). The activity light blinks when frames pass.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A gigabit NIC is connected to a 100 Mb/s switch. What speed will the link run at?</p><button class="reveal">Show answer</button><div class="ans">100 Mb/s, the best both ends support.</div></div>
+      <div class="check"><p class="q">2. The link light is off. Name two likely causes.</p><button class="reveal">Show answer</button><div class="ans">Cable unplugged or broken; switch port off or faulty; NIC disabled.</div></div>
+    </div>
+  </div>
+  <div class="plain guess" id="g-oui"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A maker gets one OUI. How many different cards can it number with the remaining 3 bytes?</p>
+    <div class="gopts"><button>256</button><button>65,536</button><button data-right="1">16,777,216</button><button>4,294,967,296</button></div>
+    <div class="gfb">3 bytes = 24 bits, so 2²⁴ = <b>16,777,216</b> cards. Big makers hold many OUIs.</div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Board sketch: 6 boxes for the bytes, the first 3 shaded "OUI", the last 3 "device". Under byte 1 draw 8 bits and circle the last two (U/L, I/G).</li>
+    <li>Common error: students think the MAC changes with the network like an IP address. It belongs to the card.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Inside the NIC" data-goal="Scroll scene: how the NIC filters frames by destination MAC and checks the FCS.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+
+  <h2>What the card does with each frame</h2>
+  <p class="dim">Scroll slowly. Frames arrive from the switch; watch which ones the card keeps.</p>
+  <div class="scrolly" id="nic-scrolly">
+    <figure class="sfig" aria-label="Frames arriving at a NIC">
+      <svg id="nicsv" viewBox="0 0 360 250" role="img" aria-label="A frame on the cable, the NIC with its MAC address, and the operating system"></svg>
+      <div class="wkey" id="nic-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="nic-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The card</span>
+        <p>PC 07's NIC has the MAC address <code>00-00-5E-00-53-1A</code> stored in its memory by the maker. Above it sits the operating system; below it, the cable to the switch.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A frame arrives</span>
+        <p>Signals come up the cable. The NIC turns them into bits and finds the start of a frame. The first field after the preamble is the <b>destination MAC</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The frame's parts</span>
+        <p>Preamble, destination MAC (6 bytes), source MAC (6 bytes), type (2 bytes), data (46 to 1500 bytes), FCS (4 bytes, a CRC). The colours in the key match the parts.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>This frame is addressed to <code>00-00-5E-00-53-22</code>, which is PC 08. What does PC 07's card do?</p>
+        <div class="gopts"><button>Passes it to the OS</button><button data-right="1">Drops it</button><button>Sends it back</button></div>
+        <div class="gfb">Scroll on to see.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Not mine: drop</span>
+        <p>The destination does not match, so the NIC <b>drops</b> the frame in hardware. The CPU is never disturbed. (With a hub this happens a lot; with a switch it is rare.)</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Mine: check, then keep</span>
+        <p>A frame for <code>00-00-5E-00-53-1A</code> matches. The NIC recomputes the CRC and compares it with the FCS. They agree, so the frame goes up to the OS.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Broadcast: everyone keeps it</span>
+        <p>A frame for <code>FF-FF-FF-FF-FF-FF</code> is for every station on the LAN, so this NIC keeps it too. ARP requests (Practical 4.6) are broadcasts.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>A frame for this NIC arrives, but noise changed one bit, so the FCS does not match. What does the NIC do?</p>
+        <div class="gopts"><button>Asks the sender to resend</button><button data-right="1">Drops it and counts an error</button><button>Fixes the bit</button></div>
+        <div class="gfb">Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Bad FCS: drop</span>
+        <p>Ethernet only <b>detects</b> errors. The NIC drops the frame and adds one to its receive-error count (<code>ip -s link</code> shows it). Resending, if any, is left to higher layers such as TCP.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The link itself</span>
+        <p>All of this needs a link. The link light shows it; <code>ethtool</code> shows <b>Link detected: yes</b>, <b>Speed: 1000Mb/s</b>, <b>Duplex: Full</b>. Now let us read those outputs.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Connect step 9 to CRC from Practical 3.4: the FCS is a CRC-32.</li>
+    <li>Ask: if NICs drop frames not for them, how does Wireshark see everyone's traffic? (Promiscuous mode, and only frames that reach the port.)</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-out" data-label="Read the outputs" data-goal="Sample outputs on Windows and Linux explained line by line.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Sample outputs</span></div>
+
+  <h2>Read the outputs, line by line</h2>
+  <p>Pick your operating system. Tap any line of an output to see what it means.</p>
+  <div class="seg ostabs" data-group="os"><button data-v="win">Windows</button><button data-v="lx">Linux</button></div>
+  <div class="osp" data-group="os" data-os="win">
+    <h3>1. ipconfig /all (Command Prompt)</h3>
+    <p>Press Windows + R, type <code>cmd</code>, press Enter. Then type:</p>
+    <pre class="code cmd"><code>ipconfig /all</code></pre><div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Shows every adapter with its full details. Plain &lt;code&gt;ipconfig&lt;/code&gt; hides the physical address.">C:\&gt; ipconfig /all</span>
+
+Windows IP Configuration
+
+<span class="ln" data-h="Host Name" data-x="The computer name, set by the lab admin. Use it to find this PC on the network.">   Host Name . . . . . . . . . . . . : LAB-PC07</span>
+
+<span class="ln" data-h="Adapter heading" data-x="One block per adapter. &lt;b&gt;Ethernet&lt;/b&gt; is the wired NIC; Wi-Fi shows as Wireless LAN adapter.">Ethernet adapter Ethernet:</span>
+
+<span class="ln" data-h="Description" data-x="The NIC model reported by its driver. GbE means gigabit Ethernet. This is how you identify the card without opening the PC.">   Description . . . . . . . . . . . : Realtek PCIe GbE Family Controller</span>
+<span class="ln" data-h="Physical Address" data-x="The &lt;b&gt;MAC address&lt;/b&gt;: 6 bytes in hex with hyphens. First 3 bytes (00-00-5E) are the OUI, last 3 (00-53-1A) number this card.">   Physical Address. . . . . . . . . : 00-00-5E-00-53-1A</span>
+<span class="ln" data-h="DHCP Enabled" data-x="No means the IP address was typed in by hand (static). Practical 4.6 compares this with DHCP.">   DHCP Enabled. . . . . . . . . . . : No</span>
+<span class="ln" data-h="IPv4 Address" data-x="The layer 3 address of this NIC. Preferred means it is in use with no conflict.">   IPv4 Address. . . . . . . . . . . : 192.0.2.27(Preferred)</span>
+<span class="ln" data-h="Subnet Mask" data-x="A /24 mask: the first three numbers name the network. Practical 4.5 uses this.">   Subnet Mask . . . . . . . . . . . : 255.255.255.0</span>
+<span class="ln" data-h="Default Gateway" data-x="The router that takes packets out of the LAN.">   Default Gateway . . . . . . . . . : 192.0.2.1</span>
+<span class="ln" data-h="DNS Servers" data-x="Who turns names into IP addresses for this PC.">   DNS Servers . . . . . . . . . . . : 192.0.2.1</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <h3>The same adapter with the cable pulled out</h3>
+    <div class="outx"><pre class="code"><span class="ln" data-h="Adapter heading" data-x="The same adapter after the cable was pulled out.">Ethernet adapter Ethernet:</span>
+
+<span class="ln" data-h="Media State" data-x="&lt;b&gt;No link.&lt;/b&gt; The NIC sees no signal on the cable: unplugged, broken cable or switch port off. The link light is dark. This line appears only when there is no link.">   Media State . . . . . . . . . . . : Media disconnected</span>
+<span class="ln" data-h="Description" data-x="The card itself is still fine and still listed.">   Description . . . . . . . . . . . : Realtek PCIe GbE Family Controller</span>
+<span class="ln" data-h="Physical Address" data-x="The MAC address does not change when the cable is pulled out: it belongs to the card.">   Physical Address. . . . . . . . . : 00-00-5E-00-53-1A</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <h3>2. getmac</h3>
+    <pre class="code cmd"><code>getmac /v</code></pre><div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="&lt;code&gt;getmac&lt;/code&gt; lists only MAC addresses; &lt;code&gt;/v&lt;/code&gt; (verbose) adds the connection name and adapter.">C:\&gt; getmac /v</span>
+
+<span class="ln" data-h="Column headings" data-x="Connection name, adapter, MAC, and the internal name Windows uses for the network stack.">Connection Name Network Adapter Physical Address    Transport Name</span>
+=============== =============== =================== ===================================
+<span class="ln" data-h="Adapter row" data-x="The same MAC as in ipconfig. {GUID} stands for a long unique ID. If the cable is out, Transport Name shows &lt;b&gt;Media disconnected&lt;/b&gt;.">Ethernet        Realtek PCIe Gb 00-00-5E-00-53-1A   \Device\Tcpip_{GUID}</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <h3>3. Link speed in PowerShell</h3>
+    <pre class="code cmd"><code>Get-NetAdapter</code></pre><div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="A PowerShell command that shows status and &lt;b&gt;link speed&lt;/b&gt; in one line. Open PowerShell from the Start menu.">PS C:\&gt; Get-NetAdapter</span>
+
+<span class="ln" data-h="Column headings" data-x="Name, card model, interface number, status, MAC and speed.">Name      InterfaceDescription               ifIndex Status  MacAddress         LinkSpeed</span>
+----      --------------------               ------- ------  ----------         ---------
+<span class="ln" data-h="Adapter row" data-x="Status &lt;b&gt;Up&lt;/b&gt; means a working link. &lt;b&gt;1 Gbps&lt;/b&gt; is the speed agreed with the switch by auto-negotiation. Disconnected would show if the cable were out.">Ethernet  Realtek PCIe GbE Family Controller      12 Up      00-00-5E-00-53-1A  1 Gbps</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <h3>4. Device Manager and adapter status (no typing)</h3>
+    <ol class="steps-gui">
+      <li>Press Windows + X and choose <b>Device Manager</b> (or run <code>devmgmt.msc</code>).</li>
+      <li>Open <b>Network adapters</b>. Your card is listed by its model name. A yellow mark means a driver problem; a down arrow means it is disabled.</li>
+      <li>Right-click the card, <b>Properties</b>: <b>General</b> says "This device is working properly"; <b>Advanced</b> has <b>Speed &amp; Duplex</b> (leave on Auto Negotiation); <b>Driver</b> shows the driver version.</li>
+      <li>Run <code>ncpa.cpl</code>, double-click <b>Ethernet</b>: the Status window shows <b>Speed</b>, and <b>Details</b> shows the Physical Address.</li>
+    </ol>
+  </div>
+  <div class="osp" data-group="os" data-os="lx">
+    <h3>1. ip link</h3>
+    <pre class="code cmd"><code>ip link show</code></pre><div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Lists every network interface and its layer 2 details. No root needed.">$ ip link show</span>
+<span class="ln" data-h="lo" data-x="The &lt;b&gt;loopback&lt;/b&gt; interface: a software-only interface for talking to the same machine. It is not a NIC.">1: lo: &lt;LOOPBACK,UP,LOWER_UP&gt; mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000</span>
+<span class="ln" data-h="lo address" data-x="Loopback has a dummy all-zero address.">    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00</span>
+<span class="ln" data-h="enp3s0" data-x="The Ethernet NIC. &lt;b&gt;UP&lt;/b&gt; = enabled by software; &lt;b&gt;LOWER_UP&lt;/b&gt; = cable link present; &lt;b&gt;state UP&lt;/b&gt; = working. mtu 1500 is the largest payload in one Ethernet frame, in bytes.">2: enp3s0: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 qdisc fq_codel state UP mode DEFAULT group default qlen 1000</span>
+<span class="ln" data-h="link/ether" data-x="The &lt;b&gt;MAC address&lt;/b&gt; (Linux writes it in lower case with colons) and &lt;b&gt;brd&lt;/b&gt;, the broadcast MAC ff:ff:ff:ff:ff:ff.">    link/ether 00:00:5e:00:53:1a brd ff:ff:ff:ff:ff:ff</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <h3>The same interface with the cable pulled out</h3>
+    <div class="outx"><pre class="code"><span class="ln" data-h="Cable out" data-x="&lt;b&gt;NO-CARRIER&lt;/b&gt; and &lt;b&gt;state DOWN&lt;/b&gt;: the interface is switched on but sees no link signal. Check the cable and the switch port.">2: enp3s0: &lt;NO-CARRIER,BROADCAST,MULTICAST,UP&gt; mtu 1500 qdisc fq_codel state DOWN mode DEFAULT group default qlen 1000</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <h3>2. ip addr</h3>
+    <pre class="code cmd"><code>ip addr show enp3s0</code></pre><div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Same as ip link, plus the IP addresses on this interface.">$ ip addr show enp3s0</span>
+<span class="ln" data-h="Interface line" data-x="Same flags as in ip link: up, with a link.">2: enp3s0: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 qdisc fq_codel state UP group default qlen 1000</span>
+<span class="ln" data-h="link/ether" data-x="The MAC address again.">    link/ether 00:00:5e:00:53:1a brd ff:ff:ff:ff:ff:ff</span>
+<span class="ln" data-h="inet" data-x="The IPv4 address with its prefix: /24 is the mask 255.255.255.0. brd is the IP broadcast address of this network.">    inet 192.0.2.27/24 brd 192.0.2.255 scope global enp3s0</span>
+<span class="ln" data-h="Lifetimes" data-x="forever means a static address. A DHCP address shows a countdown in seconds.">       valid_lft forever preferred_lft forever</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <h3>3. ethtool: speed, duplex and link</h3>
+    <pre class="code cmd"><code>sudo ethtool enp3s0</code></pre><div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="&lt;code&gt;ethtool&lt;/code&gt; asks the NIC driver about the physical link. Shortened here; the lines vary by card.">$ sudo ethtool enp3s0</span>
+Settings for enp3s0:
+<span class="ln" data-h="Supported link modes" data-x="Every speed and duplex this card can do: 10 and 100 Mb/s half or full duplex …">	Supported link modes:   10baseT/Half 10baseT/Full</span>
+	                        100baseT/Half 100baseT/Full
+<span class="ln" data-h="Gigabit" data-x="… and 1000 Mb/s full duplex (gigabit uses all 4 pairs).">	                        1000baseT/Full</span>
+<span class="ln" data-h="Speed" data-x="The speed actually in use now, agreed with the switch.">	Speed: 1000Mb/s</span>
+<span class="ln" data-h="Duplex" data-x="Full duplex: send and receive at the same time, no collisions. Half would mean a hub or a bad negotiation.">	Duplex: Full</span>
+<span class="ln" data-h="Auto-negotiation" data-x="The NIC and switch port chose the best common mode by themselves.">	Auto-negotiation: on</span>
+<span class="ln" data-h="Link detected" data-x="&lt;b&gt;yes&lt;/b&gt; = the cable and the switch port are working. &lt;b&gt;no&lt;/b&gt; = check the cable.">	Link detected: yes</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <h3>4. Which card, which driver</h3>
+    <pre class="code cmd"><code>lspci | grep -i ethernet
+ethtool -i enp3s0</code></pre><div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Lists devices on the PCI bus and keeps only lines with &quot;ethernet&quot;. This finds the card even when no driver is loaded.">$ lspci | grep -i ethernet</span>
+<span class="ln" data-h="Card" data-x="Bus 03, device 00, function 0 (that is why the interface is called enp&lt;b&gt;3&lt;/b&gt;s&lt;b&gt;0&lt;/b&gt;), followed by the maker and chip.">03:00.0 Ethernet controller: Realtek Semiconductor Co., Ltd. RTL8111/8168/8411 PCI Express Gigabit Ethernet Controller (rev 15)</span>
+<span class="ln" data-h="Command" data-x="Shows which driver runs the card.">$ ethtool -i enp3s0 | head -1</span>
+<span class="ln" data-h="Driver" data-x="The Linux driver for this Realtek chip. Practical 4.8 is about installing drivers.">driver: r8169</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means.</div></div>
+
+    <p class="dim" style="font-size:.88rem">Your interface may be called eth0, eno1 or enp0s31f6. Use the name <code>ip link</code> shows. On older systems <code>ifconfig</code> (package net-tools) shows the same MAC as "ether".</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Project the Windows tab and tap through ipconfig with the class; then let half the class use the Linux tab on the lab Linux PCs.</li>
+    <li>Live demo: pull your own PC's cable and run ipconfig again to show Media disconnected. Students remember this.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="MAC reader" data-goal="Explorable: decode any MAC address into OUI, device part, I/G and U/L bits.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Play with it</span></div>
+
+  <h2>Decode any MAC address</h2>
+  <div class="plain guess" id="g-local"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Phones use a random "private" MAC on Wi-Fi, such as <code>0A-00-5E-00-53-1A</code>. Which bit gives that away?</p>
+    <div class="gopts"><button>The last bit of the last byte</button><button data-right="1">The U/L bit in the first byte</button><button>No bit; it looks the same</button></div>
+    <div class="gfb">0A = 0000 1010. The second-lowest bit (U/L) is 1: <b>locally administered</b>. Try it in the reader below.</div>
+  </div>
+  <div class="lab" id="lab-mac">
+    <div class="lab-title"><span class="pill">Explore</span> MAC reader</div>
+    <p class="lab-sub">Type a MAC in any format (hyphens, colons, dots or none), or tap an example.</p>
+    <div class="presets">
+      <button class="tbtn" type="button" data-mac="00-00-5E-00-53-1A">Lab PC</button>
+      <button class="tbtn" type="button" data-mac="0A:00:5E:00:53:1A">Phone, private</button>
+      <button class="tbtn" type="button" data-mac="01-00-5E-90-10-01">Multicast</button>
+      <button class="tbtn" type="button" data-mac="FF-FF-FF-FF-FF-FF">Broadcast</button>
+      <button class="tbtn" type="button" data-mac="00-00-5E-00-53">Too short</button>
+    </div>
+    <div class="field"><label for="mac-in">MAC address</label><input type="text" id="mac-in" value="00-00-5E-00-53-1A" autocomplete="off" spellcheck="false"></div>
+    <div id="mac-out" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask each student to type their own PC's MAC from ipconfig and read out whether it is unicast and universal.</li>
+    <li>For the OUI owner, students can search the IEEE public OUI list. 00-00-5E belongs to IANA, which is why it appears in examples.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-lab" data-label="Lab procedure" data-goal="Hands-on on the lab PC; tick each step.">
+  <div class="part-head"><span class="part-num">Stage 7 · 20 min</span><span class="part-tag">Lab procedure</span></div>
+
+  <h2>Do it on your lab PC</h2>
+  <div class="chkbar" data-for="proc"><span class="track"><span class="fill"></span></span><span class="n"></span></div>
+  <ol class="chk" id="proc">
+    <li><input type="checkbox" class="tick" aria-label="Step 1 done"><b>1. Look at the hardware</b><p>At the back of the PC, find the RJ-45 port. With the cable in, watch the two lights.</p><p class="exp"><b>Expected:</b> Link light on steadily; activity light blinking when there is traffic.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 2 done"><b>2. Find the card in the OS</b><p>Windows: Device Manager, Network adapters. Linux: run the command below.</p><pre class="code cmd"><code>lspci | grep -i ethernet</code></pre><p class="exp"><b>Expected:</b> The model name of your NIC, the same on both views if the PC dual-boots.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 3 done"><b>3. Read the MAC address</b><p>Windows:</p><pre class="code cmd"><code>ipconfig /all</code></pre><p>Linux:</p><pre class="code cmd"><code>ip link show</code></pre><p class="exp"><b>Expected:</b> Physical Address (Windows) or link/ether (Linux): 12 hex digits. Write it in your book.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 4 done"><b>4. Confirm with a second command</b><p>Windows: <code>getmac /v</code>. Linux: <code>ip addr</code>.</p><p class="exp"><b>Expected:</b> The same MAC as step 3.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 5 done"><b>5. Read link speed and duplex</b><p>Windows PowerShell:</p><pre class="code cmd"><code>Get-NetAdapter</code></pre><p>Linux:</p><pre class="code cmd"><code>sudo ethtool enp3s0</code></pre><p class="exp"><b>Expected:</b> Status Up and LinkSpeed 1 Gbps (or 100 Mbps); Linux: Speed, Duplex: Full, Link detected: yes.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 6 done"><b>6. Pull the cable, look again</b><p>Unplug the patch cord for 10 seconds and repeat step 3 and step 5. Plug it back in.</p><p class="exp"><b>Expected:</b> Windows: Media disconnected. Linux: NO-CARRIER, state DOWN, Link detected: no. The link light goes off. The MAC does not change.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 7 done"><b>7. Decode your MAC</b><p>Type your MAC into the MAC reader above.</p><p class="exp"><b>Expected:</b> OUI, device part, unicast, universally administered (for a built-in NIC).</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 8 done"><b>8. Fill the NIC details table</b><p>Copy the table from Stage 9 into your book and fill it for your PC.</p><p class="exp"><b>Expected:</b> Every row filled with your own values.</p></li>
+  </ol>
+
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Step 6 must be done one bench at a time so the whole lab is not offline at once.</li>
+    <li>If ethtool is missing on Linux, the Settings app, Network, wired connection gear icon, also shows link speed.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Reading MAC addresses: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Read the MAC address 00-00-5E-00-53-1A.</h3>
+    <ol>
+      <li>Split it: OUI = <b>00-00-5E</b> (the maker; here IANA), device part = <b>00-53-1A</b>.</li>
+      <li>First byte 00 in binary: <span class="math">0000 0000</span>.</li>
+      <li>Lowest bit (I/G) = 0, so <b>unicast</b>. Next bit (U/L) = 0, so <b>universally administered</b>.</li>
+      <li>In Linux form: <code>00:00:5e:00:53:1a</code>. Same address, different spelling.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A phone shows the MAC 0A-00-5E-00-53-1A.</h3>
+    <ol>
+      <li>OUI field = 0A-00-5E, device part = 00-53-1A.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Write the first byte 0A in 8 binary digits.
+        <div class="ans-in" data-ans="00001010|0000 1010" data-why="0 = 0000, A = 1010."><input aria-label="First byte in binary"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Each hex digit is 4 bits. A = 10 = 1010.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>What is the U/L bit (second from the right)?
+        <div class="ans-in" data-ans="1" data-why="0000 1010: second-lowest bit is 1, so locally administered."><input inputmode="numeric" aria-label="U/L bit"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Answer from what you know.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Bits</span><br>How many bits are in a MAC address?
+        <div class="ans-in" data-ans="48" data-why="6 bytes × 8 bits."><input inputmode="numeric" aria-label="Bits"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">I/G</span><br>01-00-5E-90-10-01: what is its I/G bit?
+        <div class="ans-in" data-ans="1" data-why="01 = 0000 0001, lowest bit 1: multicast."><input inputmode="numeric" aria-label="I/G bit"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Count</span><br>How many cards can one OUI number? (digits only)
+        <div class="ans-in" data-ans="16777216|16,777,216" data-why="2²⁴ = 16,777,216."><input inputmode="numeric" aria-label="Cards per OUI"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Many students forget that the I/G bit is the <i>lowest</i> bit of the first byte, not the highest. Draw it.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check your work" data-goal="Expected NIC details table and common mistakes.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Expected output</span></div>
+
+  <h2>Your NIC details table</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Item</th><th>Where you read it</th><th>Sample value (yours will differ)</th></tr></thead>
+    <tbody>
+      <tr><td>NIC model</td><td>ipconfig Description; lspci</td><td>Realtek PCIe GbE Family Controller</td></tr>
+      <tr><td>Interface name</td><td>ipconfig heading; ip link</td><td>Ethernet; enp3s0</td></tr>
+      <tr><td>MAC address</td><td>ipconfig /all; getmac; ip link</td><td>00-00-5E-00-53-1A</td></tr>
+      <tr><td>OUI / device part</td><td>First 3 / last 3 bytes</td><td>00-00-5E / 00-53-1A</td></tr>
+      <tr><td>Unicast? Universal?</td><td>I/G and U/L bits</td><td>Unicast, universally administered</td></tr>
+      <tr><td>Link status</td><td>Get-NetAdapter Status; ethtool Link detected</td><td>Up; yes</td></tr>
+      <tr><td>Speed and duplex</td><td>Get-NetAdapter LinkSpeed; ethtool</td><td>1 Gbps, full duplex</td></tr>
+      <tr><td>IPv4 address</td><td>ipconfig; ip addr</td><td>192.0.2.27/24</td></tr>
+      <tr><td>Driver</td><td>Device Manager Driver tab; ethtool -i</td><td>r8169 (Linux)</td></tr>
+    </tbody></table></div>
+  <div class="trap"><span class="who">Common mistakes</span><ol>
+    <li>Writing the Wi-Fi adapter's MAC instead of the Ethernet one. Check the heading of the block.</li>
+    <li>Reading <code>lo</code> (loopback) as the network card on Linux.</li>
+    <li>Thinking the IP address is the hardware address. The MAC is the hardware address; the IP is set by software.</li>
+    <li>Counting the I/G bit from the left. It is the lowest (rightmost) bit of the first byte.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Check that the MAC in the book matches the PC's own output, not the sample on this page.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with model answers, asked aloud in pairs.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud to your partner first, then open the model answer.</p>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva 1</span><p>What is a MAC address and how long is it?</p><button class="reveal">Model answer</button><div class="ans">The physical (hardware) address of a network interface, used by the data link layer to deliver frames inside one LAN. It is <b>48 bits</b> (6 bytes), written as 12 hexadecimal digits such as 00-00-5E-00-53-1A.</div></div>
+    <div class="eq"><span class="mk">Viva 2</span><p>What is an OUI?</p><button class="reveal">Model answer</button><div class="ans">The <b>organisationally unique identifier</b>: the first 3 bytes (24 bits) of a MAC address, assigned by the IEEE to a manufacturer. The maker numbers the last 3 bytes itself, so one OUI covers 2²⁴ = 16,777,216 interfaces.</div></div>
+    <div class="eq"><span class="mk">Viva 3</span><p>Which commands show the MAC address on Windows?</p><button class="reveal">Model answer</button><div class="ans"><code>ipconfig /all</code> (Physical Address), <code>getmac /v</code>, and <code>Get-NetAdapter</code> in PowerShell. In the GUI: Network Connections, adapter Status, Details.</div></div>
+    <div class="eq"><span class="mk">Viva 4</span><p>Which commands show the MAC address and link state on Linux?</p><button class="reveal">Model answer</button><div class="ans"><code>ip link</code> (link/ether line, and state UP or DOWN), <code>ip addr</code>, and <code>ethtool</code> for speed, duplex and Link detected.</div></div>
+    <div class="eq"><span class="mk">Viva 5</span><p>What does the I/G bit tell you?</p><button class="reveal">Model answer</button><div class="ans">It is the lowest bit of the first byte. <b>0</b> means an individual (unicast) address; <b>1</b> means a group (multicast) address. The broadcast address FF-FF-FF-FF-FF-FF has it set.</div></div>
+    <div class="eq"><span class="mk">Viva 6</span><p>What does the U/L bit tell you?</p><button class="reveal">Model answer</button><div class="ans">The second-lowest bit of the first byte. <b>0</b>: universally administered, set by the maker under its OUI. <b>1</b>: locally administered, set by software, such as the random private addresses phones use on Wi-Fi.</div></div>
+    <div class="eq"><span class="mk">Viva 7</span><p>What does a NIC do with a frame whose destination MAC is not its own?</p><button class="reveal">Model answer</button><div class="ans">It drops it in hardware, so the CPU never sees it. It keeps frames addressed to its own MAC, to broadcast, and to multicast groups it has joined (unless it is in promiscuous mode, as Wireshark can set).</div></div>
+    <div class="eq"><span class="mk">Viva 8</span><p>What does <code>NO-CARRIER</code> or <code>Media disconnected</code> mean?</p><button class="reveal">Model answer</button><div class="ans">The NIC sees no link signal: the cable is unplugged or broken, or the switch port is off. The link light is also off.</div></div>
+    <div class="eq"><span class="mk">Viva 9</span><p>What is auto-negotiation?</p><button class="reveal">Model answer</button><div class="ans">When a cable is connected, the NIC and the switch port exchange their abilities and pick the best common speed and duplex, for example 1000 Mb/s full duplex.</div></div>
+    <div class="eq"><span class="mk">Viva 10</span><p>What does <code>enp3s0</code> mean on Linux?</p><button class="reveal">Model answer</button><div class="ans">A predictable interface name: <b>en</b> = Ethernet, <b>p3</b> = PCI bus 3, <b>s0</b> = slot 0. Older systems called it eth0.</div></div>
+    <div class="eq"><span class="mk">Viva 11</span><p>Can a MAC address be changed?</p><button class="reveal">Model answer</button><div class="ans">The burned-in address stays in the card, but the operating system can use a different, locally administered address in software. That is why MAC addresses are not a reliable identity for security.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Ask each student to read their own MAC and say what its OUI is.</li><li>Questions 5 and 6 (I/G and U/L) separate good answers from average ones.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+
+  <h2>Record-book write-up</h2>
+  <div class="rec" id="rec-text">
+    <h4>Aim</h4><p>To study the interfacing of the network interface card (Ethernet card): find the NIC, its MAC address, link status, speed and duplex on Windows and Linux.</p>
+    <h4>Apparatus and software</h4><p>Lab PC with an Ethernet NIC, patch cord, lab switch; Windows (Command Prompt, PowerShell, Device Manager) and Linux (ip, ethtool, lspci).</p>
+    <h4>Theory (write in your own words, about one page)</h4><p>Explain the NIC and its two layers, the MAC address format (OUI, device part, I/G and U/L bits, broadcast), and link status and auto-negotiation.</p>
+    <h4>Procedure</h4><ol><li>Located the NIC port and observed the link and activity lights.</li><li>Identified the NIC in Device Manager and with lspci.</li><li>Found the MAC with ipconfig /all, getmac and ip link.</li><li>Found link speed and duplex with Get-NetAdapter and ethtool.</li><li>Unplugged the cable and observed Media disconnected / NO-CARRIER.</li><li>Decoded the MAC address.</li></ol>
+    <h4>Observations</h4><p>The NIC details table and one output line from each command.</p>
+    <h4>Result</h4><p>The Ethernet card was identified and its MAC address (__-__-__-__-__-__), link status, speed (____) and duplex (____) were found on Windows and Linux.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask students to paste or copy one real output line per command, not the whole output.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links onward.">
+  <div class="part-head"><span class="part-num">Stage 12</span><span class="part-tag">What's next</span></div>
+
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p04-cables/index.html"><span class="tag">Next practical · 4.4</span><b>Preparing network cables</b><span>Make the cable that plugs into this card.</span></a>
+    <a href="../p05-lan/index.html"><span class="tag">Practical · 4.5</span><b>Establish a LAN</b><span>Give each NIC an IP and ping.</span></a>
+    <a href="../p08-drivers/index.html"><span class="tag">Practical · 4.8</span><b>Network drivers</b><span>When the card is not found: install its driver.</span></a>
+    <a href="../../../unit-1/lecture-07.html"><span class="tag">Theory · Lecture 7</span><b>Data link layer</b><span>Framing, addressing and data link services.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan 5e, ch 13 Wired LANs: Ethernet (addressing, frame format); IEEE public OUI registry; RFC 7042 (documentation MAC addresses).</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Tell students to keep their MAC and IP from today: 4.5 and 4.6 use them.</li>
+    <li>If any PC showed no NIC at all, park it for Practical 4.8 (drivers).</li>
+  </ul></aside>
+</section>
+
+</main>
+
+</div>
+</body>
+</html>

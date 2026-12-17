@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.9 · Peer-to-peer and client-server installation · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.9: share a folder between two PCs (peer-to-peer) and run a simple server that many clients reach (client-server), with an animated diagram of who serves whom.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical guide pieces (own to this practical; theme variables only) */
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.anno pre.code{white-space:pre}
+.anno pre.code .al,.anno pre.code .al0{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em}
+.anno pre.code .al{cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.ostabs{margin:12px 0 4px}
+[data-os][hidden]{display:none!important}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:10px 0 10px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+.tick input{accent-color:var(--ok);width:18px;height:18px}
+li.ticked{opacity:.72}
+li.ticked::before{background:var(--ok)!important}
+.tree{display:grid;gap:10px}
+.tree .tq{background:var(--panel-2);border:1px solid var(--rule-hard);border-radius:var(--radius-s);padding:12px 14px}
+.tree .tq p{margin:0 0 8px;font-weight:600}
+.tree .tq .opts{display:flex;gap:8px;flex-wrap:wrap}
+.tree .trail{display:flex;flex-wrap:wrap;gap:6px;font-size:.8rem}
+.tree .trail span{background:var(--signal-soft);color:var(--signal);border-radius:999px;padding:2px 10px;font-weight:600}
+.tree .leaf{border-radius:var(--radius-s);padding:12px 14px;border:1px solid var(--rule-hard)}
+.tree .leaf.fix{background:var(--ok-soft);border-color:var(--ok)}
+.tree .leaf.broken{background:var(--bad-soft);border-color:var(--bad)}
+.tree .leaf .lt{display:block;font-family:var(--mono);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px}
+.tree .leaf.fix .lt{color:var(--ok)} .tree .leaf.broken .lt{color:var(--bad)}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:12px 14px;font-family:var(--mono);font-size:.84rem;line-height:1.55;max-height:340px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.term .er{color:var(--bad)} .term .okl{color:var(--ok)} .term .pr{color:var(--w1)}
+.termin{display:flex;gap:8px;margin-top:8px;align-items:center}
+.termin .pmt{font-family:var(--mono);font-size:.85rem;color:var(--signal);font-weight:700;white-space:nowrap}
+.termin input{flex:1;min-width:0;border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:8px 10px;font-family:var(--mono);font-size:1rem;min-height:44px;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1px solid var(--rule-hard);background:var(--panel-2);border-radius:999px;padding:4px 11px;font-family:var(--mono);font-size:.76rem;cursor:pointer;min-height:34px;color:var(--ink)}
+.chips button:hover{border-color:var(--signal)}
+.tasks{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px}
+.tasks li{display:flex;gap:8px;align-items:flex-start;font-size:.92rem;padding:6px 10px;border-radius:10px;background:var(--panel-2);border:1px solid var(--rule)}
+.tasks li::before{content:"";flex:none;width:14px;height:14px;margin-top:5px;border-radius:50%;border:2px solid var(--rule-hard)}
+.tasks li.done{background:var(--ok-soft);border-color:var(--ok)}
+.tasks li.done::before{background:var(--ok);border-color:var(--ok)}
+.rec td:nth-child(2){min-width:180px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.n-bad .n-body{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+.svgtag{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+.svgt{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+.svgb{font-family:var(--display);font-size:12px;font-weight:700;fill:var(--ink)}
+.pmap .unode .dot{font-size:.74rem}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.9 · P2P and client-server</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 4 · Practical 4.9</div>
+  <h1>Who serves whom?</h1>
+  <p class="lede">Peer-to-peer and client-server installation. First, two PCs share a folder as equals. Then one PC becomes a server and every other PC becomes its client. You build both, and see why big systems choose one or the other.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Set up a peer-to-peer shared folder and a client-server web server, and compare the two models</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-01.html">Lecture 1</a> (uses of networks) · <a href="../../../unit-2/lecture-16.html">Lecture 16</a> (HTTP, client and server)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours (pairs of PCs)</dd></div>
+    <div><dt>Submit</dt><dd>Record write-up with your share name, server URL, and the log lines your server printed</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-proc">Lab procedure</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. AIM AND STORY -->
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: bills on a pen drive, a price list everyone needs; set the aim and equipment.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>No more pen drives between counters</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>4.9</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>All three counters are back on the network. But every evening the cashier still carries the day's bills from counter to counter on a pen drive. And when the price of Banarasi silk changes, someone walks to each counter to update a printed list.</p>
+    <p>Meera wants two things. Counter 2 should open counter 1's <b>Bills</b> folder directly. And the stock-room PC should hold <b>one</b> price list that every counter and the tablet can open in a browser.</p>
+    <p class="ask">The first is a job for peer-to-peer sharing. The second is a job for a server. By the end you will have built both, and you will know which one fails when a PC is switched off.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Equipment:</b> two or more PCs on the same switch (Practical 4.5), with addresses from the lab plan below; Windows 10/11 on at least one, Python 3 on the server PC (Windows or Linux); a phone on the lab Wi-Fi is a good extra client.</li>
+      <li><b>Lab plan used on this page:</b> network 192.168.10.0/24, gateway 192.168.10.1, Counter 1 = 192.168.10.11, Counter 2 = 192.168.10.12, Counter 3 = 192.168.10.13, Stock PC (server) = 192.168.10.20.</li>
+      <li><b>Safety:</b> share only a lab folder, never a whole drive, and never give "Full control" to Everyone. Stop the sharing and the server at the end of the lab.</li>
+      <li><b>To submit:</b> the record write-up (Stage 11).</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "WhatsApp, Google Drive, BitTorrent, a printer shared from one PC: who is the server in each?" Collect answers; return to them at the end.</li>
+    <li>Pair students: one PC is the "sharer", the other the "user". Swap roles halfway.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. WHERE WE ARE -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 4.9 in the Unit 4 chain and link to Lectures 1 and 16.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each practical builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-story="Identify connectors, cables, NIC, hub and switch" data-topic="Practical 4.1" data-href="../p01-components/index.html"><span class="dot">1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-story="Draw the wiring diagram of a 10-system lab" data-topic="Practical 4.2" data-href="../p02-wiring-diagram/index.html"><span class="dot">2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-story="Find the Ethernet card, its MAC address and link status" data-topic="Practical 4.3" data-href="../p03-nic/index.html"><span class="dot">3</span><span class="nm">NIC</span></button>
+      <button class="unode" data-n="4.4" data-story="Make and test straight and crossover cables" data-topic="Practical 4.4" data-href="../p04-cables/index.html"><span class="dot">4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-story="Join PCs to a switch, set addresses, ping" data-topic="Practical 4.5" data-href="../p05-lan/index.html"><span class="dot">5</span><span class="nm">LAN</span></button>
+      <button class="unode" data-n="4.6" data-story="Static IP or DHCP, file sharing, checking with commands" data-topic="Practical 4.6" data-href="../p06-lan-protocols/index.html"><span class="dot">6</span><span class="nm">Protocols</span></button>
+      <button class="unode" data-n="4.7" data-story="Layer-by-layer fault finding" data-topic="Practical 4.7" data-href="../p07-troubleshooting/index.html"><span class="dot">7</span><span class="nm">Faults</span></button>
+      <button class="unode" data-n="4.8" data-story="Find and install a NIC driver on Windows and Linux" data-topic="Practical 4.8" data-href="../p08-drivers/index.html"><span class="dot">8</span><span class="nm">Drivers</span></button>
+      <button class="unode here" data-n="4.9" data-story="Shared folder between peers, and a server that clients reach" data-topic="Practical 4.9" data-href="../p09-p2p-client-server/index.html"><span class="dot">9</span><span class="nm">P2P and server</span></button>
+      <button class="unode" data-n="4.10" data-story="Install Squid, point a browser at it, read the access log" data-topic="Practical 4.10" data-href="../p10-proxy/index.html"><span class="dot">10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-story="Configure a switch and a router in Packet Tracer" data-topic="Practical 4.11" data-href="../p11-pt-config/index.html"><span class="dot">11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-story="Two LANs joined by a router; ping and follow the packet" data-topic="Practical 4.12" data-href="../p12-pt-communication/index.html"><span class="dot">12</span><span class="nm">PT two LANs</span></button>
+      <button class="unode" data-n="4.13" data-story="Capture, filter and read statistics" data-topic="Practical 4.13" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>In <a href="../p05-lan/index.html">4.5</a> and <a href="../p06-lan-protocols/index.html">4.6</a> you built a LAN and gave every PC an address. Now the LAN starts doing useful work: <b>resource sharing</b>, the first use of networks in <a href="../../../unit-1/lecture-01.html">Lecture 1</a>. The web server you start here speaks HTTP, the protocol of <a href="../../../unit-2/lecture-16.html">Lecture 16</a>.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Recall Lecture 1: "resource sharing" (printers, files) and the client-server model were the first uses of networks we listed.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words students need before the lab.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Client</b><span>Tap to flip</span></span><span class="b">A program that <b>starts</b> the conversation and asks for a service, like your browser.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Server</b><span>Tap to flip</span></span><span class="b">A program that <b>waits</b> on a known port and answers requests, like a web server. It runs all the time.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Peer</b><span>Tap to flip</span></span><span class="b">A computer that is <b>both</b> client and server: it shares its own things and uses other peers' things.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Share</b><span>Tap to flip</span></span><span class="b">A folder (or printer) that a PC makes <b>available</b> on the network under a share name, like \\COUNTER1\Bills.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Workgroup</b><span>Tap to flip</span></span><span class="b">Windows' name for a group of <b>equal</b> PCs on a LAN with no central server. Each PC keeps its own user accounts.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>SMB</b><span>Tap to flip</span></span><span class="b"><b>Server Message Block</b>: the file and printer sharing protocol of Windows. It uses TCP port 445.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Port</b><span>Tap to flip</span></span><span class="b">A 16-bit number that names one <b>program</b> on a host. IP address finds the PC; port finds the program on it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Firewall</b><span>Tap to flip</span></span><span class="b">Software that <b>blocks</b> incoming connections unless a rule allows them. A new server often needs a rule.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Analogy: IP address = the shop's street address; port = the counter number inside the shop.</li>
+    <li>Where students go wrong: they think "server" means a big expensive machine. Any PC running server software is a server.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions of the two models, SMB share and port; comparison table; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Two ways to share: as equals, or through a server</h2>
+
+  <div class="defn" id="d-cs" data-term="Client-server model" data-short="One always-on server answers requests from many clients that start the communication.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Client-server model</span><span class="defn-src">Tanenbaum 4e, ch 1 · Forouzan 5e, ch 25 Introduction to Application Layer</span></div>
+    <p class="defn-body">In the <b>client-server</b> model, a <b>server</b> process runs all the time on a host with a fixed, known address and port, and waits. <b>Client</b> processes start the communication: they send a <b>request</b>, and the server sends back a <b>reply</b>. Clients do not talk to each other. The web, email and Meera's billing database all work this way.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which side starts the communication?</p><button class="reveal">Show answer</button><div class="ans">The <b>client</b>. The server only waits and answers.</div></div>
+      <div class="check"><p class="q">2. Why must a server's address and port be fixed and known?</p><button class="reveal">Show answer</button><div class="ans">Clients must know where to send their first request. A server that changed address would be unreachable. The client's own port can be any free number.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-p2p" data-term="Peer-to-peer model" data-short="Equal hosts that both use and provide resources, with no central server.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Peer-to-peer (P2P) model</span><span class="defn-src">Tanenbaum 4e, ch 1 · Forouzan 5e, ch 25</span></div>
+    <p class="defn-body">In the <b>peer-to-peer</b> model there is no always-on central server. Every host is a <b>peer</b>: it can act as a server for the things it shares and as a client for the things it uses, and peers talk to each other directly. A Windows <b>workgroup</b> sharing folders and BitTorrent are peer-to-peer.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In a workgroup of 3 counters, each sharing one folder, how many servers are there?</p><button class="reveal">Show answer</button><div class="ans">Three: every counter is a server for its own folder, and a client for the other two.</div></div>
+      <div class="check"><p class="q">2. Give one strength and one weakness of peer-to-peer.</p><button class="reveal">Show answer</button><div class="ans">Strength: no server to buy, and it scales because each new peer also brings upload capacity. Weakness: data is spread over many PCs, so a PC that is off takes its files away, and backups and security are hard to manage.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-smb" data-term="SMB share" data-short="A folder offered on the network by Windows file sharing (SMB, TCP port 445), reached as \\PC\Share.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network share (SMB)</span><span class="defn-src">Microsoft Learn, SMB overview · Samba documentation</span></div>
+    <p class="defn-body">A <b>share</b> is a folder or printer that a computer offers to the network under a <b>share name</b>. Windows offers shares with <b>SMB</b> (Server Message Block) over <b>TCP port 445</b>. Other PCs reach a share by its <b>UNC path</b> <code>\\computer\share</code>, for example <code>\\192.168.10.11\Bills</code>. Linux offers and uses SMB shares with <b>Samba</b>. Two sets of permissions apply: the <b>share</b> permissions and the folder's own (NTFS) permissions, and the stricter one wins.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write the UNC path of share "Returns" on PC 192.168.10.12.</p><button class="reveal">Show answer</button><div class="ans"><code>\\192.168.10.12\Returns</code></div></div>
+      <div class="check"><p class="q">2. Share permission is Read for Everyone; folder permission is Full control. Can a user from the network delete a bill?</p><button class="reveal">Show answer</button><div class="ans">No. Over the network both permissions apply and the stricter one (Read) wins.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-port" data-term="Port number" data-short="16-bit number naming a process on a host; servers use fixed ports, clients use temporary ones.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Port number and socket address</span><span class="defn-src">Forouzan 5e, ch 23 Introduction to Transport Layer</span></div>
+    <p class="defn-body">A <b>port number</b> is a 16-bit number (0 to 65535) that identifies a process on a host. IANA ranges: <b>well-known</b> 0 to 1023 (HTTP 80, SMB 445), <b>registered</b> 1024 to 49151 (our test server on 8000), <b>dynamic</b> or ephemeral 49152 to 65535 (temporary client ports). An IP address plus a port is a <b>socket address</b>, such as <code>192.168.10.20:8000</code>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many different port numbers are there?</p><button class="reveal">Show answer</button><div class="ans">2¹⁶ = <b>65,536</b> (0 to 65535).</div></div>
+      <div class="check"><p class="q">2. Why do we start the Python server on port 8000 and not 80?</p><button class="reveal">Show answer</button><div class="ans">Ports below 1024 usually need administrator (root) rights on Linux, and port 80 may already be in use. Any free port above 1023 is fine for a lab server; clients must then type it in the URL.</div></div>
+    </div>
+  </div>
+
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Point</th><th>Peer-to-peer</th><th>Client-server</th></tr></thead>
+    <tbody>
+      <tr><td>Who provides the service</td><td>Every peer, for its own files</td><td>One dedicated server (or a group of them)</td></tr>
+      <tr><td>Control and security</td><td>Each PC's user decides; hard to manage</td><td>Central: one place for accounts, permissions, backups</td></tr>
+      <tr><td>Cost</td><td>Low: no server to buy</td><td>Higher: server hardware, software, an admin</td></tr>
+      <tr><td>If one machine is off</td><td>Only that peer's files are lost for now</td><td>Server off: every client loses the service</td></tr>
+      <tr><td>Growth</td><td>Each new peer adds capacity</td><td>Each new client adds load on the server</td></tr>
+      <tr><td>Good for</td><td>Small offices (up to about 10 PCs), file swapping</td><td>Web sites, email, databases, larger offices</td></tr>
+      <tr><td>Examples</td><td>Windows workgroup sharing, BitTorrent</td><td>Web (HTTP), email (SMTP), FTP, a domain file server</td></tr>
+    </tbody></table></div>
+
+  <div class="trap"><span class="who">Exam and viva traps</span><ol>
+    <li>"Peer-to-peer" is about <b>roles</b>, not cables. Our peers still connect through a switch; the switch is not a server.</li>
+    <li>The same software can be used both ways. An SMB share on counter 1 is peer-to-peer; the same SMB share on an always-on file server that only serves is client-server.</li>
+    <li>In client-server, <b>the server</b> listens on a fixed port; the <b>client</b> port is temporary. Do not write "the client listens on port 8000".</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Draw both models on the board as two pictures: a circle of equals, and a star around a server. Keep them up for the scene.</li>
+    <li>Ask: "Is a UPI payment peer-to-peer?" (The name says "P2P payment", but technically it goes through bank servers and NPCI: client-server. Good discussion of the word's two meanings.)</li>
+    <li>"About 10 PCs" for workgroups is a rule of thumb, not a hard limit. Say so.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Animated diagram of who serves whom: peers, a switched-off peer, a server, an overloaded server, a swarm.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Who serves whom, step by step</h2>
+  <p class="dim">Scroll slowly. Blue lines are requests, orange lines are the data coming back. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="ps-scrolly">
+    <figure class="sfig" aria-label="Four PCs in Meera's shop">
+      <svg id="ps-svg" viewBox="0 0 360 262" role="img" aria-label="Counter 1, Counter 2, Counter 3 and the stock PC around a switch, with request and data lines"></svg>
+      <div class="wkey" id="ps-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ps-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The shop LAN</span>
+        <p>Three counters and the stock-room PC, each joined to the switch by a cable (grey). This is the physical star from Practical 4.5.</p>
+        <p>The cables never change in this scene. Only the <b>roles</b> of the PCs change.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Peer-to-peer</span>
+        <p>Counter 1 shares its <b>Bills</b> folder. Counter 2 opens <code>\\192.168.10.11\Bills</code>: a <b>request</b> (blue) goes to counter 1, and the <b>file</b> (orange) comes back.</p>
+        <p>Right now counter 1 is acting as a server, and counter 2 as a client.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Everyone is both</span>
+        <p>Counter 2 also shares a <b>Returns</b> folder, and counter 3 reads it. Now counter 2 is a client (of counter 1) <b>and</b> a server (for counter 3) at the same time.</p>
+        <p>That is what makes them <b>peers</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-off"><span class="k">Guess first</span>
+        <p>At lunch, the cashier switches counter 1 off. Can counter 2 still open the Bills folder?</p>
+        <div class="gopts"><button>Yes, the switch keeps a copy</button><button data-right="1">No</button><button>Yes, but read only</button></div>
+        <div class="gfb">Scroll on to see.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">A peer goes away</span>
+        <p><b>No.</b> The bills live only on counter 1. With it off, the request fails (red). A switch stores no files.</p>
+        <p>But counter 3 still reads counter 2's Returns folder. In peer-to-peer, one PC off takes away only <i>its own</i> files.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Client-server</span>
+        <p>The stock PC runs a <b>web server</b> on port 8000 with the price list. All three counters are <b>clients</b>: each sends an HTTP request and gets the page back.</p>
+        <p>Clients never serve each other. One place to update the price list.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Addresses and ports</span>
+        <p>Every request goes to the server's fixed socket address <span class="math">192.168.10.20 : 8000</span>.</p>
+        <p>Each client picks a temporary port (like 50422) for its side. The reply comes back to that port, so two browser tabs on one counter never mix up their pages.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-load"><span class="k">Guess first</span>
+        <p>Sale day: 30 phones and tablets open the 50 MB catalogue at the same moment. What limits how fast they all get it?</p>
+        <div class="gopts"><button data-right="1">The server's upload speed</button><button>Each phone's download speed</button><button>Nothing: 30 is small</button></div>
+        <div class="gfb">Scroll on to see the server under load.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The server is the bottleneck</span>
+        <p>All 30 copies must leave through the server's one link. With 20 Mbps upload: <span class="math">30 × 400 Mbit / 20 Mbps = 600 s</span>. Ten minutes!</p>
+        <p>Every new client adds load to the server. And if the server stops, everyone stops: a <b>single point of failure</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A swarm of peers</span>
+        <p>Peer-to-peer file distribution (the BitTorrent idea): the server sends pieces once, and the peers pass pieces to <b>each other</b> (purple).</p>
+        <p>Now every new peer also <b>uploads</b>, so capacity grows with the crowd. Try it in the lab below.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Meera decides</span>
+        <p><b>Peer-to-peer</b> sharing for the bills between the three counters: free and quick to set up.</p>
+        <p>A <b>server</b> on the stock PC for the price list: one copy, always on, easy to update and back up. Most real offices mix both.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>At "Everyone is both", ask: "Is counter 2 a client or a server?" The right answer is "both, for different files".</li>
+    <li>At the load guess, many students say "phones are slow". Do the 600 s sum on the board.</li>
+    <li>If time is short, skip the swarm step; the lab below covers it.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Switch PCs off and see what breaks; then the client-server vs P2P distribution-time lab.">
+  <div class="part-head"><span class="part-num">Stage 6 · 12 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Switch PCs off, then crowd the server</h2>
+
+  <div class="lab" id="lab-off">
+    <div class="lab-title"><span class="pill">Explore</span> What still works?</div>
+    <p class="lab-sub">Tap a PC to switch it off or on. Each task turns green if it still works and red if it fails.</p>
+    <div class="seg" id="off-pcs" role="group" aria-label="Switch PCs off or on">
+      <button data-v="c1">Counter 1</button><button data-v="c2">Counter 2</button><button data-v="c3">Counter 3</button><button data-v="st">Stock PC</button>
+    </div>
+    <ul class="tasks" id="off-tasks"></ul>
+    <div class="insight" id="off-insight"></div>
+  </div>
+
+  <div class="plain guess" id="g-double"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>With 10 clients, the client-server download takes 200 s. The number of clients doubles to 20. Client-server time becomes:</p>
+    <div class="gopts"><button>100 s</button><button>200 s</button><button data-right="1">400 s</button><button>2000 s</button></div>
+    <div class="gfb">Move the clients slider from 10 to 20 and check.</div>
+  </div>
+
+  <div class="lab" id="lab-dist">
+    <div class="lab-title"><span class="pill">Explore</span> Client-server vs peer-to-peer distribution time</div>
+    <p class="lab-sub">One file goes to N clients. Formulas from Kurose and Ross (minimum possible times, ignoring overheads). F is converted from megabytes to megabits (× 8).</p>
+    <div class="row">
+      <div class="field"><label for="ds-n">Clients N = <b id="ds-nv">10</b></label><input type="range" id="ds-n" min="1" max="100" value="10"></div>
+      <div class="field"><label for="ds-f">File F = <b id="ds-fv">50</b> MB</label><input type="range" id="ds-f" min="5" max="500" step="5" value="50"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="ds-us">Server upload = <b id="ds-usv">20</b> Mbps</label><input type="range" id="ds-us" min="5" max="200" step="5" value="20"></div>
+      <div class="field"><label for="ds-u">Each peer upload = <b id="ds-uv">5</b> Mbps</label><input type="range" id="ds-u" min="0" max="50" value="5"></div>
+      <div class="field"><label for="ds-d">Each peer download = <b id="ds-dv">50</b> Mbps</label><input type="range" id="ds-d" min="5" max="200" step="5" value="50"></div>
+    </div>
+    <div class="race" aria-live="polite">
+      <div class="rrow"><span class="nm">C-S</span><span class="rtrack"><span class="rbar" id="ds-bcs"></span></span><span class="v" id="ds-cs"></span></div>
+      <div class="rrow"><span class="nm">P2P</span><span class="rtrack"><span class="rbar" id="ds-bp2p" style="background:var(--w3)"></span></span><span class="v" id="ds-p2p"></span></div>
+    </div>
+    <p class="dim" style="font-size:.85rem;margin:8px 0 0"><span class="math">D(cs) = max( N·F / u(s), F / d(min) )</span> · <span class="math">D(p2p) = max( F / u(s), F / d(min), N·F / ( u(s) + N·u ) )</span></p>
+    <div class="insight" id="ds-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>In "What still works", switch off the stock PC: all three price-list tasks fail together. Then switch off counter 1: only one task fails.</li>
+    <li>In the distribution lab, set peer upload to 0: P2P becomes no better than client-server. Ask why. (Peers that only download add nothing.)</li>
+    <li>The formulas are from Kurose and Ross, ch 2. They are lower bounds; say this is for insight, not for the exam.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. LAB PROCEDURE -->
+<section class="part tp" id="s-proc" data-label="Lab procedure" data-goal="Part A peer-to-peer share (Windows, Linux Samba); Part B client-server with Python http.server.">
+  <div class="part-head"><span class="part-num">Stage 7 · 45 min</span><span class="part-tag">Lab procedure</span></div>
+  <h2>Part A: peer-to-peer share. Part B: a server for everyone</h2>
+
+  <h3>Part A · Share a folder between two PCs (peer-to-peer)</h3>
+  <div class="seg ostabs" data-group="p2p" role="group" aria-label="Operating system for Part A">
+    <button data-v="win">Windows to Windows</button><button data-v="linux">Linux share (Samba)</button>
+  </div>
+  <div data-os="win" data-group="p2p">
+    <ol class="proc" data-count="a-count">
+      <li><b>Check the two PCs can see each other.</b> On each PC run <code>ipconfig</code>, note the address, and ping the other one. Set the network profile to <b>Private</b> (Settings, Network and internet, your connection, Network profile type). On a Public network Windows blocks sharing and ping.
+<div class="codebar"><span>Command Prompt on Counter 2</span><button class="cpy" type="button" data-copy="c-a1">Copy</button></div>
+<pre class="code" id="c-a1"><code>ipconfig
+ping 192.168.10.11</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Turn on sharing.</b> Turn on <b>Network discovery</b> and <b>File and printer sharing</b> for Private networks. Windows 11: Settings, Network and internet, Advanced network settings, Advanced sharing settings. Windows 10: Control Panel, Network and Sharing Center, Change advanced sharing settings.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Share the folder on Counter 1.</b> Create <code>C:\Bills</code> and put a test file in it. Right-click the folder, Properties, <b>Sharing</b> tab, <b>Advanced Sharing</b>, tick "Share this folder", share name <b>Bills</b>, Permissions: Everyone, Read. Or in an administrator Command Prompt:
+<div class="codebar"><span>Command Prompt (Admin) on Counter 1</span><button class="cpy" type="button" data-copy="c-a2">Copy</button></div>
+<pre class="code" id="c-a2"><code>mkdir C:\Bills
+echo Bill 1001 Rs 1250 &gt; C:\Bills\bill-1001.txt
+net share Bills=C:\Bills /grant:Everyone,READ
+net share</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Open it from Counter 2.</b> In File Explorer's address bar type <code>\\192.168.10.11\Bills</code> and press Enter. Windows asks for a user name and password <b>of an account on Counter 1</b> (password-protected sharing is on by default). Or list and map it from the command line; <code>net use</code> asks for the password:
+<div class="codebar"><span>Command Prompt on Counter 2 · use a real account name on Counter 1</span><button class="cpy" type="button" data-copy="c-a3">Copy</button></div>
+<pre class="code" id="c-a3"><code>net view \\192.168.10.11
+net use Z: \\192.168.10.11\Bills /user:COUNTER1\student
+dir Z:</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Prove it is SMB on port 445.</b> On Counter 2, look for the open connection. On Counter 1 (admin), see who is connected:
+<div class="codebar"><span>Command Prompt</span><button class="cpy" type="button" data-copy="c-a4">Copy</button></div>
+<pre class="code" id="c-a4"><code>netstat -an | findstr :445
+net session</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Test the peer model.</b> Counter 2 now shares <code>C:\Returns</code> the same way, and Counter 1 opens it. Each PC is now client and server. Then shut Counter 1 down and try <code>dir Z:</code> on Counter 2: it fails. Write the error in your record.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Clean up.</b> Disconnect the drive and stop sharing:
+<div class="codebar"><span>Command Prompt (Admin)</span><button class="cpy" type="button" data-copy="c-a5">Copy</button></div>
+<pre class="code" id="c-a5"><code>net use Z: /delete
+net share Bills /delete</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+    </ol>
+    <p class="msg" id="a-count">0 of 7 steps done</p>
+  </div>
+  <div data-os="linux" data-group="p2p" hidden>
+    <ol class="proc" data-count="al-count">
+      <li><b>Install Samba</b> on the Ubuntu PC (192.168.10.13 in our plan) and make the folder:
+<div class="codebar"><span>Terminal</span><button class="cpy" type="button" data-copy="c-l1">Copy</button></div>
+<pre class="code" id="c-l1"><code>sudo apt update
+sudo apt install samba
+sudo mkdir -p /srv/bills
+echo "Bill 2001 Rs 980" | sudo tee /srv/bills/bill-2001.txt</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Add a share</b> at the end of <code>/etc/samba/smb.conf</code> (open it with <code>sudo nano /etc/samba/smb.conf</code>):
+<div class="codebar"><span>/etc/samba/smb.conf · add at the end</span><button class="cpy" type="button" data-copy="c-l2">Copy</button></div>
+<pre class="code" id="c-l2"><code>[bills]
+   path = /srv/bills
+   read only = yes
+   browseable = yes</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Give your Linux user a Samba password, check the file and restart.</b> <code>testparm</code> checks smb.conf for mistakes.
+<div class="codebar"><span>Terminal · replace student with your user name</span><button class="cpy" type="button" data-copy="c-l3">Copy</button></div>
+<pre class="code" id="c-l3"><code>sudo smbpasswd -a student
+testparm -s
+sudo systemctl restart smbd</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Open it.</b> From Windows: <code>\\192.168.10.13\bills</code> in File Explorer. From another Linux PC:
+<div class="codebar"><span>Terminal on another Linux PC (package smbclient)</span><button class="cpy" type="button" data-copy="c-l4">Copy</button></div>
+<pre class="code" id="c-l4"><code>smbclient -L //192.168.10.13 -U student
+smbclient //192.168.10.13/bills -U student -c 'ls'</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+    </ol>
+    <p class="msg" id="al-count">0 of 4 steps done</p>
+  </div>
+
+  <h3>Part B · One server, many clients (client-server)</h3>
+  <ol class="proc" data-count="b-count">
+    <li><b>Make the content on the Stock PC.</b> Create a folder with a price list page. Linux:
+<div class="codebar"><span>Terminal on the Stock PC (Linux)</span><button class="cpy" type="button" data-copy="c-b1">Copy</button></div>
+<pre class="code" id="c-b1"><code>mkdir -p ~/shop &amp;&amp; cd ~/shop
+echo "&lt;h1&gt;Meera Sarees price list&lt;/h1&gt;&lt;p&gt;Banarasi silk Rs 8,500&lt;/p&gt;" &gt; index.html</code></pre>
+      Windows: make <code>C:\shop</code>, save an <code>index.html</code> there with Notepad, and open a Command Prompt in that folder (<code>cd C:\shop</code>).
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Start the server.</b> Python's built-in <code>http.server</code> serves the current folder on port 8000 to every interface. Leave this window open; it prints one line per request.
+<div class="codebar"><span>Linux (on Windows type py instead of python3)</span><button class="cpy" type="button" data-copy="c-b2">Copy</button></div>
+<pre class="code" id="c-b2"><code>python3 -m http.server 8000</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Let clients in through the firewall.</b> Windows shows a "Windows Defender Firewall has blocked some features" box the first time: allow on <b>Private</b> networks. On Ubuntu, only if the ufw firewall is active:
+<div class="codebar"><span>Terminal (only if sudo ufw status says active)</span><button class="cpy" type="button" data-copy="c-b3">Copy</button></div>
+<pre class="code" id="c-b3"><code>sudo ufw allow 8000/tcp</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Check the server is listening.</b>
+<div class="codebar"><span>Linux · Windows: netstat -an | findstr :8000</span><button class="cpy" type="button" data-copy="c-b4">Copy</button></div>
+<pre class="code" id="c-b4"><code>ss -tln | grep 8000</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Be the clients.</b> On every other PC (and a phone on the lab Wi-Fi), open <code>http://192.168.10.20:8000/</code> in a browser. Then from a command line, ask only for the headers:
+<div class="codebar"><span>Any client (curl is built into Windows 10 and 11)</span><button class="cpy" type="button" data-copy="c-b5">Copy</button></div>
+<pre class="code" id="c-b5"><code>curl -I http://192.168.10.20:8000/</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Watch the server log.</b> Each request adds a line with the client's IP address. Ask a client for a page that does not exist (<code>/abc</code>) and see the 404. Copy three log lines into your record.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Stop the server</b> with Ctrl + C, then reload the page on a client: every client fails at once. That is the single point of failure.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+  </ol>
+  <p class="msg" id="b-count">0 of 7 steps done</p>
+  <aside class="tnote"><span class="who">Talking points · 45 min</span><ul>
+    <li>The most common failure in Part A is the network profile set to Public, or no account with a password on the sharing PC. Check these two first.</li>
+    <li>Part B works with any OS. If a Windows PC has no Python, use a Linux PC or the Ubuntu VM as the server.</li>
+    <li>Ask students to compare the client's IP in the server log with <code>ipconfig</code> on the client. They match: the server knows who asked.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the share and server outputs line by line.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Tap a marked line to read what it means. The Python server lines below were produced by a real run; the Windows lines may differ slightly in spacing between versions.</p>
+
+<div class="anno">
+<div class="codebar"><span>Counter 1 · net share Bills=C:\Bills /grant:Everyone,READ</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="&lt;b&gt;Success.&lt;/b&gt; The folder is now offered over SMB as &lt;b&gt;\\COUNTER1\Bills&lt;/b&gt;, read-only for everyone on the network.">Bills was shared successfully.</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Counter 2 · net use Z: \\192.168.10.11\Bills /user:COUNTER1\student</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The account is checked &lt;b&gt;on Counter 1&lt;/b&gt;, the PC that shares. In a workgroup each PC keeps its own accounts.">Enter the password for 'COUNTER1\student' to connect to '192.168.10.11':</span><span class="al" tabindex="0" data-note="&lt;b&gt;Success.&lt;/b&gt; Drive Z: on Counter 2 now shows the Bills folder of Counter 1.">The command completed successfully.</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Counter 2 · netstat -an | findstr :445</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Local socket 192.168.10.12:&lt;b&gt;50422&lt;/b&gt; (temporary client port) is connected to Counter 1 on port &lt;b&gt;445&lt;/b&gt; (SMB). Counter 2 is the client here.">  TCP    192.168.10.12:50422    192.168.10.11:445      ESTABLISHED</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Stock PC · python3 -m http.server 8000</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The server is &lt;b&gt;listening&lt;/b&gt;. 0.0.0.0 means &quot;every interface of this PC&quot;. On PCs with IPv6 you may see &lt;b&gt;Serving HTTP on :: port 8000&lt;/b&gt; instead, which also accepts IPv4.">Serving HTTP on 0.0.0.0 port 8000 (http://0.0.0.0:8000/) ...</span><span class="al" tabindex="0" data-note="Client &lt;b&gt;192.168.10.12&lt;/b&gt; (Counter 2) asked for &lt;b&gt;/&lt;/b&gt; with an HTTP GET; status &lt;b&gt;200&lt;/b&gt; means OK, the page was sent.">192.168.10.12 - - [16/Dec/2026 11:44:43] "GET / HTTP/1.1" 200 -</span><span class="al" tabindex="0" data-note="The server could not find a file the client asked for. The next line shows which one.">192.168.10.13 - - [16/Dec/2026 11:44:51] code 404, message File not found</span><span class="al" tabindex="0" data-note="Browsers also ask for a small icon. The folder has none, so the server answers &lt;b&gt;404&lt;/b&gt; Not Found. Harmless.">192.168.10.13 - - [16/Dec/2026 11:44:51] "GET /favicon.ico HTTP/1.1" 404 -</span><span class="al" tabindex="0" data-note="&lt;b&gt;HEAD&lt;/b&gt; from curl -I: the client wanted only the headers. Three different client IPs, one server.">192.168.10.11 - - [16/Dec/2026 11:45:02] "HEAD / HTTP/1.1" 200 -</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Any client · curl -I http://192.168.10.20:8000/</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Status line: protocol version and status. Python&#x27;s server answers in HTTP/1.0 by default.">HTTP/1.0 200 OK</span><span class="al" tabindex="0" data-note="The server program and its version. Your Python version may differ.">Server: SimpleHTTP/0.6 Python/3.13.18</span><span class="al" tabindex="0" data-note="When the reply was made, always in GMT.">Date: Wed, 16 Dec 2026 11:45:02 GMT</span><span class="al" tabindex="0" data-note="The type of the body, guessed from the .html file name.">Content-type: text/html</span><span class="al" tabindex="0" data-note="Size of the body in bytes: the 62-byte index.html made in step 1 (61 characters plus the newline that echo adds). A HEAD reply sends this header but no body.">Content-Length: 62</span><span class="al" tabindex="0" data-note="When the file was last changed. Caches (Practical 4.10) use this.">Last-Modified: Wed, 16 Dec 2026 11:44:42 GMT</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Stock PC · ss -tln | grep 8000</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="A TCP socket in &lt;b&gt;LISTEN&lt;/b&gt; state on port 8000 of every interface, waiting for any client (*). This is what makes it a server.">LISTEN 0      5            0.0.0.0:8000      0.0.0.0:*</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+  <div class="plain"><span class="who">How to know you are done</span>
+    <ul>
+      <li class="hl-ok">Part A: Counter 2 lists the files in \\192.168.10.11\Bills, and netstat shows a connection to port 445.</li>
+      <li class="hl-ok">Part B: three or more clients load the page, and the server log shows a line for each client IP.</li>
+      <li class="hl-bad">"Network path not found" (error 53): wrong address, sharing off, network set to Public, or firewall. "Access is denied": wrong account or permissions.</li>
+      <li class="hl-bad">Browser "can't reach this page" for the server: the server is not running, wrong port, or the firewall blocked it.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask: "In the netstat line, which number is the client's port and which is the server's?" Students must read it, not guess.</li>
+    <li>Ask: "Why does the server log show 404 for favicon.ico when nobody typed it?"</li>
+  </ul></aside>
+</section>
+
+<!-- 9. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Distribution-time numericals and URL/port questions: watch, finish, do.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A 50 MB catalogue goes to 10 clients. Server upload 20 Mbps, each peer uploads 5 Mbps and downloads 50 Mbps. Compare the minimum times.</h3>
+    <ol>
+      <li>Convert: <span class="math">F = 50 MB × 8 = 400 Mbit</span>. N = 10, u(s) = 20, u = 5, d(min) = 50 (all Mbps).</li>
+      <li>Client-server: <span class="math">N·F / u(s) = 10 × 400 / 20 = 200 s</span> and <span class="math">F / d(min) = 400 / 50 = 8 s</span>. The larger: <b>200 s</b>.</li>
+      <li>P2P terms: <span class="math">F / u(s) = 20 s</span>, <span class="math">F / d(min) = 8 s</span>, <span class="math">N·F / (u(s) + N·u) = 4000 / (20 + 50) = 57.1 s</span>.</li>
+      <li>The largest P2P term: <b>57.1 s</b>. Peer-to-peer is about 3.5 times faster here, because the 10 peers add 50 Mbps of upload.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Same file and speeds, but now 30 clients.</h3>
+    <ol>
+      <li>F = 400 Mbit, N = 30, u(s) = 20 Mbps, u = 5 Mbps, d(min) = 50 Mbps.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Client-server time in seconds?
+        <div class="ans-in" data-ans="600" data-why="30 × 400 / 20 = 600 s, larger than 400 / 50 = 8 s."><input inputmode="decimal" aria-label="Client-server time"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">N·F / u(s), then compare with F / d(min).</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>P2P time in seconds (one decimal)?
+        <div class="ans-in" data-ans="70.6|70.59|71" data-why="30 × 400 / (20 + 30 × 5) = 12000 / 170 = 70.6 s, larger than 20 s and 8 s."><input inputmode="decimal" aria-label="P2P time"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2b">Show a hint</button><div class="hint" id="h-2b">The total upload is u(s) + N·u = 20 + 150.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Addresses, ports and paths.</h3>
+    <ol>
+      <li class="yours"><span class="tag">URL</span><br>The server PC is 192.168.10.20 and you start <code>python3 -m http.server 8080</code>. What do clients type in the browser?
+        <div class="ans-in" data-ans="http://192.168.10.20:8080/|http://192.168.10.20:8080|192.168.10.20:8080" data-why="Scheme, server IP, a colon and the port."><input aria-label="URL" style="width:260px"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Port</span><br>Which TCP port does Windows file sharing (SMB) use?
+        <div class="ans-in" data-ans="445" data-why="SMB runs directly over TCP port 445."><input inputmode="numeric" aria-label="SMB port"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Peers</span><br>A workgroup has 6 PCs and every PC shares one folder. How many other shares can each PC open?
+        <div class="ans-in" data-ans="5" data-why="Each PC can open the shares of the other 5 peers."><input inputmode="numeric" aria-label="Shares each PC can open"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Students often forget the × 8 for megabytes to megabits. Stop and ask before step 2 of Example 1.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+<div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>Define the client-server model.</p><button class="reveal">Model answer</button><div class="ans">A model in which an always-on server process with a fixed address and port waits for requests, and client processes start the communication by sending requests and receiving replies. Clients do not talk to each other.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Define the peer-to-peer model.</p><button class="reveal">Model answer</button><div class="ans">A model with no central server, in which every host (peer) can provide services to others and use services from others, and peers communicate directly.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>Give two advantages of client-server over peer-to-peer.</p><button class="reveal">Model answer</button><div class="ans">Central control of accounts, permissions and backups, so it is more secure and easier to manage; the service is always available on a known machine; it suits large numbers of users.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Give two advantages of peer-to-peer.</p><button class="reveal">Model answer</button><div class="ans">Cheap, because no dedicated server is needed; easy to set up in a small office; no single point of failure; capacity grows as peers join, because every peer also uploads.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What is a workgroup in Windows?</p><button class="reveal">Model answer</button><div class="ans">A peer-to-peer group of computers on a LAN in which each PC manages its own user accounts and shares; there is no central server (unlike a domain).</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Which protocol and port does Windows file sharing use?</p><button class="reveal">Model answer</button><div class="ans">SMB (Server Message Block) over TCP port 445.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is a UNC path? Give an example.</p><button class="reveal">Model answer</button><div class="ans">The network path of a share, written \\computer\share, for example <code>\\192.168.10.11\Bills</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Share permission is Read and NTFS permission is Full control. What can a network user do?</p><button class="reveal">Model answer</button><div class="ans">Only read. Over the network both permissions apply and the more restrictive one wins.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>What does <code>python3 -m http.server 8000</code> do?</p><button class="reveal">Model answer</button><div class="ans">It starts Python's built-in web server, serving the files in the current folder over HTTP on TCP port 8000 on all interfaces, and prints a log line for each request.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Why does the server use a fixed port while the client uses a temporary port?</p><button class="reveal">Model answer</button><div class="ans">Clients must know where to find the server, so the server port is fixed and well known. The client port only has to be unique on the client while the connection lasts, so the OS picks a free temporary (ephemeral) port.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>In the server log, what does "GET / HTTP/1.1" 200 mean?</p><button class="reveal">Model answer</button><div class="ans">A client used the GET method to request the root page "/" using HTTP version 1.1, and the server replied with status 200 (OK).</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>A client gets "Network path not found" when opening a share. Name three causes.</p><button class="reveal">Model answer</button><div class="ans">Wrong IP or computer name; file sharing or network discovery turned off, or the network set to Public; the firewall on the sharing PC blocking port 445; the sharing PC switched off.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Questions 6, 9 and 11 check that the student did the lab themselves.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template with observation table.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To set up peer-to-peer file sharing between two computers and a client-server web service reached by several clients, and to compare the two models.</p>
+    <p><b>Apparatus:</b> two or more PCs on a switch, Windows 10/11 and/or Ubuntu Linux, Python 3, a browser.</p>
+    <p><b>Theory (half a page):</b> client-server and peer-to-peer models with one diagram each; SMB shares and UNC paths; port numbers and socket addresses; comparison table (control, cost, failure, growth).</p>
+    <p><b>Procedure:</b> Part A and Part B steps you actually did, with the exact commands.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Sharing PC: name and IP</td><td class="blank"></td><td>hostname, ipconfig</td></tr>
+      <tr><td>Share name and UNC path</td><td class="blank"></td><td>net share</td></tr>
+      <tr><td>Client socket to port 445</td><td class="blank"></td><td>netstat -an</td></tr>
+      <tr><td>Error when sharing PC was off</td><td class="blank"></td><td>dir Z: / Explorer</td></tr>
+      <tr><td>Server URL</td><td class="blank"></td><td>server start line</td></tr>
+      <tr><td>Three server log lines (client IP, request, status)</td><td class="blank"></td><td>server window</td></tr>
+      <tr><td>curl -I status line and Server header</td><td class="blank"></td><td>curl -I</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> A folder was shared peer-to-peer and opened from a second PC over SMB (TCP 445). A web server on port ____ was reached by ____ clients, and the server log recorded each request. When the sharing peer was off only its files were lost; when the server stopped, all clients lost the service.</p>
+    <p><b>Precautions:</b> share only a lab folder with read access; set the network profile to Private only on the lab LAN; stop shares and servers after the lab.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The log lines must show real client IPs from your lab, not the ones on this page.</li>
+  </ul></aside>
+</section>
+
+<!-- 12. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Sources, linked lectures and practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 12</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Tanenbaum 4e, ch 1 Introduction (business applications, client-server model, peer-to-peer).</li>
+    <li>Forouzan 5e, ch 25 Introduction to Application Layer (client-server and peer-to-peer paradigms); ch 23 Introduction to Transport Layer (port numbers).</li>
+    <li>Kurose and Ross, Computer Networking: A Top-Down Approach, ch 2 Application Layer (peer-to-peer file distribution, the formulas in Stage 6).</li>
+    <li>Python documentation: "http.server: HTTP servers" (it warns that this server is for testing, not for the public internet). Samba documentation for <code>smb.conf</code>.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-16.html"><span class="tag">Theory</span><b>Lecture 16 · Email and the web</b><span>HTTP requests, responses and status codes, like the ones in your server log.</span></a>
+    <a href="../p08-drivers/index.html"><span class="tag">Previous practical</span><b>4.8 Device drivers</b><span>Getting counter 3 back on the network.</span></a>
+    <a href="../p10-proxy/index.html"><span class="tag">Next practical</span><b>4.10 Proxy server</b><span>A server that stands between the shop and the internet.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>4.10</span>
+    <span class="who">Next story beat</span>
+    <p>Staff phones on the shop Wi-Fi now eat the internet bundle with videos. Meera wants every web request to pass through one machine that saves repeated pages and blocks time-wasting sites.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Return to the opening question: WhatsApp messages go through servers (client-server); BitTorrent is peer-to-peer; a printer shared from one PC is a peer acting as a server.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

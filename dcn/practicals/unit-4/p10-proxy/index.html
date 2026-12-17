@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.10 · Installing and using a proxy server (Squid) · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.10: install the Squid proxy on Ubuntu, write a minimal squid.conf with an ACL for the lab subnet, point a browser at it and read access.log, with an interactive request simulator showing cache hits and blocked sites.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical guide pieces (own to this practical; theme variables only) */
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.anno pre.code{white-space:pre}
+.anno pre.code .al,.anno pre.code .al0{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em}
+.anno pre.code .al{cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.ostabs{margin:12px 0 4px}
+[data-os][hidden]{display:none!important}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:10px 0 10px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+.tick input{accent-color:var(--ok);width:18px;height:18px}
+li.ticked{opacity:.72}
+li.ticked::before{background:var(--ok)!important}
+.tree{display:grid;gap:10px}
+.tree .tq{background:var(--panel-2);border:1px solid var(--rule-hard);border-radius:var(--radius-s);padding:12px 14px}
+.tree .tq p{margin:0 0 8px;font-weight:600}
+.tree .tq .opts{display:flex;gap:8px;flex-wrap:wrap}
+.tree .trail{display:flex;flex-wrap:wrap;gap:6px;font-size:.8rem}
+.tree .trail span{background:var(--signal-soft);color:var(--signal);border-radius:999px;padding:2px 10px;font-weight:600}
+.tree .leaf{border-radius:var(--radius-s);padding:12px 14px;border:1px solid var(--rule-hard)}
+.tree .leaf.fix{background:var(--ok-soft);border-color:var(--ok)}
+.tree .leaf.broken{background:var(--bad-soft);border-color:var(--bad)}
+.tree .leaf .lt{display:block;font-family:var(--mono);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;font-weight:700;margin-bottom:4px}
+.tree .leaf.fix .lt{color:var(--ok)} .tree .leaf.broken .lt{color:var(--bad)}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:12px 14px;font-family:var(--mono);font-size:.84rem;line-height:1.55;max-height:340px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.term .er{color:var(--bad)} .term .okl{color:var(--ok)} .term .pr{color:var(--w1)}
+.termin{display:flex;gap:8px;margin-top:8px;align-items:center}
+.termin .pmt{font-family:var(--mono);font-size:.85rem;color:var(--signal);font-weight:700;white-space:nowrap}
+.termin input{flex:1;min-width:0;border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:8px 10px;font-family:var(--mono);font-size:1rem;min-height:44px;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1px solid var(--rule-hard);background:var(--panel-2);border-radius:999px;padding:4px 11px;font-family:var(--mono);font-size:.76rem;cursor:pointer;min-height:34px;color:var(--ink)}
+.chips button:hover{border-color:var(--signal)}
+.tasks{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px}
+.tasks li{display:flex;gap:8px;align-items:flex-start;font-size:.92rem;padding:6px 10px;border-radius:10px;background:var(--panel-2);border:1px solid var(--rule)}
+.tasks li::before{content:"";flex:none;width:14px;height:14px;margin-top:5px;border-radius:50%;border:2px solid var(--rule-hard)}
+.tasks li.done{background:var(--ok-soft);border-color:var(--ok)}
+.tasks li.done::before{background:var(--ok);border-color:var(--ok)}
+.rec td:nth-child(2){min-width:180px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.n-bad .n-body{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+.svgtag{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+.svgt{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+.svgb{font-family:var(--display);font-size:12px;font-weight:700;fill:var(--ink)}
+.pmap .unode .dot{font-size:.74rem}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.10 · Proxy server</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 4 · Practical 4.10</div>
+  <h1>One gate for every web request</h1>
+  <p class="lede">Use and installation of a proxy server. Install Squid on Ubuntu, let only the lab subnet use it, block two sites, point a browser at it, and watch every request appear in its log: some fetched from the internet, some served from its cache.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Install and configure Squid as a forward proxy for the lab LAN, and verify caching, blocking and logging</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-16.html">Lecture 16: the application layer, email and the web</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record write-up with your squid.conf, five access.log lines explained, and your hit ratio</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-proc">Lab procedure</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. AIM AND STORY -->
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: slow broadband, repeated downloads, time-wasting sites. Aim, equipment, lab plan.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Ten phones, one catalogue, one slow line</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>4.10</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>Every morning ten staff phones on the shop Wi-Fi download the same new-arrivals catalogue, one after another, over the same slow broadband line. Some phones also stream reels during work. The internet bill and the waiting both grow.</p>
+    <p>Meera's nephew suggests one machine in the shop that every web request must pass through. It keeps a copy of anything already downloaded, refuses a list of sites, and writes down every request.</p>
+    <p class="ask">That machine is a proxy server. By the end of this practical you will have installed one, and you will read its log to prove what it did.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Equipment:</b> one Ubuntu PC or VM as the proxy (internet access needed to install the package), one or more client PCs or phones on the same LAN with a browser, and the Python web server from <a href="../p09-p2p-client-server/index.html">Practical 4.9</a> running on another PC to act as a "web site" inside the lab.</li>
+      <li><b>Lab plan on this page:</b> LAN 192.168.10.0/24, proxy PC <b>192.168.10.5</b> port <b>3128</b>, lab web server 192.168.10.20:8000, clients 192.168.10.21 and .22. A guest network 192.168.11.0/24 must <i>not</i> be allowed to use the proxy.</li>
+      <li><b>Safety and ethics:</b> a proxy log records what people browse. Use it only on lab machines, tell users it exists, and delete the logs after the lab.</li>
+      <li><b>To submit:</b> the record write-up (Stage 11).</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "Many colleges and offices use one. How would you notice it?" (Browser proxy settings; a blocked-site page that names the proxy; the same public IP for everyone.)</li>
+    <li>Raise privacy early: who should be allowed to read a proxy log?</li>
+  </ul></aside>
+</section>
+
+<!-- 2. WHERE WE ARE -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 4.10 after the client-server practical; link to Lecture 16.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each practical builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-story="Identify connectors, cables, NIC, hub and switch" data-topic="Practical 4.1" data-href="../p01-components/index.html"><span class="dot">1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-story="Draw the wiring diagram of a 10-system lab" data-topic="Practical 4.2" data-href="../p02-wiring-diagram/index.html"><span class="dot">2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-story="Find the Ethernet card, its MAC address and link status" data-topic="Practical 4.3" data-href="../p03-nic/index.html"><span class="dot">3</span><span class="nm">NIC</span></button>
+      <button class="unode" data-n="4.4" data-story="Make and test straight and crossover cables" data-topic="Practical 4.4" data-href="../p04-cables/index.html"><span class="dot">4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-story="Join PCs to a switch, set addresses, ping" data-topic="Practical 4.5" data-href="../p05-lan/index.html"><span class="dot">5</span><span class="nm">LAN</span></button>
+      <button class="unode" data-n="4.6" data-story="Static IP or DHCP, file sharing, checking with commands" data-topic="Practical 4.6" data-href="../p06-lan-protocols/index.html"><span class="dot">6</span><span class="nm">Protocols</span></button>
+      <button class="unode" data-n="4.7" data-story="Layer-by-layer fault finding" data-topic="Practical 4.7" data-href="../p07-troubleshooting/index.html"><span class="dot">7</span><span class="nm">Faults</span></button>
+      <button class="unode" data-n="4.8" data-story="Find and install a NIC driver on Windows and Linux" data-topic="Practical 4.8" data-href="../p08-drivers/index.html"><span class="dot">8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-story="Shared folder between peers, and a server that clients reach" data-topic="Practical 4.9" data-href="../p09-p2p-client-server/index.html"><span class="dot">9</span><span class="nm">P2P and server</span></button>
+      <button class="unode here" data-n="4.10" data-story="Install Squid, point a browser at it, read the access log" data-topic="Practical 4.10" data-href="../p10-proxy/index.html"><span class="dot">10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-story="Configure a switch and a router in Packet Tracer" data-topic="Practical 4.11" data-href="../p11-pt-config/index.html"><span class="dot">11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-story="Two LANs joined by a router; ping and follow the packet" data-topic="Practical 4.12" data-href="../p12-pt-communication/index.html"><span class="dot">12</span><span class="nm">PT two LANs</span></button>
+      <button class="unode" data-n="4.13" data-story="Capture, filter and read statistics" data-topic="Practical 4.13" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>In <a href="../p09-p2p-client-server/index.html">4.9</a> you ran a server and clients. A proxy is both at once: a <b>server</b> to the browsers in the shop, and a <b>client</b> to the web servers outside. It speaks HTTP, the request and response protocol of <a href="../../../unit-2/lecture-16.html">Lecture 16</a>.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask the class to say which of the two roles the proxy plays toward the phone, and which toward the catalogue server.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words students need before the lab.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Proxy server</b><span>Tap to flip</span></span><span class="b">A computer that makes web requests <b>on behalf of</b> clients and passes the answers back.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Forward proxy</b><span>Tap to flip</span></span><span class="b">A proxy that sits near the <b>clients</b> (in the shop) and fetches anything on the internet for them.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Cache</b><span>Tap to flip</span></span><span class="b">A store of <b>copies</b> of recent replies, so a repeat request is answered without going to the internet.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Hit / miss</b><span>Tap to flip</span></span><span class="b"><b>Hit</b>: the answer was in the cache. <b>Miss</b>: the proxy had to fetch it from the real server.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Squid</b><span>Tap to flip</span></span><span class="b">A free, open-source <b>caching proxy</b> for Linux. It listens on port <b>3128</b> by default.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ACL</b><span>Tap to flip</span></span><span class="b"><b>Access control list</b>: in Squid, a named test (who, where to) used by allow and deny rules.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>access.log</b><span>Tap to flip</span></span><span class="b">Squid's log file: <b>one line per request</b>, with client IP, result (HIT, MISS, DENIED), size and URL.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>CONNECT</b><span>Tap to flip</span></span><span class="b">The HTTP method a browser uses to open a <b>tunnel</b> through the proxy for HTTPS. The proxy cannot read or cache inside it.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Analogy: the proxy is the shop's purchase clerk. Staff ask the clerk, the clerk buys from the market, keeps one spare in the store room, and refuses some items.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: proxy, forward vs reverse, cache and hit ratio, Squid ACL; HTTPS tunnel; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>What a proxy does, and how Squid decides</h2>
+
+  <div class="defn" id="d-proxy" data-term="Proxy server" data-short="A server that makes requests on behalf of clients and can cache, filter and log them.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Proxy server (web cache)</span><span class="defn-src">Forouzan 5e, ch 26 (HTTP, proxy servers) · Tanenbaum 4e, ch 7 (web caching)</span></div>
+    <p class="defn-body">A <b>proxy server</b> is a computer that keeps copies of responses to recent requests. A client is set up to send its HTTP requests to the proxy instead of to the real server. The proxy checks its <b>cache</b>: if the response is there, it replies at once; if not, it sends the request to the real server on the client's behalf, keeps a copy of the response, and passes it back. Proxies also <b>filter</b> (allow or deny) and <b>log</b> requests.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the two roles a proxy plays.</p><button class="reveal">Show answer</button><div class="ans">A <b>server</b> to the clients in the LAN, and a <b>client</b> to the web servers on the internet.</div></div>
+      <div class="check"><p class="q">2. Give three benefits of a proxy for Meera's shop.</p><button class="reveal">Show answer</button><div class="ans">Lower traffic on the internet link (repeat pages come from the cache), faster replies for repeat pages, blocking of chosen sites, and one log of web use.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-fwd" data-term="Forward and reverse proxy" data-short="Forward: near clients, fetches for them. Reverse: near servers, receives for them.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Forward proxy and reverse proxy</span><span class="defn-src">Squid documentation · Forouzan 5e, ch 26</span></div>
+    <p class="defn-body">A <b>forward proxy</b> sits on the <b>client's</b> side (Meera's shop, a college). Clients know about it and send it their requests for any site. A <b>reverse proxy</b> sits in front of a <b>web server</b> and receives requests from the whole internet on the server's behalf (to cache, balance load or protect the server). Clients do not know it is there. Squid can do both; this practical builds a forward proxy.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A college proxy that all student PCs use to reach the internet: forward or reverse?</p><button class="reveal">Show answer</button><div class="ans"><b>Forward</b>: it is on the clients' side and fetches any site for them.</div></div>
+      <div class="check"><p class="q">2. A big shopping site puts a cache in front of its web servers. Forward or reverse?</p><button class="reveal">Show answer</button><div class="ans"><b>Reverse</b>: it is on the server's side and answers the public on the server's behalf.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-hit" data-term="Cache hit ratio" data-short="Hits divided by total requests; the share of requests answered from the cache.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Cache hit, miss and hit ratio</span><span class="defn-src">Tanenbaum 4e, ch 7 (web caching)</span></div>
+    <p class="defn-body">A <b>hit</b> is a request answered from the cache; a <b>miss</b> is one the proxy had to fetch. <span class="math">hit ratio = hits / total requests</span>. Bytes saved on the internet link ≈ the bytes of all the hits. A cached copy is used only while it is considered <b>fresh</b>: the server's Expires or Cache-Control headers say how long, or the proxy guesses from Last-Modified.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. 400 requests, 100 hits. Hit ratio?</p><button class="reveal">Show answer</button><div class="ans">100 / 400 = <b>25%</b>.</div></div>
+      <div class="check"><p class="q">2. Why are most HTTPS pages never a hit in a normal proxy?</p><button class="reveal">Show answer</button><div class="ans">HTTPS goes through a <b>CONNECT</b> tunnel. The proxy only passes encrypted bytes and cannot see or store the page.</div></div>
+      <div class="check"><p class="q">3. Does a higher hit ratio always mean less internet traffic?</p><button class="reveal">Show answer</button><div class="ans">Mostly, but it depends on <b>size</b>: many hits on tiny icons save less than a few hits on a big PDF. Check bytes saved, not only the ratio.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-acl" data-term="Squid ACL and http_access" data-short="acl names a test; http_access allow/deny rules are checked top to bottom and the first match decides.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Squid ACLs and http_access rules</span><span class="defn-src">Squid configuration reference (acl, http_access)</span></div>
+    <p class="defn-body">An <b>acl</b> line gives a name to a test, for example <code>acl lab_net src 192.168.10.0/24</code> (client address is in this block) or <code>acl blocked_sites dstdomain .facebook.com</code> (the site is facebook.com or any subdomain). An <b>http_access</b> line says <b>allow</b> or <b>deny</b> when its ACLs match. Squid checks http_access lines <b>from top to bottom</b> and the <b>first line that matches</b> decides. The list should end with <code>http_access deny all</code>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is 192.168.10.200 inside 192.168.10.0/24?</p><button class="reveal">Show answer</button><div class="ans">Yes. /24 fixes the first three bytes (192.168.10), so .0 to .255 are inside.</div></div>
+      <div class="check"><p class="q">2. Why must "deny blocked_sites" come before "allow lab_net"?</p><button class="reveal">Show answer</button><div class="ans">The first matching line wins. If "allow lab_net" came first, every lab PC would be allowed before the block rule was ever checked.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam and viva traps</span><ol>
+    <li>A proxy works at the <b>application layer</b> (it reads HTTP). A router forwards packets at the network layer without reading the page.</li>
+    <li>Rule order matters: Squid uses the <b>first match</b>, not the best match.</li>
+    <li>Squid's default port is <b>3128</b>, not 8080 (8080 is only a common alternative).</li>
+    <li>The browser must be told to use the proxy (or the network must force it). Installing Squid alone changes nothing for clients.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Write the four http_access lines on the board and play "first match" with three example requests before the scene.</li>
+    <li>Where students go wrong: they think a proxy can read HTTPS pages. Explain the CONNECT tunnel; TLS interception exists but is a separate, sensitive setup that we do not do.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: without proxy, miss, hit (green), blocked (red), guest denied, HTTPS tunnel, the log.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Follow a request through the proxy</h2>
+  <p class="dim">Scroll slowly. The picture stays put and changes with each card. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="px-scrolly">
+    <figure class="sfig" aria-label="Phones, the proxy, the internet link and web servers">
+      <svg id="px-svg" viewBox="0 0 360 262" role="img" aria-label="Two phones in the shop, the Squid proxy with its cache, the internet link, a web server and a blocked site"></svg>
+      <div class="wkey" id="px-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="px-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">No proxy</span>
+        <p>Without a proxy, each phone fetches the 300 KB catalogue <b>straight from the server</b> over the internet line (orange).</p>
+        <p>Two phones means two downloads of the same file on the slow line. Ten phones, ten downloads.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Proxy installed</span>
+        <p>Squid runs on the shop PC 192.168.10.5, port 3128. Each browser is set to send every request to <span class="math">192.168.10.5 : 3128</span> (blue).</p>
+        <p>Now only the proxy uses the internet line.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">First request: MISS</span>
+        <p>Phone A asks for the catalogue. The cache is empty, so the proxy fetches it from the server, <b>keeps a copy</b>, and passes it to phone A.</p>
+        <p>access.log: <code>TCP_MISS/200</code>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-hit"><span class="k">Guess first</span>
+        <p>A minute later phone B asks for the same catalogue. Where does phone B's copy come from?</p>
+        <div class="gopts"><button>The web server again</button><button data-right="1">The proxy's cache</button><button>Phone A</button></div>
+        <div class="gfb">Scroll on to see the path.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Second request: HIT</span>
+        <p>From the <b>cache</b> (green). The internet line stays idle. The reply takes a few milliseconds instead of a few hundred.</p>
+        <p>access.log: <code>TCP_MEM_HIT/200</code> (hit from memory). Hit ratio so far: <span class="math">1 / 2 = 50%</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Blocked site</span>
+        <p>Phone A tries <code>www.facebook.com</code>. The rule <code>http_access deny blocked_sites</code> matches first. The proxy answers <b>403 Forbidden</b> itself (red).</p>
+        <p>The request never leaves the shop. access.log: <code>TCP_DENIED/403</code>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-guest"><span class="k">Guess first</span>
+        <p>A customer's phone on the <b>guest</b> Wi-Fi (192.168.11.7) is set to use the proxy and asks for the catalogue. Allowed?</p>
+        <div class="gopts"><button>Yes, the catalogue is allowed</button><button data-right="1">No, denied</button></div>
+        <div class="gfb">Scroll on: walk the rules top to bottom.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">First match wins</span>
+        <p>Rule 1 (blocked sites): no. Rule 2 (localhost): no. Rule 3 (lab_net 192.168.10.0/24): no, it is 192.168.11.7. Rule 4 <code>deny all</code>: <b>yes</b>. Denied (red).</p>
+        <p>Without that last line, anyone who can reach port 3128 could use Meera's internet: an <b>open proxy</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">HTTPS: a tunnel</span>
+        <p>For an https:// site the browser sends <code>CONNECT www.google.com:443</code>. The proxy checks the rules, then just passes encrypted bytes both ways (purple).</p>
+        <p>It sees the host name, not the page, so it cannot cache it. access.log: <code>TCP_TUNNEL/200</code>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The log</span>
+        <p>Every request above left one line in <code>/var/log/squid/access.log</code>: time, how long it took, client IP, result code, bytes, method, URL.</p>
+        <p>Meera can now count hits, see what was blocked, and see who used the most data.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>At the hit guess, someone usually says "Phone A". Use it: that would be peer-to-peer (Practical 4.9); a proxy is client-server.</li>
+    <li>At the guest guess, make the class walk all four rules aloud before scrolling.</li>
+    <li>Stress "open proxy": a common real security mistake.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Request simulator: proxy on or off, pick client and URL, see hit, miss, denied or tunnel, the matched rule and the log line.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Be the proxy's users</h2>
+
+  <div class="plain guess" id="g-order"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>You move <code>http_access allow lab_net</code> to the <b>top</b> of the list. A lab PC (192.168.10.21) asks for www.facebook.com. What happens?</p>
+    <div class="gopts"><button>Still blocked</button><button data-right="1">Allowed</button><button>Squid refuses to start</button></div>
+    <div class="gfb">Tick "Put allow lab_net first" in the simulator and try it.</div>
+  </div>
+
+  <div class="lab" id="lab-px">
+    <div class="lab-title"><span class="pill">Simulate</span> Request through Squid</div>
+    <p class="lab-sub">Pick a client and a URL, then Send. The diagram shows the path, the rule that matched is marked, and a log line is added. Send the same URL twice to see a hit.</p>
+    <div class="row">
+      <div class="field"><label for="px-client">Client</label>
+        <select id="px-client">
+          <option value="192.168.10.21">Phone A · 192.168.10.21</option>
+          <option value="192.168.10.22">Phone B · 192.168.10.22</option>
+          <option value="192.168.11.7">Guest phone · 192.168.11.7</option>
+          <option value="127.0.0.1">The proxy PC itself · 127.0.0.1</option>
+        </select></div>
+      <div class="field"><label for="px-url">URL</label>
+        <select id="px-url">
+          <option value="0">http://192.168.10.20:8000/catalogue.pdf</option>
+          <option value="1">http://192.168.10.20:8000/index.html</option>
+          <option value="2">https://www.google.com/</option>
+          <option value="3">http://www.facebook.com/</option>
+          <option value="4">https://www.instagram.com/</option>
+        </select></div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="tick"><input type="checkbox" id="px-on" checked> Proxy in use (browser set to 192.168.10.5:3128)</label>
+      <label class="tick"><input type="checkbox" id="px-swap"> Put "allow lab_net" first</label>
+    </div>
+    <div class="controls"><button class="btn sig" type="button" id="px-send">Send request</button><button class="btn alt" type="button" id="px-clear">Empty cache and log</button></div>
+    <div class="stage" style="margin-top:12px"><svg id="px-sim" viewBox="0 0 360 130" role="img" aria-label="Path of the request"></svg></div>
+    <div class="wkey" id="px-simkey"></div>
+    <pre class="code" id="px-rules" aria-label="http_access rules"></pre>
+    <div class="msg" id="px-msg" aria-live="polite">Send a request to begin.</div>
+    <dl class="readout">
+      <div><dt>Requests</dt><dd id="px-n">0</dd></div>
+      <div><dt>Hits</dt><dd id="px-h">0</dd></div>
+      <div><dt>Hit ratio</dt><dd id="px-r">0%</dd></div>
+      <div><dt>Internet KB saved</dt><dd id="px-kb">0</dd></div>
+    </dl>
+    <div class="codebar"><span>/var/log/squid/access.log</span></div>
+    <pre class="code" id="px-log" style="font-size:.72rem;white-space:pre;max-height:200px">(empty)</pre>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Ask pairs to reach a hit ratio of exactly 50% with four requests, then explain how.</li>
+    <li>Turn "Proxy in use" off and send a blocked site: it loads, and no log line appears. The proxy only controls traffic that is sent to it.</li>
+    <li>With "allow lab_net first" ticked, the block stops working for lab PCs. This is the most common configuration mistake.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. LAB PROCEDURE -->
+<section class="part tp" id="s-proc" data-label="Lab procedure" data-goal="Install Squid, write a minimal squid.conf, check and restart, set up clients, test hits and blocks, read the log, clean up.">
+  <div class="part-head"><span class="part-num">Stage 7 · 45 min</span><span class="part-tag">Lab procedure</span></div>
+  <h2>Install and configure Squid</h2>
+  <p>On the proxy PC (Ubuntu 22.04 or 24.04). Tick each step as you finish it.</p>
+  <ol class="proc" data-count="sq-count">
+    <li><b>Install Squid and check it is running.</b> The package starts the service by itself.
+<div class="codebar"><span>Terminal on the proxy PC</span><button class="cpy" type="button" data-copy="c-1">Copy</button></div>
+<pre class="code" id="c-1"><code>sudo apt update
+sudo apt install squid
+systemctl status squid</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Keep the original configuration.</b> The default file is very long and mostly comments. Save it, and see only its active lines:
+<div class="codebar"><span>Terminal</span><button class="cpy" type="button" data-copy="c-2">Copy</button></div>
+<pre class="code" id="c-2"><code>sudo cp /etc/squid/squid.conf /etc/squid/squid.conf.orig
+grep -vE '^[[:space:]]*(#|$)' /etc/squid/squid.conf.orig</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Write a minimal configuration.</b> Open the file with <code>sudo nano /etc/squid/squid.conf</code>, delete everything, and type these lines. Change the subnet if your lab uses another one.
+<div class="codebar"><span>/etc/squid/squid.conf · minimal lab configuration</span><button class="cpy" type="button" data-copy="c-3">Copy</button></div>
+<pre class="code" id="c-3"><code># Squid minimal configuration for the DCN lab
+http_port 3128
+visible_hostname shop-proxy
+
+# Who may use the proxy, and which sites are refused
+acl lab_net src 192.168.10.0/24
+acl blocked_sites dstdomain .facebook.com .instagram.com
+
+# Checked from top to bottom: the first matching line decides
+http_access deny blocked_sites
+http_access allow localhost
+http_access allow lab_net
+http_access deny all
+
+# A small memory cache, and how long to trust copies without expiry headers
+cache_mem 64 MB
+maximum_object_size_in_memory 1 MB
+refresh_pattern . 0 20% 4320
+
+access_log /var/log/squid/access.log squid</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Check the file, then restart.</b> <code>squid -k parse</code> reads the configuration and reports mistakes without starting the proxy. Fix any line it calls an error, then restart and confirm Squid is listening on 3128.
+<div class="codebar"><span>Terminal</span><button class="cpy" type="button" data-copy="c-4">Copy</button></div>
+<pre class="code" id="c-4"><code>sudo squid -k parse
+sudo systemctl restart squid
+sudo ss -tlnp | grep 3128</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Open the firewall for the lab only</b> (needed only if <code>sudo ufw status</code> says active):
+<div class="codebar"><span>Terminal</span><button class="cpy" type="button" data-copy="c-5">Copy</button></div>
+<pre class="code" id="c-5"><code>sudo ufw allow from 192.168.10.0/24 to any port 3128 proto tcp</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Point a browser at the proxy.</b> Firefox: Settings, General, Network Settings, Settings, <b>Manual proxy configuration</b>: HTTP Proxy <code>192.168.10.5</code>, Port <code>3128</code>, tick "Also use this proxy for HTTPS", OK. Windows (Edge and Chrome use this): Settings, Network and internet, Proxy, Manual proxy setup, Use a proxy server: On, address 192.168.10.5, port 3128, Save. Android: long-press the Wi-Fi network, Modify, Advanced options, Proxy: Manual.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Watch the log live</b> in a second terminal on the proxy PC. Leave it open.
+<div class="codebar"><span>Terminal on the proxy PC</span><button class="cpy" type="button" data-copy="c-6">Copy</button></div>
+<pre class="code" id="c-6"><code>sudo tail -f /var/log/squid/access.log</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Test a miss and a hit.</b> Start the Python server of Practical 4.9 on 192.168.10.20 with a file <code>catalogue.pdf</code> in its folder (use a file that was saved at least an hour ago; see the note below). From a client, download it twice through the proxy. <code>-D -</code> prints the reply headers and <code>-o</code> saves the file, so you can compare the X-Cache lines. Then open the same URL twice in the browser.
+<div class="codebar"><span>Client terminal (curl is built into Windows 10 and 11)</span><button class="cpy" type="button" data-copy="c-7">Copy</button></div>
+<pre class="code" id="c-7"><code>curl -s -x http://192.168.10.5:3128 -D - -o catalogue.pdf http://192.168.10.20:8000/catalogue.pdf
+curl -s -x http://192.168.10.5:3128 -D - -o catalogue.pdf http://192.168.10.20:8000/catalogue.pdf</code></pre>
+      <p class="dim">Why a GET and not <code>curl -I</code>: <code>-I</code> sends HEAD, which has no body, so there is nothing for Squid to store. Why an older file: the Python server sends no expiry time, only Last-Modified, so Squid trusts its copy for 20% of the file's age (the <code>refresh_pattern</code> line). A file saved one hour ago stays fresh for 12 minutes; one saved a minute ago, only 12 seconds.</p>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Test the block and an HTTPS site.</b> Open www.facebook.com in the browser: you should see Squid's "Access Denied" page. Open any https:// site: it works, and the log shows CONNECT.
+<div class="codebar"><span>Client terminal</span><button class="cpy" type="button" data-copy="c-8">Copy</button></div>
+<pre class="code" id="c-8"><code>curl -x http://192.168.10.5:3128 -I http://www.facebook.com/</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Measure the hit ratio from the log.</b> Field 4 of each line is the result code. Count each kind, then work out hits / total.
+<div class="codebar"><span>Terminal on the proxy PC</span><button class="cpy" type="button" data-copy="c-9">Copy</button></div>
+<pre class="code" id="c-9"><code>sudo awk '{print $4}' /var/log/squid/access.log | sort | uniq -c
+sudo wc -l /var/log/squid/access.log
+sudo grep -c 'HIT/' /var/log/squid/access.log</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Clean up.</b> Set the browser back to "No proxy" (or "Use system proxy settings" with the Windows proxy switched off), then stop Squid and delete the lab log.
+<div class="codebar"><span>Terminal on the proxy PC</span><button class="cpy" type="button" data-copy="c-10">Copy</button></div>
+<pre class="code" id="c-10"><code>sudo systemctl stop squid
+sudo truncate -s 0 /var/log/squid/access.log</code></pre>
+      <label class="tick"><input type="checkbox"> Done</label></li>
+  </ol>
+  <p class="msg" id="sq-count">0 of 11 steps done</p>
+  <aside class="tnote"><span class="who">Talking points · 45 min</span><ul>
+    <li>Most failures: a typing mistake in squid.conf (squid -k parse shows the line), the browser still on "No proxy", or the client outside the acl subnet.</li>
+    <li>If the lab has no internet, everything except the HTTPS test still works with the Python server inside the lab.</li>
+    <li>Ask each pair to show you a MISS line followed by a HIT line for the same URL before they continue.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read status, curl headers and access.log lines field by field.">
+  <div class="part-head"><span class="part-num">Stage 8 · 12 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Tap a marked line to read what it means. Version numbers, times and sizes on your PC will differ.</p>
+
+<div class="anno">
+<div class="codebar"><span>Proxy PC · systemctl status squid (first lines)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The service name and its description.">● squid.service - Squid Web Proxy Server</span><span class="al" tabindex="0" data-note="&lt;b&gt;enabled&lt;/b&gt;: Squid starts automatically at every boot.">     Loaded: loaded (/usr/lib/systemd/system/squid.service; enabled; preset: enabled)</span><span class="al" tabindex="0" data-note="&lt;b&gt;Success line.&lt;/b&gt; Squid is running. &quot;failed&quot; here usually means a mistake in squid.conf: run &lt;code&gt;sudo squid -k parse&lt;/code&gt;.">     Active: active (running) since Wed 2026-12-16 10:12:40 IST; 2min ago</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Client · first curl -D - through the proxy (headers only)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The page exists. Squid talks HTTP/1.1 to the client even though the Python server answered in HTTP/1.0.">HTTP/1.1 200 OK</span><span class="al" tabindex="0" data-note="The real server&#x27;s header, passed through unchanged.">Server: SimpleHTTP/0.6 Python/3.12.3</span><span class="al" tabindex="0" data-note="Type of the file.">Content-type: application/pdf</span><span class="al" tabindex="0" data-note="The catalogue is 307,200 bytes = 300 KB.">Content-Length: 307200</span><span class="al" tabindex="0" data-note="When the file was last saved (03:40 GMT = 09:10 IST). Squid uses this to decide how long its copy stays fresh.">Last-Modified: Wed, 16 Dec 2026 03:40:11 GMT</span><span class="al" tabindex="0" data-note="&lt;b&gt;MISS&lt;/b&gt;: not in the cache, fetched from 192.168.10.20. &quot;shop-proxy&quot; is our visible_hostname.">X-Cache: MISS from shop-proxy</span><span class="al" tabindex="0" data-note="The Via header shows the reply passed through a proxy, with its HTTP version, name and Squid version.">Via: 1.1 shop-proxy (squid/6.6)</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Client · second curl -D - a few seconds later</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Same status.">HTTP/1.1 200 OK</span><span class="al" tabindex="0" data-note="&lt;b&gt;Age&lt;/b&gt;: the copy has been in the cache for 6 seconds. Only cached replies carry it.">Age: 6</span><span class="al" tabindex="0" data-note="&lt;b&gt;HIT&lt;/b&gt;: answered from the cache. The Python server&#x27;s log shows no new line for this request.">X-Cache: HIT from shop-proxy</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Client · curl -I http://www.facebook.com/ through the proxy</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="&lt;b&gt;Blocked.&lt;/b&gt; The proxy itself answered; the request never left the shop.">HTTP/1.1 403 Forbidden</span><span class="al" tabindex="0" data-note="Squid&#x27;s reason: an http_access deny rule matched (our blocked_sites rule).">X-Squid-Error: ERR_ACCESS_DENIED 0</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Proxy PC · /var/log/squid/access.log</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Fields: &lt;b&gt;time&lt;/b&gt; (Unix seconds: 16 Dec 2026, 10:15:02 IST), &lt;b&gt;245&lt;/b&gt; ms taken, client &lt;b&gt;192.168.10.21&lt;/b&gt;, result &lt;b&gt;TCP_MISS/200&lt;/b&gt;, 307,519 bytes sent to the client (file + headers), method GET, the URL, user (-), &lt;b&gt;HIER_DIRECT&lt;/b&gt;/192.168.10.20 = fetched directly from that server, content type.">1797396302.114    245 192.168.10.21 TCP_MISS/200 307519 GET http://192.168.10.20:8000/catalogue.pdf - HIER_DIRECT/192.168.10.20 application/pdf</span><span class="al" tabindex="0" data-note="Phone B, &lt;b&gt;2 ms&lt;/b&gt;: &lt;b&gt;TCP_MEM_HIT&lt;/b&gt;, served from the memory cache. &lt;b&gt;HIER_NONE/-&lt;/b&gt;: no server was contacted.">1797396308.502      2 192.168.10.22 TCP_MEM_HIT/200 307526 GET http://192.168.10.20:8000/catalogue.pdf - HIER_NONE/- application/pdf</span><span class="al" tabindex="0" data-note="&lt;b&gt;TCP_DENIED/403&lt;/b&gt;: blocked by an ACL. The 3,871 bytes are Squid&#x27;s own error page.">1797396315.020      0 192.168.10.21 TCP_DENIED/403 3871 GET http://www.facebook.com/ - HIER_NONE/- text/html</span><span class="al" tabindex="0" data-note="HTTPS: method &lt;b&gt;CONNECT&lt;/b&gt; to host:443, result &lt;b&gt;TCP_TUNNEL&lt;/b&gt; (older Squid versions show TCP_MISS/200). The time is how long the tunnel stayed open. No URL path is visible.">1797396321.775   6110 192.168.10.21 TCP_TUNNEL/200 6403 CONNECT www.google.com:443 - HIER_DIRECT/142.250.183.4 -</span><span class="al" tabindex="0" data-note="The guest phone: not in lab_net, so &lt;b&gt;http_access deny all&lt;/b&gt; matched.">1797396330.391      0 192.168.11.7 TCP_DENIED/403 3871 GET http://192.168.10.20:8000/catalogue.pdf - HIER_NONE/- text/html</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+  <div class="plain"><span class="who">How to know you are done</span>
+    <ul>
+      <li class="hl-ok">A MISS and then a HIT for the same URL, in both curl headers and access.log.</li>
+      <li class="hl-ok">TCP_DENIED/403 for a blocked site, and for a client outside the lab subnet if you can test one.</li>
+      <li class="hl-ok">A hit ratio worked out from your own log.</li>
+      <li class="hl-bad">Browser says "The proxy server is refusing connections": Squid stopped, wrong IP or port, or firewall.</li>
+      <li class="hl-bad">Every request is TCP_DENIED: your client is not in the acl subnet, or the rules are in the wrong order.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Ask: "From the log alone, who used the most data?" (Add field 5 per client IP.)</li>
+    <li>Ask: "Why is the HIT line 2 ms and the MISS line 245 ms?"</li>
+    <li>The Google IP in the CONNECT line is only an example; yours will differ.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Hit ratio and bytes saved; ACL first-match and subnet membership.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>In one morning the log has 200 lines; 70 are hits on the 300 KB catalogue. Find the hit ratio and the data saved.</h3>
+    <ol>
+      <li>Hit ratio <span class="math">= hits / total = 70 / 200 = 0.35 = 35%</span>.</li>
+      <li>Each hit saved one 300 KB download on the internet line: <span class="math">70 × 300 KB = 21,000 KB</span>.</li>
+      <li>In MB: <span class="math">21,000 / 1024 ≈ 20.5 MB</span> saved before lunch, from one file.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>The awk count shows 500 requests in all, of which 180 were TCP_MEM_HIT or TCP_HIT. The average reply is 50 KB.</h3>
+    <ol>
+      <li>Total = 500, hits = 180.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Hit ratio in percent?
+        <div class="ans-in" data-ans="36|36%" data-why="180 / 500 = 0.36 = 36%."><input inputmode="decimal" aria-label="Hit ratio"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Hits divided by total, then × 100.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>KB saved on the internet line?
+        <div class="ans-in" data-ans="9000|9,000" data-why="180 × 50 KB = 9,000 KB (about 8.8 MB)."><input inputmode="numeric" aria-label="KB saved"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2b">Show a hint</button><div class="hint" id="h-2b">Each hit saves one average reply.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Use the minimal squid.conf of Stage 7 (rules 1 to 4: deny blocked_sites, allow localhost, allow lab_net, deny all).</h3>
+    <ol>
+      <li class="yours"><span class="tag">Rule</span><br>Client 192.168.10.75 asks for https://www.instagram.com/. Which rule number decides?
+        <div class="ans-in" data-ans="1" data-why="instagram.com is in blocked_sites, and rule 1 is checked first: denied."><input inputmode="numeric" aria-label="Rule number"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Rule</span><br>Client 192.168.11.7 asks for the lab catalogue. Which rule number decides?
+        <div class="ans-in" data-ans="4" data-why="Not blocked, not localhost, not in 192.168.10.0/24, so deny all (rule 4)."><input inputmode="numeric" aria-label="Rule number"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Subnet</span><br>The teacher changes the ACL to <code>acl lab_net src 192.168.10.64/26</code>. What is the last address it allows? (type the last number only)
+        <div class="ans-in" data-ans="127|192.168.10.127" data-why="A /26 block has 2⁶ = 64 addresses: 192.168.10.64 to 192.168.10.127."><input aria-label="Last address"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3a">Show a hint</button><div class="hint" id="h-3a">32 − 26 = 6 host bits, so the block size is 2⁶. Start at 64 and add the size minus 1.</div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>The /26 question links back to Lecture 12 (CIDR blocks). Ask who can do it without the hint.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+<div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is a proxy server?</p><button class="reveal">Model answer</button><div class="ans">A server that receives requests from clients and makes them on the clients' behalf to the real servers. It can keep copies of responses (cache), allow or deny requests, and log them.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Differentiate a forward proxy and a reverse proxy.</p><button class="reveal">Model answer</button><div class="ans">A forward proxy sits on the clients' side and fetches any site for its known clients (a college or shop proxy). A reverse proxy sits in front of web servers and receives requests from the internet on their behalf, for caching, load balancing or protection.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What is the default port of Squid?</p><button class="reveal">Model answer</button><div class="ans">TCP port 3128.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Which file configures Squid, and which file logs requests?</p><button class="reveal">Model answer</button><div class="ans">Configuration: <code>/etc/squid/squid.conf</code>. Requests: <code>/var/log/squid/access.log</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Explain <code>acl lab_net src 192.168.10.0/24</code>.</p><button class="reveal">Model answer</button><div class="ans">It defines an ACL named lab_net that matches any request whose client (source) address is in 192.168.10.0/24, that is 192.168.10.0 to 192.168.10.255.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>In what order does Squid check http_access rules?</p><button class="reveal">Model answer</button><div class="ans">From top to bottom. The first rule whose ACLs all match decides allow or deny, and later rules are not checked. That is why the list ends with <code>http_access deny all</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is an open proxy and why is it dangerous?</p><button class="reveal">Model answer</button><div class="ans">A proxy that anyone on the internet can use. Others can hide behind it, use your bandwidth and make attacks or abuse appear to come from your address. Restrict it with a src ACL and deny all.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Explain TCP_MISS/200 and TCP_MEM_HIT/200 in access.log.</p><button class="reveal">Model answer</button><div class="ans">TCP_MISS/200: the object was not in the cache, Squid fetched it from the server, and the client got status 200. TCP_MEM_HIT/200: the object was served from Squid's memory cache with status 200, without contacting the server.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>How does a proxy handle HTTPS?</p><button class="reveal">Model answer</button><div class="ans">The browser sends CONNECT host:443. If the rules allow it, the proxy opens a TCP tunnel and passes the encrypted bytes both ways. It sees only the host name and port, so it cannot cache or filter by page content.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>How do you check squid.conf for mistakes before restarting?</p><button class="reveal">Model answer</button><div class="ans">Run <code>sudo squid -k parse</code>. It reads the configuration and reports errors without starting the proxy.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>Define hit ratio and give one way to compute it from the log.</p><button class="reveal">Model answer</button><div class="ans">Hit ratio = cache hits / total requests. Count lines whose result code contains HIT (for example with grep -c 'HIT/') and divide by the total number of lines (wc -l).</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>At which layer does a proxy server work, and how is it different from a router?</p><button class="reveal">Model answer</button><div class="ans">At the application layer: it reads and answers HTTP requests. A router works at the network layer and forwards IP packets by destination address without reading the web page inside.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask every student question 8 with their own log on screen.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template with observation table.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To install and configure the Squid proxy server on Linux for a lab subnet, use it from a browser, and verify caching, access control and logging.</p>
+    <p><b>Apparatus:</b> Ubuntu PC (proxy), client PCs or phones, lab web server, Squid package.</p>
+    <p><b>Theory (half a page):</b> proxy server and its roles; forward vs reverse proxy; caching, hit, miss and hit ratio; Squid acl and http_access, first match; HTTPS through CONNECT. One diagram of client, proxy and server.</p>
+    <p><b>Procedure:</b> the steps you did, with your full squid.conf.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Proxy IP and port</td><td class="blank"></td><td>ip addr, squid.conf</td></tr>
+      <tr><td>Squid version</td><td class="blank"></td><td>Via header or squid -v</td></tr>
+      <tr><td>Allowed subnet (acl src)</td><td class="blank"></td><td>squid.conf</td></tr>
+      <tr><td>X-Cache on first and second fetch</td><td class="blank"></td><td>curl -D -</td></tr>
+      <tr><td>Five access.log lines, each explained</td><td class="blank"></td><td>access.log</td></tr>
+      <tr><td>Total requests, hits, hit ratio</td><td class="blank"></td><td>awk / grep / wc</td></tr>
+      <tr><td>Result for a blocked site</td><td class="blank"></td><td>browser, access.log</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> Squid was installed and configured on port 3128 for subnet ______. Repeated requests were served from the cache (TCP_MEM_HIT), blocked sites returned 403 (TCP_DENIED), and the measured hit ratio was ____ %.</p>
+    <p><b>Precautions:</b> always end the rules with deny all; check the file with squid -k parse before restarting; protect and delete logs; restore the browser's proxy setting after the lab.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The five log lines must come from the student's own access.log, not from this page.</li>
+  </ul></aside>
+</section>
+
+<!-- 12. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Sources, linked lecture and practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 12</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Forouzan 5e, ch 26 Standard Client-Server Protocols (World Wide Web and HTTP, proxy servers).</li>
+    <li>Tanenbaum 4e, ch 7 The Application Layer (the World Wide Web, caching).</li>
+    <li>Squid documentation: the configuration reference for <code>acl</code>, <code>http_access</code>, <code>http_port</code> and <code>refresh_pattern</code>, and the page on Squid log files (result codes).</li>
+    <li>RFC 9110, HTTP Semantics (the CONNECT method and the Via header).</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-16.html"><span class="tag">Theory</span><b>Lecture 16 · Email and the web</b><span>HTTP requests and responses that pass through the proxy.</span></a>
+    <a href="../p09-p2p-client-server/index.html"><span class="tag">Previous practical</span><b>4.9 Peer-to-peer and client-server</b><span>The Python server you used as the lab web site.</span></a>
+    <a href="../p11-pt-config/index.html"><span class="tag">Next practical</span><b>4.11 Configuring devices in Packet Tracer</b><span>Plan the branch network on screen before buying a router.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>4.11</span>
+    <span class="who">Next story beat</span>
+    <p>Meera is opening a godown across the road with its own LAN. Before spending ₹40,000 on a router and switch, her nephew wants to set them up on screen, command by command.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Optional extension for fast pairs: add <code>acl work_hours time MTWHF 10:00-18:00</code> and change the block rule to <code>http_access deny blocked_sites work_hours</code>, then test with squid -k parse.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

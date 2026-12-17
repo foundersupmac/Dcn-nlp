@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L3 · Seven floors or four? OSI and TCP/IP · DCN</title>
+<meta name="description" content="DCN Unit 1, Lecture 3: the OSI reference model layer by layer, the TCP/IP model, data units (message, segment, packet, frame, bits), encapsulation sizes, and a comparison and critique of OSI and TCP/IP, told through Meera's email order from Surat to Varanasi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-03.js?v=1" defer></script>
+<style>
+  .math{font-family:var(--mono);font-size:.94em}
+  .tw-stage svg{display:block;width:100%;height:auto;max-height:56vh}
+  .fl{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2}
+  .fl.n-on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2}
+  .fl.n-dim{opacity:.45}
+  .fl.match{fill:var(--panel-2);stroke:var(--w3);stroke-width:2.4}
+  .fl.ghost{stroke-dasharray:4 4}
+  .fl.pick{cursor:pointer}
+  .fl.pick:focus{outline:none;stroke:var(--signal);stroke-width:2.5}
+  .fl-t{font-family:var(--mono);font-size:8.5px;font-weight:700;fill:var(--ink);pointer-events:none}
+  .fl-s{font-family:var(--mono);font-size:7px;fill:var(--muted);pointer-events:none}
+  .side-t{font-family:var(--mono);font-size:8.5px;font-weight:700;fill:var(--muted);letter-spacing:.08em}
+  .u-data{fill:var(--signal-soft);stroke:var(--signal);stroke-width:1.4}
+  .u-hdr{fill:var(--panel);stroke:var(--w2);stroke-width:1.6}
+  .u-hdr.new{fill:var(--story-soft)}
+  .u-trl{fill:var(--panel);stroke:var(--w4);stroke-width:1.6}
+  .u-t{font-family:var(--mono);font-size:7.5px;font-weight:700;fill:var(--ink);pointer-events:none}
+  .unit-t{font-family:var(--mono);font-size:9px;font-weight:700;fill:var(--signal)}
+  .peer{stroke-dasharray:4 4}
+  .encbar{display:flex;height:30px;border-radius:8px;overflow:hidden;border:1px solid var(--rule-hard);margin-top:10px;background:var(--panel-2)}
+  .encbar span{display:block;height:100%;transition:width .35s var(--ease)}
+  .info{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--rule)}
+  .info h4{margin:0 0 6px;font-size:1rem}
+  .info ul{margin:4px 0 0 18px;padding:0}
+  .ctable td,.ctable th{vertical-align:top}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 1 / <b>L3 · OSI and TCP/IP</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 1 · Lecture 3 of 16</div>
+  <h1>Seven floors or four? OSI and TCP/IP</h1>
+  <p class="lede">Lecture 2 gave us the idea of layers. Today we meet the two real layer plans that every networking book uses: the seven-layer OSI model and the TCP/IP model that runs the Internet. We follow one email order from Meera's shop in Surat down every floor, across the network, and up again in Varanasi.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>OSI model, TCP/IP model, comparison of OSI and TCP/IP model</dd></div>
+    <div><dt>Time</dt><dd>About 59 minutes, 11 stages</dd></div>
+    <div><dt>Read with</dt><dd>Tanenbaum 4e ch 1 Introduction (reference models); Forouzan 5e ch 2 Network Models</dd></div>
+    <div><dt>You will be able to</dt><dd>Name every layer with its job, data unit and device; work out frame sizes after encapsulation; compare and critique OSI and TCP/IP</dd></div>
+  </dl>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div><p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p><div id="flow-table"></div></div>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-osi">Seven floors</a></li>
+    <li><a href="#s-tcpip">Four floors</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-compare">Compare</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: an email order travels down seven floors in Surat and up seven in Varanasi.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>One email, fourteen floors</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>1.3</span>
+    <span class="who">Meera's shop, Surat, and the silk mill, Varanasi</span>
+    <p>The translator and the courier of Lecture 2 have been replaced by one email. Meera types "Need 50 metres of red silk by Friday" and taps Send. Imagine her computer as a seven-floor building. On the top floor the email is written. Each floor below does one job and passes the parcel down: one seals it, one numbers the pages, one plans the route, one packs it for the next stop, and the ground floor puts it on the wire.</p>
+    <p>In Varanasi the parcel climbs seven floors of a matching building, and each floor undoes exactly one job.</p>
+    <p class="ask">What does each floor do, what does the parcel look like on each floor, and why does the Internet use only four or five floors instead of seven?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Ask: "In Lecture 2, how many pairs of peers did the silk order have?" Three. Today the same idea gets real names: seven layers in OSI, four in TCP/IP.</li>
+    <li>Board sketch: two tall boxes divided into seven floors, labelled Surat and Varanasi, with a wire at the bottom. Keep it on the board all hour.</li>
+  </ul></aside>
+</section>
+
+<!-- 2. MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Show the eight lectures of Unit 1 as one story; Lecture 3 names the layers.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Lecture 2 gave the idea of layers. Today the layers get names. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Three billing PCs share one printer, then a second shop opens" data-topic="Uses of networks; LAN, MAN, WAN; topologies" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Why connect?</span></button>
+      <button class="unode" data-n="2" data-story="A Gujarati order reaches a Hindi-reading supplier through layers" data-topic="Protocol hierarchies, design issues, services" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Agreeing on rules</span></button>
+      <button class="unode here" data-n="3" data-story="An email order goes down seven floors and up seven more" data-topic="OSI model, TCP/IP model, comparison" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">OSI or TCP/IP</span></button>
+      <button class="unode" data-n="4" data-story="A phone call and a WhatsApp photo share one wire" data-topic="Data and signals, analog and digital signals" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Signals</span></button>
+      <button class="unode" data-n="5" data-story="Bills from the far counter arrive garbled" data-topic="Impairment, Nyquist, Shannon, performance" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Limits</span></button>
+      <button class="unode" data-n="6" data-story="One ISP cable for every floor on sale day" data-topic="Multiplexing, spread spectrum, guided media" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Sharing</span></button>
+      <button class="unode" data-n="7" data-story="A phone call, a courier, and a fixed courier route" data-topic="Switching; data link layer, framing, DLC services" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Switching and frames</span></button>
+      <button class="unode" data-n="8" data-story="A bill for 1,250 rupees arrives as 9,250" data-topic="Error detection and correction; data link protocols" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Errors</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Today is the map of the whole course. Lectures 4 to 8 live on the bottom two floors (physical and data link). Unit 2 climbs to the network, transport and application floors.</li>
+    <li>Tell students to keep the seven layer names on the first page of their notebook for the rest of the semester.</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 2 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>OSI model</b><span>Tap to flip</span></span><span class="b">The ISO's <b>Open Systems Interconnection</b> reference model: seven layers, each with one job. A plan for thinking, not a product.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>TCP/IP model</b><span>Tap to flip</span></span><span class="b">The layer plan of the <b>Internet</b>, named after its two main protocols. Four layers in Tanenbaum, five in Forouzan.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>PDU</b><span>Tap to flip</span></span><span class="b"><b>Protocol data unit</b>: the piece of data one layer hands its peer, header included. Each layer has its own name for it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Segment</b><span>Tap to flip</span></span><span class="b">The <b>transport layer</b> unit: a piece of the message plus a TCP header (UDP calls it a user datagram).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Packet</b><span>Tap to flip</span></span><span class="b">The <b>network layer</b> unit: a segment plus an IP header with the source and destination IP addresses. Also called a datagram.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Frame</b><span>Tap to flip</span></span><span class="b">The <b>data link layer</b> unit: a packet with a header (MAC addresses) and a trailer (error check) for one hop.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Hop-to-hop</b><span>Tap to flip</span></span><span class="b">From one node to the <b>next</b> node only. The data link layer works hop to hop; the transport layer works end to end.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Port number</b><span>Tap to flip</span></span><span class="b">The address of a <b>process</b> (program) inside a host, used by the transport layer. Email and the browser get different ports.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Write the ladder on the board now: message, segment, packet, frame, bits. Students will see it again in every scene.</li>
+    <li>Ask: "IP address or port number: which one finds the building, which one finds the flat?" The IP address finds the host; the port finds the program.</li>
+  </ul></aside>
+</section>
+
+<!-- 4. OSI SCENE -->
+<section class="part tp" id="s-osi" data-label="Seven floors" data-goal="Scroll scene: the email goes down the seven OSI layers, through a router, and up the other side; job, data unit and device on each floor.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Down seven floors in Surat, up seven in Varanasi</h2>
+  <p class="dim">Scroll slowly. The picture stays put and changes with each card. The bar at the bottom of the picture is the parcel as it looks on the floor that is working now.</p>
+  <div class="scrolly" id="osi-scrolly">
+    <figure class="sfig" aria-label="Two seven-floor OSI towers with a router between them">
+      <svg id="osi-svg" viewBox="0 0 360 300" role="img" aria-label="Two seven-floor OSI towers with a router between them"></svg>
+      <div class="wkey" id="osi-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="osi-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The building</span>
+        <p>The <b>OSI reference model</b> of the ISO splits the work of a network into <b>seven layers</b>. From the top: Application, Presentation, Session, Transport, Network, Data link, Physical.</p>
+        <p>A way to remember them from the top: <b>All People Seem To Need Data Processing</b>. Layers 7 to 5 serve the user; layer 4 links user and network; layers 3 to 1 move the data.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">7 · Application</span>
+        <p>Meera's email program works on the <b>application layer</b>. It gives the user network services: email, file transfer, remote login, the web, directory services.</p>
+        <p>Here the data is just a <b>message</b>: "Need 50 metres of red silk by Friday".</p></div></div>
+      <div class="step"><div class="scard"><span class="k">6 · Presentation</span>
+        <p>The <b>presentation layer</b> cares about the <b>syntax and meaning</b> of the data. It does three jobs: <b>translation</b> (Gujarati letters into an agreed code, so any computer reads them the same way), <b>encryption</b> (the lock icon) and <b>compression</b> (a smaller photo).</p>
+        <p>It adds its own header, <b>H6</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">5 · Session</span>
+        <p>The <b>session layer</b> is the dialog controller. It sets up and manages a <b>session</b> between two users: whose turn it is to talk (<b>dialog control</b>), and <b>checkpoints</b> in a long transfer, so a broken download resumes from page 40, not page 1.</p>
+        <p>It adds <b>H5</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-floor"><span class="k">Guess first</span>
+        <p>The order is long. Which floor cuts it into numbered pieces and makes sure every piece reaches the right <b>program</b> in Varanasi, complete and in order?</p>
+        <div class="gopts"><button>Session</button><button data-right="1">Transport</button><button>Network</button><button>Data link</button></div>
+        <div class="gfb">The transport layer: it delivers from process to process, end to end. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">4 · Transport</span>
+        <p>The <b>transport layer</b> delivers the whole message from one <b>process</b> to another: <b>process-to-process</b>, end to end. Its jobs: <b>port addressing</b> (which program), <b>segmentation and reassembly</b>, <b>connection control</b>, and end-to-end <b>flow</b> and <b>error control</b>.</p>
+        <p>With header <b>H4</b> the unit is a <b>segment</b> (Tanenbaum calls it a TPDU).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">3 · Network</span>
+        <p>The <b>network layer</b> delivers each piece from the source <b>host</b> to the destination host, across many networks: <b>host-to-host</b>. Its jobs: <b>logical addressing</b> (IP addresses) and <b>routing</b> (choosing the path through routers).</p>
+        <p>With <b>H3</b> the unit is a <b>packet</b> (a datagram in TCP/IP). The device that works here is the <b>router</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">2 · Data link</span>
+        <p>The <b>data link layer</b> moves the packet over <b>one link</b>, to the next node only: <b>hop-to-hop</b>. Its jobs: <b>framing</b>, <b>physical (MAC) addressing</b>, <b>flow control</b>, <b>error control</b> and <b>access control</b> on a shared link.</p>
+        <p>It adds a header <b>H2</b> and a trailer <b>T2</b> (the error check). The unit is a <b>frame</b>. Devices here: the <b>switch</b> and the <b>bridge</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">1 · Physical</span>
+        <p>The <b>physical layer</b> sends <b>bits</b> as signals on the medium. It decides the cable or radio, the connectors, how a 0 and a 1 look, the <b>data rate</b>, keeping sender and receiver in <b>bit sync</b>, and the <b>transmission mode</b> (simplex, half-duplex, full-duplex).</p>
+        <p>It adds no header. Devices here: <b>cables</b>, <b>repeaters</b> and <b>hubs</b>. Lectures 4 to 6 live on this floor.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-router"><span class="k">Guess first</span>
+        <p>The frame reaches a router in Prayagraj on its way. How many of the seven floors does the router use?</p>
+        <div class="gopts"><button>1</button><button>2</button><button data-right="1">3</button><button>7</button></div>
+        <div class="gfb">Three: physical, data link and network. A router reads the IP address to choose the next line; it never opens the email. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Through the router</span>
+        <p>The router takes the bits up to floor 3, removes H2 and T2, reads the destination IP address in H3, picks the next line, then wraps the packet in a <b>new</b> frame for that link.</p>
+        <p>So the data link header changes on every hop. The network and transport headers stay the same all the way.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Up seven floors</span>
+        <p>In Varanasi each floor removes <b>its own</b> header and hands the rest up: frame, packet, segment, then the message. The supplier's email program shows Meera's order.</p>
+        <p>The dashed lines are the <b>peer</b> conversations: each floor talks to the same floor on the other side, using its own protocol. The only real path is down, across, and up.</p></div></div>
+    </div>
+  </div>
+  <div class="tablewrap"><table class="t ctable">
+    <thead><tr><th>Layer</th><th>Main jobs</th><th>Data unit</th><th>Address</th><th>Device</th></tr></thead>
+    <tbody>
+      <tr><td>7 Application</td><td>Services for the user: email, file transfer, remote login, web, directory</td><td>Message</td><td>Names (email address, URL)</td><td>Host (gateway)</td></tr>
+      <tr><td>6 Presentation</td><td>Translation, encryption, compression</td><td>Message</td><td></td><td>Host</td></tr>
+      <tr><td>5 Session</td><td>Dialog control, synchronisation (checkpoints)</td><td>Message</td><td></td><td>Host</td></tr>
+      <tr><td>4 Transport</td><td>Process-to-process delivery; segmentation; connection, flow and error control end to end</td><td>Segment</td><td>Port number</td><td>Host</td></tr>
+      <tr><td>3 Network</td><td>Host-to-host delivery across networks; logical addressing; routing</td><td>Packet</td><td>IP (logical) address</td><td>Router</td></tr>
+      <tr><td>2 Data link</td><td>Hop-to-hop delivery; framing; MAC addressing; flow, error and access control</td><td>Frame</td><td>MAC (physical) address</td><td>Switch, bridge</td></tr>
+      <tr><td>1 Physical</td><td>Bits as signals; medium, connectors, data rate, bit sync, transmission mode</td><td>Bits</td><td></td><td>Cable, repeater, hub</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Go one floor per minute. On each floor ask three questions: what is its job, what is the data unit, which device works here. The table under the scene is the answer key.</li>
+    <li>Stop on both Guess cards and take a show of hands. On the router guess most students say 7 or 1.</li>
+    <li>Common confusion: data link versus transport. Both do flow and error control. The data link does it for one hop; the transport does it end to end. Use the train: the coach attendant checks seats on each leg; the PNR guarantees the whole journey.</li>
+    <li>Board sketch: draw H7 to H2 and T2 growing round the data, as Forouzan draws it. This is the 7-mark diagram.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. TCP/IP SCENE -->
+<section class="part tp" id="s-tcpip" data-label="Four floors" data-goal="Scroll scene: the TCP/IP model beside OSI; which layers merge; protocols on each layer; four or five layers.">
+  <div class="part-head"><span class="part-num">Stage 5 · 9 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>The Internet uses fewer floors</h2>
+  <div class="scrolly" id="tcp-scrolly">
+    <figure class="sfig" aria-label="The OSI tower beside the TCP/IP tower">
+      <svg id="tcp-svg" viewBox="0 0 360 290" role="img" aria-label="The OSI tower beside the TCP/IP tower"></svg>
+      <div class="wkey" id="tcp-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="tcp-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">OSI on the left</span>
+        <p>On the left is the OSI tower from Stage 4. OSI was designed by a committee <b>before</b> its protocols were written, and its protocols are hardly used today.</p>
+        <p>The Internet grew from the ARPANET with protocols that already worked. Its model, <b>TCP/IP</b>, was written <b>afterwards</b> to describe them.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Application</span>
+        <p>TCP/IP has no session or presentation layer. Tanenbaum notes that most applications did not need them. The <b>application layer</b> covers OSI layers 7, 6 and 5: if an app needs encryption or checkpoints, it does them itself.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Transport</span>
+        <p>The <b>transport layer</b> matches OSI layer 4. It has two protocols: <b>TCP</b>, a reliable connection-oriented byte stream, and <b>UDP</b>, an unreliable connectionless service for quick request-reply and for voice and video.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Internet</span>
+        <p>The <b>internet layer</b> matches the OSI network layer. Its protocol is <b>IP</b>. Packets are injected into any network and travel <b>independently</b>, possibly out of order. The service is <b>connectionless</b> only.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-bottom"><span class="k">Guess first</span>
+        <p>What does Tanenbaum's TCP/IP model say about the bottom two OSI floors, data link and physical?</p>
+        <div class="gopts"><button>It has a separate layer for each</button><button data-right="1">Almost nothing: one host-to-network layer</button><button>It drops them</button></div>
+        <div class="gfb">It just says the host must connect to the network with some protocol that can carry IP packets. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Host-to-network</span>
+        <p>Below IP is the <b>host-to-network</b> layer. The model says only that the host connects to the network using some protocol that can send IP packets: Ethernet, Wi-Fi, a 4G link. Tanenbaum's verdict: it is not really a layer at all, just an interface.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Protocols</span>
+        <p>Application: <b>HTTP</b> (web), <b>SMTP</b> (email), <b>FTP</b> (files), <b>DNS</b> (names to addresses), TELNET (remote login). Transport: <b>TCP</b>, <b>UDP</b>. Internet: <b>IP</b>, with ICMP for error reports (ping uses it). Host-to-network: <b>Ethernet</b>, <b>Wi-Fi</b>, PPP.</p>
+        <p>Meera's email uses SMTP over TCP over IP over Wi-Fi in the shop.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Four or five?</span>
+        <p><b>Forouzan</b> draws TCP/IP with <b>five</b> layers: it splits host-to-network into <b>data link</b> and <b>physical</b>. Tanenbaum himself teaches with a similar five-layer <b>hybrid</b> model.</p>
+        <p>In the exam, say which version you draw. Both are right.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-first"><span class="k">Guess first</span>
+        <p>Which came first in TCP/IP: the protocols or the model?</p>
+        <div class="gopts"><button data-right="1">The protocols</button><button>The model</button><button>Both together</button></div>
+        <div class="gfb">The protocols came first; the model just describes them. In OSI it was the other way round. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Side by side</span>
+        <p>OSI: 7 layers; model first; network layer offers both kinds of service but transport only connection-oriented; makes <b>service, interface and protocol</b> very clear.</p>
+        <p>TCP/IP: 4 layers; protocols first; network layer <b>connectionless only</b> but transport offers <b>both</b> (TCP and UDP); runs the real Internet.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul>
+    <li>Ask the class to predict the joins before each step: "Which OSI floors will the application layer swallow?"</li>
+    <li>Point out that OSI is still the <b>vocabulary</b> of the industry ("a layer 2 switch", "a layer 7 firewall"), while TCP/IP is the <b>software</b> on every phone.</li>
+    <li>Trap: students write "TCP/IP has 4 layers" in one answer and draw 5 in another. Ask them to pick one version and say whose it is.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. PLAY -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Two explorables: a clickable layer tower that maps OSI to TCP/IP; an encapsulation calculator with Ethernet padding and the 1500-byte limit.">
+  <div class="part-head"><span class="part-num">Stage 6 · 7 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Tap a floor, then pack a frame</h2>
+
+  <div class="plain guess" id="g-switch"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The shop's Wi-Fi router has a switch inside. A plain switch reads which address before forwarding a frame?</p>
+    <div class="gopts"><button>The port number</button><button>The IP address</button><button data-right="1">The MAC address</button><button>The email address</button></div>
+    <div class="gfb">A switch works on the data link layer, so it reads MAC addresses. Tap Data link in the tower below.</div>
+  </div>
+
+  <div class="lab" id="lab-tower">
+    <div class="lab-title"><span class="pill">Explore</span> Layer tower</div>
+    <p class="lab-sub">Tap any floor of either tower. Its job, data unit, address and device appear below, and the matching floors of the other model light up.</p>
+    <div class="seg" id="tw-mode" role="group" aria-label="TCP/IP version">
+      <button data-v="4" aria-pressed="true">TCP/IP: 4 layers (Tanenbaum)</button>
+      <button data-v="5" aria-pressed="false">TCP/IP: 5 layers (Forouzan)</button>
+    </div>
+    <div class="stage tw-stage" style="margin-top:12px"><svg id="tw-svg" viewBox="0 0 360 260" role="img" aria-label="OSI and TCP/IP towers you can tap"></svg></div>
+    <div class="wkey" id="tw-key"></div>
+    <dl class="readout">
+      <div><dt>Layer</dt><dd id="tw-name">Network</dd></div>
+      <div><dt>Data unit</dt><dd id="tw-unit">Packet</dd></div>
+      <div><dt>Device</dt><dd id="tw-dev">Router</dd></div>
+    </dl>
+    <div class="info" id="tw-info" aria-live="polite"></div>
+  </div>
+
+  <div class="plain guess" id="g-pad"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Meera sends a tiny 10-byte "OK" by UDP over IPv4 and Ethernet. Headers are UDP 8, IP 20, Ethernet 18. How big is the frame on the cable?</p>
+    <div class="gopts"><button>18 bytes</button><button>56 bytes</button><button data-right="1">64 bytes</button><button>1518 bytes</button></div>
+    <div class="gfb">Ethernet's data field must be at least 46 bytes. 10 + 8 + 20 = 38, so 8 bytes of padding are added: 18 + 46 = 64. Set the calculator to 10 bytes and UDP.</div>
+  </div>
+
+  <div class="lab" id="lab-enc">
+    <div class="lab-title"><span class="pill">Explore</span> Encapsulation calculator</div>
+    <p class="lab-sub">Choose how much data Meera sends and which protocols carry it. Each layer adds its header; Ethernet adds a header and a trailer, and pads short packets.</p>
+    <div class="field"><label for="enc-d">Application data, bytes = <b id="enc-dv">200</b></label><input type="range" id="enc-d" min="10" max="1500" step="10" value="200"></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label>Transport</label><div class="seg" id="enc-tp" role="group" aria-label="Transport protocol"><button data-v="tcp" aria-pressed="true">TCP (20)</button><button data-v="udp" aria-pressed="false">UDP (8)</button></div></div>
+      <div class="field"><label>Network</label><div class="seg" id="enc-ip" role="group" aria-label="Network protocol"><button data-v="v4" aria-pressed="true">IPv4 (20)</button><button data-v="v6" aria-pressed="false">IPv6 (40)</button></div></div>
+    </div>
+    <div class="encbar" id="enc-bar" aria-hidden="true"></div>
+    <div class="wkey" id="enc-key"></div>
+    <dl class="readout">
+      <div><dt>Segment</dt><dd id="enc-seg">220 B</dd></div>
+      <div><dt>Packet</dt><dd id="enc-pkt">240 B</dd></div>
+      <div><dt>Padding</dt><dd id="enc-pad">0 B</dd></div>
+      <div><dt>Frame</dt><dd id="enc-frame">258 B</dd></div>
+      <div><dt>Efficiency</dt><dd id="enc-eff">77.5%</dd></div>
+    </dl>
+    <div class="msg ok" id="enc-msg" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 7 min</span><ul>
+    <li>Tower: tap Session in OSI and ask where it went in TCP/IP. Then switch to 5 layers and tap Host-to-network's two halves.</li>
+    <li>Calculator: start at 200 bytes with TCP and IPv4 (the worked example: 258 bytes, 77.5%). Then 10 bytes with UDP (64, padding 8). Then 1500 bytes: the bar turns red because the packet is bigger than Ethernet's 1500-byte limit. Ask what must happen: TCP sends smaller segments (1460 bytes of data with IPv4) or IP fragments.</li>
+    <li>Ask: "Why is a 1-byte keystroke so wasteful?" One useful byte in a 64-byte frame.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. COMPARE -->
+<section class="part tp" id="s-compare" data-label="Compare" data-goal="Comparison table of OSI and TCP/IP, and Tanenbaum's critique of each model.">
+  <div class="part-head"><span class="part-num">Stage 7 · 6 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>OSI and TCP/IP, point by point</h2>
+  <div class="tablewrap"><table class="t ctable">
+    <thead><tr><th>Point</th><th>OSI</th><th>TCP/IP</th></tr></thead>
+    <tbody>
+      <tr><td>Layers</td><td>7</td><td>4 (Tanenbaum) or 5 (Forouzan)</td></tr>
+      <tr><td>What came first</td><td>The model; protocols were designed later</td><td>The protocols; the model describes them</td></tr>
+      <tr><td>Service, interface, protocol</td><td>Kept clearly apart: the model's big idea</td><td>Not clearly separated</td></tr>
+      <tr><td>Generality</td><td>General: describes many kinds of network</td><td>Fits only the TCP/IP protocols</td></tr>
+      <tr><td>Network layer service</td><td>Connection-oriented and connectionless</td><td>Connectionless only (IP)</td></tr>
+      <tr><td>Transport layer service</td><td>Connection-oriented only</td><td>Both: TCP and UDP</td></tr>
+      <tr><td>Session and presentation</td><td>Separate layers</td><td>Inside the application layer</td></tr>
+      <tr><td>Data link and physical</td><td>Separate layers</td><td>One host-to-network layer (Tanenbaum); two layers (Forouzan)</td></tr>
+      <tr><td>Use today</td><td>Vocabulary and teaching ("layer 2 switch")</td><td>Runs the Internet</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Why OSI did not win (Tanenbaum)</span>
+    <ul>
+      <li><b>Bad timing:</b> the standards came after TCP/IP was already free, working and in use in universities.</li>
+      <li><b>Bad technology:</b> seven layers was a political choice; session and presentation are nearly empty, while data link and network are overfull.</li>
+      <li><b>Bad implementations:</b> early OSI software was huge and slow.</li>
+      <li><b>Bad politics:</b> it was seen as a product of governments and telecom bodies.</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Weak points of TCP/IP (Tanenbaum)</span>
+    <ul>
+      <li>It does not separate service, interface and protocol clearly, so it is a poor guide for new designs.</li>
+      <li>It is not general: it describes only the TCP/IP stack.</li>
+      <li>The host-to-network layer is an interface, not a layer, and physical and data link are not told apart.</li>
+      <li>Some early protocols were built in a hurry but are now hard to replace.</li>
+    </ul>
+  </div>
+  <div class="plain guess" id="g-osiuse"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>If OSI protocols are hardly used, why do network engineers still say "a layer 3 switch" or "a layer 7 firewall"?</p>
+    <div class="gopts"><button>Habit only</button><button data-right="1">The OSI model is the common vocabulary for layers</button><button>Those devices run OSI protocols</button></div>
+    <div class="gfb">The OSI model survived as a way of talking and teaching; the TCP/IP protocols survived as working software. Tanenbaum's summary: the OSI model is useful, its protocols are not; TCP/IP's protocols are useful, its model is not.</div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul>
+    <li>Read the table row by row and ask for a one-word reason each time. This table plus the two critique boxes is a complete 7-mark comparison.</li>
+    <li>Real life: a college timetable is planned first and classes follow (OSI); a village footpath is walked first and drawn on the map later (TCP/IP).</li>
+  </ul></aside>
+</section>
+
+<!-- 8. SOLVE -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Two sets of watch one, finish one, do one: frame size and efficiency; frames for a long file and naming the layer.">
+  <div class="part-head"><span class="part-num">Stage 8 · 9 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <p class="dim">Header sizes used here: TCP 20 bytes, UDP 8 bytes, IPv4 20 bytes, Ethernet 18 bytes (14-byte header + 4-byte trailer). Ethernet's data field holds 46 to 1500 bytes. These are the minimum header sizes; options can make TCP and IP headers longer.</p>
+  <h3>Set A · frame size and efficiency</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Meera's email sends 200 bytes of data over TCP, IPv4 and Ethernet. Find the frame size and the efficiency.</h3>
+    <ol>
+      <li>Transport adds the TCP header: segment = <span class="math">200 + 20 = 220 bytes</span>.</li>
+      <li>Network adds the IP header: packet = <span class="math">220 + 20 = 240 bytes</span>. That is at least 46, so no padding.</li>
+      <li>Data link adds header and trailer: frame = <span class="math">240 + 18 = 258 bytes</span>.</li>
+      <li>Efficiency = useful data / frame = <span class="math">200 / 258 = 0.7752 ≈ 77.5%</span>.</li>
+      <li>So 58 of every 258 bytes, about 22.5%, are headers and trailer.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A price list of 1000 bytes is sent by UDP over IPv4 and Ethernet.</h3>
+    <ol>
+      <li>Segment (user datagram) = 1000 + 8 = 1008 bytes. Packet = 1008 + 20 = 1028 bytes.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Frame size in bytes?
+        <div class="ans-in" data-ans="1046" data-why="1028 + 18 = 1046 bytes."><input inputmode="decimal" aria-label="Frame size in bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Ethernet adds a 14-byte header and a 4-byte trailer.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Efficiency in percent, to one decimal place?
+        <div class="ans-in" data-ans="95.6|95.6%" data-why="1000 / 1046 = 0.9560, so 95.6%."><input inputmode="decimal" aria-label="Efficiency in percent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>A 10-byte "OK" is sent by UDP over IPv4 and Ethernet.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Packet</span><br>IP packet size in bytes?
+        <div class="ans-in" data-ans="38" data-why="10 + 8 + 20 = 38 bytes."><input inputmode="decimal" aria-label="Packet size"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Padding</span><br>Padding bytes Ethernet must add?
+        <div class="ans-in" data-ans="8" data-why="The data field must be at least 46 bytes: 46 − 38 = 8."><input inputmode="decimal" aria-label="Padding bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Ethernet's data field is never shorter than 46 bytes.</div></li>
+      <li class="yours"><span class="tag">Frame</span><br>Frame size in bytes?
+        <div class="ans-in" data-ans="64" data-why="14 + 46 + 4 = 64 bytes, the smallest Ethernet frame."><input inputmode="decimal" aria-label="Frame size"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set B · a long file, and naming the layer</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>A 3000-byte catalogue goes over TCP, IPv4 and Ethernet. Each segment carries at most 1460 bytes of data. How many frames, how many bytes in all, and what efficiency?</h3>
+    <ol>
+      <li>Why 1460? Ethernet carries at most 1500 bytes of packet; 1500 − 20 (IP) − 20 (TCP) = 1460 bytes of data.</li>
+      <li>Segments: 3000 / 1460 = 2.05, so <b>3</b> segments carrying 1460, 1460 and 80 bytes.</li>
+      <li>Each frame adds <span class="math">20 + 20 + 18 = 58 bytes</span>. The smallest packet is 80 + 40 = 120 bytes, so no padding.</li>
+      <li>Total = <span class="math">3000 + 3 × 58 = 3174 bytes</span>.</li>
+      <li>Efficiency = <span class="math">3000 / 3174 = 0.9452 ≈ 94.5%</span>. Big transfers waste far less than a single short message.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>A 5000-byte photo goes over TCP, IPv4 and Ethernet, at most 1460 bytes of data per segment.</h3>
+    <ol>
+      <li>5000 / 1460 = 3.42, so the last segment carries 5000 − 3 × 1460 = 620 bytes.</li>
+      <li class="yours"><span class="tag">Your step</span><br>How many frames?
+        <div class="ans-in" data-ans="4" data-why="Three full segments and one of 620 bytes: 4 frames."><input inputmode="decimal" aria-label="Number of frames"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Total bytes on the cable?
+        <div class="ans-in" data-ans="5232" data-why="5000 + 4 × 58 = 5232 bytes."><input inputmode="decimal" aria-label="Total bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Every frame carries 20 + 20 + 18 = 58 bytes of headers and trailer.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Efficiency in percent, to one decimal place?
+        <div class="ans-in" data-ans="95.6|95.6%" data-why="5000 / 5232 = 0.9557, so 95.6%."><input inputmode="decimal" aria-label="Efficiency in percent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>Name the OSI layer. Type one word: physical, data link, network, transport, session, presentation or application.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Layer</span><br>It chooses the path of a packet through routers from Surat to Varanasi.
+        <div class="ans-in" data-ans="network|network layer" data-why="Routing and logical (IP) addressing are network layer jobs."><input aria-label="Layer name"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Layer</span><br>It adds the MAC addresses and a trailer with an error check for the next hop.
+        <div class="ans-in" data-ans="data link|datalink|data link layer" data-why="Framing, MAC addressing and the trailer belong to the data link layer."><input aria-label="Layer name"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Layer</span><br>It encrypts the order and compresses the photo.
+        <div class="ans-in" data-ans="presentation|presentation layer" data-why="Translation, encryption and compression are presentation jobs."><input aria-label="Layer name"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Layer</span><br>It puts checkpoints in a long download so it can resume after a break.
+        <div class="ans-in" data-ans="session|session layer" data-why="Synchronisation points are a session layer job."><input aria-label="Layer name"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">Which floor is the dialog controller?</div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul>
+    <li>Do Examples 1 and 4 on the board one step at a time. Pairs finish Examples 2 and 5. Examples 3 and 6 are homework if time is short.</li>
+    <li>Write the general rule: frame = data + transport header + IP header + 18, padded so the packet is at least 46 bytes. Efficiency = data / frame.</li>
+    <li>State the convention in the answer: "assuming minimum headers, no options". Examiners accept it.</li>
+  </ul></aside>
+</section>
+
+<!-- 9. CHECK -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for both models and every layer, with recall questions, and the exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-osi" data-term="OSI reference model" data-short="ISO's seven-layer model: application, presentation, session, transport, network, data link, physical.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">OSI reference model</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>Open Systems Interconnection</b> reference model of the International Organization for Standardization (ISO) is a seven-layer framework for designing systems that can communicate whatever their make. Its layers are physical, data link, network, transport, session, presentation and application. It is a <b>model</b>, not a protocol: it says what each layer should do, not exactly how.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the seven layers from the top.</p><button class="reveal">Show answer</button><div class="ans">Application, presentation, session, transport, network, data link, physical ("All People Seem To Need Data Processing").</div></div>
+      <div class="check"><p class="q">2. Is OSI an architecture with protocols?</p><button class="reveal">Show answer</button><div class="ans">No. It is a reference model. It names the services of each layer but not the exact protocols. OSI protocols were defined separately and are hardly used.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-phy" data-term="Physical layer" data-short="Moves individual bits as signals over the medium.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Physical layer</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>physical layer</b> transmits raw <b>bits</b> over a communication channel. It defines the medium and connectors, how 0 and 1 are represented as signals, the data rate, bit synchronisation, the line configuration and the transmission mode (simplex, half-duplex or full-duplex).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Does the physical layer add a header?</p><button class="reveal">Show answer</button><div class="ans">No. It only turns bits into signals and back.</div></div>
+      <div class="check"><p class="q">2. Name two devices that work only on this layer.</p><button class="reveal">Show answer</button><div class="ans">A repeater and a hub (and the cable itself).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-dll" data-term="Data link layer" data-short="Hop-to-hop delivery of frames: framing, MAC addresses, flow, error and access control.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Data link layer</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>data link layer</b> turns the raw bit pipe into a line that appears free of errors to the network layer. It moves <b>frames</b> from one node to the next (<b>hop-to-hop</b>): framing, physical (MAC) addressing, flow control, error control, and access control when many nodes share one link.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does the data link layer add a trailer as well as a header?</p><button class="reveal">Show answer</button><div class="ans">The trailer carries the error check (such as a CRC), computed over the whole frame, so it is easiest to put at the end.</div></div>
+      <div class="check"><p class="q">2. Does the MAC address in a frame stay the same from Surat to Varanasi?</p><button class="reveal">Show answer</button><div class="ans">No. Each hop builds a new frame with the MAC addresses of that link's two ends.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-net" data-term="Network layer" data-short="Host-to-host delivery of packets across networks: logical (IP) addressing and routing.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network layer</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>network layer</b> controls the operation of the subnet. It delivers each <b>packet</b> from the source host to the destination host, possibly across many networks (<b>host-to-host</b>). Its main jobs are <b>logical addressing</b> and <b>routing</b>; it may also handle congestion.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the data unit of the network layer?</p><button class="reveal">Show answer</button><div class="ans">A packet (called a datagram in TCP/IP).</div></div>
+      <div class="check"><p class="q">2. Which device works up to this layer?</p><button class="reveal">Show answer</button><div class="ans">The router.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-tp" data-term="Transport layer" data-short="Process-to-process (end-to-end) delivery of the whole message: ports, segmentation, flow and error control.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Transport layer</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>transport layer</b> is the first <b>end-to-end</b> layer: a program on the source machine talks to a program on the destination machine. It delivers the whole message <b>process-to-process</b>, using port numbers, splitting it into <b>segments</b> and reassembling them, and doing connection control, flow control and error control end to end.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give two functions of the transport layer.</p><button class="reveal">Show answer</button><div class="ans">Any two: port (service-point) addressing; segmentation and reassembly; connection control; end-to-end flow control; end-to-end error control.</div></div>
+      <div class="check"><p class="q">2. Why is it called end-to-end?</p><button class="reveal">Show answer</button><div class="ans">Because only the two end hosts run it; routers in between do not look at transport headers.</div></div>
+      <div class="check"><p class="q">3. Name the two transport protocols of TCP/IP.</p><button class="reveal">Show answer</button><div class="ans">TCP (reliable, connection-oriented) and UDP (unreliable, connectionless).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ses" data-term="Session layer" data-short="Dialog control and synchronisation between users.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Session layer</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>session layer</b> lets users on different machines set up <b>sessions</b>. It offers <b>dialog control</b> (whose turn it is to send), <b>token management</b> (so both sides do not attempt the same critical operation at once) and <b>synchronisation</b> (checkpoints, so a long transfer can resume after a crash).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A 2 GB download breaks at 1.5 GB and resumes from there. Which layer's idea is that?</p><button class="reveal">Show answer</button><div class="ans">Session layer synchronisation: checkpoints.</div></div>
+      <div class="check"><p class="q">2. Where does this work go in TCP/IP?</p><button class="reveal">Show answer</button><div class="ans">Into the application itself (the application layer).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-pre" data-term="Presentation layer" data-short="Syntax and meaning of data: translation, encryption, compression.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Presentation layer</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>presentation layer</b> is concerned with the <b>syntax and semantics</b> of the information sent. Computers may store data in different ways, so it converts data into an agreed standard form (<b>translation</b>), and it may also do <b>encryption</b> and <b>compression</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name its three jobs.</p><button class="reveal">Show answer</button><div class="ans">Translation, encryption, compression.</div></div>
+      <div class="check"><p class="q">2. Why is translation needed?</p><button class="reveal">Show answer</button><div class="ans">Different computers may code characters and numbers differently. Both sides must agree on one standard form so a Gujarati letter on one machine is the same letter on the other.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-app" data-term="Application layer" data-short="Network services for users: email, file transfer, web, remote login, directory.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Application layer</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>application layer</b> contains the protocols that users need: the web (HTTP), email (SMTP), file transfer (FTP), remote login, name lookup (DNS), directory services. It lets the user, person or program, reach the network.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is the email app itself the application layer?</p><button class="reveal">Show answer</button><div class="ans">Not exactly. The app uses application layer protocols such as SMTP; the protocol, not the screen you tap, is the layer.</div></div>
+      <div class="check"><p class="q">2. Name two application protocols of TCP/IP.</p><button class="reveal">Show answer</button><div class="ans">Any two: HTTP, SMTP, FTP, DNS, TELNET.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-tcpip" data-term="TCP/IP model" data-short="The Internet's model: application, transport, internet, host-to-network (Forouzan: five layers).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">TCP/IP reference model</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">The <b>TCP/IP model</b> describes the protocols of the Internet, which grew from the ARPANET. Tanenbaum gives four layers: <b>application</b>, <b>transport</b> (TCP, UDP), <b>internet</b> (IP) and <b>host-to-network</b>. Forouzan draws five, splitting the bottom into <b>data link</b> and <b>physical</b>. Its internet layer is connectionless; its transport layer offers both kinds of service.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which OSI layers does the TCP/IP application layer cover?</p><button class="reveal">Show answer</button><div class="ans">Application, presentation and session (layers 7, 6 and 5).</div></div>
+      <div class="check"><p class="q">2. Which TCP/IP layer matches the OSI network layer, and what is its protocol?</p><button class="reveal">Show answer</button><div class="ans">The internet layer; its protocol is IP.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-pdu" data-term="Protocol data unit" data-short="The unit a layer exchanges with its peer: message, segment, packet, frame, bits.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Protocol data unit (PDU)</span><span class="defn-src">Forouzan 5e ch 2 · Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">A <b>PDU</b> is the unit of data a layer exchanges with its peer: the data from the layer above plus this layer's header (and trailer). Common names: <b>message</b> at the application layer, <b>segment</b> (or user datagram, TPDU) at transport, <b>packet</b> (datagram) at network, <b>frame</b> at data link, <b>bits</b> at physical.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Put in order from the top: frame, segment, bits, packet, message.</p><button class="reveal">Show answer</button><div class="ans">Message, segment, packet, frame, bits.</div></div>
+      <div class="check"><p class="q">2. A segment is inside a packet, or a packet inside a segment?</p><button class="reveal">Show answer</button><div class="ans">The segment is inside the packet: the IP header wraps the segment.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Data link is <b>hop-to-hop</b>, network is <b>host-to-host</b>, transport is <b>process-to-process</b> (end to end). Do not swap them.</li>
+    <li>The data unit of the network layer is a <b>packet</b>, not a frame. Frames belong to the data link layer.</li>
+    <li>Say which TCP/IP you draw: 4 layers (Tanenbaum) or 5 (Forouzan). Do not mix them in one answer.</li>
+    <li>OSI's network layer offers both kinds of service; TCP/IP's offers only connectionless. For transport it is the other way round.</li>
+    <li>Only the data link layer adds a <b>trailer</b>. The physical layer adds nothing.</li>
+    <li>In a frame-size numerical, check the 46-byte minimum: a short packet gets padding.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul>
+    <li>Ask the checks aloud, quickest first. Insist on the data unit and the device for every layer.</li>
+    <li>Spend a minute on the first trap: draw the three arrows (hop, host, process) on the board.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. EXAM -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers; no multiple choice.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Name the data unit at the network layer.</p><button class="reveal">Model answer</button><div class="ans">A packet (called a datagram in TCP/IP).</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>Which OSI layer is responsible for routing?</p><button class="reveal">Model answer</button><div class="ans">The network layer (layer 3).</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Give two functions of the transport layer.</p><button class="reveal">Model answer</button><div class="ans">Any two, with a line each: port (service-point) addressing, so data reaches the right process; segmentation and reassembly; connection control; end-to-end flow control; end-to-end error control.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Name the layers of the TCP/IP model with one protocol each.</p><button class="reveal">Model answer</button><div class="ans">Application (HTTP, SMTP, FTP, DNS); transport (TCP, UDP); internet (IP); host-to-network (Ethernet, Wi-Fi). Forouzan's version splits the last into data link and physical.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Explain the functions of the data link layer.</p><button class="reveal">Model answer</button><div class="ans">Framing (divides the bit stream into frames); physical addressing (adds sender and receiver MAC addresses for the hop); flow control (does not swamp a slow receiver); error control (trailer with an error check, retransmission of damaged or lost frames); access control (decides which node may use a shared link). All hop-to-hop.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>500 bytes of data are sent over TCP, IPv4 and Ethernet (headers 20, 20 and 18 bytes). Find the segment, packet and frame sizes and the efficiency.</p><button class="reveal">Model answer</button><div class="ans">Segment = 500 + 20 = <b>520</b>. Packet = 520 + 20 = <b>540</b> (more than 46, no padding). Frame = 540 + 18 = <b>558 bytes</b>. Efficiency = 500 / 558 = <b>89.6%</b>.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Give three differences between the OSI and TCP/IP models.</p><button class="reveal">Model answer</button><div class="ans">Any three: OSI has 7 layers, TCP/IP 4 (or 5); OSI model came before its protocols, TCP/IP protocols came first; OSI clearly separates service, interface and protocol, TCP/IP does not; OSI network layer offers both services and transport only connection-oriented, TCP/IP network is connectionless only and transport offers both; TCP/IP has no session or presentation layer.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the TCP/IP reference model with a diagram and the protocols at each layer.</p><button class="reveal">Answer outline</button><div class="ans">Draw four boxes (application, transport, internet, host-to-network) beside the OSI seven, with lines showing 7-6-5 merged into application and 2-1 into host-to-network. Internet layer: IP, connectionless, packets travel independently, may arrive out of order. Transport: TCP (reliable connection-oriented byte stream, flow control) and UDP (unreliable connectionless, for quick request-reply and media). Application: TELNET, FTP, SMTP, DNS, HTTP. Host-to-network: any network that can carry IP packets (Ethernet, Wi-Fi). Note Forouzan's five-layer version.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Give a critique of the OSI model and of the TCP/IP model.</p><button class="reveal">Answer outline</button><div class="ans">OSI: bad timing (came after TCP/IP was in use), bad technology (seven layers, session and presentation nearly empty, data link and network overfull, complex), bad implementations (huge and slow), bad politics. TCP/IP: service, interface and protocol not separated; not general, describes only its own stack; host-to-network is an interface, not a layer; physical and data link not told apart; some hasty protocols are hard to replace. Close with: the OSI model is useful for discussion, TCP/IP's protocols are what we use.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain the OSI model with a neat diagram and compare it with the TCP/IP model.</p><button class="reveal">Answer outline</button><div class="ans">Draw two seven-layer stacks with an intermediate node (layers 1 to 3), dashed peer-to-peer arrows and the real path down, across and up; show H7 to H2 and T2 added on the way down. For each layer give its job, data unit and device (see the table in Stage 4). Then the comparison table of Stage 7: layers, model or protocols first, service/interface/protocol, network and transport services, session and presentation, use today. Diagram of the two towers side by side with mapping lines.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask the class to write the 1 and 2 mark answers in their notebooks before revealing.</li>
+    <li>For the 7-mark question, insist on the two diagrams: marks are lost without them.</li>
+  </ul></aside>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Books, practicals and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Tanenbaum, Computer Networks 4e, ch 1 Introduction: reference models (the OSI reference model, the TCP/IP reference model, a comparison, a critique of each).</li>
+      <li>Forouzan, Data Communications and Networking 5e, ch 2 Network Models: the TCP/IP protocol suite, encapsulation and addressing, the OSI model.</li>
+      <li>RFC 1122, Requirements for Internet Hosts: Communication Layers, the official description of the Internet's layers (for the curious).</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p16-wireshark/index.html"><span class="tag">Practical 3.16</span><b>Wireshark</b><span>Open a real packet and see the Ethernet, IP, TCP and application headers one inside the other.</span></a>
+    <a href="../practicals/unit-4/p13-wireshark-monitoring/index.html"><span class="tag">Practical 4.13</span><b>Traffic monitoring</b><span>Watch the lab's traffic and sort it by layer and protocol.</span></a>
+    <a href="lecture-04.html"><span class="tag">Next · Lecture 4</span><b>Physical layer: data and signals</b><span>A phone call and a WhatsApp photo share one wire. We go down to the ground floor: analog and digital signals.</span></a>
+    <a href="lecture-02.html"><span class="tag">Back · Lecture 2</span><b>How do machines agree?</b><span>Protocols, peers, design issues and the two kinds of service.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul>
+    <li>Set the reading: Tanenbaum ch 1 reference models; Forouzan ch 2.</li>
+    <li>Preview Lecture 4: Meera's phone call and a saree photo on WhatsApp travel on the same wire. Ask: "What does a bit look like on a copper wire?"</li>
+  </ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>DCN · PG-C-DSC-422 · Unit 1. Built for teaching from a phone and a projector. Read with Tanenbaum 4e and Forouzan 5e.</p></footer>
+</div>
+</body>
+</html>
