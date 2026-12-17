@@ -276,6 +276,129 @@ function testL2() {
   pick(w, d, '#bk-s', 's2'); ok(d.getElementById('bk-verdict').dataset.state === 'money', 'L2 contextual s2 is money');
 }
 
+function testL3() {
+  const P = load('nlp/unit-1/lecture-03.html'), { w, d } = P;
+  generic(P, 3);
+  ok(d.querySelectorAll('a[href*="1.7-inspecting-outputs"]').length >= 1, 'L3 links Colab 1.7');
+  /* RNN scene */
+  ok(/0\.762/.test(stepCount(P, 'rn-scrolly', 2)), 'L3 rnn scene h1');
+  ok(/\?/.test(stepCount(P, 'rn-scrolly', 3)) && !/0\.090/.test(d.getElementById('rn').textContent), 'L3 rnn guess step hides h4');
+  ok(/0\.022/.test(stepCount(P, 'rn-scrolly', 4)), 'L3 rnn scene fade to h6');
+  ok(/0\.090/.test(d.getElementById('rn').textContent), 'L3 rnn fade bars show h4 = 0.090');
+  ok(/\?/.test(stepCount(P, 'rn-scrolly', 6)), 'L3 vanish guess step');
+  ok(/0\.00515/.test(stepCount(P, 'rn-scrolly', 7)), 'L3 vanishing step');
+  ok(/0\.349/.test(d.getElementById('rn').textContent) && /0\.122/.test(d.getElementById('rn').textContent), 'L3 vanishing step marks 10 and 20 steps');
+  ok(/117\.4/.test(stepCount(P, 'rn-scrolly', 8)), 'L3 exploding step');
+  ok(/75 steps/.test(stepCount(P, 'rn-scrolly', 9)), 'L3 sequential step');
+  /* gates scene */
+  ok(/1\.8/.test(stepCount(P, 'gt-scrolly', 1)), 'L3 forget step');
+  ok(/1\.9/.test(stepCount(P, 'gt-scrolly', 2)), 'L3 input step');
+  ok(/0\.765/.test(stepCount(P, 'gt-scrolly', 3)), 'L3 output step');
+  ok(/\?/.test(stepCount(P, 'gt-scrolly', 4)), 'L3 gate guess step');
+  ok(/0\.605/.test(stepCount(P, 'gt-scrolly', 5)), 'L3 why gates help step');
+  ok(/0\.67/.test(stepCount(P, 'gt-scrolly', 6)), 'L3 GRU step');
+  ok(/\?/.test(stepCount(P, 'gt-scrolly', 9)), 'L3 bottleneck guess step');
+  ok(/5\.12/.test(stepCount(P, 'gt-scrolly', 10)), 'L3 bottleneck step');
+  ok(/0\.245, 0\.665, 0\.090/.test(stepCount(P, 'gt-scrolly', 11)), 'L3 attention step weights');
+  /* memory fade lab */
+  const fd = () => d.getElementById('fd-verdict').dataset.state;
+  has(d, '#fd-left', '0.00515', 'L3 fade default'); has(d, '#fd-one', '44', 'L3 fade below 1%'); has(d, '#fd-path', '50 steps', 'L3 fade path');
+  ok(fd() === 'vanish' && d.getElementById('fd-verdict').classList.contains('bad'), 'L3 fade default vanishes, red');
+  ok(d.querySelectorAll('#fd-strip span').length === 51, 'L3 strip shows 51 words');
+  ok(d.querySelector('#fd-strip span.first').textContent === 'Wrong' && d.querySelector('#fd-strip span.first').classList.contains('bad'), 'L3 strip marks Wrong red');
+  setVal(w, d.getElementById('fd-k'), 1.1);
+  has(d, '#fd-left', '117.4', 'L3 fade explode'); has(d, '#fd-one', 'never', 'L3 fade explode never below 1%'); ok(fd() === 'explode', 'L3 explode state');
+  setVal(w, d.getElementById('fd-k'), 0.5); setVal(w, d.getElementById('fd-t'), 10);
+  has(d, '#fd-left', '0.000977', 'L3 fade 0.5^10'); has(d, '#fd-one', '7', 'L3 fade 0.5 below 1% after 7');
+  setVal(w, d.getElementById('fd-k'), 1); has(d, '#fd-left', '1.00', 'L3 fade factor exactly 1'); ok(fd() === 'ok', 'L3 factor 1 survives');
+  pick(w, d, '#fd-mode', 'lstm'); setVal(w, d.getElementById('fd-t'), 50);
+  has(d, '#fd-left', '0.605', 'L3 fade LSTM 0.99^50'); has(d, '#fd-one', '459', 'L3 fade LSTM below 1%'); ok(fd() === 'ok' && d.getElementById('fd-verdict').classList.contains('ok'), 'L3 LSTM survives, green');
+  setVal(w, d.getElementById('fd-f'), 0.9); setVal(w, d.getElementById('fd-t'), 60);
+  has(d, '#fd-left', '0.00180', 'L3 fade LSTM 0.9^60'); ok(fd() === 'vanish', 'L3 LSTM can forget too');
+  pick(w, d, '#fd-mode', 'attn');
+  has(d, '#fd-path', '1 step', 'L3 attention path'); has(d, '#fd-left', '1 (direct)', 'L3 attention left'); ok(fd() === 'direct', 'L3 attention state');
+  ok(d.querySelectorAll('#fd-strip span').length === 61, 'L3 strip shows 61 words');
+  pick(w, d, '#fd-mode', 'rnn'); setVal(w, d.getElementById('fd-k'), 0.9); setVal(w, d.getElementById('fd-t'), 50); has(d, '#fd-left', '0.00515', 'L3 back to RNN');
+  /* gate lab */
+  const ins = () => d.getElementById('gl-insight').dataset.state;
+  has(d, '#gl-out1', '1.900', 'L3 gate default c'); has(d, '#gl-out2', '0.765', 'L3 gate default h'); has(d, '#gl-out3', '0.00515', 'L3 gate f^50');
+  ok(ins() === 'mix', 'L3 gate default mix');
+  setVal(w, d.getElementById('gl-f'), 0); setVal(w, d.getElementById('gl-i'), 1);
+  has(d, '#gl-out1', '0.500', 'L3 gate erase keeps only candidate'); ok(ins() === 'erase', 'L3 gate erase state');
+  setVal(w, d.getElementById('gl-f'), 1); setVal(w, d.getElementById('gl-i'), 0);
+  has(d, '#gl-out1', '2.000', 'L3 gate copy'); has(d, '#gl-out3', '1.00', 'L3 gate copy f^50'); ok(ins() === 'copy', 'L3 gate copy state');
+  setVal(w, d.getElementById('gl-f'), 0.99); has(d, '#gl-out3', '0.605', 'L3 gate f 0.99');
+  pick(w, d, '#gl-type', 'gru');
+  ok(d.getElementById('gl-lstm').classList.contains('hide') && !d.getElementById('gl-gru').classList.contains('hide'), 'L3 gate lab switches rows');
+  has(d, '#gl-out1', '0.670', 'L3 GRU h'); has(d, '#gl-out2', '0.720', 'L3 GRU kept'); has(d, '#gl-out3', '0.00515', 'L3 GRU z^50'); ok(ins() === 'mix', 'L3 GRU mix');
+  setVal(w, d.getElementById('gl-z'), 0); has(d, '#gl-out1', '-0.500', 'L3 GRU replace'); ok(ins() === 'erase', 'L3 GRU replace state');
+  setVal(w, d.getElementById('gl-z'), 1); has(d, '#gl-out1', '0.800', 'L3 GRU copy'); ok(ins() === 'copy', 'L3 GRU copy state');
+  ok(d.querySelectorAll('#gl-svg rect').length === 4, 'L3 GRU draws 4 bars');
+  pick(w, d, '#gl-type', 'lstm'); ok(d.querySelectorAll('#gl-svg rect').length === 5, 'L3 LSTM draws 5 bars');
+  /* JS helpers agree with the verify script */
+  const L = w.L3;
+  ok(L.belowOnePct(0.9) === 44 && L.belowOnePct(0.99) === 459 && L.belowOnePct(0.5) === 7 && L.belowOnePct(1.1) === Infinity, 'L3 belowOnePct');
+  ok(L.rnnRun([1, 0, 0, 0], 1, 0.5).map(x => x.toFixed(3)).join() === '0.762,0.363,0.180,0.090', 'L3 rnnRun');
+  ok(L.softmax([2, 1, 0]).map(x => x.toFixed(3)).join() === '0.665,0.245,0.090', 'L3 softmax');
+}
+
+function testL4() {
+  const P = load('nlp/unit-1/lecture-04.html'), { w, d } = P;
+  generic(P, 4);
+  ok(d.querySelectorAll('a[href*="1.7-inspecting-outputs"]').length >= 1, 'L4 links Colab 1.7');
+  ok(d.querySelectorAll('a[href*="1.5-question-answering"]').length >= 1, 'L4 links Colab 1.5');
+  /* query, key, value scene */
+  ok(/= 4\b/.test(stepCount(P, 'qk-scrolly', 2)), 'L4 dot product step: ' + stepCount(P, 'qk-scrolly', 2));
+  ok(/\?/.test(stepCount(P, 'qk-scrolly', 3)) && !/0\.388/.test(d.getElementById('qk').textContent), 'L4 score guess step hides the answer');
+  ok(/4/.test(stepCount(P, 'qk-scrolly', 4)) && /2/.test(stepCount(P, 'qk-scrolly', 4)), 'L4 all scores step');
+  ok(/0\.388/.test(stepCount(P, 'qk-scrolly', 6)) && /0\.143/.test(stepCount(P, 'qk-scrolly', 6)), 'L4 softmax step');
+  ok(/\?/.test(stepCount(P, 'qk-scrolly', 7)), 'L4 output guess step');
+  ok(/\[0\.388, 0\.143, 0\.470\]/.test(stepCount(P, 'qk-scrolly', 8)), 'L4 weighted sum step');
+  ok(/softmax\(QKᵀ \/ √dₖ\) V/.test(stepCount(P, 'qk-scrolly', 9)), 'L4 matrix form step');
+  /* matrices and scaling scene */
+  ok(/0\.707/.test(stepCount(P, 'sc-scrolly', 2)), 'L4 scaled scores step');
+  ok(/\?/.test(stepCount(P, 'sc-scrolly', 3)), 'L4 softmax guess step');
+  ok(/0\.67, 0\.33/.test(stepCount(P, 'sc-scrolly', 4)), 'L4 weights step');
+  const o = stepCount(P, 'sc-scrolly', 5);
+  ok(/1\.66, 2\.66/.test(o) && /2\.34, 3\.34/.test(o), 'L4 output step: ' + o);
+  ok(/22\.6/.test(stepCount(P, 'sc-scrolly', 6)), 'L4 variance step');
+  ok(/\?/.test(stepCount(P, 'sc-scrolly', 7)), 'L4 sharpness guess step');
+  ok(/0\.00034/.test(stepCount(P, 'sc-scrolly', 8)) && /0\.223/.test(stepCount(P, 'sc-scrolly', 8)), 'L4 gradient step');
+  ok(/0\.00034/.test(d.getElementById('sc').textContent), 'L4 gradient step draws the slope');
+  ok(/Mask/.test(stepCount(P, 'sc-scrolly', 9)), 'L4 recipe step');
+  /* attention calculator */
+  const st = () => d.getElementById('ac-verdict').dataset.state;
+  has(d, '#ac-top', 'blouse', 'L4 calc top'); has(d, '#ac-w', '0.388', 'L4 calc weight'); has(d, '#ac-sum', '1.000', 'L4 calc sum');
+  has(d, '#ac-out', '[0.388, 0.143, 0.470]', 'L4 calc output'); ok(st() === 'soft' && d.getElementById('ac-verdict').classList.contains('ok'), 'L4 calc soft, green');
+  ok(d.querySelectorAll('#ac-svg rect').length === 9, 'L4 calc draws 9 bars');
+  pick(w, d, '#ac-scale', 'off'); has(d, '#ac-w', '0.736', 'L4 calc unscaled dk 4');
+  setVal(w, d.getElementById('ac-dk'), 4); has(d, '#ac-dkv', '16', 'L4 calc dk label'); has(d, '#ac-w', '0.974', 'L4 calc unscaled dk 16'); ok(st() === 'sharp', 'L4 calc dk 16 unscaled is sharp');
+  setVal(w, d.getElementById('ac-dk'), 6); has(d, '#ac-w', '1.000', 'L4 calc unscaled dk 64');
+  ok(st() === 'sharp' && d.getElementById('ac-verdict').classList.contains('bad'), 'L4 calc too sharp, red'); has(d, '#ac-sum', '1.000', 'L4 calc sum still 1');
+  setVal(w, d.getElementById('ac-dk'), 9); has(d, '#ac-dkv', '512', 'L4 calc dk 512');
+  pick(w, d, '#ac-scale', 'on'); has(d, '#ac-w', '0.388', 'L4 calc scaled dk 512 unchanged'); ok(st() === 'soft', 'L4 calc scaled soft');
+  pick(w, d, '#ac-q', 'was'); has(d, '#ac-top', 'blouse', 'L4 calc was looks at blouse'); has(d, '#ac-w', '0.305', 'L4 calc was weight');
+  pick(w, d, '#ac-q', 'saree'); has(d, '#ac-top', 'the', 'L4 calc saree looks at the'); has(d, '#ac-w', '0.165', 'L4 calc saree weight');
+  /* matrix lab */
+  const ms = () => d.getElementById('mx-insight').dataset.state;
+  has(d, '#mx-o1', '[1.66, 2.66]', 'L4 matrix row 1'); has(d, '#mx-o2', '[2.34, 3.34]', 'L4 matrix row 2'); ok(ms() === 'mixed', 'L4 matrix mixed');
+  has(d, '#mx-tab', '[0.670, 0.330]', 'L4 matrix weights');
+  pick(w, d, '#mx-scale', 'off'); has(d, '#mx-o1', '[1.54, 2.54]', 'L4 matrix unscaled'); pick(w, d, '#mx-scale', 'on');
+  pick(w, d, '#mx-preset', 'equal'); has(d, '#mx-o1', '[2.00, 3.00]', 'L4 matrix equal keys row 1'); has(d, '#mx-o2', '[2.00, 3.00]', 'L4 matrix equal keys row 2'); ok(ms() === 'equal', 'L4 matrix equal state');
+  pick(w, d, '#mx-preset', 'cross'); has(d, '#mx-o1', '[2.34, 3.34]', 'L4 matrix look across'); has(d, '#mx-o2', '[1.66, 2.66]', 'L4 matrix look across row 2');
+  pick(w, d, '#mx-preset', 'plan');
+  ['mx-q00', 'mx-q11', 'mx-k00', 'mx-k11'].forEach(id => setVal(w, d.getElementById(id), 5));
+  ok(ms() === 'collapsed' && d.querySelectorAll('#mx-tab td.zero').length === 2, 'L4 matrix big numbers collapse, red cells');
+  setVal(w, d.getElementById('mx-v00'), 2); setVal(w, d.getElementById('mx-q00'), 1); setVal(w, d.getElementById('mx-q11'), 1); setVal(w, d.getElementById('mx-k00'), 1); setVal(w, d.getElementById('mx-k11'), 1);
+  setVal(w, d.getElementById('mx-v01'), 0); setVal(w, d.getElementById('mx-v10'), 0); setVal(w, d.getElementById('mx-v11'), 2);
+  has(d, '#mx-o1', '[1.34, 0.66]', 'L4 matrix Example 5');
+  /* JS helpers agree with the verify script */
+  const L = w.L4;
+  const r = L.attention([[1, 1]], [[1, 1], [1, -1]], [[4, 0], [0, 4]], true);
+  ok(r.A[0][0].toFixed(3) === '0.804' && r.O[0].map(x => x.toFixed(2)).join() === '3.22,0.78', 'L4 attention helper on the exam numerical');
+  ok(L.softmax([16, 8, 0])[0].toFixed(5) === '0.99966', 'L4 softmax saturation');
+}
+
 function notes(n) {
   const heads = ['## In one minute', '## Key ideas', '## Definitions', '## Formulas', '## Worked examples', '## Diagrams to draw', '## Exam points', '## Read more'];
   const f = ROOT + 'notes/src/nlp/L0' + n + '.md';

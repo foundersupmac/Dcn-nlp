@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.13 · Network traffic monitoring with Wireshark · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.13: monitor the traffic of a LAN with Wireshark on Windows and Linux. Choose an interface, use capture filters and display filters by protocol and address, and read the statistics: capture file properties, protocol hierarchy, conversations, endpoints and the I/O graph.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=2" defer></script>
+<style>
+/* Practical guide pieces (own to this practical; theme variables only) */
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.anno pre.code{white-space:pre}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.ostabs{margin:12px 0 4px}
+[data-os][hidden]{display:none!important}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:10px 0 10px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+li.ticked{opacity:.72}
+li.ticked::before{background:var(--ok)!important}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:12px 14px;font-family:var(--mono);font-size:.8rem;line-height:1.5;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word;min-height:4em;margin:8px 0}
+.rec td:nth-child(2){min-width:180px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.n-bad .n-body{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+.svgtag{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+.svgt{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+.svgb{font-family:var(--display);font-size:12px;font-weight:700;fill:var(--ink)}
+.cellr{fill:var(--panel-2);stroke:var(--rule-hard);stroke-width:1}
+.cellr.hl{fill:var(--signal-soft);stroke:var(--signal);stroke-width:1.8}
+.pmap .unode .dot{font-size:.74rem}
+.addr td,.addr th{font-family:var(--mono);font-size:.8rem}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+/* 4.13 extras: timeline, filter bar, packet list, statistics */
+svg line.tick{stroke:var(--c);stroke-width:3;stroke-linecap:round}
+svg line.tick.off{stroke:var(--wbase);opacity:.3}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .fbar{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.4}
+svg .fbar.ok{fill:var(--ok-soft);stroke:var(--ok)}
+svg .fbar.bad{fill:var(--bad-soft);stroke:var(--bad)}
+.fbarh{display:flex;gap:8px;align-items:center;border:2px solid var(--rule-hard);border-radius:11px;padding:4px 6px 4px 10px;background:var(--panel);margin:8px 0 4px}
+.fbarh.ok{border-color:var(--ok);background:var(--ok-soft)}
+.fbarh.bad{border-color:var(--bad);background:var(--bad-soft)}
+.fbarh input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font-family:var(--mono);font-size:.88rem;min-height:38px;outline:none}
+.fbarh .btn{min-height:36px;padding:4px 14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chips button{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 10px;font-family:var(--mono);font-size:.74rem;cursor:pointer;min-height:32px}
+.chips button:hover{border-color:var(--signal);color:var(--signal)}
+.simrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0}
+.simrow label{display:flex;flex-direction:column;gap:4px;font-size:.82rem;color:var(--muted);font-weight:600}
+.simrow select{min-height:44px;border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:11px;padding:6px 10px;font-family:var(--mono);font-size:.82rem;max-width:100%}
+.builder{border:1px dashed var(--rule-hard);border-radius:var(--radius-s);padding:10px 12px;margin:10px 0}
+.builder .seg button{min-height:34px;padding:5px 10px;font-size:.78rem}
+.builder p{margin:4px 0}
+.plwrap{max-height:280px;overflow:auto;border:1px solid var(--rule);border-radius:var(--radius-s);margin-top:6px}
+.pl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.72rem}
+.pl th{position:sticky;top:0;background:var(--panel-2);text-align:left;padding:5px 6px;border-bottom:1px solid var(--rule-hard);white-space:nowrap}
+.pl td{padding:4px 6px;border-bottom:1px solid var(--rule);cursor:pointer;white-space:nowrap}
+.pl tr td:first-child{border-left:5px solid var(--wbase)}
+.pl tr.c-arp td:first-child{border-left-color:var(--w2)}
+.pl tr.c-udp td:first-child{border-left-color:var(--w4)}
+.pl tr.c-icmp td:first-child{border-left-color:var(--w5)}
+.pl tr.c-tcp td:first-child{border-left-color:var(--w1)}
+.pl tr.c-app td:first-child{border-left-color:var(--w3)}
+.pl tr.on td{background:var(--signal-soft)}
+.wsstatus{font-family:var(--mono);font-size:.78rem;color:var(--muted);margin:6px 0}
+.pdubox{margin-top:10px;padding:10px 12px;border-radius:var(--radius-s);background:var(--panel-2);border:1px solid var(--rule);font-size:.88rem;min-height:3em}
+table.st td,table.st th{font-family:var(--mono);font-size:.76rem}
+table.st tr.topt td{background:var(--signal-soft)}
+.hb{display:block;height:6px;width:var(--w);background:var(--c);border-radius:3px;margin-bottom:2px;max-width:100%}
+svg.iog{width:100%;height:auto;display:block;margin-top:6px}
+.mono{font-family:var(--mono)}
+.cols2{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+.small{font-size:.8rem;color:var(--muted);margin:0}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.13 · Traffic monitoring</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 4 · Practical 4.13</div>
+  <h1>Who is using the shop's network, and for what?</h1>
+  <p class="lede">Network traffic monitoring with Wireshark. Capture the traffic of one PC on the shop LAN, keep only what you need with a capture filter, find conversations with display filters by protocol and by address, and measure the traffic with Wireshark's statistics: packets, bytes, rates, the protocol mix, the top talkers and traffic over time.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Capture live traffic with Wireshark, filter it by protocol and address, and read its statistics</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-03.html">Lecture 3: OSI and TCP/IP</a> (layers in each frame), <a href="../../../unit-2/lecture-09.html">Lecture 9: Random access</a> (throughput), <a href="../../../unit-2/lecture-14.html">Lecture 14: The transport layer</a> (ports, handshake)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Your .pcapng file, five filter results, and the statistics table, protocol hierarchy and top conversation of your own capture (Stage 11)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-proc">Lab procedure</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<!-- 1. AIM AND STORY -->
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook with the slow payment counter; set the aim, software, the capture used on this page, ethics and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>The counter is slow, and nobody knows why</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>4.13</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>The shop LAN works: every PC pings every other PC, and the godown reaches the billing server through the router. But on a busy evening the payment page on Counter1 feels slow, and one stock lookup fails with "server not found".</p>
+    <p>Meera's nephew asks: "Which machine is Counter1 talking to most? Is it the payment site, the billing server, or something else? And why did that one lookup fail?"</p>
+    <p class="ask">By the end of this practical you will capture Counter1's traffic, filter it by protocol and by address, and answer both questions with numbers from Wireshark's statistics.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Hardware:</b> a lab PC with a wired Ethernet NIC on the lab LAN (from Practical <a href="../p05-lan/index.html">4.5</a>). A second PC or the lab server to talk to.</li>
+      <li><b>Software:</b> Wireshark on Windows 10/11 (with the Npcap capture driver it installs) or on Ubuntu (package <code>wireshark</code>, which also gives <code>dumpcap</code>, <code>tshark</code> and <code>capinfos</code>).</li>
+      <li><b>Already done:</b> Practical <a href="../../unit-3/p16-wireshark/index.html">3.16</a> showed how to read one packet layer by layer. Today is about <b>many</b> packets: filtering and measuring.</li>
+      <li><b>To submit:</b> the capture file, the filter results and the statistics listed in Stage 11.</li>
+    </ul>
+  </div>
+  <div class="tablewrap"><table class="t addr">
+    <caption>The teaching capture used on this page (43 frames, taken on Counter1)</caption>
+    <thead><tr><th>Address</th><th>Device</th><th>MAC used on this page</th></tr></thead>
+    <tbody>
+      <tr><td>192.168.10.11</td><td>Counter1 PC (where Wireshark runs)</td><td>00:d0:ba:11:00:11</td></tr>
+      <tr><td>192.168.10.12</td><td>Counter2 PC</td><td>00:d0:ba:11:00:12</td></tr>
+      <tr><td>192.168.10.20</td><td>Billing server (web page on port 80)</td><td>00:d0:ba:11:00:20</td></tr>
+      <tr><td>192.168.10.1</td><td>Shop-R1, the gateway, also the DNS forwarder</td><td>00:01:64:10:00:01</td></tr>
+      <tr><td>203.0.113.50</td><td>The payment site on the Internet (HTTPS, port 443)</td><td>reached through the gateway</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small">All addresses are private (192.168.x.x) or reserved for documentation (203.0.113.x, 198.51.100.x), so the sample cannot point at a real site. Your own capture will show your lab's addresses.</p>
+  <div class="trap"><span class="who">Ethics and safety</span><ol>
+    <li>Capture only on the lab network, on your own PC, with your teacher's permission. Capturing other people's traffic without permission breaks college rules and can be an offence.</li>
+    <li>A capture can hold passwords sent without encryption, and names of sites people visited. Do not share capture files outside the class, and delete them when the practical is marked.</li>
+    <li>Do not leave a capture running for hours: the file grows quickly and can fill the disk.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "Ping says the network works. Does that mean it is working well?" (No: ping proves reachability, not what the traffic is or how much there is.)</li>
+    <li>Read the ethics box aloud. Monitoring is a tool of administrators; students should see it used responsibly from the first day.</li>
+    <li>Check before class that Wireshark opens on every lab PC and lists the Ethernet interface. On Linux, the student account must be in the wireshark group (Stage 7).</li>
+  </ul></aside>
+</section>
+
+<!-- 2. WHERE WE ARE -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 4.13 at the end of the Unit 4 chain and link it to 3.16 and the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each practical builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-story="Identify connectors, cables, NIC, hub and switch" data-topic="Practical 4.1" data-href="../p01-components/index.html"><span class="dot">1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-story="Draw the wiring diagram of a 10-system lab" data-topic="Practical 4.2" data-href="../p02-wiring-diagram/index.html"><span class="dot">2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-story="Find the Ethernet card, its MAC address and link status" data-topic="Practical 4.3" data-href="../p03-nic/index.html"><span class="dot">3</span><span class="nm">NIC</span></button>
+      <button class="unode" data-n="4.4" data-story="Make and test straight and crossover cables" data-topic="Practical 4.4" data-href="../p04-cables/index.html"><span class="dot">4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-story="Join PCs to a switch, set addresses, ping" data-topic="Practical 4.5" data-href="../p05-lan/index.html"><span class="dot">5</span><span class="nm">LAN</span></button>
+      <button class="unode" data-n="4.6" data-story="Static IP or DHCP, file sharing, checking with commands" data-topic="Practical 4.6" data-href="../p06-lan-protocols/index.html"><span class="dot">6</span><span class="nm">Protocols</span></button>
+      <button class="unode" data-n="4.7" data-story="Layer-by-layer fault finding" data-topic="Practical 4.7" data-href="../p07-troubleshooting/index.html"><span class="dot">7</span><span class="nm">Faults</span></button>
+      <button class="unode" data-n="4.8" data-story="Find and install a NIC driver on Windows and Linux" data-topic="Practical 4.8" data-href="../p08-drivers/index.html"><span class="dot">8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-story="Shared folder between peers, and a server that clients reach" data-topic="Practical 4.9" data-href="../p09-p2p-client-server/index.html"><span class="dot">9</span><span class="nm">P2P and server</span></button>
+      <button class="unode" data-n="4.10" data-story="Install Squid, point a browser at it, read the access log" data-topic="Practical 4.10" data-href="../p10-proxy/index.html"><span class="dot">10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-story="Configure a switch and a router in Packet Tracer" data-topic="Practical 4.11" data-href="../p11-pt-config/index.html"><span class="dot">11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-story="Two LANs joined by a router; ping and follow the packet" data-topic="Practical 4.12" data-href="../p12-pt-communication/index.html"><span class="dot">12</span><span class="nm">PT two LANs</span></button>
+      <button class="unode here" data-n="4.13" data-story="Capture, filter by protocol and address, read statistics" data-topic="Practical 4.13" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>This is the last practical of Unit 4. In <a href="../p12-pt-communication/index.html">4.12</a> you followed ARP and ICMP in a simulator. Today the same kinds of traffic, plus DNS, TCP, HTTP and TLS, come from a real NIC. In <a href="../../unit-3/p16-wireshark/index.html">3.16</a> you opened one packet and read every header; today you work with the whole capture.</p>
+  <p>Theory: <a href="../../../unit-1/lecture-03.html">Lecture 3</a> gives the layers you see in every frame (Ethernet, IP, TCP or UDP, application). <a href="../../../unit-2/lecture-14.html">Lecture 14</a> explains ports and the three-way handshake you will filter for. <a href="../../../unit-2/lecture-09.html">Lecture 9</a> defined throughput; today you measure it.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask: "In 3.16 we asked what is inside one packet. What new questions do we ask about a thousand packets?" (How many, how big, between whom, which protocols, when.)</li>
+  </ul></aside>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words students need before the first capture.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Capture</b><span>Tap to flip</span></span><span class="b">A copy of every frame the NIC sees, with a time stamp, saved in a file (.pcapng).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Interface</b><span>Tap to flip</span></span><span class="b">The NIC you capture on: Ethernet, Wi-Fi or loopback. Pick the one with traffic.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Capture filter</b><span>Tap to flip</span></span><span class="b">Set <b>before</b> capturing. Frames it rejects are never saved. Syntax: <code>host</code>, <code>port</code>, <code>net</code>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Display filter</b><span>Tap to flip</span></span><span class="b">Set <b>after</b> capturing. Hides frames from view but keeps them. Syntax: <code>ip.addr == ...</code>, <code>dns</code>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Conversation</b><span>Tap to flip</span></span><span class="b">All traffic between one pair of addresses, in both directions.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Endpoint</b><span>Tap to flip</span></span><span class="b">One address that sends or receives traffic, with its packet and byte totals.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Protocol hierarchy</b><span>Tap to flip</span></span><span class="b">A tree of the protocols in the capture, with the share of packets and bytes of each.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Throughput</b><span>Tap to flip</span></span><span class="b">Data actually carried per second. Here: <span class="math">8 × bytes ÷ seconds</span>, in bit/s.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Pair the two filters: a capture filter is a sieve at the door, a display filter is a pair of glasses. What the sieve threw away, the glasses can never bring back.</li>
+    <li>Conversation and endpoint: a phone bill lists calls (conversations) and the bill total per number (endpoint).</li>
+  </ul></aside>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: what a capture can see on a switched LAN, capture and display filters, and the statistics with their formulas; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>What you can capture, how to filter, how to measure</h2>
+
+  <div class="defn" id="d-cap" data-term="Packet capture" data-short="Recording a copy of every frame a NIC receives or sends, with a time stamp, for later analysis.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Packet capture and what a PC can see</span><span class="defn-src">Wireshark User's Guide, ch Capturing Live Network Data · Forouzan 5e, ch 13 Wired LANs: Ethernet (switched Ethernet)</span></div>
+    <p class="defn-body">Wireshark asks the capture driver (<b>Npcap</b> on Windows, <b>libpcap</b> on Linux) for a copy of every frame that passes the chosen <b>interface</b>, in both directions, each with a time stamp. It then decodes the layers you met in Lecture 3. In <b>promiscuous mode</b> the NIC also keeps frames addressed to other MACs. But on a <b>switched</b> LAN the switch sends a PC only its own unicast frames, plus broadcasts, multicasts and frames for unknown MACs. So on Counter1 you see Counter1's traffic and the ARP broadcasts of others, not Counter2's web traffic. To watch other PCs an administrator uses a <b>mirror port</b> (SPAN) on a managed switch.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Counter1 captures. Counter2 asks ARP "Who has 192.168.10.1?". Does the request appear in Counter1's capture? Why?</p><button class="reveal">Show answer</button><div class="ans"><b>Yes.</b> An ARP request is a broadcast, and the switch floods broadcasts out of every port. Frame 1 of this page's capture is exactly that.</div></div>
+      <div class="check"><p class="q">2. Counter2 opens the billing page. Does Counter1 see that HTTP traffic?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> The switch has learned which port each MAC is on, so it sends those unicast frames only to Counter2 and the server. You would need a mirror port to see them.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-filt" data-term="Capture and display filters" data-short="A capture filter decides what is saved; a display filter decides what is shown from what was saved.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Capture filter and display filter</span><span class="defn-src">Wireshark User's Guide, ch Capturing Live Network Data (capture filters) and ch Working With Captured Packets (display filters) · pcap-filter manual page</span></div>
+    <p class="defn-body">A <b>capture filter</b> is written in the <b>BPF</b> (pcap-filter) language and applied by the driver <b>while</b> capturing: <code>host 192.168.10.20</code>, <code>port 53</code>, <code>tcp port 443</code>, <code>net 192.168.10.0/24</code>, <code>not arp</code>. Frames it rejects are never stored. A <b>display filter</b> uses Wireshark's own field names and is applied <b>after</b> capture: a protocol name such as <code>dns</code>, or a comparison such as <code>ip.addr == 192.168.10.20</code>, <code>ip.src == 192.168.10.11</code>, <code>tcp.port == 443</code>, joined with <code>&amp;&amp;</code> (and), <code>||</code> (or) and <code>!</code> (not). The bar turns <b>green</b> for a valid filter and <b>red</b> for one Wireshark cannot read. The two languages differ: <code>host 192.168.10.20</code> is not a display filter, and <code>ip.addr == 192.168.10.20</code> is not a capture filter.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. You captured with the capture filter <code>port 53</code>. Later you want to see the ping replies. What can you do?</p><button class="reveal">Show answer</button><div class="ans">Nothing with this file: the capture filter kept only DNS, so the ICMP frames were never saved. Capture again with no capture filter (or with <code>icmp</code>).</div></div>
+      <div class="check"><p class="q">2. Write a display filter for "TCP traffic to or from port 443".</p><button class="reveal">Show answer</button><div class="ans"><code>tcp.port == 443</code>. It matches when either the source or the destination port is 443.</div></div>
+      <div class="check"><p class="q">3. Why does <code>ip.addr == 192.168.10.20</code> not show the ARP frames for 192.168.10.20?</p><button class="reveal">Show answer</button><div class="ans">ARP frames have <b>no IP header</b>, so they have no <code>ip.addr</code> field. Use <code>arp.dst.proto_ipv4 == 192.168.10.20</code>, or <code>arp</code>, to see them.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-stats" data-term="Traffic statistics" data-short="Counts and rates computed over the frames of a capture: packets, bytes, packets per second, bits per second, shares per protocol and per conversation.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Traffic statistics and their formulas</span><span class="defn-src">Wireshark User's Guide, ch Statistics · Lecture 9 (throughput)</span></div>
+    <p class="defn-body">For <span class="math">N</span> frames with <span class="math">B</span> bytes in total, captured over a time span <span class="math">T</span> seconds (first frame to last frame): average packet rate <span class="math">N ÷ T</span> packets/s, average packet size <span class="math">B ÷ N</span> bytes, average bit rate <span class="math">8 × B ÷ T</span> bit/s. Wireshark's <b>Statistics</b> menu gives these in <b>Capture File Properties</b>, the protocol mix in <b>Protocol Hierarchy</b>, the traffic of each address pair in <b>Conversations</b>, the totals of each address in <b>Endpoints</b>, and packets per interval in the <b>I/O Graph</b>. The byte counts are <b>frame</b> bytes: they include the Ethernet, IP and TCP or UDP headers, not only the data.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A capture has 43 frames and 9246 bytes over 9.813 s. What is the average bit rate?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">8 × 9246 ÷ 9.813 ≈ 7537.8 bit/s ≈ 7.54 kbit/s</span>.</div></div>
+      <div class="check"><p class="q">2. In Protocol Hierarchy, TCP shows 53.5% of packets but TLS only 16.3%. Where are the other TCP packets?</p><button class="reveal">Show answer</button><div class="ans">They are TCP frames that carry no application data: the SYN, SYN-ACK and ACK of the handshakes, plain ACKs and the FIN frames. Wireshark counts them as TCP "end packets".</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Capturing on the wrong interface (Wi-Fi or loopback) and seeing almost nothing. Pick the interface whose small graph moves.</li>
+    <li>Typing a capture filter into the display filter bar (<code>host 192.168.10.20</code>): the bar turns red.</li>
+    <li>Writing <code>!(ip.addr == 192.168.10.20)</code> when you mean "hide this host" is the safe form. The short form <code>ip.addr != 192.168.10.20</code> changed meaning in Wireshark 3.6 (it now means "neither address is 192.168.10.20"), so it behaves differently on old lab PCs.</li>
+    <li>Thinking the capture shows every PC on the LAN. On a switch you see your own traffic and broadcasts.</li>
+    <li>Quoting bit rate from bytes without multiplying by 8.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Board sketch: a switch with four PCs. Shade what Counter1's capture can see: its own cable's unicast frames, and every broadcast.</li>
+    <li>Write the three formulas on the board and keep them there; the Solve-it stage uses them.</li>
+    <li>Where students go wrong: they mix the two filter languages. Put both columns on the board: <code>host x</code> | <code>ip.addr == x</code>; <code>port 53</code> | <code>udp.port == 53</code> or <code>dns</code>.</li>
+  </ul></aside>
+</section>
+
+<!-- 5. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: one monitoring session on Counter1, from choosing the interface to finding the failed DNS lookup in the statistics.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One monitoring session, step by step</h2>
+  <p class="dim">Scroll slowly. The picture is Wireshark on Counter1. Each tick on the timeline is one frame, its height is the frame's size, and its colour is its protocol family. The key under the picture says what each colour means at that step. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="mon-scrolly">
+    <figure class="sfig" aria-label="A Wireshark session drawn as a filter bar, a timeline of frames and a status line">
+      <svg id="mon-svg" viewBox="0 0 360 230" role="img" aria-label="The current Wireshark view: filter bar, frames on a timeline, status bar, or a statistics window"></svg>
+      <div class="wkey" id="mon-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="mon-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Pick the interface</span>
+        <p>Wireshark opens with a list of interfaces, each with a small live graph. Counter1 is wired, so <b>Ethernet</b> moves; Wi-Fi and the loopback adapter are almost flat.</p>
+        <p>Double-click Ethernet to start capturing on it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Capture filter: none</span>
+        <p>Before starting you may type a <b>capture filter</b>. The rows show how many of the session's 43 frames each one would have saved. <code>port 53</code> would keep only the 6 DNS frames, and the rest would be lost for ever.</p>
+        <p>For monitoring, start with <b>no</b> capture filter.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The capture</span>
+        <p>Ten seconds of Counter1's life: a DNS lookup and an HTTPS visit to the payment site, a ping to the billing server, a stock page over HTTP, two more lookups, a ping to the gateway, and ARP broadcasts from Counter2.</p>
+        <p>The status bar says <b>Packets: 43 · Displayed: 43</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Filter by protocol</span>
+        <p>Type <code>dns</code> in the display filter bar and press Enter. The bar turns <b>green</b>: the filter is valid. Only the 6 DNS frames stay lit: 3 queries and 3 responses.</p>
+        <p>The other 37 frames are still in the file, only hidden.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-addr"><span class="k">Guess first</span>
+        <p>Now filter by address: <code>ip.addr == 192.168.10.20</code>, the billing server. How many of the 43 frames will be displayed?</p>
+        <div class="gopts"><button>21</button><button data-right="1">18</button><button>8</button><button>43</button></div>
+        <div class="gfb">8 ping frames plus 10 TCP and HTTP frames. The 3 ARP frames that mention 192.168.10.20 have no IP header, so <code>ip.addr</code> does not match them. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Filter by address</span>
+        <p><b>18 frames</b>: the 4 pings (8 ICMP frames) and the whole HTTP visit (10 TCP frames, 2 of them HTTP). Brown and blue ticks between 1 s and 7 s.</p>
+        <p><code>ip.addr</code> matches the source <b>or</b> the destination. Use <code>ip.src</code> or <code>ip.dst</code> for one direction only.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A red bar</span>
+        <p>A typing slip: <code>ip.address == 192.168.10.20</code>. There is no field called ip.address, so the bar turns <b>red</b> and nothing is applied. Wireshark says why under the bar.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Capture File Properties</span>
+        <p><b>Statistics, Capture File Properties</b> gives the totals: 43 packets, 9246 bytes, 9.813 s from the first frame to the last.</p>
+        <p>Average rate: <span class="math">8 × 9246 ÷ 9.813 ≈ 7538 bit/s</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Protocol Hierarchy</span>
+        <p><b>Statistics, Protocol Hierarchy</b> shows the mix. Every frame is Ethernet. 39 frames are IPv4 and 4 are ARP. Under IPv4: TCP 23, ICMP 10, UDP 6 (all DNS). Under TCP: TLS 7 and HTTP 2.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Conversations</span>
+        <p><b>Statistics, Conversations, IPv4</b>: three pairs. The top talker is the payment site: 13 packets but <b>5672 bytes</b>, more than the other two pairs together.</p>
+        <p>That answers the first question: most bytes go to the payment site, over HTTPS.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">I/O Graph</span>
+        <p><b>Statistics, I/O Graphs</b> counts packets in each 1-second interval. The busiest second is the first one, with 14 packets: an ARP broadcast, the first DNS lookup and the start of the HTTPS visit to the payment site.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The failed lookup</span>
+        <p>Now the second question. <code>dns.flags.rcode != 0</code> shows DNS responses that report an error. One frame: <b>No such name</b> for stock.shop.invalid.</p>
+        <p>The name was typed wrong in the stock program's settings. The network was fine.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>After the scene, open a real capture on the projector and repeat steps 4, 6 and 8 to 10 with the class.</li>
+    <li>At the guess, most students say 21 (counting the ARP frames). Ask: "Which layer is the IP address in, and does an ARP frame have that layer?"</li>
+    <li>Step 12 is the pay-off: monitoring found a configuration fault (a wrong name) without touching any cable.</li>
+  </ul></aside>
+</section>
+
+<!-- 6. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="The page's own Wireshark: a capture filter, a display filter with a builder by protocol and address, the packet list and five statistics views.">
+  <div class="part-head"><span class="part-num">Stage 6 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Filter the capture, then measure it</h2>
+  <div class="plain guess" id="g-bpf"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The capture filter <code>host 192.168.10.20</code> is used instead of no filter. The display filter <code>ip.addr == 192.168.10.20</code> showed 18 frames. How many frames does the capture filter keep?</p>
+    <div class="gopts"><button>18</button><button data-right="1">21</button><button>43</button><button>10</button></div>
+    <div class="gfb">The capture filter word <code>host</code> also matches ARP frames that carry that address, so it keeps the 3 ARP frames too: 18 + 3 = 21. Choose it in the Capture filter list below to check.</div>
+  </div>
+  <div class="lab" id="lab-ws">
+    <div class="lab-title"><span class="pill">Explore</span> A small Wireshark</div>
+    <p class="lab-sub">The 43-frame capture of this page. Choose a capture filter (what would have been saved), type or build a display filter (what is shown), tap a row to see its layers, and open the statistics. The filter language is a teaching subset of Wireshark's: protocol names, the fields in the chips, <code>== != &gt; &lt; &gt;= &lt;=</code>, <code>&amp;&amp; || !</code> and brackets.</p>
+    <div class="simrow">
+      <label>Capture filter (applied while capturing) <select id="ws-cf"></select></label>
+    </div>
+    <div class="fbarh" id="ws-bar"><input id="ws-df" aria-label="Display filter" placeholder="Apply a display filter ..." spellcheck="false" autocapitalize="off" autocomplete="off"><button class="btn sig" type="button" id="ws-apply">Apply</button></div>
+    <p class="small" id="ws-err" aria-live="polite"></p>
+    <div class="chips" id="ws-chips" aria-label="Example display filters">
+      <button type="button" data-f="dns">dns</button>
+      <button type="button" data-f="arp">arp</button>
+      <button type="button" data-f="icmp">icmp</button>
+      <button type="button" data-f="tcp.port == 443">tcp.port == 443</button>
+      <button type="button" data-f="ip.addr == 192.168.10.20">ip.addr == 192.168.10.20</button>
+      <button type="button" data-f="ip.src == 192.168.10.11 &amp;&amp; dns">ip.src == 192.168.10.11 &amp;&amp; dns</button>
+      <button type="button" data-f="tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0">tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</button>
+      <button type="button" data-f="dns.flags.rcode != 0">dns.flags.rcode != 0</button>
+      <button type="button" data-f="eth.dst == ff:ff:ff:ff:ff:ff">eth.dst == ff:ff:ff:ff:ff:ff</button>
+      <button type="button" data-f="frame.len &gt; 1000">frame.len &gt; 1000</button>
+      <button type="button" data-f="http || dns">http || dns</button>
+      <button type="button" data-f="ip.address == 192.168.10.20">ip.address == 192.168.10.20</button>
+    </div>
+    <div class="builder"><p><b>Or build a filter by protocol and address</b></p>
+      <p class="small">Protocol</p>
+      <div class="seg" id="ws-proto" role="group" aria-label="Protocol"><button data-v="">any</button><button data-v="arp">arp</button><button data-v="dns">dns</button><button data-v="icmp">icmp</button><button data-v="tcp">tcp</button><button data-v="http">http</button><button data-v="tls">tls</button></div>
+      <p class="small">Address field</p>
+      <div class="seg" id="ws-dir" role="group" aria-label="Address field"><button data-v="ip.addr">either (ip.addr)</button><button data-v="ip.src">source (ip.src)</button><button data-v="ip.dst">destination (ip.dst)</button></div>
+      <div class="simrow"><label>Address <select id="ws-addr">
+        <option value="">any address</option>
+        <option value="192.168.10.1">192.168.10.1 (Shop-R1)</option>
+        <option value="192.168.10.11">192.168.10.11 (Counter1)</option>
+        <option value="192.168.10.20">192.168.10.20 (Billing)</option>
+        <option value="203.0.113.50">203.0.113.50 (payment site)</option>
+        <option value="192.168.10.0/24">192.168.10.0/24 (the shop LAN)</option>
+      </select></label></div>
+      <p class="small">Filter built: <span class="mono" id="ws-built">(empty filter: show everything)</span></p>
+    </div>
+    <p class="wsstatus" id="ws-status" aria-live="polite"></p>
+    <div class="plwrap"><table class="pl"><thead><tr><th>No.</th><th>Time</th><th>Source</th><th>Destination</th><th>Protocol</th><th>Length</th><th>Info</th></tr></thead><tbody id="ws-list"></tbody></table></div>
+    <div class="wkey" id="ws-key" aria-live="polite"></div>
+    <div class="pdubox" id="ws-pick" aria-live="polite">Tap a row to see its layers and addresses.</div>
+    <p class="small" style="margin-top:12px">Statistics (computed on the frames shown, as Wireshark does when "Limit to display filter" is ticked)</p>
+    <div class="seg" id="ws-tabs" role="group" aria-label="Statistics view"><button data-v="props">Properties</button><button data-v="hier">Hierarchy</button><button data-v="conv">Conversations</button><button data-v="ends">Endpoints</button><button data-v="io">I/O graph</button></div>
+    <div id="ws-stat" aria-live="polite"></div>
+  </div>
+  <p class="dim" style="font-size:.88rem">Try these: build arp with an address (why 0 frames?); the SYN-only chip (how many connections started?); the last chip (red bar); capture filter <code>port 53</code> with display filter <code>icmp</code> (why empty?).</p>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Give pairs five questions to answer with the lab only: How many DNS queries? Which conversation has the most bytes? How many TCP connections were opened? Which frame is the largest? Which DNS lookup failed?</li>
+    <li>Building <b>arp</b> with an address gives 0 frames: the builder writes <code>arp &amp;&amp; ip.addr == ...</code>, and ARP has no IP header. Good for the same point as the guess.</li>
+    <li>Capture filter <code>port 53</code> plus display filter <code>icmp</code> shows nothing: the capture filter already threw the pings away. This is the most important difference to remember.</li>
+  </ul></aside>
+</section>
+
+<!-- 7. LAB PROCEDURE -->
+<section class="part tp" id="s-proc" data-label="Lab procedure" data-goal="Step by step on Windows or Linux: install, choose the interface, capture while making traffic, display filters by protocol and address, statistics, save, then a capture filter.">
+  <div class="part-head"><span class="part-num">Stage 7 · 35 min</span><span class="part-tag">Lab procedure</span></div>
+  <h2>Monitor your own PC</h2>
+  <p>Use your own lab addresses wherever this page shows 192.168.10.x: your PC, your neighbour's PC and your gateway (from <code>ipconfig</code> or <code>ip addr</code> and <code>ip route</code>). Tick each step as you finish it. Command blocks have a Copy button.</p>
+  <div class="seg ostabs" data-group="os" role="group" aria-label="Operating system"><button data-v="win">Windows</button><button data-v="lx">Linux (Ubuntu)</button></div>
+
+  <div data-os="win" data-group="os">
+    <ol class="proc" data-count="w-count">
+      <li><b>Install Wireshark.</b> Use the lab copy of the Windows installer from wireshark.org (ask your teacher for it). Run it as administrator and keep the option to install <b>Npcap</b>, the capture driver. Without Npcap, Wireshark can open files but cannot capture.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Note your addresses.</b> In Command Prompt:
+<div class="codebar"><span>C:\&gt;</span><button class="cpy" type="button" data-copy="c-w1">Copy</button></div>
+<pre class="code" id="c-w1"><code>ipconfig</code></pre>
+        Write down your IPv4 address and default gateway. Choose a neighbour's PC or the lab server to talk to.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Choose the interface.</b> Open Wireshark. On the start screen, find the interface whose small graph moves (usually <b>Ethernet</b>). Leave the capture filter box empty and double-click the interface. Frames start to scroll.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Make traffic to look at.</b> While it captures, in Command Prompt (the first line needs an administrator Command Prompt; skip it if you have none):
+<div class="codebar"><span>C:\&gt; (administrator for arp -d)</span><button class="cpy" type="button" data-copy="c-w2">Copy</button></div>
+<pre class="code" id="c-w2"><code>arp -d *
+ipconfig /flushdns
+ping 192.168.10.20
+nslookup example.com
+ping 192.168.10.1</code></pre>
+        Then open one web page in the browser (the lab server's page or the college site). Wait about a minute in total.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Stop and save.</b> Click the red square (Stop). File, Save As, choose the <b>pcapng</b> format, name it <b>lab413-rollno.pcapng</b>.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Filter by protocol.</b> Type each display filter in the bar, press Enter, and write the "Displayed" count from the status bar:
+<div class="codebar"><span>Display filters, one at a time</span><button class="cpy" type="button" data-copy="c-w3">Copy</button></div>
+<pre class="code" id="c-w3"><code>arp
+dns
+icmp
+tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0
+tls || http</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Filter by address.</b> Use your neighbour's address, then your own as the source only:
+<div class="codebar"><span>Display filters, one at a time</span><button class="cpy" type="button" data-copy="c-w4">Copy</button></div>
+<pre class="code" id="c-w4"><code>ip.addr == 192.168.10.20
+ip.src == 192.168.10.11 &amp;&amp; dns
+ip.addr == 192.168.10.11 &amp;&amp; ip.addr == 192.168.10.20</code></pre>
+        You can also right-click any row, Conversation Filter, IPv4, to get the last kind of filter written for you.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Read the statistics.</b> Clear the filter. Open, one after another: <b>Statistics, Capture File Properties</b> (packets, time span, bytes, averages); <b>Statistics, Protocol Hierarchy</b>; <b>Statistics, Conversations</b>, IPv4 tab (sort by Bytes); <b>Statistics, Endpoints</b>, IPv4 tab; <b>Statistics, I/O Graphs</b> (interval 1 s). Copy the numbers into the table of Stage 11.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Try a capture filter.</b> Capture, Options. In "Capture filter for selected interfaces" type <code>host 192.168.10.20</code> (your neighbour), start, ping the neighbour and one other address, stop. Only the neighbour's frames are in this capture. Save it as <b>host-rollno.pcapng</b>.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+    </ol>
+    <p class="msg" id="w-count">0 of 9 steps done</p>
+  </div>
+
+  <div data-os="lx" data-group="os" hidden>
+    <ol class="proc" data-count="l-count">
+      <li><b>Install Wireshark and allow capturing.</b> Answer <b>Yes</b> when asked "Should non-superusers be able to capture packets?". Then add yourself to the wireshark group and log out and in again:
+<div class="codebar"><span>$</span><button class="cpy" type="button" data-copy="c-l1">Copy</button></div>
+<pre class="code" id="c-l1"><code>sudo apt update
+sudo apt install wireshark
+sudo usermod -aG wireshark $USER
+groups</code></pre>
+        After logging in again, <code>groups</code> must list <b>wireshark</b>. Never run the Wireshark window itself with sudo.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Note your addresses and interface name.</b>
+<div class="codebar"><span>$</span><button class="cpy" type="button" data-copy="c-l2">Copy</button></div>
+<pre class="code" id="c-l2"><code>ip -br addr
+ip route
+dumpcap -D</code></pre>
+        The wired interface has a name like <b>enp3s0</b> or <b>eno1</b>. <code>ip route</code> shows the gateway after "default via".
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Start capturing.</b> Either open Wireshark from the menu and double-click the wired interface, or capture for 60 seconds from the terminal (use your interface name):
+<div class="codebar"><span>$</span><button class="cpy" type="button" data-copy="c-l3">Copy</button></div>
+<pre class="code" id="c-l3"><code>dumpcap -i enp3s0 -a duration:60 -w ~/lab413.pcapng</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Make traffic while it runs</b>, in a second terminal:
+<div class="codebar"><span>$</span><button class="cpy" type="button" data-copy="c-l4">Copy</button></div>
+<pre class="code" id="c-l4"><code>ping -c 4 192.168.10.20
+getent hosts example.com
+ping -c 2 192.168.10.1
+wget -q -O /dev/null http://192.168.10.20/</code></pre>
+        Use your neighbour's or the lab server's address. The last line fetches a web page from it, if it runs a web server.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Open the file.</b> <code>wireshark ~/lab413.pcapng &amp;</code>, or in the Wireshark window File, Open. If you captured in the window, stop it and use File, Save As, pcapng.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Filter by protocol and by address.</b> Type the same display filters as on Windows in the window's bar. The same filters work on the command line with <code>-Y</code>:
+<div class="codebar"><span>$</span><button class="cpy" type="button" data-copy="c-l5">Copy</button></div>
+<pre class="code" id="c-l5"><code>tshark -r ~/lab413.pcapng -Y "dns"
+tshark -r ~/lab413.pcapng -Y "ip.addr == 192.168.10.20"
+tshark -r ~/lab413.pcapng -Y "tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0"</code></pre>
+        Count the lines each one prints and write the counts down.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Read the statistics.</b> Use the Statistics menu as on Windows, or the terminal:
+<div class="codebar"><span>$</span><button class="cpy" type="button" data-copy="c-l6">Copy</button></div>
+<pre class="code" id="c-l6"><code>capinfos ~/lab413.pcapng
+tshark -r ~/lab413.pcapng -q -z io,phs
+tshark -r ~/lab413.pcapng -q -z conv,ip
+tshark -r ~/lab413.pcapng -q -z endpoints,ip
+tshark -r ~/lab413.pcapng -q -z io,stat,1</code></pre>
+        <code>capinfos</code> gives the totals and averages; <code>io,phs</code> the protocol hierarchy; <code>conv,ip</code> and <code>endpoints,ip</code> the pairs and addresses; <code>io,stat,1</code> frames and bytes per second.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Try a capture filter</b> for 30 seconds while you ping the neighbour and one other address:
+<div class="codebar"><span>$</span><button class="cpy" type="button" data-copy="c-l7">Copy</button></div>
+<pre class="code" id="c-l7"><code>dumpcap -i enp3s0 -f "host 192.168.10.20" -a duration:30 -w ~/host20.pcapng
+capinfos ~/host20.pcapng</code></pre>
+        <label class="tick"><input type="checkbox"> Done</label></li>
+      <li><b>Copy the files for submission, then clean up.</b> Copy both .pcapng files to the folder your teacher names. Delete them from the lab PC after the practical is marked.
+        <label class="tick"><input type="checkbox"> Done</label></li>
+    </ol>
+    <p class="msg" id="l-count">0 of 9 steps done</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 35 min</span><ul>
+    <li>The commonest problem on Linux: "You do not have permission to capture". The student did not log out and in after usermod, so the new group is not active yet.</li>
+    <li>On Windows, an empty interface list means Npcap is missing or its service is stopped: reinstall Wireshark with Npcap ticked.</li>
+    <li>Ask each bench to compare their protocol hierarchies: PCs with a browser open show far more TLS than PCs that only pinged.</li>
+    <li>If time is short, skip the capture-filter step and set it as homework with the Linux commands.</li>
+  </ul></aside>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the filtered packet list, Capture File Properties, the protocol hierarchy and the conversations line by line.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs from this page's capture. Your numbers will be different: what matters is that you can say what each line means. Tap a marked line.</p>
+
+<div class="anno">
+<div class="codebar"><span>Packet list with the display filter dns (columns No., Time, Source, Destination, Protocol, Length, Info)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="A &lt;b&gt;query&lt;/b&gt; from Counter1 to its DNS server (the gateway) for the A record (IPv4 address) of pay.example.com. 0x1a2b is the query ID; the answer carries the same ID.">2   0.412  192.168.10.11  192.168.10.1   DNS  75  Standard query 0x1a2b A pay.example.com</span><span class="al" tabindex="0" data-note="The &lt;b&gt;response&lt;/b&gt;, 19 ms later, with the address 203.0.113.50. 16 bytes longer than the query: one answer record.">3   0.431  192.168.10.1   192.168.10.11  DNS  91  Standard query response 0x1a2b A pay.example.com A 203.0.113.50</span><span class="al" tabindex="0" data-note="A second lookup and its answer. DNS uses &lt;b&gt;UDP port 53&lt;/b&gt;, so there is no handshake before the query.">35  7.803  192.168.10.11  192.168.10.1   DNS  79  Standard query 0x5c31 A updates.example.org
+36  7.829  192.168.10.1   192.168.10.11  DNS  95  Standard query response 0x5c31 A updates.example.org A 198.51.100.7</span><span class="al" tabindex="0" data-note="&lt;b&gt;The fault.&lt;/b&gt; The server answered, but with &lt;b&gt;No such name&lt;/b&gt; (reply code 3, NXDOMAIN): the name does not exist. The filter dns.flags.rcode != 0 finds exactly this frame.">38  9.112  192.168.10.11  192.168.10.1   DNS  78  Standard query 0x7d02 A stock.shop.invalid
+39  9.140  192.168.10.1   192.168.10.11  DNS  78  Standard query response 0x7d02 No such name A stock.shop.invalid</span><span class="al" tabindex="0" data-note="The status bar: 6 of the 43 frames pass the filter. 6 ÷ 43 = 14.0%.">Packets: 43 · Displayed: 6 (14.0%)</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Statistics, Capture File Properties: the Statistics part (display filter ip.addr == 192.168.10.20)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="&lt;b&gt;Captured&lt;/b&gt; is the whole file; &lt;b&gt;Displayed&lt;/b&gt; is what passes the current display filter. Wireshark shows both side by side.">Measurement               Captured      Displayed</span><span class="al" tabindex="0" data-note="18 of 43 frames involve the billing server: 18 ÷ 43 = 41.9%.">Packets                   43            18 (41.9%)</span><span class="al" tabindex="0" data-note="From the first frame to the last. For the displayed frames: 6.541 − 1.020 = 5.521 s.">Time span, s              9.813         5.521</span><span class="al" tabindex="0" data-note="Packets ÷ time span: 43 ÷ 9.813 ≈ 4.4 and 18 ÷ 5.521 ≈ 3.3.">Average pps               4.4           3.3</span><span class="al" tabindex="0" data-note="Bytes ÷ packets: 9246 ÷ 43 ≈ 215 and 2708 ÷ 18 ≈ 150 bytes per frame.">Average packet size, B    215           150</span><span class="al" tabindex="0" data-note="Frame bytes, headers included. 2708 ÷ 9246 = 29.3% of all bytes.">Bytes                     9246          2708 (29.3%)</span><span class="al" tabindex="0" data-note="&lt;b&gt;Throughput.&lt;/b&gt; Bytes ÷ time span, then × 8 for bits: 8 × 9246 ÷ 9.813 ≈ 7538 bit/s. Your Wireshark version may round or group the digits differently.">Average bytes/s           942           490
+Average bits/s            7538          3924</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>$ tshark -r lab413.pcapng -q -z io,phs (shortened; line order and spacing can differ)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The protocol hierarchy as text. No display filter was given, so all frames are counted.">Protocol Hierarchy Statistics
+Filter:</span><span class="al" tabindex="0" data-note="Every frame is Ethernet: 43 frames, 9246 bytes.">eth                                      frames:43 bytes:9246</span><span class="al" tabindex="0" data-note="ARP sits directly on Ethernet, beside IP, not inside it: 4 frames.">  arp                                    frames:4 bytes:222</span><span class="al" tabindex="0" data-note="IPv4 carries everything else: 39 frames. The indentation shows what is inside what.">  ip                                     frames:39 bytes:9024</span><span class="al" tabindex="0" data-note="All UDP here is DNS.">    udp                                  frames:6 bytes:496
+      dns                                frames:6 bytes:496</span><span class="al" tabindex="0" data-note="23 TCP frames. Only 9 of them carry TLS or HTTP data; the other 14 are handshakes, ACKs and FINs.">    tcp                                  frames:23 bytes:7788
+      tls                                frames:7 bytes:5318
+      http                               frames:2 bytes:1648</span><span class="al" tabindex="0" data-note="The 5 pings: 5 requests and 5 replies.">    icmp                                 frames:10 bytes:740</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+<div class="anno">
+<div class="codebar"><span>Statistics, Conversations, IPv4 tab, sorted by Bytes (some columns left out)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Each pair of addresses is listed once, in both directions together. A to B and B to A count the frames in each direction.">Address A       Address B       Packets  Bytes  A to B  B to A  Duration</span><span class="al" tabindex="0" data-note="&lt;b&gt;Top talker.&lt;/b&gt; The payment site: 61.3% of all bytes (5672 ÷ 9246). The server sent 5 frames but 4034 bytes: downloads are bigger than requests.">192.168.10.11   203.0.113.50    13       5672   8       5       9.257</span><span class="al" tabindex="0" data-note="The billing server: the 4 pings and one HTTP page.">192.168.10.11   192.168.10.20   18       2708   10      8       5.521</span><span class="al" tabindex="0" data-note="The gateway: 3 DNS lookups (6 frames) and 1 ping (2 frames).">192.168.10.1    192.168.10.11   8        644    4       4       9.401</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+
+  <div class="plain"><span class="who">How to know you are done</span>
+    <ul>
+      <li class="hl-ok">The filter bar turns green for every filter you typed, and the Displayed count changes with each one.</li>
+      <li class="hl-ok">Protocol Hierarchy shows Ethernet at 100%, with ARP beside IPv4 and your DNS, ICMP and TCP below IPv4.</li>
+      <li class="hl-ok">Conversations lists your PC in every IPv4 pair, and you can name the top talker by bytes.</li>
+      <li class="hl-ok">Your average bits/s agrees with 8 × bytes ÷ time span from the same window.</li>
+      <li class="hl-bad">A red filter bar, an empty interface list, or a capture with only your own broadcasts: see the traps in Stage 4 and the notes in Stage 7.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask: "Why does the payment site's conversation have fewer packets than the billing server's but more bytes?" (Its frames are large TLS records; the ping frames are 74 bytes each.)</li>
+    <li>Ask: "Where is ARP in the hierarchy, and why not under IPv4?"</li>
+  </ul></aside>
+</section>
+
+<!-- 9. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Rates from Capture File Properties, shares from Conversations, and writing filters: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 9 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>With the filter ip.addr == 192.168.10.20 the window shows 18 frames, 2708 bytes, first frame at 1.020 s and last at 6.541 s. Find the time span, packet rate, average size and bit rate.</h3>
+    <ol>
+      <li>Time span: <span class="math">T = 6.541 − 1.020 = 5.521 s</span>.</li>
+      <li>Packet rate: <span class="math">N ÷ T = 18 ÷ 5.521 ≈ 3.26 packets/s</span>.</li>
+      <li>Average packet size: <span class="math">B ÷ N = 2708 ÷ 18 ≈ 150.4 bytes</span>.</li>
+      <li>Bit rate: <span class="math">8 × B ÷ T = 8 × 2708 ÷ 5.521 = 21664 ÷ 5.521 ≈ 3923.9 bit/s ≈ 3.92 kbit/s</span>. Tiny for a 100 Mbit/s LAN: the billing server is not the problem.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Conversations shows 192.168.10.11 and 203.0.113.50 with 13 packets and 5672 bytes. The whole capture has 9246 bytes. Of the 5672 bytes, the payment site sent 4034.</h3>
+    <ol>
+      <li>The share of a conversation is its bytes divided by all bytes, times 100.</li>
+      <li class="yours"><span class="tag">Your step</span><br>What percentage of all bytes is this conversation? (one decimal place)
+        <div class="ans-in" data-ans="61.3|61.3%" data-why="5672 ÷ 9246 × 100 = 61.3%."><input inputmode="decimal" aria-label="Share of bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-13a">Show a hint</button><div class="hint" id="h-13a">Divide 5672 by 9246, then multiply by 100.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>What percentage of this conversation's bytes came from the payment site? (one decimal place)
+        <div class="ans-in" data-ans="71.1|71.1%" data-why="4034 ÷ 5672 × 100 = 71.1%: most bytes flow towards the shop."><input inputmode="decimal" aria-label="Share from the server"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Write filters and read the capture (check your answers in Stage 6).</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Write a display filter that shows only frames between Counter1 (192.168.10.11) and the billing server (192.168.10.20).
+        <div class="ans-in" data-ans="ip.addr == 192.168.10.11 &amp;&amp; ip.addr == 192.168.10.20|ip.addr == 192.168.10.20 &amp;&amp; ip.addr == 192.168.10.11|ip.addr == 192.168.10.11 and ip.addr == 192.168.10.20|ip.addr == 192.168.10.20 and ip.addr == 192.168.10.11" data-why="Both addresses must appear in the frame, in either field: ip.addr twice, joined with and."><input aria-label="Display filter" spellcheck="false" autocapitalize="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-13b">Show a hint</button><div class="hint" id="h-13b">Use ip.addr == for each address, and join the two parts with &amp;&amp;.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many frames does <code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code> show in this capture?
+        <div class="ans-in" data-ans="2|two" data-why="Frames 4 and 25: the first SYN of each TCP connection (one to port 443, one to port 80). SYN-ACKs have the ACK flag too, so they are left out."><input inputmode="numeric" aria-label="Number of frames"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Write the capture filter that saves only DNS traffic (DNS uses port 53).
+        <div class="ans-in" data-ans="port 53|udp port 53" data-why="Capture filters use the pcap words: port 53 keeps TCP and UDP port 53; udp port 53 keeps only UDP."><input aria-label="Capture filter" spellcheck="false" autocapitalize="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Example 1 is the 3-mark numerical for the record book: time span, rate, size and bit rate from one window.</li>
+    <li>Example 3's last step catches students who write <code>dns</code> or <code>udp.port == 53</code>: those are display filters.</li>
+  </ul></aside>
+</section>
+
+<!-- 10. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is Wireshark, and what does it need to capture on Windows and on Linux?</p><button class="reveal">Model answer</button><div class="ans">Wireshark is a free, open-source network protocol analyser: it captures frames from a network interface and decodes every layer. It needs a capture driver and library: Npcap on Windows, libpcap on Linux (with the dumpcap program and permission to capture, for example membership of the wireshark group).</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>What is the difference between a capture filter and a display filter?</p><button class="reveal">Model answer</button><div class="ans">A capture filter (BPF syntax, such as <code>host 192.168.10.20</code> or <code>port 53</code>) is applied while capturing; rejected frames are never saved. A display filter (Wireshark syntax, such as <code>ip.addr == 192.168.10.20</code> or <code>dns</code>) is applied after capture; it only hides frames, which stay in the file.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>Write display filters for: only DNS; only traffic to or from 192.168.10.20; only frames sent by 192.168.10.11.</p><button class="reveal">Model answer</button><div class="ans"><code>dns</code>; <code>ip.addr == 192.168.10.20</code>; <code>ip.src == 192.168.10.11</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Why does <code>ip.addr == 192.168.10.20</code> not show ARP frames about that address?</p><button class="reveal">Model answer</button><div class="ans">ARP frames are carried directly in Ethernet and have no IP header, so they have no ip.addr field. The ARP fields are arp.src.proto_ipv4 and arp.dst.proto_ipv4.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What does promiscuous mode do, and why do you still not see other PCs' traffic on a switched LAN?</p><button class="reveal">Model answer</button><div class="ans">Promiscuous mode makes the NIC pass up every frame it receives, not only those for its own MAC. But a switch forwards unicast frames only to the port of the destination MAC, so your NIC never receives other PCs' unicast traffic. You see your own traffic and broadcasts. A mirror (SPAN) port is needed to watch others.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What does Statistics, Protocol Hierarchy show? Why is ARP not under IPv4?</p><button class="reveal">Model answer</button><div class="ans">A tree of the protocols in the capture with the percentage and count of packets and bytes for each. ARP is carried directly by Ethernet, beside IPv4, not inside an IP packet, so it appears at the same level as IPv4.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is a conversation and what is an endpoint in Wireshark?</p><button class="reveal">Model answer</button><div class="ans">A conversation is all the traffic between one pair of addresses (in both directions), with packets, bytes and duration. An endpoint is one address with its totals of packets and bytes sent and received. Sorting either by bytes finds the top talkers.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>A capture has 43 frames and 9246 bytes in 9.813 s. Find the average bit rate.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">8 × 9246 ÷ 9.813 ≈ 7538 bit/s ≈ 7.54 kbit/s</span>. Multiply bytes by 8 to get bits, and divide by the time span from the first frame to the last.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Which display filter shows only the first packet of each new TCP connection, and why?</p><button class="reveal">Model answer</button><div class="ans"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code>. The first segment of the three-way handshake has SYN set and ACK clear; the second (SYN-ACK) has both set, so it is left out.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>How did the capture find the failed lookup, and what did it mean?</p><button class="reveal">Model answer</button><div class="ans">The filter <code>dns.flags.rcode != 0</code> shows DNS responses with an error code. One response said "No such name" (reply code 3, NXDOMAIN): the DNS server worked, but the name asked for does not exist, so the fault was a wrongly typed name, not the network.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>Why can you read the HTTP request to the billing server but not the payment page's contents?</p><button class="reveal">Model answer</button><div class="ans">HTTP on port 80 is plain text, so Wireshark decodes the GET line and the reply. The payment site uses HTTPS: TLS encrypts the data, so Wireshark shows only "Application Data" records, plus the handshake (the server name in the Client Hello is still visible).</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>Name three tools that come with Wireshark for the command line, and what each does.</p><button class="reveal">Model answer</button><div class="ans"><code>dumpcap</code> captures to a file; <code>tshark</code> captures or reads a file, applies display filters (<code>-Y</code>) and prints statistics (<code>-z</code>); <code>capinfos</code> prints the totals of a capture file (packets, duration, bytes, averages).</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Ask Q2, Q4 and Q6 at each student's own screen: they must show the evidence in their capture.</li>
+    <li>Q5 separates students who understand switching from those who memorised "promiscuous mode sees everything".</li>
+  </ul></aside>
+</section>
+
+<!-- 11. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To monitor network traffic with Wireshark: capture live traffic, filter it by protocol and by address, and read its statistics.</p>
+    <p><b>Apparatus:</b> PC with a wired NIC on the lab LAN; Wireshark (write the version) with Npcap on Windows or libpcap, dumpcap, tshark and capinfos on Linux.</p>
+    <p><b>Theory (half a page):</b> what a capture is and what a PC can see on a switched LAN; capture filters and display filters, with three examples of each; the statistics and the formulas N ÷ T, B ÷ N and 8 × B ÷ T.</p>
+    <p><b>Procedure:</b> the steps of Stage 7 in your own words, with every filter you typed.</p>
+    <p><b>Observations:</b> fill this table from your own capture.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Interface used, your IP address, gateway</td><td class="blank"></td><td>Wireshark start screen, ipconfig or ip addr</td></tr>
+      <tr><td>Displayed count for arp, dns, icmp</td><td class="blank"></td><td>status bar</td></tr>
+      <tr><td>Displayed count for the SYN-only filter</td><td class="blank"></td><td>status bar</td></tr>
+      <tr><td>Displayed count for ip.addr == your neighbour</td><td class="blank"></td><td>status bar</td></tr>
+      <tr><td>Packets, time span, bytes</td><td class="blank"></td><td>Capture File Properties or capinfos</td></tr>
+      <tr><td>Average pps, packet size, bits/s (and your own check with the formulas)</td><td class="blank"></td><td>Capture File Properties</td></tr>
+      <tr><td>Top three protocols by % of packets</td><td class="blank"></td><td>Protocol Hierarchy or io,phs</td></tr>
+      <tr><td>Top conversation: addresses, packets, bytes, share of all bytes</td><td class="blank"></td><td>Conversations, IPv4</td></tr>
+      <tr><td>Busiest second and its packet count</td><td class="blank"></td><td>I/O Graph or io,stat,1</td></tr>
+      <tr><td>Frames kept with the capture filter host neighbour</td><td class="blank"></td><td>second capture</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> Traffic on interface ______ was captured for ______ s (______ packets, ______ bytes, average ______ bit/s). Display filters separated it by protocol and by address. The top talker by bytes was ______ (______% of all bytes).</p>
+    <p><b>Precautions:</b> capture only on your own PC with permission; choose the interface with traffic; do not confuse capture and display filters; save as pcapng; stop long captures; delete capture files after marking.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Check that every book has the student's own check of bits/s with 8 × B ÷ T next to Wireshark's figure.</li>
+  </ul></aside>
+</section>
+
+<!-- 12. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Book chapters, sources, linked lectures and practicals, and the close of the unit story.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Wireshark User's Guide (on wireshark.org): chapters on capturing live network data, working with captured packets (display filters) and statistics.</li>
+    <li>The pcap-filter manual page (on tcpdump.org) for the full capture-filter language.</li>
+    <li>Forouzan 5e, ch 13 Wired LANs: Ethernet (switched Ethernet); ch 23 Introduction to Transport Layer, ch 24 Transport-Layer Protocols (UDP, TCP) and ch 26 Standard Client-Server Protocols (DNS, HTTP).</li>
+    <li>Tanenbaum 4e, ch 4 The Medium Access Control Sublayer (switched Ethernet) and ch 6 The Transport Layer (TCP connection set-up).</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-1/lecture-03.html"><span class="tag">Theory</span><b>Lecture 3 · OSI and TCP/IP</b><span>The layers you see inside every frame.</span></a>
+    <a href="../../../unit-2/lecture-09.html"><span class="tag">Theory</span><b>Lecture 9 · Random access</b><span>Throughput and why shared links get busy.</span></a>
+    <a href="../../../unit-2/lecture-14.html"><span class="tag">Theory</span><b>Lecture 14 · The transport layer</b><span>Ports, UDP and the TCP handshake.</span></a>
+    <a href="../../unit-3/p16-wireshark/index.html"><span class="tag">Earlier practical</span><b>3.16 Wireshark</b><span>One packet, layer by layer.</span></a>
+    <a href="../p07-troubleshooting/index.html"><span class="tag">Related practical</span><b>4.7 Troubleshooting</b><span>Use a capture as one more fault-finding tool.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>4.13</span>
+    <span class="who">The end of the unit story</span>
+    <p>Meera's nephew writes two lines in the shop's notebook: "Most bytes go to the payment site over HTTPS. The stock program had the wrong server name." The network that started as two PCs and a cable now has addresses, a router, a proxy and a way to see its own traffic.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Close the unit: ask students which practical they would use first for each fault: no link light (4.3, 4.4), wrong address (4.5, 4.6), slow network (4.13).</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

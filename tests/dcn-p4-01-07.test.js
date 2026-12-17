@@ -313,5 +313,120 @@ if (want('p05')) (function () {
   click(st[8].querySelector('.scard')); ok($$('#lansv .badip').length === 1, '4.5 scene: wrong address red');
 })();
 
+if (want('p06')) (function () {
+  const name = 'p06-lan-protocols';
+  const P = load(name);
+  common(P, name); vivaMatch(P, name, '4.6');
+  const { $, $$, click, setVal } = P;
+  const C = require(PR + name + '/page.js');
+  let r = C.pool({ start: 110, end: 129, n: 24, lease: 24, srv: 'on', ex: 'ex' });
+  ok(r.size === 20 && r.leased === 20 && r.noLease === 4 && r.leases[23].apipa && /^169\.254\./.test(r.leases[23].ip), '4.6 core: pool .110 to .129 with 24 PCs leaves 4 without a lease');
+  r = C.pool({ start: 100, end: 199, n: 10, lease: 24, srv: 'on', ex: 'ex' });
+  ok(r.size === 100 && r.usable === 99 && r.leases[5].ip === '192.168.10.106' && !r.leases.some(l => l.declined), '4.6 core: printer excluded, PC 6 gets .106');
+  r = C.pool({ start: 100, end: 199, n: 10, lease: 24, srv: 'on', ex: 'in' });
+  ok(r.leases[5].declined === '192.168.10.105' && r.leases[5].ip === '192.168.10.106' && r.leases.filter(l => l.declined).length === 1, '4.6 core: printer left in pool, PC 6 declines .105');
+  r = C.pool({ start: 100, end: 105, n: 6, lease: 8, srv: 'on', ex: 'in' });
+  ok(r.leased === 5 && r.noLease === 1 && r.t1 === 4 && r.t2 === 7, '4.6 core: small pool with the printer inside, T1 4 h, T2 7 h');
+  r = C.pool({ start: 100, end: 199, n: 5, lease: 24, srv: 'off', ex: 'ex' });
+  ok(r.leased === 0 && r.leases.every(l => l.apipa), '4.6 core: server off gives only 169.254');
+  ok(C.pool({ start: 150, end: 120, n: 3, lease: 24, srv: 'on', ex: 'ex' }).err.length > 0 && C.pool({ start: 1, end: 120, n: 3, lease: 24, srv: 'on', ex: 'ex' }).err.length > 0, '4.6 core: bad pools refused');
+  const ap = new Set();
+  for (let i = 1; i <= 40; i++) {
+    const a = C.apipaOf(i).split('.').map(Number);
+    ok(a[0] === 169 && a[1] === 254 && a[2] >= 1 && a[2] <= 254 && a[3] >= 1 && a[3] <= 254, '4.6 core: link-local address in range ' + C.apipaOf(i));
+    ap.add(C.apipaOf(i));
+  }
+  ok(ap.size === 40, '4.6 core: link-local addresses differ');
+  /* pool lab */
+  const dd = () => $$('#d-out dd').map(x => x.textContent);
+  ok(dd().join(',') === '100,99,10,0,12 h,21 h' && $('#d-msg').classList.contains('ok') && /skipped/.test($('#d-msg').textContent), '4.6 lab: default readouts ' + dd().join(','));
+  ok($$('#d-list li').length === 10 && $$('#d-list li.apipa').length === 0, '4.6 lab: ten green tiles');
+  setVal($('#d-start'), '110'); setVal($('#d-end'), '129'); setVal($('#d-n'), '24');
+  ok(dd()[0] === '20' && dd()[3] === '4' && $$('#d-list li.apipa').length === 4 && $('#d-msg').classList.contains('bad') && /Red tile/.test($('#d-key').textContent), '4.6 lab: guess case, 4 red tiles');
+  setVal($('#d-start'), '100'); setVal($('#d-end'), '199'); setVal($('#d-n'), '10');
+  click($('#d-ex [data-v="in"]'));
+  ok($$('#d-list li.decl').length === 1 && /Decline/.test($('#d-msg').textContent) && /PC 6/.test($('#d-msg').textContent), '4.6 lab: printer in pool gives a Decline');
+  click($('#d-ex [data-v="ex"]'));
+  click($('#d-srv [data-v="off"]'));
+  ok($$('#d-list li.apipa').length === 10 && /No DHCP server/.test($('#d-msg').textContent), '4.6 lab: server off');
+  click($('#d-srv [data-v="on"]'));
+  setVal($('#d-lease'), '8'); ok(dd()[4] === '4 h' && dd()[5] === '7 h', '4.6 lab: 8 h lease gives T1 4 h and T2 7 h');
+  setVal($('#d-start'), '150'); setVal($('#d-end'), '120'); ok($('#d-msg').classList.contains('bad') && /starts after/.test($('#d-msg').textContent), '4.6 lab: reversed pool refused');
+  setVal($('#d-start'), '100'); setVal($('#d-end'), '199');
+  /* protocol explorer */
+  [['boot', 3, /DHCP/], ['ping', 3, /ICMP echo/], ['share', 4, /445/], ['name', 3, /DNS query/]].forEach(([v, n, re]) => {
+    click($('#p-act [data-v="' + v + '"]'));
+    ok($$('#p-rows tr').length === n && re.test($('#p-rows').textContent) && $$('#p-key span').length >= 2, '4.6 explorer: ' + v);
+  });
+  /* scene */
+  const st = $$('#dhcp-scrolly .step');
+  click(st[2].querySelector('.scard')); ok($$('#dhsv .ml1').length === 3 && /broadcast/.test($('#dh-key').textContent), '4.6 scene: Discover on all three links');
+  click(st[3].querySelector('.scard')); ok($$('#dhsv .ml2').length === 2 && !$$('#dhsv .ml1').length, '4.6 scene: Offer on two links');
+  click(st[5].querySelector('.scard')); ok($$('#dhsv .goodip').length === 1 && /192\.168\.10\.101/.test($('#dhsv').textContent), '4.6 scene: Ack gives the green address');
+  click(st[7].querySelector('.scard')); ok($$('#dhsv .ml3').length === 2 && $$('#dhsv .ml4').length === 2, '4.6 scene: renewal is unicast');
+  click(st[9].querySelector('.scard')); ok($$('#dhsv .badip').length === 1 && $$('#dhsv .n-bad').length === 1 && /169\.254/.test($('#dh-count').textContent), '4.6 scene: APIPA in red');
+})();
+if (want('p07')) (function () {
+  const name = 'p07-troubleshooting';
+  const P = load(name);
+  common(P, name); vivaMatch(P, name, '4.7');
+  const { $, $$, click, setVal } = P;
+  const C = require(PR + name + '/page.js');
+  /* core: every ticket's tests behave as the checklist says */
+  const res = (id, t) => C.run(id, t).res;
+  ok(C.TESTS.every(t => C.run('ok', t[0]).ok), '4.7 core: on the healthy network every test passes');
+  ok(res('cable', 'link') === 'off' && res('cable', 'ipconfig') === 'media' && res('cable', 'lo') === 'reply' && res('cable', 'peer') === 'fail', '4.7 core: cable fault: light off, Media disconnected, loopback still works');
+  ok(res('nic', 'link') === 'off' && res('nic', 'ipconfig') === 'noadapter', '4.7 core: disabled NIC: no adapter listed');
+  ok(res('dhcp', 'ipconfig') === 'apipa' && /169\.254\.37\.8/.test(C.run('dhcp', 'ipconfig').out) && res('dhcp', 'peer') === 'fail' && res('dhcp', 'gw') === 'nogw', '4.7 core: no DHCP gives 169.254 and no gateway');
+  ok(res('gw', 'peer') === 'reply' && res('gw', 'gw') === 'unreach' && res('gw', 'out') === 'unreach' && res('gw', 'ns') === 'ok' && /DHCP Enabled[ .]*: No/.test(C.run('gw', 'ipconfig').out), '4.7 core: wrong gateway: LAN works, gateway unreachable, static settings');
+  ok(/Received = 4, Lost = 0 \(0% loss\)/.test(C.run('gw', 'gw').out) && /Reply from 192\.168\.10\.11: Destination host unreachable/.test(C.run('gw', 'gw').out), '4.7 core: Windows counts host unreachable as received');
+  ok(res('dns', 'out') === 'reply' && res('dns', 'ns') === 'timeout' && res('dns', 'name') === 'noname', '4.7 core: wrong DNS: outside IP works, names fail');
+  ok(res('fw', 'peer') === 'timeout' && res('fw', 'arp') === 'entries' && res('fw', 'out') === 'reply', '4.7 core: firewall: ping times out but ARP has the MAC');
+  ok(res('router', 'peer') === 'reply' && res('router', 'gw') === 'unreach' && res('router', 'ns') === 'timeout', '4.7 core: router off: LAN works, gateway unreachable');
+  ok(res('wan', 'gw') === 'reply' && res('wan', 'out') === 'timeout' && res('wan', 'ns') === 'servfail', '4.7 core: internet line down: gateway answers, outside times out');
+  /* each scenario has a different set of results, so the tests can tell every fault apart */
+  const sig = C.SCN.map(s => C.TESTS.map(t => C.run(s.id, t[0]).res).join(','));
+  ok(new Set(sig).size === C.SCN.length, '4.7 core: every ticket gives a different set of test results');
+  ok(C.SCN.every(s => C.DIAG.some(d => d[0] === s.fault)), '4.7 core: every fault can be named');
+  /* lab */
+  const L = P.w.P47.lab;
+  ok($('#fx-scn').options.length === C.SCN.length && $$('#fx-tests button').length === 10 && $$('#fx-diag button').length === 9, '4.7 lab: tickets, ten tests and nine diagnoses');
+  ok(/cleaner/.test($('#fx-say').textContent) && /grey/i.test($('#fx-key').textContent), '4.7 lab: opens on Ticket 1 with a grey key');
+  click($('#fx-tests [data-t="link"]'));
+  ok(/OFF/.test($('#fx-out').textContent) && $('#fxsv line.dead') !== null && $('#fx-tests [data-t="link"]').classList.contains('done-bad'), '4.7 lab: link test on Ticket 1 shows the light off, a red link, a red button');
+  ok(/Red dashes/.test($('#fx-key').textContent), '4.7 lab: key names the red dashes');
+  click($('#fx-tests [data-t="lo"]'));
+  ok($('#fx-tests [data-t="lo"]').classList.contains('done-ok') && /Reply from 127\.0\.0\.1/.test($('#fx-out').textContent), '4.7 lab: loopback still replies');
+  click($('#fx-diag [data-d="dns"]'));
+  ok($('#fx-msg').classList.contains('bad') && $('#fx-diag [data-d="dns"]').classList.contains('wrong'), '4.7 lab: a wrong diagnosis is red');
+  click($('#fx-diag [data-d="phys"]'));
+  ok($('#fx-msg').classList.contains('ok') && /after 2 tests/.test($('#fx-msg').textContent) && $('#fx-diag [data-d="phys"]').classList.contains('right'), '4.7 lab: the right diagnosis is green and counts the tests');
+  setVal($('#fx-scn'), 'gw', 'change');
+  ok(/websites|website/.test($('#fx-say').textContent) && $$('#fx-tests .done-ok, #fx-tests .done-bad').length === 0 && $('#fx-msg').textContent === '', '4.7 lab: changing ticket resets');
+  ['link', 'ipconfig', 'peer', 'gw'].forEach(t => click($('#fx-tests [data-t="' + t + '"]')));
+  const cls = k => $$('#fxsv line')[k].getAttribute('class');
+  ok(cls(0) === 'link good' && cls(1) === 'link good' && cls(2) === 'link dead' && cls(3) === 'link wb', '4.7 lab: wrong gateway: LAN links green, router link red, internet grey');
+  ok(/Destination host unreachable/.test($('#fx-out').textContent) && $('#fx-n').textContent === '4 tests run', '4.7 lab: output and counter');
+  click($('#fx-tests [data-t="out"]')); click($('#fx-tests [data-t="ns"]'));
+  ok(cls(2) === 'link good' && cls(3) === 'link good', '4.7 lab: a working DNS lookup through the router proves the router links');
+  click($('#fx-diag [data-d="gw"]'));
+  ok($('#fx-msg').classList.contains('ok') && /192\.168\.10\.1/.test($('#fx-msg').textContent), '4.7 lab: gateway fault named, fix given');
+  L.reset('fw'); L.run('peer');
+  ok($$('#fxsv line')[1].getAttribute('class') === 'link dead' && $$('#fxsv line')[0].getAttribute('class') === 'link wb', '4.7 lab: timeout to the neighbour suspects only its own link');
+  L.run('arp'); ok(/192\.168\.10\.12/.test($('#fx-out').textContent), '4.7 lab: arp -a lists the neighbour');
+  L.reset('dhcp'); L.run('ipconfig');
+  ok(/169\.254\.37\.8/.test($('#fx-out').textContent) && $('#fxsv text.badip') !== null, '4.7 lab: APIPA address shown in red on the drawing');
+  L.run('peer');
+  ok($$('#fxsv line.dead').length === 0, '4.7 lab: a send that cannot even start blames no link');
+  /* scene */
+  const sc = $('#ts-scrolly'), steps = $$('#ts-scrolly .step');
+  ok(steps.length === P.w.P47.steps, '4.7 scene: one card per drawn step');
+  click(steps[6].querySelector('.scard'));
+  ok(/unreachable/.test($('#ts-count').textContent) && $$('#tssv line')[2].getAttribute('class') === 'link dead', '4.7 scene: step 7 shows the router link red');
+  click(steps[7].querySelector('.scard'));
+  ok($('#tssv text.badip') && /wrong/.test($('#tssv text.badip').textContent), '4.7 scene: step 8 marks the wrong setting in red');
+  click(steps[8].querySelector('.scard'));
+  ok($$('#tssv line.good').length === 4 && $('#tssv text.goodip') !== null, '4.7 scene: last step all green');
+})();
 console.log((fails ? 'FAILED ' : 'OK ') + passes + ' checks passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

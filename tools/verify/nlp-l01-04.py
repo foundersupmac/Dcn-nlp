@@ -192,6 +192,209 @@ def lecture2():
     shown(2, '0.951', '166.67', '1.386', '0.731', '0.96', notes=False)
 
 
+
+# ---------------------------------------------------------------- L3
+def below_one_pct(k):
+    n = 1
+    while k ** n >= 0.01:
+        n += 1
+    return n
+
+
+def softmax(xs):
+    e = [math.exp(x) for x in xs]
+    t = sum(e)
+    return [v / t for v in e]
+
+
+def lecture3():
+    print('\n== L3 Reading in order: RNNs, LSTMs, GRUs, and why attention')
+    h, hs = 0.0, []
+    for x in [1, 0, 0, 0, 0, 0]:
+        h = math.tanh(1 * x + 0.5 * h)
+        hs.append(h)
+    case('h1 = tanh(1)', r(hs[0], 3), 0.762)
+    case('h2 = tanh(0.381)', r(hs[1], 3), 0.363)
+    case('0.5 x h1 shown as 0.381', r(0.5 * hs[0], 3), 0.381)
+    case('h3', r(hs[2], 3), 0.180)
+    case('0.5 x h2 shown as 0.182', r(0.5 * hs[1], 3), 0.182)
+    case('h4', r(hs[3], 3), 0.090)
+    case('h5', r(hs[4], 3), 0.045)
+    case('h6', r(hs[5], 3), 0.022)
+    case('0.9^10', r(0.9 ** 10, 3), 0.349)
+    case('0.9^20', r(0.9 ** 20, 3), 0.122)
+    case('0.9^50 (3 s.f.)', float('%.3g' % 0.9 ** 50), 0.00515)
+    case('0.9^50 about 0.005', r(0.9 ** 50, 3), 0.005)
+    case('steps until below 1% at 0.9', below_one_pct(0.9), 44)
+    case('ln 0.01 / ln 0.9', r(math.log(0.01) / math.log(0.9), 1), 43.7)
+    case('steps until below 1% at 0.5', below_one_pct(0.5), 7)
+    case('steps until below 1% at 0.99 (lab)', below_one_pct(0.99), 459)
+    case('1.1^10', r(1.1 ** 10, 3), 2.594)
+    case('1.1^50', r(1.1 ** 50, 1), 117.4)
+    case('0.99^50', r(0.99 ** 50, 3), 0.605)
+    case('0.9^60 (lab, 3 s.f.)', float('%.3g' % 0.9 ** 60), 0.0018)
+    case('0.5^10 = 1/1024', F(1, 2) ** 10, F(1, 1024))
+    case('0.5^10 decimal', float('%.3g' % 0.5 ** 10), 0.000977)
+    g = [30, 40]
+    n = math.sqrt(sum(x * x for x in g))
+    case('|g|', n, 50.0)
+    case('clipped g', [x * 5 / n for x in g], [3.0, 4.0])
+    c = 0.9 * 2 + 0.2 * 0.5
+    case('LSTM kept f c', r(0.9 * 2, 6), 1.8)
+    case('LSTM c', r(c, 6), 1.9)
+    case('tanh(1.9)', r(math.tanh(1.9), 3), 0.956)
+    case('LSTM h = 0.8 tanh(1.9)', r(0.8 * math.tanh(c), 3), 0.765)
+    case('LSTM f=0, i=1, g=0.5 (lab erase)', 0 * 2 + 1 * 0.5, 0.5)
+    case('GRU kept', r(0.9 * 0.8, 6), 0.72)
+    case('GRU added', r(0.1 * -0.5, 6), -0.05)
+    case('GRU h', r(0.9 * 0.8 + 0.1 * -0.5, 6), 0.67)
+    blk = 128 * (128 + 100) + 128
+    case('128 x 228', 128 * 228, 29184)
+    case('one block', blk, 29312)
+    case('LSTM weights', 4 * blk, 117248)
+    case('GRU weights', 3 * blk, 87936)
+    case('512 / 10', 512 / 10, 51.2)
+    case('512 / 100', 512 / 100, 5.12)
+    case('100 x 512', 100 * 512, 51200)
+    w = softmax([2, 1, 0])
+    case('softmax [2,1,0]', [r(x, 3) for x in w], [0.665, 0.245, 0.090])
+    case('e^2 + e + 1', r(math.exp(2) + math.e + 1, 3), 11.107)
+    case('e^2', r(math.exp(2), 3), 7.389)
+    ctx = [w[0] * 1 + w[1] * 0 + w[2] * 1, w[0] * 0 + w[1] * 1 + w[2] * 1]
+    case('context', [r(x, 3) for x in ctx], [0.755, 0.335])
+    w2 = softmax([1, 2, 0])
+    case('softmax [1,2,0] (scene)', [r(x, 3) for x in w2], [0.245, 0.665, 0.090])
+    shown(3, '0.762', '0.363', '0.180', '0.090', '0.349', '0.122', '0.00515', '117.4', '0.605', '1.9', '0.956', '0.765',
+          '0.67', '29,312', '117,248', '87,936', '5.12', '51.2', '0.665', '0.245', '0.755', '0.335', '44', '[3, 4]', '0.000977')
+    shown(3, '0.045', '0.022', '2.594', '51,200', '11.107', '7.389', '43.7', notes=True)
+    assert '0.0018' in NOTES[3]  # the lab computes 0.00180 live (checked in the jsdom test)
+    shown(3, '0.381', '0.182', notes=False)
+
+
+
+# ---------------------------------------------------------------- L4
+def dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def attention(Q, K, V, scale=True):
+    dk = len(K[0])
+    A = [softmax([dot(q, k) / (math.sqrt(dk) if scale else 1) for k in K]) for q in Q]
+    O = [[sum(a[j] * V[j][c] for j in range(len(V))) for c in range(len(V[0]))] for a in A]
+    return A, O
+
+
+TOY_WORDS = ['the', 'blouse', 'that', 'came', 'with', 'the', 'saree', 'was', 'torn']
+TOY_KEYS = {'the': [0, 0, 1, 0], 'blouse': [1, 1, 0, 0], 'that': [0, 0, 1, 0.5], 'came': [0, 0.5, 0, 1],
+            'with': [0, 0, 1, 0], 'saree': [1, 0, 0, 0], 'was': [0, 0.5, 0.5, 1], 'torn': [0.5, 0, 0, 1]}
+TOY_Q = {'torn': [2, 2, 0, 0], 'was': [1, 2, 0, 0], 'saree': [0, 0, 2, 0]}
+
+
+def toy(qw, dk=4, scale=True):
+    """Same rule as lecture-04.js: raw score = q . k x sqrt(dk / 4), divided by sqrt(dk) when scaled."""
+    raw = [dot(TOY_Q[qw], TOY_KEYS[w]) * math.sqrt(dk / 4) for w in TOY_WORDS]
+    return softmax([x / math.sqrt(dk) if scale else x for x in raw])
+
+
+def lecture4():
+    print('\n== L4 Scaled dot-product attention')
+    # toy sentence, query "torn"
+    raw = [dot(TOY_Q['torn'], TOY_KEYS[w]) for w in TOY_WORDS]
+    case('torn raw scores', raw, [0, 4, 0, 1, 0, 0, 2, 1, 1])
+    case('e^2, e^1, e^0.5', [r(math.exp(x), 3) for x in (2, 1, 0.5)], [7.389, 2.718, 1.649])
+    case('softmax sum', r(sum(math.exp(x / 2) for x in raw), 3), 19.054)
+    w = toy('torn')
+    case('torn weights', [r(x, 3) for x in w], [0.052, 0.388, 0.052, 0.087, 0.052, 0.052, 0.143, 0.087, 0.087])
+    vals = [[1, 0, 0] if x == 'blouse' else [0, 1, 0] if x == 'saree' else [0, 0, 1] for x in TOY_WORDS]
+    out = [sum(w[j] * vals[j][c] for j in range(9)) for c in range(3)]
+    case('torn output', [r(x, 3) for x in out], [0.388, 0.143, 0.470])
+    case('rounded parts add to 1.001', r(0.388 + 0.143 + 0.470, 3), 1.001)
+    case('torn unscaled dk 4', r(max(toy('torn', 4, False)), 3), 0.736)
+    case('torn unscaled dk 16', r(max(toy('torn', 16, False)), 3), 0.974)
+    case('torn unscaled dk 64', r(max(toy('torn', 64, False)), 3), 1.000)
+    case('torn scaled dk 512 unchanged', r(max(toy('torn', 512)), 3), 0.388)
+    ww = toy('was')
+    case('was: top word blouse', TOY_WORDS[ww.index(max(ww))], 'blouse')
+    case('was: blouse weight (homework)', r(max(ww), 3), 0.305)
+    ws = toy('saree')
+    case('saree: top weight', r(max(ws), 3), 0.165)
+    # plan's matrix example
+    I2 = [[1, 0], [0, 1]]
+    V = [[1, 2], [3, 4]]
+    A, O = attention(I2, I2, V)
+    case('1/sqrt 2', r(1 / math.sqrt(2), 3), 0.707)
+    case('sqrt 2', r(math.sqrt(2), 3), 1.414)
+    case('e^0.707', r(math.exp(1 / math.sqrt(2)), 3), 2.028)
+    case('row sum', r(math.exp(1 / math.sqrt(2)) + 1, 3), 3.028)
+    case('plan weights', [[r(x, 2) for x in a] for a in A], [[0.67, 0.33], [0.33, 0.67]])
+    case('plan outputs', [[r(x, 2) for x in o] for o in O], [[1.66, 2.66], [2.34, 3.34]])
+    case('plan outputs with 2-decimal weights', [r(0.67 * 1 + 0.33 * 3, 2), r(0.67 * 2 + 0.33 * 4, 2)], [1.66, 2.66])
+    _, O5 = attention(I2, I2, [[2, 0], [0, 2]])
+    case('Ex5 V = 2I', [r(x, 2) for x in O5[0]], [1.34, 0.66])
+    _, Ou = attention(I2, I2, V, scale=False)
+    case('matrix lab not scaled', [r(x, 2) for x in Ou[0]], [1.54, 2.54])
+    Ae, Oe = attention(I2, [[1, 1], [1, 1]], V)
+    case('equal keys', [[r(x, 2) for x in o] for o in Oe], [[2.0, 3.0], [2.0, 3.0]])
+    Ac, Oc = attention([[0, 1], [1, 0]], I2, V)
+    case('look across weights', [[r(x, 2) for x in a] for a in Ac], [[0.33, 0.67], [0.67, 0.33]])
+    case('look across outputs', [[r(x, 2) for x in o] for o in Oc], [[2.34, 3.34], [1.66, 2.66]])
+    A5, _ = attention([[5, 0], [0, 5]], [[5, 0], [0, 5]], V)
+    case('Q = K = 5I collapses', r(A5[0][0], 3), 1.000)
+    case('Q = K = 5I smallest weight below 0.01', A5[0][1] < 0.01, True)
+    # Example 1
+    A1, O1 = attention([[1, 1]], [[2, 0], [0, 1], [1, 1]], [[1, 0], [0, 1], [1, 1]])
+    case('Ex1 e^1.414', r(math.exp(math.sqrt(2)), 3), 4.113)
+    case('Ex1 sum', r(2 * math.exp(math.sqrt(2)) + math.exp(1 / math.sqrt(2)), 3), 10.255)
+    case('Ex1 weights', [r(x, 3) for x in A1[0]], [0.401, 0.198, 0.401])
+    case('Ex1 output', [r(x, 3) for x in O1[0]], [0.802, 0.599])
+    # Example 2
+    case('Ex2 score k2', dot([1, 2], [1, 1]), 3)
+    A2, _ = attention([[1, 2]], [[1, 0], [1, 1]], [[0], [0]])
+    case('Ex2 weight k2', r(A2[0][1], 3), 0.804)
+    case('Ex2 scaled scores', [r(1 / math.sqrt(2), 3), r(3 / math.sqrt(2), 3)], [0.707, 2.121])
+    case('4.113 / 5.113', r(4.113 / 5.113, 3), 0.804)
+    # Example 3 (page) / 4 (notes)
+    w3 = softmax([3 / 2, 1 / 2])
+    case('scores [3,1] dk 4', r(w3[0], 3), 0.731)
+    case('output', [r(10 * w3[0], 2), r(10 * w3[1], 2)], [7.31, 2.69])
+    case('wrong division by dk', r(softmax([0.75, 0.25])[0], 3), 0.622)
+    # Example 6 (page)
+    _, O6 = attention([[1, 1]], I2, V)
+    case('Ex6 equal scores output', r(O6[0][0], 2), 2.0)
+    A6, _ = attention([[2, 0]], I2, V)
+    case('Ex6 unequal', r(A6[0][0], 3), 0.804)
+    case('5.113', r(math.exp(math.sqrt(2)) + 1, 3), 5.113)
+    # Example 7 (page) / 5 (notes): saturation
+    p = softmax([16, 8, 0])
+    case('unscaled p1', r(p[0], 5), 0.99966)
+    case('unscaled p2', r(p[1], 5), 0.00034)
+    case('unscaled p3', float('%.1g' % p[2]), 1e-7)
+    case('slope unscaled', r(p[0] * (1 - p[0]), 5), 0.00034)
+    q = softmax([2, 1, 0])
+    case('scaled weights', [r(x, 3) for x in q], [0.665, 0.245, 0.090])
+    case('slope scaled', r(q[0] * (1 - q[0]), 3), 0.223)
+    case('slope ratio above 600', (q[0] * (1 - q[0])) / (p[0] * (1 - p[0])) > 600, True)
+    case('slope 0.665 x 0.335', r(0.665 * 0.335, 3), 0.223)
+    # sizes
+    case('sqrt 4, 64, 512', [math.sqrt(4), math.sqrt(64), r(math.sqrt(512), 1)], [2, 8, 22.6])
+    case('100 x 100', 100 * 100, 10000)
+    case('512 x 512', 512 * 512, 262144)
+    case('[6, 2] dk 16', r(softmax([6 / 4, 2 / 4])[0], 3), 0.731)
+    # exam numerical
+    Ax, Ox = attention([[1, 1]], [[1, 1], [1, -1]], [[4, 0], [0, 4]])
+    case('exam weights', [r(x, 3) for x in Ax[0]], [0.804, 0.196])
+    case('exam output', [r(x, 2) for x in Ox[0]], [3.22, 0.78])
+    # page and notes
+    shown(4, '0.388', '0.143', '0.087', '0.052', '[0.388, 0.143, 0.470]', '19.054', '0.736', '7.389', '2.718', '1.649',
+          '[0.802, 0.599]', '[0.401, 0.198, 0.401]', '10.255', '4.113', '2.028', '3.028', '0.804', '[1.66, 2.66]',
+          '[2.34, 3.34]', '0.731', '0.622', '0.99966', '0.00034', '0.223', '[0.665, 0.245, 0.090]', '22.6',
+          '0.305', '0.707', '1.414', '2.121')
+    shown(4, '[0.67, 0.33]', '[0.33, 0.67]', '1.001', notes=True)
+    shown(4, '[3.22, 0.78]', '0.196', '5.113', '[7.31, 2.69]', '[1.34, 0.66]', '10,000', '262,144', notes=False)
+    for t in ('[7.31, 2.69]', '[1.34, 0.66]', '10,000', '262,144', '0.622'):
+        assert t in NOTES[4], 'L4 notes should show %r' % t
+
+
 if __name__ == '__main__':
     lecture1()
     for fn in ('lecture2', 'lecture3', 'lecture4'):

@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L3 · Reading in order: RNNs, LSTMs, GRUs, and why attention · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 1, Lecture 3: recurrent neural networks, hidden state, backpropagation through time, vanishing and exploding gradients, LSTM and GRU gates, sequential processing, the encoder-decoder context vector bottleneck, and the motivation for attention.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.n-tiny{font-family:var(--mono);font-size:8px;fill:var(--muted)}
+.cell{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1}
+.cell.on{fill:var(--signal-soft);stroke:var(--signal)}
+.cell.zero{fill:var(--bad-soft);stroke:var(--bad)}
+.cell.good{fill:var(--ok-soft);stroke:var(--ok)}
+.chip{fill:var(--panel-2);stroke:var(--rule-hard)}
+.axis{stroke:var(--rule-hard);stroke-width:1}
+.grid{stroke:var(--rule);stroke-width:1}
+.lab .row{margin-bottom:6px}
+.lab svg.map{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;max-width:420px;height:auto;display:block;margin:8px auto}
+.seg{flex-wrap:wrap}
+.wstrip{font-family:var(--mono);font-size:.82rem;line-height:1.9;padding:8px 10px;border:1px solid var(--rule);border-radius:10px;background:var(--panel-2);margin:8px 0}
+.wstrip span{padding:1px 3px;border-radius:4px;margin-right:2px;display:inline-block}
+.wstrip span.first{border:1.5px solid var(--story);font-weight:700}
+.wstrip span.first.bad{border-color:var(--bad);background:var(--bad-soft)}
+.wstrip span.first.ok{border-color:var(--ok);background:var(--ok-soft)}
+.wstrip span.last{border:1.5px solid var(--signal)}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.note{background:var(--story-soft);color:var(--story)}
+.hide{display:none}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-03.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 1 / <b>Lecture 3</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 1 · Lecture 3 of 16</div>
+  <h1>Reading in order: RNNs, LSTMs, GRUs, and why attention</h1>
+  <p class="lede">Embeddings tell us what each word means. A message is a sequence, so we need a model that reads words in order and remembers what came before. Today we build the recurrent network, watch its memory fade, see how LSTM and GRU gates slow the fading, and find the two limits that gates could not remove. Those two limits are the reason attention was invented.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>RNN/LSTM/GRU limitations, attention mechanism motivation</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3, the chapter "RNNs and LSTMs" (ch 14 in the course plan's list; chapter numbers change between drafts)</dd></div><div><dt>You will be able to</dt><dd>Run an RNN by hand, explain vanishing and exploding gradients with numbers, write the LSTM and GRU equations, and explain why the fixed context vector led to attention</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-rnn">Reading one word at a time</a></li><li><a href="#s-fade">Memory fade lab</a></li><li><a href="#s-gates">Gates, a bottleneck, attention</a></li><li><a href="#s-gatelab">Gate lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: a long complaint whose key word is in the first line, forgotten by the end.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>The complaint that started with "Wrong"</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>3</span>
+    <span class="who">Meera's online saree store</span>
+    <p>A 75-word message arrives: "<b>Wrong</b> saree delivered to my home today. I had ordered the red Banarasi silk saree for my sister's wedding on Sunday and paid the full amount by UPI last Monday ..." It goes on about the courier, a missing blouse piece and a train to Surat.</p>
+    <p>Riya's new model reads messages one word at a time, the way we do. It tags this one "general enquiry". The word that mattered, "Wrong", was the very first word, and by the 75th word the model had forgotten it.</p>
+    <p class="ask">Why does a model that reads in order forget the beginning, and what can we do about it?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Read the message aloud slowly. Ask: "By the end, which word tells you what to do?" Students will say "Wrong". Then ask how they kept it in mind.</li><li>Link to Lecture 1: an n-gram model sees only 2 or 3 words back. Today's model can, in principle, see every word back. In practice it forgets.</li><li>Board sketch: a long arrow of words, with the first word circled and the last word circled.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 3 adds order and memory, and ends with the need for attention.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya builds a helper for Meera's store, one idea per lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Riya's word counter scores &quot;Not good, not at all&quot; as positive" data-topic="Limitations of bag-of-words and n-gram models" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Counting words</span></button>
+      <button class="unode" data-n="2" data-story="&quot;saree&quot;, &quot;sari&quot; and &quot;lehenga&quot; should sit close together" data-topic="Word embeddings overview" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Embeddings</span></button>
+      <button class="unode here" data-n="3" data-story="A long complaint: the key word was in the first line" data-topic="RNN, LSTM, GRU limitations; attention motivation" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">RNN to attention</span></button>
+      <button class="unode" data-n="4" data-story="Which word should &quot;torn&quot; look at?" data-topic="Scaled dot-product attention" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Attention</span></button>
+      <button class="unode" data-n="5" data-story="Read a Gujarati message, write an English reply" data-topic="Self-attention, cross-attention, multi-head attention" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Many heads</span></button>
+      <button class="unode" data-n="6" data-story="&quot;Dog bites man&quot; or &quot;man bites dog&quot;?" data-topic="Transformer encoder-decoder, positional encoding" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Transformer</span></button>
+      <button class="unode" data-n="7" data-story="Twelve blocks stacked, and training breaks" data-topic="Feed-forward networks, residual connections, layer normalization" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Inside a block</span></button>
+      <button class="unode" data-n="8" data-story="&quot;sareeee&quot;, &quot;saari&quot; and Gujarati words" data-topic="Tokenization (BPE, WordPiece, SentencePiece), MLM and CLM" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Tokens</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Lecture 1 listed four limits of counting. Lecture 2 fixed "no meaning". Today tackles "no order and no memory".</li><li>Today is the bridge lecture: we meet the models that came before Transformers, and their limits give the reason for every idea in Lectures 4 to 7.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Recurrent network (RNN)</b><span>Tap to flip</span></span><span class="b">A network that reads a sequence <b>one item at a time</b> and feeds its own previous output back in as memory.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Hidden state</b><span>Tap to flip</span></span><span class="b">The RNN's <b>running memory</b>: a vector hₜ that summarises everything read up to word t.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Vanishing gradient</b><span>Tap to flip</span></span><span class="b">During training the error signal is <b>multiplied by a number below 1</b> at every step back, so early words get almost no signal and the model cannot learn from them.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Exploding gradient</b><span>Tap to flip</span></span><span class="b">The opposite: a factor <b>above 1</b> at every step makes the signal huge, and training jumps wildly. Fixed by clipping.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>LSTM gates</b><span>Tap to flip</span></span><span class="b">Three valves, each a number from 0 to 1: <b>forget</b>, <b>input</b> and <b>output</b>. They decide what to erase, what to write and what to show.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>GRU</b><span>Tap to flip</span></span><span class="b">Gated recurrent unit: a lighter LSTM with <b>two gates</b> (update and reset) and no separate cell state.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Encoder-decoder</b><span>Tap to flip</span></span><span class="b">One network <b>reads</b> the input into a context vector; a second network <b>writes</b> the output from it. Used for translation and replies.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Attention</b><span>Tap to flip</span></span><span class="b">Instead of one summary, keep <b>every word's state</b> and, at each output step, take a weighted mix of them: look straight back at the words that matter.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Students often think "gradient" here means a colour gradient or a slope of a road. Say: it is the error signal that tells each weight how to change.</li><li>Two more words from the syllabus come in the scenes: <b>sequential processing</b> and the <b>context vector bottleneck</b>. Write them on the board now and tick them off later.</li><li>Keep "attention" short today. Lecture 4 does the full maths.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-rnn" data-label="Reading one word at a time" data-goal="Scroll scene: RNN loop, unrolling, hidden state, memory fade, backpropagation through time, vanishing and exploding gradients, sequential processing.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Reading one word at a time</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="rn-scrolly">
+    <figure class="sfig" aria-label="A recurrent network reading a message word by word">
+      <svg id="rn" viewBox="0 0 360 250" role="img" aria-label="A recurrent network reading a message word by word"></svg>
+      <div class="wkey" id="rn-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="rn-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">A loop with memory</span>
+        <p>A <b>recurrent neural network</b> (RNN) reads one word vector xₜ at a time. Besides the word, it also takes its own memory from the last step, the <b>hidden state</b> hₜ₋₁, and makes a new memory hₜ.</p><p>The arrow that comes back into the box is the "recurrent" part. The same weights are used at every step.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Unroll it</span>
+        <p>Draw one copy of the box per word and the loop becomes a chain. "Wrong saree delivered today" gives four steps: h₁ after "Wrong", h₂ after "saree", and so on.</p><p>The final state h₄ is the model's summary of the whole message. A classifier reads h₄ and says "complaint" or "enquiry".</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The update rule</span>
+        <p>SLP3 writes the rule as <span class="math">hₜ = g(U hₜ₋₁ + W xₜ)</span> and <span class="math">yₜ = softmax(V hₜ)</span>. Here g is usually tanh, which squashes any number into −1 to 1.</p><p>A one-number toy: W = 1, U = 0.5. "Wrong" has x = 1 and the later words have x = 0. Then <span class="math">h₁ = tanh(1 × 1 + 0.5 × 0) = tanh(1) ≈ 0.762</span>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-left"><span class="k">Guess first</span>
+        <p>Three more words with x = 0 follow "Wrong". Each step does <span class="math">h = tanh(0.5 × h)</span>. What is left in h₄?</p>
+        <div class="gopts"><button>0.762</button><button>0.363</button><button data-right="1">0.090</button></div>
+        <div class="gfb">Each step roughly halves the memory: 0.762, 0.363, 0.180, 0.090. After a few more words it is almost gone.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Memory fade</span>
+        <p>Keep going: h₅ ≈ 0.045 and h₆ ≈ 0.022. Every step squeezes the old memory through U and tanh again, so the first word's share keeps shrinking.</p><p>New words write over the old ones. This is why the 75-word complaint ended as "general enquiry".</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Learning goes backwards</span>
+        <p>To train, we compare the output at the end with the right label and send the error back through every step. This is <b>backpropagation through time</b> (BPTT).</p><p>At each step back, the error signal (the <b>gradient</b>) is multiplied by <span class="math">∂hₜ / ∂hₜ₋₁ = U × tanh′(…)</span>. In our toy that factor is at most 0.5.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-van"><span class="k">Guess first</span>
+        <p>Suppose each step back keeps 0.9 of the gradient. How much reaches the first word of a 51-word message, 50 steps back?</p>
+        <div class="gopts"><button>About 0.45</button><button data-right="1">About 0.005</button><button>Exactly 0</button></div>
+        <div class="gfb"><span class="math">0.9⁵⁰ ≈ 0.00515</span>: about half of one percent. Not zero, but far too small to teach the weights anything.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Vanishing gradient</span>
+        <p>Multiplying by 0.9 again and again: 0.349 after 10 steps, 0.122 after 20, <b>0.00515 after 50</b>. It falls below 1% after 44 steps.</p><p>The weights that should connect "Wrong" to the label "complaint" get almost no signal. The RNN cannot learn <b>long-range dependencies</b>. Bengio, Simard and Frasconi showed this in 1994.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Exploding gradient</span>
+        <p>If the factor is above 1 the opposite happens: <span class="math">1.1⁵⁰ ≈ 117.4</span>. One huge update throws the weights far away and the loss jumps.</p><p>The usual fix is <b>gradient clipping</b>: if the gradient's length is above a threshold, shrink it to the threshold. g = [30, 40] has length 50; clipped to 5 it becomes [3, 4], same direction.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">One step after another</span>
+        <p>An RNN must finish word 1 before it can start word 2, because h₂ needs h₁. A 75-word message needs 75 steps in a row. This is <b>sequential processing</b>.</p><p>A GPU can do thousands of sums at once, but here it waits. Training on millions of messages is slow, and the path from the first word to the last is 74 steps long.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Board sketch: the loop box, then the unrolled chain of four boxes. Label x, h and y. Students must be able to draw both in the exam.</li><li>Do the toy numbers on the board with a calculator: tanh(1) = 0.762, tanh(0.381) = 0.363. Ask a student to do the next one.</li><li>Common confusion: the memory fade in the forward pass and the vanishing gradient in the backward pass are related but not the same. The exam asks about the gradient: say "error signal for learning".</li><li>Why a product? The chain rule: the effect of h₁ on the loss passes through h₂, h₃, ... and each link multiplies.</li><li>Mention that U is a matrix in real models; what matters then is its largest eigenvalue (above or below 1). Keep it to one sentence.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-fade" data-label="Memory fade lab" data-goal="Explorable: change the keep factor and the distance, and watch the first word's signal vanish, explode, or survive through gates and attention.">
+  <div class="part-head"><span class="part-num">Stage 5 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The memory fade lab</h2>
+  <div class="plain guess" id="g-fade"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>An LSTM's forget gate stays at 0.99 for 50 steps. What fraction of the first word's signal survives?</p>
+    <div class="gopts"><button>About 0.005, the same as the RNN</button><button data-right="1">About 0.6</button><button>All of it, 1.0</button></div>
+    <div class="gfb"><span class="math">0.99⁵⁰ ≈ 0.605</span>. A factor just below 1 fades a hundred times more slowly than 0.9. Try both below.</div>
+  </div>
+  <div class="lab" id="lab-fade">
+    <div class="lab-title"><span class="pill">Explore</span> How much of "Wrong" is left?</div>
+    <p class="lab-sub">The complaint is read word by word. Choose how many steps separate the first word from the last word, and how much signal one step keeps. RNN mode uses the RNN factor; LSTM mode uses the forget gate; attention mode gives every word a direct line to the last word.</p>
+    <div class="field"><label>Model</label><div class="seg" id="fd-mode"><button data-v="rnn">RNN</button><button data-v="lstm">LSTM</button><button data-v="attn">Attention</button></div></div>
+    <div class="row">
+      <div class="field"><label for="fd-t">Steps from first word to last: <b id="fd-tv">50</b></label><input type="range" id="fd-t" min="1" max="60" step="1" value="50"></div>
+      <div class="field"><label for="fd-k">RNN factor kept per step: <b id="fd-kv">0.90</b></label><input type="range" id="fd-k" min="0.5" max="1.2" step="0.01" value="0.9"></div>
+      <div class="field"><label for="fd-f">LSTM forget gate: <b id="fd-fv">0.99</b></label><input type="range" id="fd-f" min="0.5" max="1" step="0.01" value="0.99"></div>
+    </div>
+    <svg class="map" id="fd-svg" viewBox="0 0 340 170" role="img" aria-label="Signal left at each word position"></svg>
+    <div class="wkey" id="fd-key"></div>
+    <div class="wstrip" id="fd-strip" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Signal of "Wrong" at the end</dt><dd id="fd-left"></dd></div>
+      <div><dt>Steps until below 1%</dt><dd id="fd-one"></dd></div>
+      <div><dt>Path from first word to last</dt><dd id="fd-path"></dd></div>
+    </dl>
+    <div class="verdict" id="fd-verdict" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Start in RNN mode at 0.90 and 50 steps: 0.00515, red. Drag the factor to 1.10: 117, red again. Ask: "Is there a safe value?" Only exactly 1, and a real network cannot hold that.</li><li>Switch to LSTM: the forget gate 0.99 gives 0.605. Then drag the steps to 60 and the gate to 0.9: an LSTM can forget too. Gates help; they do not guarantee.</li><li>Switch to Attention: the path is 1 step for every word. That single number is the whole motivation for Lecture 4.</li><li>The strip fades each word by how much of it is left at the end. Ask students to find the first word that is still clearly visible.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-gates" data-label="Gates, a bottleneck, attention" data-goal="Scroll scene: LSTM cell and gates, why gates help, GRU, what gates did not fix, encoder-decoder, the context vector bottleneck, attention.">
+  <div class="part-head"><span class="part-num">Stage 6 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Gates, a bottleneck, and the idea of attention</h2>
+  <div class="scrolly" id="gt-scrolly">
+    <figure class="sfig" aria-label="LSTM gates, the encoder-decoder bottleneck and attention lines">
+      <svg id="gt" viewBox="0 0 360 250" role="img" aria-label="LSTM gates, the encoder-decoder bottleneck and attention lines"></svg>
+      <div class="wkey" id="gt-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="gt-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">A second memory line</span>
+        <p>The <b>LSTM</b> (long short-term memory; Hochreiter and Schmidhuber, 1997) adds a <b>cell state</b> cₜ: a memory line that runs along the top of every step like a conveyor belt.</p><p>On the belt there is only a multiply and an add, no squashing. Small valves called <b>gates</b> control what goes on and off the belt.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Forget gate</span>
+        <p><span class="math">fₜ = σ(U_f hₜ₋₁ + W_f xₜ)</span> is a number between 0 and 1 for each slot of the cell. It multiplies the old cell: 0 means erase, 1 means keep.</p><p>With cₜ₋₁ = 2 and fₜ = 0.9, the belt keeps <span class="math">0.9 × 2 = 1.8</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Input gate and candidate</span>
+        <p>The candidate <span class="math">gₜ = tanh(U_g hₜ₋₁ + W_g xₜ)</span> is new information from this word. The <b>input gate</b> <span class="math">iₜ = σ(…)</span> decides how much of it to write.</p><p><span class="math">cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ = 1.8 + 0.2 × 0.5 = 1.9</span>. The symbol ⊙ means multiply slot by slot.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Output gate</span>
+        <p>The <b>output gate</b> <span class="math">oₜ = σ(…)</span> decides how much of the cell to show as the hidden state: <span class="math">hₜ = oₜ ⊙ tanh(cₜ)</span>.</p><p>With oₜ = 0.8: <span class="math">hₜ = 0.8 × tanh(1.9) ≈ 0.8 × 0.956 = 0.765</span>. Three gates, one candidate, two states (c and h).</p></div></div>
+      <div class="step"><div class="scard guess" id="g-lstm"><span class="k">Guess first</span>
+        <p>On the belt, going back one step multiplies the gradient by about fₜ. Which forget gate value lets the most signal travel 50 steps back?</p>
+        <div class="gopts"><button>0.50</button><button>0.90</button><button data-right="1">0.99</button></div>
+        <div class="gfb">0.99⁵⁰ ≈ 0.605, while 0.9⁵⁰ ≈ 0.005 and 0.5⁵⁰ is almost 0. The network learns to keep the gate near 1 when a word must be remembered.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Why gates help</span>
+        <p>In a plain RNN every step back passes through U and tanh′, so the factor is usually well below 1. On the LSTM belt the factor is fₜ, which the network can <b>learn</b> to hold near 1.</p><p>Red: the RNN curve 0.9ᵗ. Green: the LSTM belt 0.99ᵗ. The gradient has a near-straight road back to "Wrong".</p></div></div>
+      <div class="step"><div class="scard"><span class="k">GRU: two gates</span>
+        <p>The <b>GRU</b> (gated recurrent unit; Cho and colleagues, 2014) merges the cell and hidden state and uses two gates: <b>update</b> zₜ and <b>reset</b> rₜ.</p><p><span class="math">hₜ = zₜ ⊙ hₜ₋₁ + (1 − zₜ) ⊙ h̃ₜ</span>. With hₜ₋₁ = 0.8, zₜ = 0.9, h̃ₜ = −0.5: <span class="math">0.72 − 0.05 = 0.67</span>. Three weight blocks instead of four, so it is lighter.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">What gates did not fix</span>
+        <p>Gates slow the fading, but three limits remain. <b>Sequential</b>: word t still waits for word t − 1, so training is slow. <b>Long path</b>: the first and last words are still n − 1 steps apart. <b>One summary</b>: everything must squeeze through one state vector.</p><p>For very long texts even LSTMs forget, as the lab showed with a gate of 0.9.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Encoder-decoder</span>
+        <p>To reply to a Gujarati message, use two RNNs (Sutskever, Vinyals and Le, 2014; Cho and colleagues, 2014). The <b>encoder</b> reads the three words "saadi phaati gayi" (the saree got torn). Its last hidden state is the <b>context vector</b> c.</p><p>The <b>decoder</b> starts from c and writes "your saree is torn" one word at a time.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-neck"><span class="k">Guess first</span>
+        <p>The context vector has 512 numbers. The message has 100 words. On average, how many numbers can the summary give each word?</p>
+        <div class="gopts"><button>512</button><button>51.2</button><button data-right="1">5.12</button></div>
+        <div class="gfb">512 / 100 = 5.12. A 10-word message gets 51.2 per word, a 100-word message only 5.12, from the same-sized box.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The bottleneck</span>
+        <p>The context vector has the <b>same size</b> whether the message has 5 words or 500. A long message must be squeezed through one fixed box, and details are lost. This is the <b>context vector bottleneck</b>.</p><p>Translation quality of such models fell as sentences got longer, which is what Bahdanau, Cho and Bengio set out to fix.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Attention: look back directly</span>
+        <p>Keep <b>every</b> encoder state h₁ … hₙ. When the decoder writes "torn", it scores each state, turns the scores into weights with softmax, and takes the weighted sum as its context (Bahdanau, Cho and Bengio, 2014).</p><p>Scores [1, 2, 0] for saadi, phaati, gayi give weights 0.245, 0.665, 0.090. Every word is one step away, and no single box has to hold everything. Lecture 4 builds this exactly.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul><li>Board sketch of the LSTM cell: the belt across the top with × (forget) and + (input × candidate); below it the three σ boxes and one tanh box; the output tanh and × (output gate) on the right. Build it gate by gate with the scene.</li><li>Students mix up which gate does what. A memory line: forget erases, input writes, output shows.</li><li>The original 1997 LSTM had no forget gate; it was added by Gers, Schmidhuber and Cummins in 2000. Mention only if asked.</li><li>GRU convention: some books write hₜ = (1 − zₜ) hₜ₋₁ + zₜ h̃ₜ, swapping z and 1 − z. Both are fine if the meaning of z is stated.</li><li>The bottleneck guess: ask a student to summarise the 75-word complaint in 5 words. They will drop the train to Surat. That is the bottleneck.</li><li>End on the attention picture. Ask: "If every word is one step away, do we still need the RNN?" Lecture 6's answer: no.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-gatelab" data-label="Gate lab" data-goal="Explorable: set the gates of one LSTM or GRU step and watch the cell and hidden state change.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The gate lab</h2>
+  <div class="plain guess" id="g-gate"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In one LSTM step, the forget gate is 0 and the input gate is 1. What happens to the old cell value 2?</p>
+    <div class="gopts"><button>It is kept</button><button data-right="1">It is erased and replaced by the candidate</button><button>It doubles</button></div>
+    <div class="gfb">cₜ = 0 × 2 + 1 × gₜ = gₜ. The old memory is gone and only the new word is stored. Set f = 0 and i = 1 below to see it.</div>
+  </div>
+  <div class="lab" id="lab-gate">
+    <div class="lab-title"><span class="pill">Explore</span> One step of an LSTM or GRU</div>
+    <p class="lab-sub">Gate values are numbers from 0 to 1 that a real network computes with σ from hₜ₋₁ and xₜ. Here you set them by hand. Each value is one slot of the vectors.</p>
+    <div class="field"><label>Cell type</label><div class="seg" id="gl-type"><button data-v="lstm">LSTM</button><button data-v="gru">GRU</button></div></div>
+    <div class="row" id="gl-lstm">
+      <div class="field"><label for="gl-c">old cell cₜ₋₁: <b id="gl-cv">2</b></label><input type="range" id="gl-c" min="-2" max="2" step="0.1" value="2"></div>
+      <div class="field"><label for="gl-f">forget gate fₜ: <b id="gl-fv">0.9</b></label><input type="range" id="gl-f" min="0" max="1" step="0.01" value="0.9"></div>
+      <div class="field"><label for="gl-i">input gate iₜ: <b id="gl-iv">0.2</b></label><input type="range" id="gl-i" min="0" max="1" step="0.01" value="0.2"></div>
+      <div class="field"><label for="gl-g">candidate gₜ: <b id="gl-gv">0.5</b></label><input type="range" id="gl-g" min="-1" max="1" step="0.01" value="0.5"></div>
+      <div class="field"><label for="gl-o">output gate oₜ: <b id="gl-ov">0.8</b></label><input type="range" id="gl-o" min="0" max="1" step="0.01" value="0.8"></div>
+    </div>
+    <div class="row hide" id="gl-gru">
+      <div class="field"><label for="gl-h">old state hₜ₋₁: <b id="gl-hv">0.8</b></label><input type="range" id="gl-h" min="-1" max="1" step="0.01" value="0.8"></div>
+      <div class="field"><label for="gl-z">update gate zₜ: <b id="gl-zv">0.9</b></label><input type="range" id="gl-z" min="0" max="1" step="0.01" value="0.9"></div>
+      <div class="field"><label for="gl-n">candidate h̃ₜ: <b id="gl-nv">-0.5</b></label><input type="range" id="gl-n" min="-1" max="1" step="0.01" value="-0.5"></div>
+    </div>
+    <svg class="map" id="gl-svg" viewBox="0 0 340 170" role="img" aria-label="Bars for the old memory, the part kept, the part added and the new state"></svg>
+    <div class="wkey" id="gl-key"></div>
+    <dl class="readout">
+      <div><dt id="gl-l1">new cell cₜ</dt><dd id="gl-out1"></dd></div>
+      <div><dt id="gl-l2">new hidden hₜ</dt><dd id="gl-out2"></dd></div>
+      <div><dt id="gl-l3">kept after 50 such steps</dt><dd id="gl-out3"></dd></div>
+    </dl>
+    <p class="insight" id="gl-insight"></p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 4 min</span><ul><li>Default values are Example 5 of Solve it: cₜ = 1.9 and hₜ = 0.765. Let students confirm with a calculator.</li><li>Try f = 1, i = 0: the cell is copied unchanged. That is the "perfect memory" setting, and it is why the gradient can survive.</li><li>Switch to GRU: z = 0.9 keeps 90% of the old state. z = 0 throws the old state away.</li><li>The third readout repeats the step 50 times with the same gate and no new input: f⁵⁰ (LSTM) or z⁵⁰ (GRU).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in three sets (vanishing and exploding; RNN and gate steps; sizes, bottleneck and attention preview): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · vanishing and exploding gradients</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Each step back keeps 0.9 of the gradient. How much is left after 10, 20 and 50 steps?</h3>
+    <ol>
+      <li>After t steps the gradient is multiplied by <span class="math">0.9ᵗ</span>, because each step multiplies by 0.9 again (chain rule).</li>
+      <li><span class="math">0.9¹⁰ ≈ 0.349</span>: about a third is left after 10 words.</li>
+      <li><span class="math">0.9²⁰ = (0.9¹⁰)² ≈ 0.122</span>.</li>
+      <li><span class="math">0.9⁵⁰ ≈ 0.00515</span>, about 0.005: half of one percent.</li>
+      <li>Read it: a word 50 positions back has almost no effect on learning. This is the vanishing gradient.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Now each step back multiplies the gradient by 1.1, and we clip gradients to length 5.</h3>
+    <ol>
+      <li>After 50 steps the factor is <span class="math">1.1⁵⁰</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Value of 1.1⁵⁰ (one decimal)?
+        <div class="ans-in" data-ans="117.4|117.39|117" data-why="1.1⁵⁰ ≈ 117.39: the gradient explodes."><input inputmode="decimal" aria-label="1.1 to the power 50"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">1.1¹⁰ ≈ 2.594. Raise that to the power 5.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>A gradient g = [30, 40] is clipped to length 5. What is its first number after clipping?
+        <div class="ans-in" data-ans="3" data-why="|g| = √(900 + 1600) = 50. Scale by 5/50 = 0.1: [3, 4]."><input inputmode="decimal" aria-label="First number after clipping"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">First find the length √(30² + 40²), then multiply g by threshold / length.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Two cases.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Factor 0.5</span><br>A plain RNN with U = 0.5 keeps at most 0.5 per step. Value of 0.5¹⁰ (as a decimal)?
+        <div class="ans-in" data-ans="0.000977|0.00098|0.001|1/1024" data-why="0.5¹⁰ = 1/1024 ≈ 0.000977: less than 0.1% after only 10 words."><input inputmode="decimal" aria-label="0.5 to the power 10"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Below 1%</span><br>With a factor of 0.9, after how many whole steps is less than 1% of the gradient left?
+        <div class="ans-in" data-ans="44" data-why="0.9ⁿ &lt; 0.01 needs n &gt; ln 0.01 / ln 0.9 ≈ 43.7, so n = 44."><input inputmode="decimal" aria-label="Steps until below one percent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Take logs: n × ln 0.9 &lt; ln 0.01. Remember ln 0.9 is negative, so the inequality flips when you divide.</div></li>
+    </ol>
+  </div>
+  <h3>Set B · RNN and gate steps</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>A one-number RNN: hₜ = tanh(W xₜ + U hₜ₋₁) with W = 1, U = 0.5, h₀ = 0. Inputs: x₁ = 1 ("Wrong"), then x₂ = x₃ = x₄ = 0. Find h₁ to h₄.</h3>
+    <ol>
+      <li><span class="math">h₁ = tanh(1 × 1 + 0.5 × 0) = tanh(1) ≈ 0.762</span>.</li>
+      <li><span class="math">h₂ = tanh(0 + 0.5 × 0.762) = tanh(0.381) ≈ 0.363</span>.</li>
+      <li><span class="math">h₃ = tanh(0.5 × 0.363) = tanh(0.182) ≈ 0.180</span>.</li>
+      <li><span class="math">h₄ = tanh(0.5 × 0.180) = tanh(0.090) ≈ 0.090</span>.</li>
+      <li>Read it: each step keeps about half. After 4 words only 0.090 of "Wrong" is left in the memory.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>One LSTM step with cₜ₋₁ = 2, fₜ = 0.9, iₜ = 0.2, gₜ = 0.5, oₜ = 0.8.</h3>
+    <ol>
+      <li>Cell rule: <span class="math">cₜ = fₜ cₜ₋₁ + iₜ gₜ</span>; hidden rule: <span class="math">hₜ = oₜ tanh(cₜ)</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>New cell cₜ?
+        <div class="ans-in" data-ans="1.9|1.90" data-why="0.9 × 2 + 0.2 × 0.5 = 1.8 + 0.1 = 1.9."><input inputmode="decimal" aria-label="New cell state"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>New hidden state hₜ (three decimals)?
+        <div class="ans-in" data-ans="0.765|.765|0.76" data-why="tanh(1.9) ≈ 0.956, and 0.8 × 0.956 ≈ 0.765."><input inputmode="decimal" aria-label="New hidden state"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">tanh(1.9) ≈ 0.956.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>A GRU step and a long-range LSTM belt.</h3>
+    <ol>
+      <li class="yours"><span class="tag">GRU</span><br>hₜ = zₜ hₜ₋₁ + (1 − zₜ) h̃ₜ with hₜ₋₁ = 0.8, zₜ = 0.9, h̃ₜ = −0.5. Find hₜ.
+        <div class="ans-in" data-ans="0.67|.67" data-why="0.9 × 0.8 + 0.1 × (−0.5) = 0.72 − 0.05 = 0.67."><input inputmode="decimal" aria-label="GRU new state"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Belt</span><br>A forget gate of 0.99 for 50 steps keeps what fraction (three decimals)?
+        <div class="ans-in" data-ans="0.605|.605|0.61" data-why="0.99⁵⁰ ≈ 0.605, compared with 0.9⁵⁰ ≈ 0.005."><input inputmode="decimal" aria-label="0.99 to the power 50"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5">Show a hint</button><div class="hint" id="h-5">Use a calculator: 0.99, raised to the power 50.</div></li>
+    </ol>
+  </div>
+  <h3>Set C · sizes, the bottleneck and an attention preview</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 7 · watch me</span>
+    <h3>Count the weights of an RNN, an LSTM and a GRU layer with input size x = 100 and hidden size h = 128 (one bias vector per gate, output layer not counted).</h3>
+    <ol>
+      <li>One block of weights maps [hₜ₋₁, xₜ] to h numbers: <span class="math">h × (h + x) + h = 128 × 228 + 128 = 29,312</span>.</li>
+      <li>A plain RNN has one block: <b>29,312</b>.</li>
+      <li>An LSTM has four blocks (f, i, o and the candidate g): <span class="math">4 × 29,312 = 117,248</span>.</li>
+      <li>A GRU has three blocks (z, r and the candidate): <span class="math">3 × 29,312 = 87,936</span>.</li>
+      <li>Read it: gates cost 3 to 4 times the weights. PyTorch keeps two bias vectors per gate, so it reports a little more.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 8 · you finish it</span>
+    <h3>An encoder squeezes every message into a context vector of 512 numbers.</h3>
+    <ol>
+      <li>For a 10-word message: <span class="math">512 / 10 = 51.2</span> numbers per word.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Numbers per word for a 100-word message?
+        <div class="ans-in" data-ans="5.12" data-why="512 / 100 = 5.12: ten times less room per word, from the same box."><input inputmode="decimal" aria-label="Numbers per word for 100 words"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>With attention the decoder keeps all 100 encoder states of 512 numbers. How many numbers can it look at?
+        <div class="ans-in" data-ans="51200|51,200" data-why="100 × 512 = 51,200: the memory grows with the message."><input inputmode="decimal" aria-label="Numbers kept with attention"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-6">Show a hint</button><div class="hint" id="h-6">Number of states × numbers per state.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 9 · on your own</span>
+    <h3>Attention preview: encoder states h₁ = [1, 0], h₂ = [0, 1], h₃ = [1, 1] get scores [2, 1, 0] from the decoder.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Weight</span><br>Softmax weight of h₁ (three decimals)? Softmax: e^sᵢ / Σ e^sⱼ.
+        <div class="ans-in" data-ans="0.665|.665|0.67" data-why="e² / (e² + e¹ + e⁰) = 7.389 / 11.107 ≈ 0.665. The others are 0.245 and 0.090."><input inputmode="decimal" aria-label="Weight of the first state"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-7">Show a hint</button><div class="hint" id="h-7">e² ≈ 7.389, e¹ ≈ 2.718, e⁰ = 1.</div></li>
+      <li class="yours"><span class="tag">Context</span><br>First number of the context c = Σ weightᵢ × hᵢ (three decimals)?
+        <div class="ans-in" data-ans="0.755|.755|0.76" data-why="0.665 × 1 + 0.245 × 0 + 0.090 × 1 ≈ 0.755. The full context is [0.755, 0.335]."><input inputmode="decimal" aria-label="First number of the context vector"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Example 1 is the plan's numerical. Do it on the board and write the general rule: factor to the power of the distance.</li><li>Example 4 needs tanh on a calculator: show students the hyp button on a scientific calculator.</li><li>Example 9 is a preview of Lecture 4; students only need softmax here, no scaling yet.</li><li>If time is short, set Examples 3, 6 and 9 as homework.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-rnn" data-term="Recurrent neural network" data-short="A network that reads a sequence step by step, feeding its hidden state back in.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Recurrent neural network (RNN)</span><span class="defn-src">SLP3, RNNs and LSTMs; Elman 1990</span></div>
+    <p class="defn-body">A <b>recurrent neural network</b> processes a sequence one element at a time. At step t it combines the input xₜ with its previous hidden state hₜ₋₁ using the same weights at every step: <span class="math">hₜ = g(U hₜ₋₁ + W xₜ)</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What does "recurrent" refer to?</p><button class="reveal">Show answer</button><div class="ans">The hidden state is fed back into the network at the next step, a loop in the network.</div></div>
+      <div class="check"><p class="q">2. Does an RNN use different weights for word 1 and word 50?</p><button class="reveal">Show answer</button><div class="ans">No. The same U and W are shared by every step, so it can read messages of any length.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-hidden" data-term="Hidden state" data-short="The RNN's memory vector after reading word t.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Hidden state</span><span class="defn-src">SLP3, RNNs and LSTMs</span></div>
+    <p class="defn-body">The <b>hidden state</b> hₜ is the vector an RNN carries from step to step. It is a summary of everything read up to and including word t, and it is the input to the output layer at that step.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In a classifier, which hidden state is usually used for the whole message?</p><button class="reveal">Show answer</button><div class="ans">The last one, hₙ, after the final word.</div></div>
+      <div class="check"><p class="q">2. With W = 1, U = 0.5, x₁ = 1 and h₀ = 0, what is h₁?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">tanh(1) ≈ 0.762</span>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-bptt" data-term="Backpropagation through time" data-short="Backpropagation on the unrolled RNN, sending the error back through every step.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Backpropagation through time (BPTT)</span><span class="defn-src">SLP3, RNNs and LSTMs</span></div>
+    <p class="defn-body"><b>Backpropagation through time</b> trains an RNN by unrolling it over the sequence and applying ordinary backpropagation. The gradient reaching an early step is a product of one factor <span class="math">∂hₜ / ∂hₜ₋₁</span> per step in between.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is the gradient a product?</p><button class="reveal">Show answer</button><div class="ans">The chain rule: the early state affects the loss only through every later state, and each link multiplies.</div></div>
+      <div class="check"><p class="q">2. Why are the weights' gradients summed over steps?</p><button class="reveal">Show answer</button><div class="ans">The same weights are used at every step, so each step adds its own share to their gradient.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-van" data-term="Vanishing gradient" data-short="Gradients shrink exponentially as they flow back through many steps.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Vanishing gradient problem</span><span class="defn-src">SLP3, RNNs and LSTMs; Bengio, Simard and Frasconi 1994</span></div>
+    <p class="defn-body">The <b>vanishing gradient problem</b>: when each step back multiplies the gradient by a factor below 1, the gradient shrinks exponentially with distance, so early inputs get almost no learning signal and long-range dependencies cannot be learned.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Factor 0.9, distance 50: how much is left?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">0.9⁵⁰ ≈ 0.005</span>.</div></div>
+      <div class="check"><p class="q">2. Which models were designed to reduce it?</p><button class="reveal">Show answer</button><div class="ans">LSTM and GRU, through gates and an additive memory path.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-exp" data-term="Exploding gradient" data-short="Gradients grow exponentially through many steps; fixed by clipping.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Exploding gradient and clipping</span><span class="defn-src">SLP3, RNNs and LSTMs; Pascanu, Mikolov and Bengio 2013</span></div>
+    <p class="defn-body">An <b>exploding gradient</b> grows exponentially when each step multiplies it by a factor above 1, giving huge, unstable updates. <b>Gradient clipping</b> rescales the gradient whenever its length is above a threshold: <span class="math">g ← g × threshold / |g|</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Value of 1.1⁵⁰?</p><button class="reveal">Show answer</button><div class="ans">About <b>117.4</b>.</div></div>
+      <div class="check"><p class="q">2. Does clipping change the direction of the gradient?</p><button class="reveal">Show answer</button><div class="ans">No. It only shrinks the length: [30, 40] becomes [3, 4] for threshold 5.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-lstm" data-term="LSTM" data-short="RNN with a cell state and forget, input and output gates.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Long short-term memory (LSTM)</span><span class="defn-src">SLP3, RNNs and LSTMs; Hochreiter and Schmidhuber 1997</span></div>
+    <p class="defn-body">An <b>LSTM</b> adds a cell state cₜ and three sigmoid gates: forget fₜ, input iₜ and output oₜ. <span class="math">cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ</span> and <span class="math">hₜ = oₜ ⊙ tanh(cₜ)</span>, where gₜ is a tanh candidate. The additive cell path lets gradients travel far.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the three gates and what each does.</p><button class="reveal">Show answer</button><div class="ans">Forget: how much old cell to keep. Input: how much of the new candidate to write. Output: how much of the cell to show as hₜ.</div></div>
+      <div class="check"><p class="q">2. Why do gates use σ and not tanh?</p><button class="reveal">Show answer</button><div class="ans">σ gives a value from 0 to 1, a fraction to let through, like a valve.</div></div>
+      <div class="check"><p class="q">3. cₜ₋₁ = 2, f = 0.9, i = 0.2, g = 0.5: find cₜ.</p><button class="reveal">Show answer</button><div class="ans"><b>1.9</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-gru" data-term="GRU" data-short="Gated recurrent unit: update and reset gates, no separate cell.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Gated recurrent unit (GRU)</span><span class="defn-src">Cho et al. 2014</span></div>
+    <p class="defn-body">A <b>GRU</b> uses an update gate zₜ and a reset gate rₜ and has no separate cell state. The candidate is <span class="math">h̃ₜ = tanh(W xₜ + U (rₜ ⊙ hₜ₋₁))</span> and <span class="math">hₜ = zₜ ⊙ hₜ₋₁ + (1 − zₜ) ⊙ h̃ₜ</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Two differences from an LSTM?</p><button class="reveal">Show answer</button><div class="ans">Two gates instead of three, and one state (h) instead of two (c and h). So fewer weights: 3 blocks instead of 4.</div></div>
+      <div class="check"><p class="q">2. What does the reset gate do?</p><button class="reveal">Show answer</button><div class="ans">It decides how much of the old state is used when making the candidate h̃ₜ.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-seq" data-term="Sequential processing" data-short="Step t can start only after step t − 1 is finished, so positions cannot run in parallel.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Sequential processing</span><span class="defn-src">SLP3, RNNs and LSTMs; Vaswani et al. 2017</span></div>
+    <p class="defn-body"><b>Sequential processing</b> means computing step t only after step t − 1 is finished, because hₜ needs hₜ₋₁. The positions of one sequence cannot be computed in parallel, and the first and last words are n − 1 steps apart.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many steps in a row does an RNN need for a 75-word message?</p><button class="reveal">Show answer</button><div class="ans">75, one per word, each waiting for the one before.</div></div>
+      <div class="check"><p class="q">2. Do LSTM gates remove sequential processing?</p><button class="reveal">Show answer</button><div class="ans">No. Gates help the gradient survive, but an LSTM still reads one word after another. Only removing recurrence (the Transformer, Lecture 6) does.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-neck" data-term="Context vector bottleneck" data-short="Encoder-decoder squeezes any input into one fixed-size context vector.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Encoder-decoder and the context vector bottleneck</span><span class="defn-src">SLP3, RNNs and LSTMs; Sutskever et al. 2014</span></div>
+    <p class="defn-body">An <b>encoder-decoder</b> model reads the input with an encoder RNN and passes its final hidden state, the <b>context vector</b>, to a decoder RNN that generates the output. The <b>bottleneck</b> is that this one fixed-size vector must hold the whole input, however long.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is a fixed-size context vector a problem?</p><button class="reveal">Show answer</button><div class="ans">Longer inputs get less room per word (512 numbers for 10 words is 51.2 each, for 100 words 5.12 each), so details of long inputs are lost.</div></div>
+      <div class="check"><p class="q">2. Give one task that uses an encoder-decoder.</p><button class="reveal">Show answer</button><div class="ans">Machine translation, for example a Gujarati message into an English reply; also summarisation.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-attn" data-term="Attention (motivation)" data-short="Keep all encoder states; each output step takes a softmax-weighted mix of them.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Attention mechanism</span><span class="defn-src">SLP3, RNNs and LSTMs (attention section); Bahdanau, Cho and Bengio 2014</span></div>
+    <p class="defn-body"><b>Attention</b> keeps every encoder state h₁ … hₙ. At each decoder step it scores each state, normalises the scores with softmax into weights that sum to 1, and uses the weighted sum <span class="math">c = Σ αⱼ hⱼ</span> as a context made fresh for that step.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name two limits of RNNs that attention removes.</p><button class="reveal">Show answer</button><div class="ans">The fixed context vector bottleneck, and the long path between distant words (every word is one step away). Without recurrence (Lecture 6) it also removes sequential processing.</div></div>
+      <div class="check"><p class="q">2. Do the attention weights of one decoder step add up to 1?</p><button class="reveal">Show answer</button><div class="ans">Yes, because they come from a softmax.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The vanishing gradient is a <b>training</b> problem: the error signal for early words is tiny. Do not write "the RNN deletes words".</li>
+    <li>An LSTM has <b>three</b> gates (forget, input, output). The candidate gₜ and the cell state are not gates.</li>
+    <li>A GRU has <b>two</b> gates (update, reset) and <b>no</b> separate cell state.</li>
+    <li>LSTMs reduce vanishing gradients; clipping handles exploding gradients. Neither removes sequential processing.</li>
+    <li>The bottleneck is about the <b>fixed size</b> of the context vector, whatever the input length, not about the vector being small in general.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Pairs quiz each other on the ten boxes; then ask three students to name the gates without looking.</li><li>Trap 2 costs marks every year: students list "cell gate". Draw the cell and mark the three σ boxes.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is the vanishing gradient problem?</p><button class="reveal">Model answer</button><div class="ans">During backpropagation through time the gradient is multiplied by a factor below 1 at each step, so it shrinks exponentially and early words get almost no learning signal.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is the hidden state of an RNN?</p><button class="reveal">Model answer</button><div class="ans">The vector hₜ carried from step to step that summarises the sequence read so far.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Name the gates of an LSTM and state what each does.</p><button class="reveal">Model answer</button><div class="ans">Forget gate fₜ: how much of the old cell cₜ₋₁ to keep. Input gate iₜ: how much of the new candidate gₜ to write into the cell. Output gate oₜ: how much of tanh(cₜ) to pass out as hₜ. All three are sigmoids with values from 0 to 1.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>What is an exploding gradient and how is it handled?</p><button class="reveal">Model answer</button><div class="ans">A factor above 1 at every step makes the gradient grow exponentially (1.1⁵⁰ ≈ 117), causing huge unstable updates. Gradient clipping rescales the gradient to a maximum length, keeping its direction.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Why is the fixed context vector a bottleneck?</p><button class="reveal">Model answer</button><div class="ans">In an RNN encoder-decoder the encoder's final hidden state is the only thing passed to the decoder. Its size is fixed (say 512) whatever the input length, so a 100-word input gets about 5.12 numbers per word against 51.2 for 10 words. Information about early and detailed parts is lost, and quality drops for long sentences. Attention removes this by letting the decoder look at all encoder states.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A gradient keeps 0.9 of its size per step. How much is left after 50 steps? What if the factor is 1.1?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">0.9⁵⁰ ≈ 0.00515</span> (vanishing). <span class="math">1.1⁵⁰ ≈ 117.4</span> (exploding). The gradient behaves like the factor raised to the distance, so any factor other than about 1 fails over long distances.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>One LSTM step: cₜ₋₁ = 2, fₜ = 0.9, iₜ = 0.2, gₜ = 0.5, oₜ = 0.8. Find cₜ and hₜ.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">cₜ = 0.9 × 2 + 0.2 × 0.5 = 1.9</span>. <span class="math">hₜ = 0.8 × tanh(1.9) ≈ 0.8 × 0.956 = 0.765</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Input size 100, hidden size 128. Count the weights (with one bias per gate) of an RNN, an LSTM and a GRU layer.</p><button class="reveal">Model answer</button><div class="ans">One block: <span class="math">128 × (128 + 100) + 128 = 29,312</span>. RNN 29,312; LSTM <span class="math">4 × 29,312 = 117,248</span>; GRU <span class="math">3 × 29,312 = 87,936</span>.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Compare LSTM and GRU.</p><button class="reveal">Model answer</button><div class="ans">LSTM: three gates (forget, input, output), two states (cell c and hidden h), four weight blocks. GRU: two gates (update, reset), one state h, three weight blocks, so faster and lighter. Both reduce vanishing gradients and perform similarly on many tasks; both still process words sequentially.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the limits of RNN, LSTM and GRU that led to attention.</p><button class="reveal">Answer outline</button><div class="ans">(1) Vanishing and exploding gradients in plain RNNs: factor to the power of distance, 0.9⁵⁰ ≈ 0.005, 1.1⁵⁰ ≈ 117; long-range dependencies cannot be learned. (2) LSTM and GRU gates give an additive path (forget gate near 1, 0.99⁵⁰ ≈ 0.6), reducing but not removing the problem for very long texts. (3) Sequential processing: step t waits for t − 1, so no parallel training; path length n − 1 between the first and last words. (4) Encoder-decoder bottleneck: one fixed-size context vector for any input length. (5) Attention keeps all states, scores them at each output step, softmax weights, weighted sum: every word one step away, no single bottleneck. Draw the unrolled RNN and the attention lines.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Draw and explain an LSTM cell with its equations. Why does it suffer less from vanishing gradients?</p><button class="reveal">Answer outline</button><div class="ans">Diagram: cell line across the top with × (forget) and + (input × candidate); σ boxes for f, i, o and a tanh box for g fed by hₜ₋₁ and xₜ; output tanh(cₜ) × oₜ gives hₜ. Equations: fₜ = σ(U_f hₜ₋₁ + W_f xₜ), iₜ = σ(…), oₜ = σ(…), gₜ = tanh(…), cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ, hₜ = oₜ ⊙ tanh(cₜ). Reason: along the cell the backward factor is fₜ, which the network can keep near 1, instead of a product through U and tanh′ at every step. Numerical: 0.99⁵⁰ ≈ 0.605 against 0.9⁵⁰ ≈ 0.005. Mention it is still sequential.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Give four minutes for the three numericals and let students mark each other.</li><li>For the 5-mark question insist on the order: problem, partial fix, what remains, attention.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, original papers, the practical this lecture sets up, the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft (SLP3): the chapter "RNNs and LSTMs" (listed as ch 14 in the course plan; chapter numbers change between drafts): simple RNNs, training, LSTMs, encoder-decoder models and the first form of attention.</li>
+      <li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1, on the encoder-decoder bottleneck and how attention led to Transformers.</li>
+      <li>Hugging Face LLM Course, chapter 1 (Transformer models): how attention layers let each word use the whole sentence, the idea we build in Lecture 4.</li>
+      <li>Original papers: Elman (1990), "Finding Structure in Time"; Bengio, Simard and Frasconi (1994), "Learning Long-Term Dependencies with Gradient Descent is Difficult"; Hochreiter and Schmidhuber (1997), "Long Short-Term Memory"; Cho et al. (2014), "Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation"; Sutskever, Vinyals and Le (2014), "Sequence to Sequence Learning with Neural Networks"; Bahdanau, Cho and Bengio (2014), "Neural Machine Translation by Jointly Learning to Align and Translate".</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-1/p1-7/index.html"><span class="tag">Sets up Practical 1.7</span><b>Inspecting model outputs and attention</b><span>No practical uses RNNs directly. Practical 1.7 shows the attention weights that replace them.</span></a>
+    <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.7-inspecting-outputs.ipynb"><span class="tag">Colab 1.7</span><b>Open the notebook in Colab</b><span>After Lecture 4, print a model's attention weights and see every word look straight back at the others.</span></a>
+    <a href="lecture-04.html"><span class="tag">Next story beat</span><b>Scaled dot-product attention</b><span>"The blouse that came with the saree was torn": which word should "torn" look at?</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Homework: run the one-number RNN of Example 4 with U = 0.9 instead of 0.5 for six steps and compare the fade.</li><li>Preview Lecture 4: attention needs a score between two vectors. Ask students to guess which operation from Lecture 2 gives it (the dot product).</li></ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 1. Built for teaching from a phone and a projector. Read with SLP3.</p></footer>
+</div>
+</body>
+</html>

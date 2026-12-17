@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L12 · Teaching a model new tricks: fine-tuning, instruction tuning, RLHF · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 2, Lecture 12: fine-tuning approaches (full fine-tuning and feature extraction), classification heads and trainable parameters, instruction tuning (SFT), and an overview of RLHF with reward models and PPO.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.stack{display:flex;flex-direction:column-reverse;gap:3px;margin-top:10px}
+.stack button{font:inherit;font-family:var(--mono);font-size:.78rem;display:flex;justify-content:space-between;gap:8px;padding:4px 10px;border-radius:7px;border:1.5px solid var(--wbase);background:var(--panel-2);color:var(--muted);cursor:pointer;text-align:left}
+.stack button.train{border-color:var(--w2);background:var(--panel);color:var(--ink);font-weight:700}
+.stack button.train .lk{color:var(--w2)}
+.stack button.head{border-style:dashed}
+.stack.dense button{padding:1px 10px;font-size:.7rem}
+.field[hidden]{display:none}
+.rtable{width:100%;border-collapse:collapse;margin-top:8px;font-size:.86rem}
+.rtable th,.rtable td{border-bottom:1px solid var(--rule);padding:5px 6px;text-align:left;vertical-align:top}
+.rtable tr.win td{font-weight:700}
+.rtable tr.win.good td{color:var(--ok)}
+.rtable tr.win.badw td{color:var(--bad)}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-12.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 2 / <b>Lecture 12</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 2 · Lecture 12 of 16</div>
+  <h1>Teaching a model new tricks: fine-tuning, instruction tuning, RLHF</h1>
+  <p class="lede">A pre-trained model knows a lot of language but not Meera's jobs. Today Riya adapts it in three ways: she adds a small head to sort complaints (feature extraction or full fine-tuning), teaches the helper to follow instructions with examples Meera wrote (instruction tuning), and shapes its replies with people's preferences (RLHF).</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Fine-tuning approaches (full fine-tuning, feature extraction), instruction tuning, overview of RLHF</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3, the Post-training chapter and the Transformers and pretraining chapter; Hugging Face LLM Course chapter 3; Ouyang et al. 2022 (InstructGPT)</dd></div><div><dt>You will be able to</dt><dd>Compare full fine-tuning and feature extraction, count the trainable parameters of a classification head, estimate training memory, explain instruction tuning, and draw and explain the three stages of RLHF</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-ft">Fine-tuning</a></li><li><a href="#s-rl">Instructions and RLHF</a></li><li><a href="#s-freeze">Freeze map</a></li><li><a href="#s-pipe">RLHF lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: a base model writes polite essays when customers want one line.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Three paragraphs for a one-line question</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>12</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya downloads an open base model and connects it to the helper. A customer types: <b>"Where is my order 1234?"</b> The model writes three polite paragraphs about the importance of timely delivery, and then starts writing a second customer's question, as if it were continuing a web forum.</p>
+    <p>Meera laughs and then frowns. "My customers want one line: <b>Namaste! Order 1234 is out for delivery and reaches Pune tomorrow.</b> That is how I write." She also wants the 300 complaints a week sorted into delivery, size, colour and refund, which a small BERT model could do.</p>
+    <p class="ask">The model already knows language. How does Riya teach it Meera's jobs, and how much of it does she need to retrain?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Ask: what is the difference between a model that continues text and one that answers you? Let two students answer before moving on.</li><li>Write two jobs on the board: "sort complaints" (a classifier) and "answer in Meera's style" (a chat helper). The first half of the lecture is the first job; the second half is the second job.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 12 adapts a pre-trained model; Lecture 13 does it on a budget.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya chooses a real model for Meera's store, adapts it cheaply, runs it within budget, and keeps it safe. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Sort, reply, translate: which family fits which job?" data-topic="BERT, GPT and T5 families; encoder vs decoder vs encoder-decoder" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Model families</span></button>
+      <button class="unode" data-n="10" data-story="If we double the model, does it get twice as good?" data-topic="Scaling laws (data, parameters, compute), emergent abilities" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Scaling</span></button>
+      <button class="unode" data-n="11" data-story="The helper invents a return policy and assumes every tailor is a man" data-topic="Limitations of LLMs: bias, hallucination" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Bias and errors</span></button>
+      <button class="unode here" data-n="12" data-story="Polite essays when customers want one line" data-topic="Full fine-tuning, feature extraction, instruction tuning, RLHF" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">Fine-tuning</span></button>
+      <button class="unode" data-n="13" data-story="One free Colab GPU: full fine-tuning will not fit" data-topic="PEFT: adapters, LoRA, prefix tuning, prompt tuning" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">PEFT</span></button>
+      <button class="unode" data-n="14" data-story="Can the helper run on the shop laptop?" data-topic="Small language models, quantization, compression" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">SLMs</span></button>
+      <button class="unode" data-n="15" data-story="A teacher model, a student model; cloud or own machine?" data-topic="Distillation, API use vs local deployment" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Distil, deploy</span></button>
+      <button class="unode" data-n="16" data-story="Fair, explainable, and hard to trick" data-topic="Ethical and responsible LLMs" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Responsible</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Lecture 9 chose the model family; Lecture 11 showed where models go wrong. Today we change the model's weights for our own job.</li><li>Lecture 13 picks up exactly where today's memory numbers leave off: full fine-tuning of a 7 B model does not fit a free GPU.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Pre-training</b><span>Tap to flip</span></span><span class="b">The first, expensive training on huge general text (next token or masked token). Gives a model that knows language but no special job.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Fine-tuning</b><span>Tap to flip</span></span><span class="b">Further training of a pre-trained model on a <b>small, task-specific</b> dataset, such as Meera's labelled complaints.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Full fine-tuning</b><span>Tap to flip</span></span><span class="b"><b>Every</b> weight of the model is updated, plus the new head. Most accurate, most memory.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Feature extraction</b><span>Tap to flip</span></span><span class="b">The pre-trained weights are <b>frozen</b>; the model only produces features, and only a small new head is trained.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Classification head</b><span>Tap to flip</span></span><span class="b">A small layer on top that maps the model's vector to class scores: d × k weights + k biases.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Instruction tuning (SFT)</b><span>Tap to flip</span></span><span class="b">Supervised fine-tuning on (instruction, good response) pairs, so the model <b>follows instructions</b> instead of just continuing text.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Reward model</b><span>Tap to flip</span></span><span class="b">A model that gives a reply a score, trained on <b>preference pairs</b>: which of two replies did a person prefer?</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>RLHF and PPO</b><span>Tap to flip</span></span><span class="b">Reinforcement learning from human feedback: the model is tuned to earn high reward-model scores, using the PPO algorithm with a penalty for drifting too far.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Group the words into two families on the board: "adapting for a task" (fine-tuning, full, feature extraction, head) and "adapting for behaviour" (instruction tuning, reward model, RLHF).</li><li>Frozen means the weights do not change during training; they still run in every forward pass.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-ft" data-label="Fine-tuning" data-goal="Scroll scene: transfer learning, the classification head, feature extraction vs full fine-tuning, the head count 1,538, and training memory.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Freeze or train: two ways to fine-tune</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows under the picture also move you one step.</p>
+  <div class="scrolly" id="ft-scrolly">
+    <figure class="sfig" aria-label="Fine-tuning a pre-trained BERT model">
+      <svg id="ft" viewBox="0 0 360 240" role="img" aria-label="Fine-tuning scene"></svg>
+      <div class="wkey" id="ft-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ft-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Two phases</span>
+        <p><b>Pre-training</b> once, on billions of words, by a large lab: expensive. <b>Fine-tuning</b> many times, on a small labelled dataset, by anyone: cheap.</p><p>This reuse of knowledge is called <b>transfer learning</b>. Riya will not pre-train anything; she starts from BERT-base.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">BERT-base as a stack</span>
+        <p>Embeddings at the bottom, 12 Transformer layers, and a pooler on top that turns the [CLS] token into one vector of size d = 768. In all: <b>109,482,240</b> weights (Lecture 9).</p><p>The pre-trained model has no idea about "delivery" vs "refund" labels. It needs a new top.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The classification head</span>
+        <p>A new linear layer maps the 768 numbers to k class scores. Each class has one weight per input number plus one bias:</p><p class="formula">head parameters = d × k + k</p><p>It starts random, so it must always be trained.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-head"><span class="k">Guess first</span>
+        <p>Riya wants a 2-class head (complaint or not) on BERT-base and freezes everything else. How many weights train?</p>
+        <div class="gopts"><button>768</button><button data-right="1">1,538</button><button>About 110 million</button></div>
+        <div class="gfb">768 × 2 + 2 = 1,538. Two rows of 768 weights and two biases. Everything else is frozen.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Feature extraction</span>
+        <p>All 109,482,240 pre-trained weights are <b>frozen</b>; only the 1,538 head weights change. The frozen model is a fixed <b>feature extractor</b>: it turns each complaint into a 768-number vector, and the head learns to sort those vectors.</p><p>Fast, little memory, hard to overfit on small data. But the features were never adapted to saree complaints.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Full fine-tuning</span>
+        <p>Now <b>every</b> weight trains: 109,482,240 + 1,538 = <b>109,483,778</b>. The whole model bends towards Meera's task, so accuracy is usually higher.</p><p>Costs: more memory and time, a separate full copy of the model for each task, and the risk of <b>catastrophic forgetting</b> (losing general skills) if trained too long on a narrow task.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Memory: about 16 bytes per weight</span>
+        <p>Training with the Adam optimiser in 32-bit floats keeps, for each trained weight: the weight (4 bytes), its slope from the backward pass (4 bytes) and Adam's two running averages (8 bytes): <b>16 bytes</b>.</p><p>BERT-base: 109.5 M × 16 ≈ <b>1.75 GB</b>. A 7 B model: 7 × 10⁹ × 16 = <b>112 GB</b>. A free Colab T4 GPU has 16 GB. (Rule of thumb, ignoring activations; mixed precision changes it.)</p></div></div>
+      <div class="step"><div class="scard guess" id="g-mid"><span class="k">Guess first</span>
+        <p>Is there anything between "train only the head" and "train everything"?</p>
+        <div class="gopts"><button>No, it is one or the other</button><button data-right="1">Yes: freeze the lower layers and train the top few</button></div>
+        <div class="gfb">Yes. Lower layers hold general features (word pieces, syntax); upper layers are more task-specific. Training only the top layers plus the head is a common middle path. Lecture 13 goes further with tiny add-on weights (PEFT).</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Which one when?</span>
+        <p><b>Feature extraction</b>: very little data, little GPU, or many tasks sharing one frozen model. <b>Full fine-tuning</b>: enough labelled data (thousands of examples), a GPU that fits it, and the best accuracy needed.</p><p>For 2,000 labelled complaints and BERT-base on a T4, full fine-tuning fits easily: Practical 2.2 does it with DistilBERT and the Trainer API.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Draw the stack on the board and shade frozen layers grey. Keep that drawing up for the freeze map lab.</li><li>The 109,482,240 count comes from Lecture 9 (BERT-base with its pooler). Ask a student to remind the class where most of it sits (the 12 layers, about 85 M).</li><li>Avoid saying that frozen layers "do nothing": they run in every forward pass; they just do not change.</li><li>The 16 bytes rule: 4 + 4 + 8. If students know mixed precision, mention that it changes the split but the order of magnitude stays.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-rl" data-label="Instructions and RLHF" data-goal="Scroll scene: why a base model does not follow instructions, instruction tuning (SFT), and the three stages of RLHF.">
+  <div class="part-head"><span class="part-num">Stage 5 · 9 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>From continuing text to following instructions</h2>
+  <div class="scrolly" id="rl-scrolly">
+    <figure class="sfig" aria-label="Instruction tuning and the three stages of RLHF">
+      <svg id="rl" viewBox="0 0 360 240" role="img" aria-label="Instruction tuning and RLHF scene"></svg>
+      <div class="wkey" id="rl-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="rl-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">A base model continues text</span>
+        <p>Pre-training taught the model to continue web text. On a forum, a question is often followed by a long reply and then <b>another question</b>. So that is what the base model writes.</p><p>It is not broken; it was never trained to answer.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Instruction data</span>
+        <p>Riya collects <b>(instruction, response)</b> pairs: 2,000 customer messages and the one-line replies Meera wrote. Big public sets mix many tasks: summarise, translate, classify, answer.</p><p>Each pair becomes one training text: the instruction, then the response.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Supervised fine-tuning (SFT)</span>
+        <p>Training is still next-token prediction, but the loss is counted only on the <b>response</b> tokens. The model learns: after an instruction, write a reply of this kind.</p><p>This is <b>instruction tuning</b>. Models tuned on many tasks follow new, unseen instructions better (FLAN, T0).</p></div></div>
+      <div class="step"><div class="scard guess" id="g-pref"><span class="k">Guess first</span>
+        <p>After SFT the helper answers in one line, but some answers are curt and a few are wrong. For a person, which is easier and more consistent?</p>
+        <div class="gopts"><button>Write the perfect reply for every message</button><button data-right="1">Read two replies and pick the better one</button></div>
+        <div class="gfb">Comparing. People disagree on what a perfect reply is, but they agree well on which of two replies is better. RLHF is built on such comparisons.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">RLHF stage 2: preference pairs</span>
+        <p>Stage 1 of RLHF is the SFT model. In stage 2 it writes two or more replies to the same prompt, and labellers mark which they prefer: a <b>preference pair</b> (chosen, rejected).</p><p>Meera's staff could label a few thousand such pairs.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The reward model</span>
+        <p>A <b>reward model</b> (often the SFT model with a one-number head) gives each (prompt, reply) a score r. It is trained so the chosen reply scores higher:</p><p class="formula">loss = −ln σ(r<sub>chosen</sub> − r<sub>rejected</sub>)</p><p>With scores 2.0 and 0.5: σ(1.5) = 0.818, loss = 0.201.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">RLHF stage 3: PPO</span>
+        <p>The helper (now called the <b>policy</b>) writes a reply; the reward model scores it; the <b>PPO</b> algorithm (proximal policy optimisation) nudges the policy towards higher-scoring replies.</p><p>A penalty keeps it close to the SFT model: <span class="math">objective = r − β × KL</span>, where KL measures how far its word choices have drifted.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-kl"><span class="k">Guess first</span>
+        <p>Suppose the reward model happens to like long, very polite replies. What happens with no KL penalty (β = 0)?</p>
+        <div class="gopts"><button>Nothing changes</button><button data-right="1">The policy learns to write long, flattering replies that score high but help less</button><button>The policy stops writing</button></div>
+        <div class="gfb">Reward hacking. The policy exploits the reward model's quirks. The KL penalty keeps it near the sensible SFT model.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The whole pipeline</span>
+        <p>1. <b>SFT</b> on demonstrations. 2. <b>Reward model</b> on preference pairs. 3. <b>PPO</b> against the reward model with a KL penalty.</p><p>This is the InstructGPT recipe (Ouyang et al. 2022). Labellers preferred replies from the 1.3 B InstructGPT model over the 175 B GPT-3. Newer methods such as DPO skip the separate reward model and learn from the pairs directly.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul><li>Show a real base model's continuation if you have one ready; otherwise act it out: read a question and keep talking.</li><li>SFT is still the same next-token loss as pre-training. What changes is the data and which tokens count.</li><li>The reward loss: if the reward model already prefers the chosen reply by a wide margin, σ is near 1 and the loss is near 0; if it prefers the wrong one, the loss is large.</li><li>InstructGPT result: say it as "labellers preferred", not "the smaller model is better at everything".</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-freeze" data-label="Freeze map" data-goal="Explorable: tap layers to freeze or train; watch trainable parameters and training memory change.">
+  <div class="part-head"><span class="part-num">Stage 6 · 6 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Freeze map</h2>
+  <div class="plain guess" id="g-share"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>BERT-base with a 2-class head, everything frozen except the head. What share of all its weights train?</p>
+    <div class="gopts"><button data-right="1">Less than 0.01%</button><button>About 1%</button><button>About 10%</button><button>100%</button></div>
+    <div class="gfb">1,538 out of 109,483,778 is about 0.0014%: less than one weight in fifty thousand.</div>
+  </div>
+  <div class="lab" id="lab-freeze">
+    <div class="lab-title"><span class="pill">Explore</span> Tap a layer to freeze or train it</div>
+    <p class="lab-sub">Choose a model and the number of classes. Tap any row to switch it between frozen and trained. The head is new, so it always trains. Memory counts 4 bytes per frozen weight and 16 bytes per trained weight (fp32 with Adam), without activations.</p>
+    <div class="field"><label>Model</label>
+      <div class="seg wrapseg" id="fz-model"><button data-v="base">BERT-base</button><button data-v="distil">DistilBERT</button><button data-v="large">BERT-large</button><button data-v="dec7">7 B-class decoder</button></div></div>
+    <div class="field" style="margin-top:8px"><label>Classes k</label>
+      <div class="seg" id="fz-k"><button data-v="2">2</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+    <div class="btnrow"><button class="btn alt" type="button" id="fz-fe">Feature extraction</button><button class="btn alt" type="button" id="fz-top2">Train top 2 layers</button><button class="btn alt" type="button" id="fz-full">Full fine-tuning</button></div>
+    <div class="stack" id="fz-stack" role="group" aria-label="Layers of the model, bottom to top"></div>
+    <svg id="fz-svg" class="hsvg" viewBox="0 0 360 80" role="img" aria-label="Training memory against a 16 GB GPU"></svg>
+    <div class="wkey" id="fz-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Trainable weights</dt><dd id="fz-tr"></dd></div>
+      <div><dt>Share of all</dt><dd id="fz-sh"></dd></div>
+      <div><dt>Training memory</dt><dd id="fz-mem"></dd></div>
+    </dl>
+    <div class="verdict" id="fz-verdict" aria-live="polite"></div>
+    <div class="insight" id="fz-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Start on BERT-base, 2 classes, feature extraction: 1,538. Then press Full fine-tuning: 109,483,778 and 1.75 GB, still green on a 16 GB GPU.</li><li>Switch to the 7 B-class decoder (sizes estimated with 12d² per layer as in Lecture 9). Full fine-tuning needs over 100 GB; even feature extraction needs 26.3 GB in fp32, because the frozen weights must still sit in memory. This is the problem Lectures 13 and 14 solve.</li><li>Tap single layers to show that each BERT-base layer is about 7.09 M weights, and the embeddings 23.8 M.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-pipe" data-label="RLHF lab" data-goal="Explorable: step through the three RLHF stages; see the reward loss and how the KL penalty stops reward hacking.">
+  <div class="part-head"><span class="part-num">Stage 7 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The RLHF pipeline, one stage at a time</h2>
+  <div class="plain guess" id="g-label"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In stage 2 of RLHF, what do the human labellers produce?</p>
+    <div class="gopts"><button>A perfect reply for every prompt</button><button data-right="1">A choice of the better of two replies</button><button>A new reward formula</button></div>
+    <div class="gfb">A preference: which of two replies is better. Demonstrations (perfect replies) belong to stage 1, SFT.</div>
+  </div>
+  <div class="lab" id="lab-rlhf">
+    <div class="lab-title"><span class="pill">Explore</span> Tap a stage</div>
+    <p class="lab-sub">Prompt in every stage: "Where is my order 1234?" The scores and drift values are made up for teaching; the formulas are the real ones.</p>
+    <div class="field"><label>Stage</label>
+      <div class="seg wrapseg" id="rl-stage"><button data-v="1">1 · SFT</button><button data-v="2">2 · Reward model</button><button data-v="3">3 · PPO</button></div></div>
+    <div class="field" id="rl-f2" style="margin-top:8px"><label for="rl-m">Reward margin r(chosen) − r(rejected): <b id="rl-mv">1.5</b></label><input type="range" id="rl-m" min="-30" max="30" step="1" value="15"></div>
+    <div class="field" id="rl-f3" style="margin-top:8px"><label for="rl-b">KL weight β: <b id="rl-bv">0.00</b></label><input type="range" id="rl-b" min="0" max="50" step="1" value="0"></div>
+    <svg id="rl-svg" class="hsvg" viewBox="0 0 360 150" role="img" aria-label="Diagram of the chosen RLHF stage"></svg>
+    <div class="wkey" id="rl-lkey" aria-live="polite"></div>
+    <div id="rl-table"></div>
+    <dl class="readout">
+      <div><dt id="rl-d1"></dt><dd id="rl-r1"></dd></div>
+      <div><dt id="rl-d2"></dt><dd id="rl-r2"></dd></div>
+      <div><dt id="rl-d3"></dt><dd id="rl-r3"></dd></div>
+    </dl>
+    <div class="verdict" id="rl-verdict" aria-live="polite"></div>
+    <div class="insight" id="rl-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Stage 2: drag the margin below zero. The reward model now prefers the rejected reply, the loss grows, and training pushes it back.</li><li>Stage 3: start at β = 0. The flattering essay wins: reward hacking. Raise β until the helpful one-line reply wins, just above 0.12. Ask why: the essay drifts far from the SFT model (KL 6.0), so the penalty bites harder on it.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (trainable parameters; memory and RLHF numbers): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · counting what trains</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>BERT-base (d = 768, 109,482,240 weights) with a 2-class head. How many weights train under feature extraction and under full fine-tuning?</h3>
+    <ol>
+      <li>Head: <span class="math">d × k + k = 768 × 2 + 2 = 1,538</span>.</li>
+      <li>Feature extraction trains only the head: <b>1,538</b>.</li>
+      <li>Full fine-tuning trains everything: <span class="math">109,482,240 + 1,538 = 109,483,778</span>.</li>
+      <li>Share under feature extraction: <span class="math">1,538 / 109,483,778 = 0.0014%</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Meera's complaints have 4 classes: delivery, size, colour, refund.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Head parameters on BERT-base (d = 768), k = 4?
+        <div class="ans-in" data-ans="3076|3,076" data-why="768 × 4 + 4 = 3,072 + 4 = 3,076."><input inputmode="decimal" aria-label="Head on BERT-base"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">d × k weights plus k biases.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The same head on BERT-large (d = 1024)?
+        <div class="ans-in" data-ans="4100|4,100" data-why="1024 × 4 + 4 = 4,096 + 4 = 4,100."><input inputmode="decimal" aria-label="Head on BERT-large"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>BERT-base: each Transformer layer has 7,087,872 weights. Riya trains the top 2 layers and a 2-class head, and freezes the rest (the pooler too).</h3>
+    <ol>
+      <li class="yours"><span class="tag">Trainable</span><br>How many weights train?
+        <div class="ans-in" data-ans="14177282|14,177,282" data-why="2 × 7,087,872 + 1,538 = 14,175,744 + 1,538 = 14,177,282."><input inputmode="decimal" aria-label="Trainable weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Share</span><br>As a percent of 109,483,778, one decimal?
+        <div class="ans-in" data-ans="12.9|12.9%|12.95|13" data-why="14,177,282 / 109,483,778 = 0.1295, about 12.9%."><input inputmode="decimal" aria-label="Share in percent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Divide, then multiply by 100.</div></li>
+    </ol>
+  </div>
+  <h3>Set B · memory and RLHF numbers</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>How much GPU memory does full fine-tuning of a 7 B model need with Adam in fp32? And feature extraction?</h3>
+    <ol>
+      <li>Per trained weight: weight 4 + slope 4 + Adam's two averages 8 = <b>16 bytes</b>.</li>
+      <li>Full: <span class="math">7 × 10⁹ × 16 = 112 × 10⁹ bytes = 112 GB</span>.</li>
+      <li>Feature extraction: the frozen weights still sit in memory at 4 bytes each: <span class="math">7 × 10⁹ × 4 = 28 GB</span>, plus a tiny head.</li>
+      <li>A free T4 has 16 GB: neither fits. Lecture 13 (LoRA) and Lecture 14 (8-bit and 4-bit weights) fix this. Activations add more; mixed precision changes the split.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>Use 16 bytes per trained weight.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Full fine-tuning of BERT-base (109.5 M weights), in GB, two decimals?
+        <div class="ans-in" data-ans="1.75|1.75gb" data-why="109.5 × 10⁶ × 16 = 1.752 × 10⁹ bytes, about 1.75 GB."><input inputmode="decimal" aria-label="BERT-base memory"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Full fine-tuning of a 1.3 B model, in GB?
+        <div class="ans-in" data-ans="20.8|20.8gb" data-why="1.3 × 10⁹ × 16 = 20.8 × 10⁹ bytes = 20.8 GB: more than a 16 GB T4."><input inputmode="decimal" aria-label="1.3 B memory"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>A reward model scores the chosen reply 2.0 and the rejected reply 0.5. In PPO, the one-line reply has reward 2.0 and drift KL 1.0; the flattering essay has reward 2.6 and KL 6.0.</h3>
+    <ol>
+      <li class="yours"><span class="tag">σ(margin)</span><br>σ(2.0 − 0.5), three decimals?
+        <div class="ans-in" data-ans="0.818" data-why="σ(1.5) = 1 / (1 + e^−1.5) = 1 / 1.2231 = 0.818."><input inputmode="decimal" aria-label="Sigma of margin"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">σ(x) = 1 / (1 + e^−x), and e^−1.5 = 0.2231.</div></li>
+      <li class="yours"><span class="tag">Loss</span><br>Reward-model loss −ln σ, three decimals?
+        <div class="ans-in" data-ans="0.201" data-why="−ln 0.8176 = 0.201."><input inputmode="decimal" aria-label="Reward loss"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">β</span><br>Above which β does the one-line reply beat the essay?
+        <div class="ans-in" data-ans="0.12" data-why="2.0 − β × 1.0 = 2.6 − β × 6.0 gives 5β = 0.6, β = 0.12. Above it, the one-line reply wins."><input inputmode="decimal" aria-label="Crossover beta"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Do Examples 1 and 4 on the board. In Example 1, stress that a bias is one number per class, not per input.</li><li>Example 3's share (12.9%) shows that even training "only" two layers is a big jump from 0.0014%.</li><li>Example 6 brings the RLHF lab's numbers to paper. Students can check β = 0.12 on the lab slider.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-pre" data-term="Pre-training" data-short="Training a model from scratch on huge general text with a self-supervised objective.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Pre-training</span><span class="defn-src">SLP3, Transformers and pretraining chapter</span></div>
+    <p class="defn-body"><b>Pre-training</b> trains a model from random weights on a very large general corpus with a self-supervised objective (next-token prediction for GPT, masked tokens for BERT). It is the expensive step, done once, and gives a model that can be adapted to many tasks.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is pre-training called self-supervised?</p><button class="reveal">Show answer</button><div class="ans">The labels (the next or masked token) come from the text itself; no person labels anything.</div></div>
+      <div class="check"><p class="q">2. Who usually pre-trains, and who fine-tunes?</p><button class="reveal">Show answer</button><div class="ans">Large labs pre-train once; users like Riya fine-tune the released model for their own tasks.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ft" data-term="Fine-tuning" data-short="Further training of a pre-trained model on a small task-specific dataset.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Fine-tuning (transfer learning)</span><span class="defn-src">Howard and Ruder 2018 · Devlin et al. 2019 · SLP3, Post-training chapter</span></div>
+    <p class="defn-body"><b>Fine-tuning</b> continues training a pre-trained model on a smaller labelled dataset for a specific task, usually with a new task head and a small learning rate. Reusing the pre-trained knowledge this way is called <b>transfer learning</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does fine-tuning need far less data than training from scratch?</p><button class="reveal">Show answer</button><div class="ans">The model already knows the language from pre-training; it only has to learn the task.</div></div>
+      <div class="check"><p class="q">2. What is catastrophic forgetting?</p><button class="reveal">Show answer</button><div class="ans">Losing general skills learned in pre-training when a model is trained too hard on a narrow new task.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-full" data-term="Full fine-tuning" data-short="Updating every weight of the pre-trained model plus the new head.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Full fine-tuning</span><span class="defn-src">Devlin et al. 2019 · Hugging Face LLM Course, chapter 3</span></div>
+    <p class="defn-body">In <b>full fine-tuning</b> every weight of the pre-trained model is updated together with the new head. It usually gives the best accuracy but needs the most memory (about 16 bytes per weight with Adam in fp32) and a full copy of the model per task.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Trainable weights of BERT-base plus a 2-class head under full fine-tuning?</p><button class="reveal">Show answer</button><div class="ans">109,482,240 + 1,538 = 109,483,778.</div></div>
+      <div class="check"><p class="q">2. Give two costs of full fine-tuning.</p><button class="reveal">Show answer</button><div class="ans">More GPU memory and time; one full model copy per task; risk of catastrophic forgetting and overfitting on small data.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-fe" data-term="Feature extraction" data-short="Pre-trained weights frozen; the model only produces features and a new head is trained.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Feature extraction (frozen weights)</span><span class="defn-src">Hugging Face LLM Course · SLP3, Transformers and pretraining chapter</span></div>
+    <p class="defn-body">In <b>feature extraction</b> the pre-trained weights are <b>frozen</b>: they run in the forward pass but never change. The model turns each input into a fixed feature vector, and only a small new head on top is trained.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Do frozen weights need GPU memory?</p><button class="reveal">Show answer</button><div class="ans">Yes, about 4 bytes each in fp32, because they still run in every forward pass. They need no optimiser state.</div></div>
+      <div class="check"><p class="q">2. When is feature extraction the better choice?</p><button class="reveal">Show answer</button><div class="ans">Very little labelled data, little GPU memory, or many tasks sharing one frozen model.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-head" data-term="Classification head" data-short="A new layer mapping the model's d-dimensional output to k class scores: d × k + k parameters.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Classification head</span><span class="defn-src">Devlin et al. 2019 · SLP3, Transformers and pretraining chapter</span></div>
+    <p class="defn-body">A <b>classification head</b> is a small new layer on top of a pre-trained model. A linear head maps the d-dimensional sentence vector (for BERT, from the [CLS] token) to k class scores, and has <span class="math">d × k + k</span> parameters.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. d = 768, k = 3. Head parameters?</p><button class="reveal">Show answer</button><div class="ans">768 × 3 + 3 = 2,307.</div></div>
+      <div class="check"><p class="q">2. Why must the head always be trained?</p><button class="reveal">Show answer</button><div class="ans">It is new and starts with random weights; the pre-trained model has no layer for our labels.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-it" data-term="Instruction tuning" data-short="Supervised fine-tuning on (instruction, response) pairs so a model follows instructions.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Instruction tuning (supervised fine-tuning, SFT)</span><span class="defn-src">Wei et al. 2021 (FLAN) · SLP3, Post-training chapter</span></div>
+    <p class="defn-body"><b>Instruction tuning</b> fine-tunes a pre-trained language model on many (instruction, response) pairs, with the next-token loss counted on the response, so the model learns to <b>follow instructions</b> and generalises to instructions it has not seen. It is also called supervised fine-tuning (SFT).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is the SFT loss different from the pre-training loss?</p><button class="reveal">Show answer</button><div class="ans">It is the same next-token loss; the data changes (instruction and response pairs) and usually only response tokens count.</div></div>
+      <div class="check"><p class="q">2. What did Riya use as instruction data?</p><button class="reveal">Show answer</button><div class="ans">Customer messages paired with Meera's own one-line replies.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-rm" data-term="Reward model" data-short="A model that scores replies, trained on human preference pairs.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Reward model and preference pairs</span><span class="defn-src">Christiano et al. 2017 · Ouyang et al. 2022</span></div>
+    <p class="defn-body">A <b>preference pair</b> is a prompt with two replies, one marked chosen and one rejected by a person. A <b>reward model</b> gives each (prompt, reply) a score r and is trained so that the chosen reply scores higher, with loss <span class="math">−ln σ(r<sub>chosen</sub> − r<sub>rejected</sub>)</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Scores 2.0 and 0.5. Loss?</p><button class="reveal">Show answer</button><div class="ans">σ(1.5) = 0.818; −ln 0.818 = 0.201.</div></div>
+      <div class="check"><p class="q">2. Why collect comparisons rather than scores out of 10?</p><button class="reveal">Show answer</button><div class="ans">People agree more on which of two replies is better than on an absolute score.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-rlhf" data-term="RLHF" data-short="SFT, then a reward model from preferences, then RL (PPO) against it with a KL penalty.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Reinforcement learning from human feedback (RLHF)</span><span class="defn-src">Ouyang et al. 2022 · SLP3, Post-training chapter</span></div>
+    <p class="defn-body"><b>RLHF</b> aligns a language model with human preferences in three stages: (1) supervised fine-tuning on demonstrations; (2) training a reward model on preference pairs; (3) optimising the model with reinforcement learning (usually PPO) to earn high reward, with a KL penalty that keeps it close to the SFT model.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the data used in stage 1 and in stage 2.</p><button class="reveal">Show answer</button><div class="ans">Stage 1: demonstrations (instruction, good response). Stage 2: preference pairs (chosen and rejected replies).</div></div>
+      <div class="check"><p class="q">2. Which famous model family used this recipe?</p><button class="reveal">Show answer</button><div class="ans">InstructGPT (Ouyang et al. 2022); later chat assistants built on the same three stages.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ppo" data-term="PPO and the KL penalty" data-short="An RL algorithm that makes small, safe policy updates; the KL penalty stops drift from the SFT model.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">PPO and the KL penalty</span><span class="defn-src">Schulman et al. 2017 · Ouyang et al. 2022</span></div>
+    <p class="defn-body"><b>Proximal policy optimisation (PPO)</b> is a reinforcement learning algorithm that improves the policy (here, the language model) in small, clipped steps. In RLHF the objective is <span class="math">r − β × KL</span>: the reward minus a penalty for drifting from the SFT model, which guards against <b>reward hacking</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is reward hacking?</p><button class="reveal">Show answer</button><div class="ans">The policy finds replies that the reward model scores highly but that people would not prefer, such as long flattering essays.</div></div>
+      <div class="check"><p class="q">2. What happens if β is very large?</p><button class="reveal">Show answer</button><div class="ans">The policy can hardly move from the SFT model, so RLHF changes little.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Feature extraction still loads the whole model; frozen does not mean free.</li>
+    <li>Head parameters are d × k + k, not d × k: do not forget the biases.</li>
+    <li>Instruction tuning is supervised (demonstrations); RLHF stage 2 uses comparisons, not demonstrations.</li>
+    <li>RLHF has three stages; SFT is the first of them.</li>
+    <li>The 16 bytes per weight rule is for fp32 with Adam, ignoring activations; say so.</li>
+    <li>The KL penalty is not a regulariser on the reward model; it keeps the policy close to the SFT model.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Ask students to answer each check aloud before revealing.</li><li>Trap 3 is the most common confusion in exam answers on RLHF.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including the head-parameter numerical and the 7-mark RLHF question.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is instruction tuning?</p><button class="reveal">Model answer</button><div class="ans">Supervised fine-tuning of a pre-trained language model on (instruction, response) pairs so that it follows instructions, including unseen ones.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What are frozen weights?</p><button class="reveal">Model answer</button><div class="ans">Pre-trained weights that are used in the forward pass but not updated during fine-tuning.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate full fine-tuning and feature extraction.</p><button class="reveal">Model answer</button><div class="ans">Full fine-tuning updates all weights plus the head: best accuracy, most memory (about 16 bytes per weight), one model copy per task. Feature extraction freezes the pre-trained weights and trains only a new head: fast, little memory, less overfitting on small data, but features are not adapted to the task. Example: BERT-base with a 2-class head trains 109,483,778 vs 1,538 weights.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>How does the data for SFT differ from the data for the reward model?</p><button class="reveal">Model answer</button><div class="ans">SFT: demonstrations, an instruction with one good response written by a person. Reward model: preference pairs, a prompt with two model replies and a person's choice of the better one.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A BERT-base model (hidden size 768) gets a classification head for 5 classes. Find the head's trainable parameters, and the total trainable under feature extraction and under full fine-tuning (BERT-base has 109,482,240 weights).</p><button class="reveal">Model answer</button><div class="ans">Head: <span class="math">768 × 5 + 5 = 3,845</span>. Feature extraction: 3,845. Full: <span class="math">109,482,240 + 3,845 = 109,486,085</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Estimate GPU memory for full fine-tuning of a 7 B model with Adam in fp32. Will it fit a 16 GB GPU?</p><button class="reveal">Model answer</button><div class="ans">About 16 bytes per weight (4 weight, 4 slope, 8 Adam state): <span class="math">7 × 10⁹ × 16 = 112 GB</span>, excluding activations. It does not fit 16 GB; use PEFT, quantization or more GPUs.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Why does RLHF use a KL penalty in its third stage?</p><button class="reveal">Model answer</button><div class="ans">The objective is r − β × KL. Without the penalty the policy can exploit the reward model's flaws (reward hacking) and drift into odd text. The penalty keeps it near the SFT model, which already writes sensible language. Example: at β = 0 a flattering essay (r 2.6, KL 6.0) beats a helpful one-liner (r 2.0, KL 1.0); above β = 0.12 the one-liner wins.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Compare fine-tuning approaches for Meera's complaint classifier and recommend one.</p><button class="reveal">Answer outline</button><div class="ans">1. Feature extraction: frozen BERT, train head (d × k + k); cheap, little data needed. 2. Partial: train top layers and head. 3. Full fine-tuning: all weights; best accuracy; 1.75 GB for BERT-base in fp32 with Adam. 4. Points: data size (2,000 labelled complaints), GPU (T4 16 GB), number of tasks, forgetting. 5. Recommendation: full fine-tuning of DistilBERT or BERT-base fits easily and gives the best accuracy; feature extraction as a quick baseline.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain the three stages of RLHF with a diagram.</p><button class="reveal">Answer outline</button><div class="ans">Diagram: pre-trained model → [1 SFT on demonstrations] → SFT model → [2 sample replies, people rank them → reward model] → [3 PPO: policy writes, reward model scores, update with r − β × KL] → aligned model. Stage 1: why a base model needs it; data and loss. Stage 2: preference pairs; reward model; loss −ln σ(r<sub>c</sub> − r<sub>r</sub>) with a number. Stage 3: policy, reward, PPO small steps, KL penalty and reward hacking. Result: InstructGPT 1.3 B preferred over GPT-3 175 B by labellers. Limits: costly labelling, labeller bias (Lecture 11), reward hacking; DPO as a simpler alternative.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Let students attempt the 3-mark numerical in two minutes, then reveal.</li><li>For the 7-mark answer, examiners look for the diagram with all three stages labelled with their data, the reward loss, and the KL penalty with its reason.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, papers, the linked practical and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft): the Post-training chapter (instruction tuning, preference alignment, RLHF) and the Transformers and pretraining chapter (fine-tuning with a head). Free at <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+      <li>Hugging Face LLM Course, chapter 3 Fine-tuning a pretrained model (the Trainer API): <a href="https://huggingface.co/learn/llm-course/chapter3/1">huggingface.co/learn/llm-course</a>.</li>
+      <li>Ouyang et al., "Training language models to follow instructions with human feedback" (2022): <a href="https://arxiv.org/abs/2203.02155">arxiv.org/abs/2203.02155</a>.</li>
+      <li>Howard and Ruder, "Universal Language Model Fine-tuning for Text Classification" (2018): <a href="https://arxiv.org/abs/1801.06146">arxiv.org/abs/1801.06146</a>.</li>
+      <li>Wei et al., "Finetuned Language Models Are Zero-Shot Learners" (2021, FLAN): <a href="https://arxiv.org/abs/2109.01652">arxiv.org/abs/2109.01652</a>.</li>
+      <li>Christiano et al., "Deep Reinforcement Learning from Human Preferences" (2017); Schulman et al., "Proximal Policy Optimization Algorithms" (2017); Rafailov et al., "Direct Preference Optimization" (2023).</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practical</span>
+    <p>Practical 2.2 Fine-tuning with the Trainer API: fine-tune DistilBERT for review sentiment on a free T4 GPU, and count its trainable parameters before and after freezing the base.</p>
+    <p><a href="../practicals/unit-2/p2-2/index.html">Open the Practical 2.2 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.2-trainer-finetune.ipynb">Open notebook 2.2 in Colab</a></p>
+    <p>Also linked: Practical 2.1 Dataset preparation (<a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.1-dataset-prep.ipynb">notebook 2.1</a>) to prepare the labelled data first, and Practical 2.5 Full fine-tuning vs PEFT (<a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.5-full-vs-peft.ipynb">notebook 2.5</a>) after Lecture 13.</p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-11.html"><span class="tag">Back</span><b>Lecture 11 · Bias and hallucination</b><span>Instruction tuning and RLHF are partly answers to those problems; they reduce them, not remove them.</span></a>
+    <a href="lecture-13.html"><span class="tag">Next story beat</span><b>One free Colab GPU: full fine-tuning will not fit</b><span>112 GB will not fit in 16 GB. Riya trains a tiny add-on instead: adapters, LoRA, prefix and prompt tuning.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Set the reading: the instruction tuning and preference sections of the SLP3 Post-training chapter, and Figure 2 of the InstructGPT paper (the three-stage diagram).</li><li>Preview Lecture 13: put "112 GB vs 16 GB" on the board and ask how few weights Riya could get away with training.</li></ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 2. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>

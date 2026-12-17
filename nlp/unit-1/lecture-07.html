@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L7 · Inside each block: feed-forward, residuals, layer norm · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 1, Lecture 7: the position-wise feed-forward network, ReLU and GELU, residual connections, layer normalization, pre-norm and post-norm.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.lab .row{margin-bottom:6px}
+.blk{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2}
+.blk.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.blk.dim{opacity:.45}
+.tok{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2}
+.cellbg{fill:var(--panel);stroke:var(--rule);stroke-width:.6}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.pev{font-family:var(--mono);font-size:.9rem;margin:8px 0 0;overflow-x:auto;white-space:nowrap}
+.wts{margin-top:10px;font-size:.92rem}
+.wts summary{cursor:pointer;font-weight:600;color:var(--signal)}
+.wts .tablewrap{margin-top:6px}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-07.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 1 / <b>Lecture 7</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 1 · Lecture 7 of 16</div>
+  <h1>Inside each block: feed-forward, residuals, layer norm</h1>
+  <p class="lede">Lecture 6 drew the Transformer and left two boxes closed: the feed-forward network and "add and norm". Today we open them. One gives each token its own thinking step; the other two are small tricks that let a stack of 12 or more blocks train at all.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Feed-forward networks in transformers, residual connections and layer normalization</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3, Transformers chapter (the transformer block); Vaswani et al. 2017; He et al. 2016; Ba et al. 2016</dd></div><div><dt>You will be able to</dt><dd>Trace one vector through a block, count FFN parameters, compute a layer norm by hand, and explain why residuals and norm help deep stacks</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-block">One block</a></li><li><a href="#s-deep">Deep stacks</a></li><li><a href="#s-blab">Block lab</a></li><li><a href="#s-dlab">Stack lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: a 12-block stack that will not train.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Twelve blocks, and nothing learns</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>7</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya's two-layer model sorts Meera's messages into "complaint", "order" and "question" quite well. More layers should read more deeply, so she stacks <b>12</b> attention layers, one on top of another, and starts training.</p>
+    <p>The loss hardly moves. The first layers' weights do not change at all, and some numbers in the top layers grow into the hundreds. Her 12-layer model is worse than her 2-layer one.</p>
+    <p class="ask">What is inside a real Transformer block, and which two small tricks make deep stacks train?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Ask: in Lecture 3, what happened to the gradient after 50 RNN steps? (0.9⁵⁰ ≈ 0.005.) A deep stack has the same problem, but in depth instead of time.</li><li>Board sketch: a tower of 12 boxes; draw the loss arrow coming in at the top and fading to nothing by the bottom.</li><li>Tell the class: today has three parts: the feed-forward network, the residual connection, and layer normalization.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 7 opens the feed-forward and add and norm boxes of the Lecture 6 diagram.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya builds a helper for Meera's store, one idea per lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Riya's word counter scores &quot;Not good, not at all&quot; as positive" data-topic="Limitations of bag-of-words and n-gram models" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Counting words</span></button>
+      <button class="unode" data-n="2" data-story="&quot;saree&quot;, &quot;sari&quot; and &quot;lehenga&quot; should sit close together" data-topic="Word embeddings overview" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Embeddings</span></button>
+      <button class="unode" data-n="3" data-story="A long complaint: the key word was in the first line" data-topic="RNN, LSTM, GRU limitations; attention motivation" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">RNN to attention</span></button>
+      <button class="unode" data-n="4" data-story="Which word should &quot;torn&quot; look at?" data-topic="Scaled dot-product attention" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Attention</span></button>
+      <button class="unode" data-n="5" data-story="Read a Gujarati message, write an English reply" data-topic="Self-attention, cross-attention, multi-head attention" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Many heads</span></button>
+      <button class="unode" data-n="6" data-story="&quot;Dog bites man&quot; or &quot;man bites dog&quot;?" data-topic="Transformer encoder-decoder, positional encoding" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Transformer</span></button>
+      <button class="unode here" data-n="7" data-story="Twelve blocks stacked, and training breaks" data-topic="Feed-forward networks, residual connections, layer normalization" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Inside a block</span></button>
+      <button class="unode" data-n="8" data-story="&quot;sareeeee&quot;, &quot;saari&quot; and Gujarati words" data-topic="Tokenization (BPE, WordPiece, SentencePiece), MLM and CLM" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Tokens</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Show the Lecture 6 diagram again. Point at "Feed-forward" and "Add and norm": these are today's boxes.</li><li>Lecture 8 finishes the unit with tokens and the two ways of training (fill the blank, guess the next word).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Position-wise feed-forward network</b><span>Tap to flip</span></span><span class="b">Two linear layers with an activation between them, applied to <b>each token on its own</b>, with the same weights at every position.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>d<sub>ff</sub></b><span>Tap to flip</span></span><span class="b">The width of the FFN's middle (hidden) layer. <b>2048</b> in the original Transformer, which is 4 × d<sub>model</sub>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ReLU</b><span>Tap to flip</span></span><span class="b">ReLU(x) = max(0, x). Negative numbers become 0, positive numbers pass unchanged. Used in the original Transformer.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>GELU</b><span>Tap to flip</span></span><span class="b">GELU(x) = x · Φ(x), a smooth ReLU: small negatives give small negative outputs. Used in BERT and GPT.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Residual connection</b><span>Tap to flip</span></span><span class="b">Add the sub-layer's <b>input</b> back to its output: x + F(x). Also called a skip or shortcut connection.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Layer normalization</b><span>Tap to flip</span></span><span class="b">Rescale <b>one token's</b> vector to mean 0 and spread 1, then apply a learned scale γ and shift β.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Post-norm</b><span>Tap to flip</span></span><span class="b">Norm <b>after</b> the add: LN(x + F(x)). The original 2017 Transformer.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Pre-norm</b><span>Tap to flip</span></span><span class="b">Norm <b>before</b> the sub-layer: x + F(LN(x)). Used by GPT-2 and most newer models; trains more easily.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>"Add and norm" in the Lecture 6 diagram is exactly residual connection plus layer normalization. Write "Add = residual, Norm = layer norm" on the board and leave it there.</li><li>Students often think "position-wise" means the FFN uses the position. It does not: it means "one position at a time".</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-block" data-label="One block" data-goal="Scroll scene: one 4-number vector through attention, add and norm, feed-forward (expand, ReLU, shrink), add and norm.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One vector through one block</h2>
+  <p class="dim">The real model uses 512 numbers per token. Here the token "torn" has only 4, so you can see every number. The weights are small made-up numbers (listed in the block lab).</p>
+  <div class="scrolly" id="blk-scrolly">
+    <figure class="sfig" aria-label="One encoder block with numbers">
+      <svg id="blk" viewBox="0 0 360 300" role="img" aria-label="One Transformer encoder block with the numbers of one token"></svg>
+      <div class="wkey" id="blk-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="blk-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">One block</span>
+        <p>An encoder block has two sub-layers: <b>multi-head attention</b> and a <b>feed-forward network</b> (FFN). After each comes <b>add and norm</b>.</p><p>Our token "torn" enters as <span class="math">x = [1, 3, 2, 2]</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Attention</span>
+        <p>Attention (Lectures 4 and 5) mixes in information from the other words, such as "blouse". For "torn" it returns <span class="math">a = [1, 1, 4, 6]</span>.</p><p>This is the only place in the block where tokens talk to each other.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Add: the residual</span>
+        <p>We do not replace x by a. We <b>add</b> them: <span class="math">x + a = [2, 4, 6, 8]</span>.</p><p>The orange arc is the <b>residual connection</b>: x skips round the attention and is added back. Attention only has to learn the <b>change</b> to x.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-mean"><span class="k">Guess first</span>
+        <p>Layer norm will now rescale [2, 4, 6, 8]. What will the mean of the four new numbers be?</p>
+        <div class="gopts"><button>5</button><button data-right="1">0</button><button>1</button></div>
+        <div class="gfb">Layer norm subtracts the mean (5) and divides by the spread, so the new mean is always 0 and the new spread is 1.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Norm</span>
+        <p>Mean <span class="math">μ = (2 + 4 + 6 + 8)/4 = 5</span>. Variance <span class="math">σ² = (9 + 1 + 1 + 9)/4 = 5</span>, so <span class="math">σ = √5 ≈ 2.236</span>.</p><p>Each number becomes (x − μ)/σ: <span class="math">[−1.342, −0.447, 0.447, 1.342]</span>. Then a learned scale γ and shift β are applied; here γ = 1 and β = 0.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">FFN, part 1: expand</span>
+        <p>The FFN first multiplies by W₁ and adds b₁, going from d<sub>model</sub> = 4 to <b>d<sub>ff</sub> = 8</b> numbers (in the real model, 512 to 2048).</p><p>Hidden: <span class="math">[0.500, 0.894, −0.394, −0.894, −0.894, 1.789, 2.683, −0.500]</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">FFN, part 2: ReLU</span>
+        <p><span class="math">ReLU(h) = max(0, h)</span>: the four negative numbers become 0 (grey bars), the rest pass through.</p><p>This bend is what lets the FFN learn things a straight line cannot. Without it, two linear layers would collapse into one.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">FFN, part 3: shrink</span>
+        <p>Multiply by W₂ and add b₂ to go back from 8 to 4 numbers: <span class="math">FFN = [1.144, 0.447, 0.000, 1.342]</span>.</p><p>In one formula: <span class="math">FFN(x) = max(0, xW₁ + b₁)W₂ + b₂</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Add again</span>
+        <p>Second residual: the FFN's input is added to its output: <span class="math">[−1.342, −0.447, 0.447, 1.342] + [1.144, 0.447, 0.000, 1.342] = [−0.197, 0.000, 0.447, 2.683]</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Norm again</span>
+        <p>A second layer norm gives the block's output <span class="math">[−0.809, −0.638, −0.249, 1.696]</span>: mean 0, spread 1.</p><p>Four numbers in, four numbers out. The shape is kept, so the next block can take this as its input, 12 times over.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Position-wise</span>
+        <p>Every token goes through the <b>same</b> FFN (the same W₁, b₁, W₂, b₂), but <b>separately</b>: "blouse" never sees "torn" inside the FFN.</p><p>So the work is split: attention moves information <b>between</b> tokens; the FFN processes each token <b>on its own</b>.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul><li>Do the norm step on the board with the class: mean 5, deviations −3, −1, 1, 3, squares 9, 1, 1, 9, variance 5, divide by √5. This is the 3-mark numerical.</li><li>Ask after the ReLU card: why not two linear layers with no activation? Because W₁W₂ is just one matrix; the bend gives the FFN its power.</li><li>A useful picture from SLP3: the <b>residual stream</b>. Each token has a stream of d<sub>model</sub> numbers flowing upward; every sub-layer reads it and adds its result back in.</li><li>Many researchers read the FFN as a key-value memory that stores facts; mention this only as an idea, not exam content.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-deep" data-label="Deep stacks" data-goal="Scroll scene: vanishing gradients in a 12-block stack, the skip road (1 + F′), 2^L paths, growing values, layer norm vs batch norm, post-norm vs pre-norm.">
+  <div class="part-head"><span class="part-num">Stage 5 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Why deep stacks break, and the two fixes</h2>
+  <div class="scrolly" id="deep-scrolly">
+    <figure class="sfig" aria-label="A stack of twelve blocks">
+      <svg id="deep" viewBox="0 0 360 230" role="img" aria-label="A stack of twelve blocks with gradients and values"></svg>
+      <div class="wkey" id="deep-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="deep-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Twelve blocks</span>
+        <p>Riya's stack: block 1 at the left, block 12 at the right. Data flows forward through all 12. To learn, the error signal (the <b>gradient</b>) must flow back from block 12 to block 1.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The gradient fades</span>
+        <p>Going back through a block multiplies the gradient by that block's factor. If every factor is 0.5, block 1 receives <span class="math">0.5¹² ≈ 0.000244</span> of it.</p><p>The same problem as Lecture 3 (0.9⁵⁰ ≈ 0.005), now in depth instead of time. Block 1 hardly learns.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-res"><span class="k">Guess first</span>
+        <p>Riya changes each block to output <span class="math">y = x + F(x)</span>. What is the gradient dy/dx through one block?</p>
+        <div class="gopts"><button>F′(x)</button><button data-right="1">1 + F′(x)</button><button>x · F′(x)</button></div>
+        <div class="gfb">The derivative of x is 1, and of F(x) is F′(x). The extra 1 is a straight road for the gradient.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The skip road</span>
+        <p>With residual connections each block passes back <span class="math">1 + F′</span>. The "1" goes along the orange skip arc <b>unchanged</b>, so block 1 always receives a direct share of the gradient from the top.</p><p>This idea came from ResNet (He et al. 2016), which trained image networks with over 100 layers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Many paths</span>
+        <p>At every block the signal can go <b>through</b> it or <b>round</b> it. With 3 blocks there are 2³ = 8 paths (the rows on the left). With Riya's 12 blocks there are <span class="math">2¹² = 4,096</span> paths.</p><p>One of them skips everything and carries the gradient unchanged. Short paths keep training alive even when long ones fade.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Values grow</span>
+        <p>Residuals bring a new problem going forward: every block <b>adds</b>. If each block adds something as large as its input, and unrelated to it, the spread grows by √2 per block.</p><p>After 12 blocks: <span class="math">(√2)¹² = 2⁶ = 64</span> times larger. Softmax and the next layers misbehave on such numbers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Layer norm</span>
+        <p>After each add, <b>layer normalization</b> rescales each token's vector back to mean 0 and spread 1, then applies the learned γ and β. The spread stays at 1 in every block.</p><p>So: residuals keep the gradient alive, norm keeps the numbers in range. Together they are "add and norm".</p></div></div>
+      <div class="step"><div class="scard guess" id="g-bn"><span class="k">Guess first</span>
+        <p>Batch normalization, the older method used in image networks, computes the mean over...</p>
+        <div class="gopts"><button>the numbers of one token</button><button data-right="1">one feature, across all examples in the batch</button><button>the whole vocabulary</button></div>
+        <div class="gfb">Batch norm averages a feature (a column) over the batch. Layer norm averages over the features of one token (a row), so it does not depend on the other sentences.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Layer norm, not batch norm</span>
+        <p><b>Batch norm</b> (purple column): one feature, averaged over every token in the batch. It changes with batch size and needs stored averages at test time; padding and very different sentence lengths make it noisy.</p><p><b>Layer norm</b> (blue row): one token, averaged over its own d<sub>model</sub> features. It works the same for a batch of 1, in training and in use. Transformers use layer norm.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Post-norm or pre-norm</span>
+        <p><b>Post-norm</b> (the 2017 Transformer): <span class="math">LN(x + F(x))</span>. The norm sits on the main road, between blocks.</p><p><b>Pre-norm</b> (GPT-2 and most newer models): <span class="math">x + F(LN(x))</span>, with one more LN at the very end. The skip road stays clean, and deep pre-norm stacks train more stably, often without a learning-rate warm-up (Xiong et al. 2020).</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Board: write y = x + F(x) and differentiate. Students who did calculus see the 1 at once; this is the whole reason residuals work.</li><li>The 2¹² paths picture comes from Veit et al. (2016), "Residual networks behave like ensembles of relatively shallow networks". Mention it, do not examine it.</li><li>For batch versus layer norm, draw a grid: rows are tokens, columns are features. Batch norm: shade a column. Layer norm: shade a row. This is the 2-mark answer.</li><li>Pre-norm is beyond the 2017 paper but students will meet it in every model they load in Practical 1.7.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-blab" data-label="Block lab" data-goal="Explorable: change the input, switch the residual and the norm on and off, pick ReLU or GELU, and watch every number in the block.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Block lab</h2>
+  <div class="plain guess" id="g-zero"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Riya turns the residual <b>off</b>, and for one token the attention returns all zeros. What reaches the FFN after layer norm?</p>
+    <div class="gopts"><button>The token's own numbers, x</button><button data-right="1">Only zeros: the token's information is lost</button><button>[−1.342, −0.447, 0.447, 1.342] as before</button></div>
+    <div class="gfb">Without the residual, the block sees only what attention gave it. Layer norm of [0, 0, 0, 0] is [0, 0, 0, 0] (the tiny ε stops a division by zero). Try the preset below.</div>
+  </div>
+  <div class="lab" id="lab-block">
+    <div class="lab-title"><span class="pill">Explore</span> One Transformer block, every number</div>
+    <p class="lab-sub">Type the token's vector x and the attention output a (four numbers each), or pick a preset. Then switch the parts on and off.</p>
+    <div class="field"><label>Preset</label>
+      <div class="seg wrapseg" id="bl-pre"><button data-v="riya">Riya's numbers</button><button data-v="zero">Attention gives zeros</button><button data-v="big">Ten times larger</button></div></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label for="bl-x">Token x</label><input type="text" id="bl-x" value="1, 3, 2, 2" inputmode="decimal"></div>
+      <div class="field"><label for="bl-a">Attention output a</label><input type="text" id="bl-a" value="1, 1, 4, 6" inputmode="decimal"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Residual</label><div class="seg wrapseg" id="bl-res"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+      <div class="field"><label>Norm</label><div class="seg wrapseg" id="bl-norm"><button data-v="post">Post-norm</button><button data-v="pre">Pre-norm</button><button data-v="none">None</button></div></div>
+      <div class="field"><label>Activation</label><div class="seg wrapseg" id="bl-act"><button data-v="relu">ReLU</button><button data-v="gelu">GELU</button></div></div>
+    </div>
+    <svg id="bl-svg" class="hsvg" viewBox="0 0 360 250" role="img" aria-label="The four numbers of the token at each stage of the block"></svg>
+    <div class="wkey" id="bl-key"></div>
+    <p class="pev" id="bl-out"></p>
+    <dl class="readout">
+      <div><dt>Output mean</dt><dd id="bl-mean"></dd></div>
+      <div><dt>Output spread σ</dt><dd id="bl-sd"></dd></div>
+      <div><dt>Largest |value|</dt><dd id="bl-max"></dd></div>
+    </dl>
+    <div class="verdict" id="bl-verdict" aria-live="polite"></div>
+    <details class="wts"><summary>Show the made-up weights of this tiny FFN</summary>
+      <div class="tablewrap"><table class="t"><thead><tr><th>Hidden unit j</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr></thead><tbody>
+        <tr><td>W₁ row 1</td><td>1</td><td>−1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>−1</td><td>0</td></tr>
+        <tr><td>W₁ row 2</td><td>0</td><td>1</td><td>1</td><td>0</td><td>−1</td><td>0</td><td>0</td><td>1</td></tr>
+        <tr><td>W₁ row 3</td><td>0</td><td>0</td><td>−1</td><td>1</td><td>0</td><td>1</td><td>0</td><td>1</td></tr>
+        <tr><td>W₁ row 4</td><td>1</td><td>0</td><td>0</td><td>−1</td><td>0</td><td>1</td><td>1</td><td>0</td></tr>
+        <tr><td>b₁</td><td>0.5</td><td>0</td><td>0.5</td><td>0</td><td>0</td><td>0</td><td>0</td><td>−0.5</td></tr>
+        <tr><td>W₂: sends 0.5 × unit to output</td><td>1</td><td>2</td><td>3</td><td>4</td><td>2</td><td>1</td><td>4</td><td>3</td></tr>
+      </tbody></table></div>
+      <p>b₂ = [0, 0, 0, 0]. The last row means W₂ has the value 0.5 in one place per hidden unit: unit 1 adds half its value to output 1, unit 2 to output 2, and so on. Layer norm uses γ = 1, β = 0, ε = 10⁻⁵.</p>
+    </details>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Start on Riya's numbers: the output matches the scroll scene. Then "Attention gives zeros" with the residual off: the verdict turns red. Switch the residual on: x survives.</li><li>"Ten times larger" with post-norm gives the same output as Riya's numbers: layer norm does not care about scale. With norm "None", the numbers grow (red).</li><li>Switch ReLU to GELU: the grey zeros become small negative numbers. Ask which hidden units changed most (those near 0).</li><li>In the pre-norm setting the lab keeps the attention output a fixed so that you can compare; in a real pre-norm block attention would read LN(x).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-dlab" data-label="Stack lab" data-goal="Explorable: number of blocks and the gradient factor per block; plain stack vs residual paths vs growing values.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Stack lab: how deep can you go?</h2>
+  <div class="plain guess" id="g-deep"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A plain stack (no residuals) of 12 blocks. Each block passes back 0.5 of the gradient. Roughly how much reaches block 1?</p>
+    <div class="gopts"><button>0.5</button><button>0.06</button><button data-right="1">0.0002</button></div>
+    <div class="gfb">0.5¹² = 1/4096 ≈ 0.000244. Every extra block halves it again. Check with the sliders.</div>
+  </div>
+  <div class="lab" id="lab-deep">
+    <div class="lab-title"><span class="pill">Explore</span> Gradients and values in a deep stack</div>
+    <p class="lab-sub">Choose the number of blocks L and the factor g that each block multiplies the gradient by in a plain stack.</p>
+    <div class="row">
+      <div class="field"><label for="dp-L">Blocks L: <b id="dp-Lv">12</b></label><input type="range" id="dp-L" min="1" max="48" step="1" value="12"></div>
+      <div class="field"><label for="dp-g">Factor g per block: <b id="dp-gv">0.5</b></label><input type="range" id="dp-g" min="0.1" max="1.5" step="0.1" value="0.5"></div>
+    </div>
+    <svg id="dp-svg" class="hsvg" viewBox="0 0 360 200" role="img" aria-label="Gradient and value size in each block"></svg>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue bar: gradient reaching block k in a plain stack (log scale)</span><span><i style="--c:var(--w2)"></i>Orange bar: spread of values after block k with residuals but no norm</span><span><i style="--c:var(--bad)"></i>Red bar: below 0.01 (vanished) or above 100 (exploded)</span><span><i class="dash" style="--c:var(--ok)"></i>Green dashed line: 1, kept by the skip road and by layer norm</span></div>
+    <dl class="readout">
+      <div><dt>Plain stack: gᴸ</dt><dd id="dp-plain"></dd></div>
+      <div><dt>Paths with residuals: 2ᴸ</dt><dd id="dp-paths"></dd></div>
+      <div><dt>Spread, no norm: (√2)ᴸ</dt><dd id="dp-grow"></dd></div>
+    </dl>
+    <div class="verdict" id="dp-verdict" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 4 min</span><ul><li>Try g = 0.9 with L = 12 (0.28, fine), then L = 48 (0.006, vanished). Try g = 1.5 (exploded). A plain deep stack is fine only if g is close to 1 at every block, which training cannot promise.</li><li>The model here is a simple picture: real gradients are matrices, not one number. The idea, a product of many factors, is the real one.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (FFN parameters; layer norm and activations): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · counting the feed-forward network</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>How many parameters in the FFN of the original Transformer (d<sub>model</sub> = 512, d<sub>ff</sub> = 2048)?</h3>
+    <ol>
+      <li>W₁ maps 512 to 2048: <span class="math">512 × 2048 = 1,048,576</span> weights.</li>
+      <li>b₁ has one bias per hidden unit: <span class="math">2,048</span>.</li>
+      <li>W₂ maps 2048 back to 512: <span class="math">2048 × 512 = 1,048,576</span> weights.</li>
+      <li>b₂ has one bias per output: <span class="math">512</span>.</li>
+      <li>Total: <span class="math">512 × 2048 + 2048 + 2048 × 512 + 512 = 2,099,712</span> parameters, in every layer.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>BERT-base: d<sub>model</sub> = 768, d<sub>ff</sub> = 3072.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Weights in W₁ (768 × 3072)?
+        <div class="ans-in" data-ans="2359296|2,359,296" data-why="768 × 3072 = 2,359,296."><input inputmode="decimal" aria-label="W1 weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>All FFN parameters, with both biases?
+        <div class="ans-in" data-ans="4722432|4,722,432" data-why="2 × 2,359,296 + 3072 + 768 = 4,722,432."><input inputmode="decimal" aria-label="FFN parameters"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">W₂ has the same number of weights as W₁. b₁ has 3072 numbers, b₂ has 768.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>One encoder layer of the original Transformer: attention 1,050,624 parameters (Lecture 5, with biases), FFN 2,099,712, and two layer norms.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Layer norms</span><br>Each layer norm has a γ and a β of 512 numbers. Parameters in both layer norms?
+        <div class="ans-in" data-ans="2048|2,048" data-why="2 layer norms × (512 + 512) = 2,048."><input inputmode="decimal" aria-label="Layer norm parameters"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Whole layer</span><br>Parameters in the whole encoder layer?
+        <div class="ans-in" data-ans="3152384|3,152,384" data-why="1,050,624 + 2,099,712 + 2,048 = 3,152,384."><input inputmode="decimal" aria-label="Layer parameters"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Share</span><br>What percentage of the layer is the FFN? (whole number)
+        <div class="ans-in" data-ans="67|67%|66.6|66.6%" data-why="2,099,712 / 3,152,384 = 0.666, about 67%: two thirds of each layer is the FFN."><input inputmode="decimal" aria-label="FFN share"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Divide the FFN count by the layer count and multiply by 100.</div></li>
+    </ol>
+  </div>
+  <h3>Set B · layer norm and activations</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Layer norm of [2, 4, 6, 8] with γ = 1, β = 0 (ε ignored).</h3>
+    <ol>
+      <li>Mean: <span class="math">μ = 20 / 4 = 5</span>.</li>
+      <li>Deviations: −3, −1, 1, 3. Squares: 9, 1, 1, 9.</li>
+      <li>Variance (divide by 4, the number of features): <span class="math">σ² = 20 / 4 = 5</span>, so <span class="math">σ = √5 = 2.236</span>.</li>
+      <li>Divide each deviation by σ: <span class="math">[−1.342, −0.447, 0.447, 1.342]</span>.</li>
+      <li>Check: the mean is 0 and the spread is 1. With γ = 1, β = 0 this is the output.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>Layer norm of [1, 2, 3, 6] with γ = 1, β = 0.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Mean μ?
+        <div class="ans-in" data-ans="3" data-why="(1 + 2 + 3 + 6)/4 = 12/4 = 3."><input inputmode="decimal" aria-label="Mean"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Variance σ²?
+        <div class="ans-in" data-ans="3.5" data-why="Deviations −2, −1, 0, 3; squares 4, 1, 0, 9; 14/4 = 3.5."><input inputmode="decimal" aria-label="Variance"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The normalized value of 6? (two decimals)
+        <div class="ans-in" data-ans="1.60|1.6|1.604" data-why="(6 − 3)/√3.5 = 3/1.871 = 1.604. The full output is [−1.069, −0.535, 0.000, 1.604]."><input inputmode="decimal" aria-label="Normalized six"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">√3.5 ≈ 1.871.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>Layer norm of [3, 3, 5, 5] with γ = 2 and β = 1.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Spread</span><br>σ = ?
+        <div class="ans-in" data-ans="1" data-why="Mean 4, deviations −1, −1, 1, 1, variance 1, so σ = 1."><input inputmode="decimal" aria-label="Spread"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">First output</span><br>γ · (3 − μ)/σ + β = ?
+        <div class="ans-in" data-ans="-1|−1" data-why="2 × (−1) + 1 = −1."><input inputmode="decimal" aria-label="First output"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Third output</span><br>γ · (5 − μ)/σ + β = ?
+        <div class="ans-in" data-ans="3" data-why="2 × 1 + 1 = 3. Output [−1, −1, 3, 3]: γ stretches, β shifts."><input inputmode="decimal" aria-label="Third output"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 7 · on your own</span>
+    <h3>ReLU and GELU. Use Φ(−1) = 0.1587 and Φ(2) = 0.9772 (from a normal table).</h3>
+    <ol>
+      <li>ReLU(−1) = max(0, −1) = 0 and ReLU(2) = 2.</li>
+      <li class="yours"><span class="tag">GELU(−1)</span><br>−1 × Φ(−1) = ?
+        <div class="ans-in" data-ans="-0.1587|−0.1587|-0.159|-.1587" data-why="−1 × 0.1587 = −0.1587: a small negative value where ReLU gives 0."><input inputmode="decimal" aria-label="GELU of minus one"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">GELU(2)</span><br>2 × Φ(2) = ? (two decimals)
+        <div class="ans-in" data-ans="1.95|1.954|1.9544" data-why="2 × 0.9772 = 1.9544: almost the same as ReLU(2) = 2 for large positive x."><input inputmode="decimal" aria-label="GELU of two"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Students forget the biases in Example 1 or count only one weight matrix. Insist on four terms.</li><li>Layer norm uses the population variance (divide by d, not d − 1). If a student divides by 3 in Example 4, σ becomes 2.582 and every value is wrong.</li><li>Example 6 shows what γ and β are for: the model can undo the norm if that helps. With γ = σ and β = μ it would get the input back.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-ffn" data-term="Position-wise feed-forward network" data-short="Two linear layers with an activation between them, applied to each position separately with shared weights.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Position-wise feed-forward network</span><span class="defn-src">Vaswani et al. 2017 · SLP3, Transformers chapter</span></div>
+    <p class="defn-body">The <b>feed-forward network</b> in each Transformer layer is <span class="math">FFN(x) = max(0, xW₁ + b₁)W₂ + b₂</span>: a linear layer from d<sub>model</sub> to d<sub>ff</sub>, an activation, and a linear layer back to d<sub>model</sub>. It is <b>position-wise</b>: the same weights are applied to every token separately, with no mixing between tokens. Different layers have different weights.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which part of a block lets tokens exchange information, attention or the FFN?</p><button class="reveal">Show answer</button><div class="ans">Attention. The FFN works on each token alone.</div></div>
+      <div class="check"><p class="q">2. Why is an activation needed between the two linear layers?</p><button class="reveal">Show answer</button><div class="ans">Without it, xW₁W₂ is just one linear map (one matrix W₁W₂), so the second layer adds nothing. The activation makes the FFN non-linear.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dff" data-term="Inner dimension dff" data-short="The hidden width of the FFN; 2048 = 4 × 512 in the original Transformer.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Inner dimension d<sub>ff</sub></span><span class="defn-src">Vaswani et al. 2017</span></div>
+    <p class="defn-body"><b>d<sub>ff</sub></b> is the number of hidden units in the FFN. The original base Transformer uses d<sub>ff</sub> = 2048 with d<sub>model</sub> = 512, and BERT-base uses 3072 with 768: in both, 4 × d<sub>model</sub>. The FFN has 2 × d<sub>model</sub> × d<sub>ff</sub> + d<sub>ff</sub> + d<sub>model</sub> parameters.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. FFN parameters for d<sub>model</sub> = 512, d<sub>ff</sub> = 2048?</p><button class="reveal">Show answer</button><div class="ans"><b>2,099,712</b>.</div></div>
+      <div class="check"><p class="q">2. Roughly what share of an encoder layer's parameters is in the FFN?</p><button class="reveal">Show answer</button><div class="ans">About two thirds (67% in the original model).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-relu" data-term="ReLU" data-short="ReLU(x) = max(0, x).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">ReLU (rectified linear unit)</span><span class="defn-src">SLP3, Neural Networks chapter</span></div>
+    <p class="defn-body"><b>ReLU</b> is the activation <span class="math">ReLU(x) = max(0, x)</span>. It passes positive values unchanged and turns negative values into 0. The original Transformer's FFN uses ReLU.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. ReLU of [−2, 0.5, 3, −0.1]?</p><button class="reveal">Show answer</button><div class="ans">[0, 0.5, 3, 0].</div></div>
+      <div class="check"><p class="q">2. What is the gradient of ReLU for a negative input?</p><button class="reveal">Show answer</button><div class="ans">0. A unit that is always negative stops learning; GELU avoids this hard cut.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-gelu" data-term="GELU" data-short="GELU(x) = x · Φ(x), a smooth version of ReLU used in BERT and GPT.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">GELU (Gaussian error linear unit)</span><span class="defn-src">Hendrycks and Gimpel 2016 · SLP3, Transformers chapter</span></div>
+    <p class="defn-body"><b>GELU</b> is <span class="math">GELU(x) = x · Φ(x)</span>, where Φ is the cumulative distribution function of the standard normal distribution. It behaves like ReLU for large |x| but is smooth near 0 and lets small negative values through as small negative outputs. BERT and the GPT models use GELU. A tanh formula gives a close approximation.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. GELU(0)?</p><button class="reveal">Show answer</button><div class="ans">0 × Φ(0) = 0 × 0.5 = <b>0</b>.</div></div>
+      <div class="check"><p class="q">2. GELU(1), given Φ(1) = 0.8413?</p><button class="reveal">Show answer</button><div class="ans">1 × 0.8413 = <b>0.8413</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-res" data-term="Residual connection" data-short="Adding a sub-layer's input to its output: x + F(x).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Residual (skip) connection</span><span class="defn-src">He et al. 2016 · Vaswani et al. 2017</span></div>
+    <p class="defn-body">A <b>residual connection</b> adds the input of a sub-layer to its output: <span class="math">y = x + F(x)</span>. The sub-layer only has to learn the change F(x). Its gradient is 1 + F′(x), so the gradient can flow straight back through the identity path and does not vanish in deep stacks. It needs F(x) to have the same size as x, which is why every sub-layer outputs d<sub>model</sub> numbers.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. x = [1, 0, 2], F(x) = [0.5, −0.5, 0]. What is the output of the residual connection?</p><button class="reveal">Show answer</button><div class="ans">[1.5, −0.5, 2].</div></div>
+      <div class="check"><p class="q">2. If a block learns F(x) = 0, what does it output?</p><button class="reveal">Show answer</button><div class="ans">x itself. A useless block can simply pass its input on, so extra blocks do no harm.</div></div>
+      <div class="check"><p class="q">3. How many paths does a 12-block residual stack have?</p><button class="reveal">Show answer</button><div class="ans">2¹² = <b>4,096</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ln" data-term="Layer normalization" data-short="Normalize one token's vector to mean 0 and variance 1, then scale by γ and shift by β.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Layer normalization</span><span class="defn-src">Ba, Kiros and Hinton 2016 · SLP3, Transformers chapter</span></div>
+    <p class="defn-body"><b>Layer normalization</b> computes the mean μ and variance σ² over the d features of <b>one token's</b> vector and outputs <span class="math">LN(x) = γ ⊙ (x − μ)/√(σ² + ε) + β</span>, where γ and β are learned vectors of size d and ε is a tiny number (such as 10⁻⁵) that prevents division by zero. It keeps the numbers in a steady range from layer to layer.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Layer norm of [2, 4, 6, 8] (γ = 1, β = 0)?</p><button class="reveal">Show answer</button><div class="ans">[−1.342, −0.447, 0.447, 1.342].</div></div>
+      <div class="check"><p class="q">2. How many learned parameters does one layer norm have when d<sub>model</sub> = 512?</p><button class="reveal">Show answer</button><div class="ans">512 for γ + 512 for β = <b>1,024</b>.</div></div>
+      <div class="check"><p class="q">3. Does layer norm of [20, 40, 60, 80] differ from that of [2, 4, 6, 8]?</p><button class="reveal">Show answer</button><div class="ans">No. Scaling all numbers by 10 scales μ and σ by 10 too, so (x − μ)/σ is unchanged.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-bn" data-term="Batch normalization" data-short="Normalize each feature across the examples of a batch; used in image networks, not in Transformers.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Batch normalization (for contrast)</span><span class="defn-src">Ioffe and Szegedy 2015 · Ba et al. 2016</span></div>
+    <p class="defn-body"><b>Batch normalization</b> normalizes each feature using the mean and variance of that feature over all examples in the current batch. Its result depends on the batch and on its size, and at test time it uses averages stored during training. Layer norm instead uses only the one token's own features, so it suits variable-length text and small batches.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In a grid of tokens (rows) × features (columns), which direction does each norm average over?</p><button class="reveal">Show answer</button><div class="ans">Batch norm: down a column (one feature, many tokens). Layer norm: along a row (one token, all its features).</div></div>
+      <div class="check"><p class="q">2. Give one reason Transformers use layer norm.</p><button class="reveal">Show answer</button><div class="ans">It works for a batch of one and the same way in training and in use; it does not mix statistics of different sentences and padding.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-post" data-term="Post-norm" data-short="Add and norm after the sub-layer: LN(x + F(x)); the original Transformer.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Post-norm (add and norm)</span><span class="defn-src">Vaswani et al. 2017</span></div>
+    <p class="defn-body">In a <b>post-norm</b> block each sub-layer's output is <span class="math">LayerNorm(x + Sublayer(x))</span>: first add the residual, then normalize. This is the "add and norm" of the original Transformer and of BERT. Deep post-norm stacks often need a slow learning-rate warm-up to train well.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write the output of the FFN sub-layer in a post-norm block.</p><button class="reveal">Show answer</button><div class="ans">LN(x + FFN(x)).</div></div>
+      <div class="check"><p class="q">2. How many layer norms are in one post-norm encoder layer?</p><button class="reveal">Show answer</button><div class="ans">Two, one after each sub-layer.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-pre" data-term="Pre-norm" data-short="Norm before the sub-layer: x + F(LN(x)), with a final layer norm at the top of the stack.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Pre-norm</span><span class="defn-src">Xiong et al. 2020 · SLP3, Transformers chapter</span></div>
+    <p class="defn-body">In a <b>pre-norm</b> block the layer norm is applied to the sub-layer's input: <span class="math">x + Sublayer(LayerNorm(x))</span>, and one more layer norm is placed after the last block. The residual path from bottom to top carries no norm, which makes deep stacks train more stably. GPT-2 and most later large models use pre-norm.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write a pre-norm FFN sub-layer.</p><button class="reveal">Show answer</button><div class="ans">x + FFN(LN(x)).</div></div>
+      <div class="check"><p class="q">2. Why does a pre-norm stack need a final layer norm?</p><button class="reveal">Show answer</button><div class="ans">Because the residual stream itself is never normalized inside the blocks, so its values can grow; the final norm rescales them before the output layer.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Layer norm averages over the <b>features of one token</b>, not over the batch. That is batch norm.</li>
+    <li>Use the population variance: divide by d (4 for four numbers), not by d − 1.</li>
+    <li>FFN parameter counts have <b>four</b> terms: W₁, b₁, W₂, b₂. Do not forget the biases.</li>
+    <li>"Position-wise" means "applied to each position separately with the same weights", not "uses the position number".</li>
+    <li>A residual connection <b>adds</b>; it does not concatenate. So x and F(x) must have the same size.</li>
+    <li>The original Transformer is <b>post-norm</b>: LN(x + F(x)). Pre-norm, x + F(LN(x)), came later.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Ask students to answer each check aloud before revealing.</li><li>Trap 2 and trap 3 are the usual places marks are lost in the numericals.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals and a 5-mark block explanation.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What does a residual connection add?</p><button class="reveal">Model answer</button><div class="ans">It adds the sub-layer's input x to the sub-layer's output: y = x + F(x).</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is d<sub>ff</sub> in the original Transformer?</p><button class="reveal">Model answer</button><div class="ans">The hidden width of the feed-forward network: d<sub>ff</sub> = 2048 (4 × d<sub>model</sub> = 4 × 512).</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Compare batch normalization and layer normalization.</p><button class="reveal">Model answer</button><div class="ans">Batch norm normalizes each feature over the examples in a batch; it depends on batch size and uses stored averages at test time. Layer norm normalizes over the features of each single token; it is independent of the batch and works the same in training and use, so it suits Transformers and variable-length text.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Why is the Transformer's FFN called position-wise?</p><button class="reveal">Model answer</button><div class="ans">It is applied to each token position separately and identically: the same W₁, b₁, W₂, b₂ at every position, with no information passing between positions (that is attention's job).</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Distinguish pre-norm and post-norm.</p><button class="reveal">Model answer</button><div class="ans">Post-norm: LN(x + F(x)), the norm after the residual add (original Transformer, BERT). Pre-norm: x + F(LN(x)), the norm on the sub-layer input and a final LN at the top (GPT-2 and later); it trains deep stacks more stably.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Find the number of parameters in the FFN of a model with d<sub>model</sub> = 768 and d<sub>ff</sub> = 3072.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">768 × 3072 + 3072 + 3072 × 768 + 768 = 2,359,296 + 3,072 + 2,359,296 + 768 = 4,722,432</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Apply layer normalization (γ = 1, β = 0) to [2, 4, 6, 8].</p><button class="reveal">Model answer</button><div class="ans">μ = 5; deviations −3, −1, 1, 3; σ² = 20/4 = 5; σ = 2.236. Output <span class="math">[−1.342, −0.447, 0.447, 1.342]</span>, mean 0, variance 1.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Why do residual connections help a deep Transformer train?</p><button class="reveal">Model answer</button><div class="ans">(1) With y = x + F(x) the gradient is 1 + F′(x), so there is an identity path along which the gradient reaches the lowest layers without shrinking (a plain stack multiplies L factors, e.g. 0.5¹² ≈ 0.000244). (2) A block only learns a change to its input and can pass x unchanged if it is not useful. (3) L blocks give 2ᴸ paths, including short ones that train easily.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain one Transformer encoder block with add and norm.</p><button class="reveal">Answer outline</button><div class="ans">Diagram (bottom to top): input x → multi-head self-attention → add (residual from x) → layer norm → feed-forward network → add (residual) → layer norm → output. Explain: attention mixes tokens; FFN(x) = max(0, xW₁ + b₁)W₂ + b₂, position-wise, d<sub>ff</sub> = 2048; residual x + F(x) and why (gradient 1 + F′); layer norm formula with μ, σ, γ, β, ε and why (steady scale); shape kept (n × d<sub>model</sub> in and out) so N = 6 blocks stack. Example: x = [1, 3, 2, 2], a = [1, 1, 4, 6] → [2, 4, 6, 8] → [−1.342, −0.447, 0.447, 1.342]. Mention post-norm (original) versus pre-norm (later models).</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Describe the feed-forward network of a Transformer: formula, sizes, activation and parameter count.</p><button class="reveal">Answer outline</button><div class="ans">Formula FFN(x) = max(0, xW₁ + b₁)W₂ + b₂. Expand d<sub>model</sub> → d<sub>ff</sub> = 4 × d<sub>model</sub>, activation, shrink back. Position-wise and shared across positions; different in each layer. ReLU (original) vs GELU = x·Φ(x) (BERT, GPT), with GELU(−1) = −0.1587 vs ReLU(−1) = 0. Count: 512 × 2048 + 2048 + 2048 × 512 + 512 = 2,099,712, about two thirds of the layer (3,152,384). Role: processes each token's mixed information after attention.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>The 5-mark block question is very likely. Ask students to draw the block from memory with both skip arrows before revealing.</li><li>Marking tip: the two skip arrows and the formula LN(x + Sublayer(x)) earn marks on their own.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, free sources, the linked practical and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft), the Transformers chapter: the transformer block, the residual stream, layer norm and the feed-forward layer. Free at <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+      <li>Tunstall, von Werra and Wolf, NLP with Transformers, ch 3 Transformer Anatomy: the feed-forward layer and adding layer normalization, in code.</li>
+      <li>Raschka, Build a Large Language Model (From Scratch), the chapter on implementing a GPT model: layer normalization, GELU, the feed-forward module and shortcut connections.</li>
+      <li>Original papers: Vaswani et al., "Attention Is All You Need" (2017), the position-wise feed-forward networks section: <a href="https://arxiv.org/abs/1706.03762">arxiv.org/abs/1706.03762</a>. He et al., "Deep Residual Learning for Image Recognition" (2016). Ba, Kiros and Hinton, "Layer Normalization" (2016). Hendrycks and Gimpel, "Gaussian Error Linear Units (GELUs)" (2016). Xiong et al., "On Layer Normalization in the Transformer Architecture" (2020).</li>
+      <li>Hugging Face LLM Course, chapter 1 Transformer models, and the model documentation pages, where configs list <span class="math">intermediate_size</span> (d<sub>ff</sub>), <span class="math">hidden_act</span> and <span class="math">layer_norm_eps</span>.</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practical</span>
+    <p>Practical 1.7 Inspecting model outputs and attention: load a model with <span class="math">output_hidden_states=True</span>, print the hidden state of one token after every layer, and check that each layer keeps the size d<sub>model</sub>. Read <span class="math">intermediate_size</span> and <span class="math">hidden_act</span> from its config.</p>
+    <p><a href="../practicals/unit-1/p1-7/index.html">Open the Practical 1.7 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.7-inspecting-outputs.ipynb">Open notebook 1.7 in Colab</a></p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-06.html"><span class="tag">Back</span><b>Lecture 6 · The Transformer</b><span>The encoder-decoder diagram whose boxes we opened today, and positional encoding.</span></a>
+    <a href="lecture-08.html"><span class="tag">Next story beat</span><b>"sareeeee", "saari" and Gujarati words</b><span>Tokens made of pieces (BPE, WordPiece, SentencePiece), and the two ways a model learns: fill the blank, or guess the next word.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Set the reading: the transformer block part of the SLP3 Transformers chapter.</li><li>Preview Lecture 8: customers write "sareeeee" and "saari". Ask: should the vocabulary have a word for every spelling? What should it hold instead?</li></ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 1. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>

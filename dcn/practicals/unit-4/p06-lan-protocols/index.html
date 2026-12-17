@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.6 · Use of protocols in establishing a LAN · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.6: static IP versus DHCP, how DHCP hands out addresses (Discover, Offer, Request, Ack), leases and APIPA, file sharing with SMB on Windows and Samba on Linux, and the commands that show each protocol at work.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<style>
+/* Unit 4 practical guides: small extras, theme variables only */
+.pmap{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius);padding:14px 14px 12px;box-shadow:var(--shadow);margin:16px 0}
+.pmap h3{margin:0 0 2px;font-size:1rem}
+.pmap .sub{margin:0 0 10px;color:var(--muted);font-size:.88rem}
+.pmap .unode .dot{font-size:.68rem}
+.kit{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:12px 0;padding:0;list-style:none}
+.kit li{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius-s);padding:8px 11px;font-size:.9rem;line-height:1.45}
+.kit li b{display:block;font-family:var(--display)}
+.chkbar{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:.78rem;color:var(--muted);margin:10px 0}
+.chkbar .track{flex:1;height:10px;background:var(--panel-2);border:1px solid var(--rule);border-radius:99px;overflow:hidden}
+.chkbar .fill{display:block;height:100%;width:0;background:var(--ok);transition:width .4s}
+.chk{list-style:none;margin:12px 0;padding:0}
+.chk>li{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius-s);padding:12px 14px 12px 50px;margin:10px 0;box-shadow:var(--shadow);transition:border-color .3s,background .3s}
+.chk>li>input.tick{position:absolute;left:14px;top:14px;width:22px;height:22px;accent-color:var(--ok);cursor:pointer;margin:0}
+.chk>li>b{font-family:var(--display);font-size:1.02rem}
+.chk>li p{margin:4px 0}
+.chk>li.done{border-color:var(--ok);background:var(--ok-soft)}
+.chk .exp{font-size:.92rem;border-left:3px solid var(--ok);padding-left:9px;margin-top:6px}
+.chk .exp b{color:var(--ok)}
+.chk pre.code{margin:8px 0}
+.cmdbar{display:flex;justify-content:flex-end;margin:6px 0 -8px}
+.cmdbar .tbtn{min-height:32px;padding:4px 12px}
+pre.code .ln{display:block;cursor:pointer;border-radius:4px;padding:0 6px;margin:0 -6px;white-space:pre}
+pre.code .ln:hover{background:color-mix(in srgb,var(--signal) 22%,transparent)}
+pre.code .ln.on{background:color-mix(in srgb,var(--signal) 42%,transparent)}
+.outx pre.code{margin-bottom:0;border-radius:var(--radius-s) var(--radius-s) 0 0}
+.xbox{padding:10px 13px;border-radius:0 0 12px 12px;background:var(--signal-soft);border:1px solid var(--rule);border-top:0;border-left:4px solid var(--signal);font-size:.94rem;min-height:2.8em;margin-bottom:14px}
+.xbox b{color:var(--signal)}
+.ostabs{margin:10px 0}
+.osp{display:none}
+.osp.on{display:block;animation:fade .3s ease}
+.rec{background:var(--panel);border:1px dashed var(--rule-hard);border-radius:var(--radius-s);padding:12px 16px;margin:12px 0}
+.rec h4{margin:12px 0 4px;font-family:var(--display);font-size:.98rem;color:var(--signal)}
+.rec h4:first-child{margin-top:0}
+.rec p,.rec li{font-size:.94rem}
+.math{font-family:var(--mono);font-size:.92em}
+.vtag{display:inline-block;font-family:var(--mono);font-size:.62rem;font-weight:700;letter-spacing:.08em;padding:2px 8px;border-radius:999px;background:var(--panel-2);border:1px solid var(--rule-hard);color:var(--muted)}
+.okt{color:var(--ok);font-weight:700}
+.badt{color:var(--bad);font-weight:700}
+.modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}
+.steps-gui{margin:8px 0 14px 18px}
+.steps-gui li{margin:4px 0}
+.n-bad .n-body{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+.hl .n-body{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.4}
+.msgline{fill:none;stroke-width:3;stroke-linecap:round}
+.ml1{stroke:var(--w1)} .ml2{stroke:var(--w2)} .ml3{stroke:var(--w3);stroke-dasharray:6 4} .ml4{stroke:var(--w4)} .ml5{stroke:var(--w5)}
+.iplab{font-family:var(--mono);font-size:8.5px;fill:var(--ink)}
+.iplab.badip{fill:var(--bad);font-weight:700}
+.iplab.goodip{fill:var(--ok);font-weight:700}
+.dfields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+@media(min-width:620px){.dfields{grid-template-columns:repeat(4,1fr)}}
+.leases{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:10px 0;padding:0;list-style:none}
+.leases li{font-family:var(--mono);font-size:.78rem;border:1px solid var(--rule-hard);border-left:5px solid var(--ok);border-radius:8px;padding:5px 8px;background:var(--panel)}
+.leases li.apipa{border-left-color:var(--bad);background:var(--bad-soft)}
+.leases li.decl{border-left-color:var(--bad)}
+.leases li b{display:block;font-family:var(--display);font-size:.82rem}
+.lay{display:inline-block;border-left:5px solid var(--c);padding-left:7px;font-weight:600}
+.pseq td,.pseq th{font-size:.86rem;vertical-align:top}
+</style>
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.6 · LAN protocols</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · PG-C-DSC-422 · Unit 4 · Practical 4.6</div>
+  <h1>Let DHCP do the typing, then share a folder</h1>
+  <p class="lede">Use of protocols in establishing a LAN. Compare static addresses with DHCP, watch the four DHCP messages that give a PC its address, share a folder over SMB, and use commands to see ARP, DHCP, DNS and SMB at work.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Configure a LAN with static IP and with DHCP, share files, and check each protocol with commands</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-03.html">L3</a> layers and protocols; <a href="../../../unit-2/lecture-12.html">L12</a> IPv4 addressing</dd></div>
+    <div><dt>Lab time</dt><dd>One lab session, about 2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record book: ipconfig /all (or ip addr) before and after DHCP, the shared folder path, and the output of arp -a and net share (or smbclient -L)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The path through this practical">
+    <li><a href="#s-aim">Aim</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">DHCP in four messages</a></li>
+    <li><a href="#s-play">Try it</a></li>
+    <li><a href="#s-lab">Lab procedure</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check your work</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook, aim, kit, safety and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 10 min</span><span class="part-tag">Story and aim</span></div>
+
+  <h2>Ten PCs, ten addresses typed by hand. There is a better way.</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>4.6</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>The LAN from Practical 4.5 works. Then Meera buys six more PCs, and Kabir spends an hour typing addresses, makes one typo, and gives two PCs the same address. Meera also wants the billing PC to keep its price list in one folder that every counter can open.</p>
+    <p class="ask">Today you let a DHCP server hand out the addresses, share a folder over the LAN, and use commands to see which protocol did what.</p>
+  </div>
+  <div class="pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each one builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-topic="Identify connectors, cables, NIC, hub, switch, router" data-href="../p01-components/index.html"><span class="dot">4.1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-topic="Wiring diagram for a lab of 10 systems" data-href="../p02-wiring-diagram/index.html"><span class="dot">4.2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-topic="Interfacing with the Ethernet card" data-href="../p03-nic/index.html"><span class="dot">4.3</span><span class="nm">Network card</span></button>
+      <button class="unode" data-n="4.4" data-topic="Preparing straight and crossover cables" data-href="../p04-cables/index.html"><span class="dot">4.4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-topic="Connect PCs to a switch, set IPs, ping" data-href="../p05-lan/index.html"><span class="dot">4.5</span><span class="nm">Build a LAN</span></button>
+      <button class="unode here" data-n="4.6" data-topic="Static IP, DHCP, ARP, file sharing" data-href="../p06-lan-protocols/index.html"><span class="dot">4.6</span><span class="nm">LAN protocols</span></button>
+      <button class="unode" data-n="4.7" data-topic="Layer-by-layer fault finding" data-href="../p07-troubleshooting/index.html"><span class="dot">4.7</span><span class="nm">Troubleshoot</span></button>
+      <button class="unode" data-n="4.8" data-topic="Installing network device drivers" data-href="../p08-drivers/index.html"><span class="dot">4.8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-topic="Peer-to-peer and client-server set-up" data-href="../p09-p2p-client-server/index.html"><span class="dot">4.9</span><span class="nm">P2P and servers</span></button>
+      <button class="unode" data-n="4.10" data-topic="Use and installation of a proxy server" data-href="../p10-proxy/index.html"><span class="dot">4.10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-topic="Configure devices in Packet Tracer" data-href="../p11-pt-config/index.html"><span class="dot">4.11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-topic="Communication between devices in Packet Tracer" data-href="../p12-pt-communication/index.html"><span class="dot">4.12</span><span class="nm">PT comms</span></button>
+      <button class="unode" data-n="4.13" data-topic="Traffic monitoring with Wireshark" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">4.13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+
+  <h3>Aim</h3>
+  <p>To study the protocols used in establishing a LAN: to configure hosts with static IP addresses and with DHCP, to share a folder using SMB, and to observe ARP, DHCP, DNS and SMB with network commands.</p>
+  <h3>What you need</h3>
+  <ul class="kit">
+    <li><b>Network</b>The bench LAN from Practical 4.5: PCs, switch, straight cables</li>
+    <li><b>DHCP server</b>A small router with DHCP on (LAN side 192.168.10.1), set up by your teacher</li>
+    <li><b>Software</b>Windows (Command Prompt, File Explorer) and / or Linux with Samba installed by your teacher</li>
+    <li><b>For you</b>Record book, the IP plan from 4.5</li>
+  </ul>
+  <h3>What you submit</h3>
+  <p><code>ipconfig /all</code> or <code>ip addr</code> output before and after switching to DHCP, the path of your shared folder, the output of <code>net share</code> or <code>smbclient -L</code>, and your ARP table after opening a share.</p>
+  <div class="trap"><span class="who">Safety</span><ol>
+    <li>Only one DHCP server per LAN. Never switch on a second router or DHCP server, and never connect the bench switch to the college network: a second DHCP server hands out wrong addresses to the whole college.</li>
+    <li>Share only an empty practice folder, never a whole drive, your home folder or a folder with personal files.</li>
+    <li>Remove every share and put the PC back as you found it at the end. Other classes use these PCs.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask: "How does your phone get an address when you join the college Wi-Fi?" Nobody types it. That is DHCP.</li>
+    <li>Prepare one small router per bench before class: LAN address 192.168.10.1/24, DHCP pool 192.168.10.100 to 192.168.10.199, lease 24 hours, WAN port not connected.</li>
+    <li>On Linux PCs, install Samba before class. Students do not need internet access during this practical.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words for LAN protocols.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Protocol</b><span>Tap to flip</span></span><span class="b">A set of <b>rules for messages</b>: their format, their order, and what to do with each.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>DHCP</b><span>Tap to flip</span></span><span class="b">Dynamic Host Configuration Protocol: a server <b>hands out</b> address, mask, gateway and DNS.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Lease</b><span>Tap to flip</span></span><span class="b">How long a PC may <b>keep</b> a DHCP address before it must renew it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>APIPA</b><span>Tap to flip</span></span><span class="b">A <b>169.254.x.x</b> address a PC gives itself when no DHCP server answers.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Default gateway</b><span>Tap to flip</span></span><span class="b">The <b>router</b> a PC sends to for any address outside its own network.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>DNS</b><span>Tap to flip</span></span><span class="b">Turns a <b>name</b> like example.com into an IP address.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>SMB</b><span>Tap to flip</span></span><span class="b">Server Message Block: the protocol for <b>shared folders</b> and printers, on TCP port 445.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Port</b><span>Tap to flip</span></span><span class="b">A number that says <b>which program</b> on a PC a message is for: 67 DHCP server, 53 DNS, 445 SMB.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Link to Lecture 3: protocols live at layers. ARP and ICMP sit with IP; DHCP, DNS and SMB are application-layer protocols that ride on UDP or TCP.</li>
+    <li>Students who saw 169.254 addresses in 4.5 now learn where they come from.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="Static and dynamic addressing, DHCP DORA, leases and APIPA, SMB file sharing, the protocol stack of a LAN.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+
+  <h2>The protocols that make a LAN useful</h2>
+  <p>A LAN that only pings is not much use. Hosts need addresses without typing (DHCP), names instead of numbers (DNS), and a way to share files (SMB). Each is a protocol at a layer of the model in <a href="../../../unit-1/lecture-03.html">Lecture 3</a>; addressing is in <a href="../../../unit-2/lecture-12.html">Lecture 12</a>.</p>
+
+  <div class="defn" id="d-static" data-term="Static and dynamic addressing" data-short="Static: typed by hand on each host. Dynamic: leased from a DHCP server.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Static and dynamic (DHCP) addressing</span><span class="defn-src">Forouzan 5e, ch 18 Introduction to Network Layer</span></div>
+    <p class="defn-body">A <b>static</b> address is typed into each host and never changes. It suits devices others must always find: servers, printers, routers. A <b>dynamic</b> address is <b>leased</b> from a DHCP server, which also gives the mask, the default gateway and the DNS server. It suits ordinary PCs, laptops and phones: no typing, no duplicates, and addresses come back to the pool when a device leaves.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Should the shop printer get a static or a DHCP address?</p><button class="reveal">Show answer</button><div class="ans"><b>Static</b> (or a DHCP reservation), so every PC always finds it at the same address. Keep it outside the DHCP pool.</div></div>
+      <div class="check"><p class="q">2. Name the four settings a DHCP server usually gives.</p><button class="reveal">Show answer</button><div class="ans">IP address, subnet mask, default gateway, DNS server (plus the lease time).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-dora" data-term="DHCP: Discover, Offer, Request, Ack" data-short="Four messages over UDP: client port 68, server port 67; Discover and Request are broadcast.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">DHCP in four messages (DORA)</span><span class="defn-src">Forouzan 5e, ch 18; RFC 2131</span></div>
+    <p class="defn-body">A new PC has no address and does not know the server. So it <b>broadcasts</b> a <b>Discover</b> from 0.0.0.0 to 255.255.255.255, UDP port 67. Each server answers with an <b>Offer</b> of an address. The client broadcasts a <b>Request</b> naming the offer it takes, so other servers withdraw theirs. The chosen server confirms with an <b>Ack</b>. DHCP uses UDP: the server listens on port <b>67</b>, the client on port <b>68</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is the Discover a broadcast?</p><button class="reveal">Show answer</button><div class="ans">The client has no address yet and does not know the server's address, so it must ask everyone on the LAN.</div></div>
+      <div class="check"><p class="q">2. Why is the Request also broadcast, when the client already knows the server?</p><button class="reveal">Show answer</button><div class="ans">So that <b>every</b> server hears which offer was taken; the others put their offered addresses back in their pools.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="df-lease" data-term="Lease, renewal and APIPA" data-short="Renew at 50% of the lease (T1), rebind at 87.5% (T2); with no server a Windows PC takes 169.254.x.x.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Lease, renewal and APIPA</span><span class="defn-src">RFC 2131; RFC 3927</span></div>
+    <p class="defn-body">An address is lent for a <b>lease time</b>, for example 24 hours. At <b>T1 = 50%</b> of the lease the client asks its server to renew (unicast). If that fails, at <b>T2 = 87.5%</b> it asks any server (broadcast). If the lease runs out, it must stop using the address. If no server answers at all, Windows gives itself a <b>link-local</b> address from <b>169.254.0.0/16</b> (Windows calls this APIPA, Automatic Private IP Addressing). Linux desktops with NetworkManager usually leave the wired connection with no IPv4 address instead, unless link-local addressing is switched on. Such a PC can reach only other 169.254 hosts: a 169.254 address is a sign that DHCP failed.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. The lease is 24 hours. When does the client first try to renew?</p><button class="reveal">Show answer</button><div class="ans">At T1 = 50% of 24 h = <b>12 hours</b>. T2 is 87.5% of 24 h = 21 hours.</div></div>
+      <div class="check"><p class="q">2. ipconfig shows 169.254.37.8. What happened?</p><button class="reveal">Show answer</button><div class="ans">The PC is set to "obtain automatically" but <b>no DHCP server answered</b>: check the cable, the switch and the DHCP server.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-smb" data-term="SMB file sharing" data-short="Client-server protocol for shared folders and printers, over TCP port 445; Samba is its Linux implementation.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">SMB file sharing</span><span class="defn-src">Samba documentation (samba.org); Forouzan 5e, ch 25 Introduction to Application Layer (the client-server paradigm)</span></div>
+    <p class="defn-body"><b>SMB</b> (Server Message Block) lets one PC offer a folder as a <b>share</b> and others open it as if it were local. The path is written <code>\\192.168.10.12\shared</code> on Windows and <code>smb://192.168.10.12/shared</code> on Linux. SMB runs over <b>TCP port 445</b>. <b>Samba</b> is the free program that speaks SMB on Linux. The PC that shares acts as a server; the PC that opens it is the client.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which transport protocol and port does SMB use?</p><button class="reveal">Show answer</button><div class="ans"><b>TCP port 445</b>.</div></div>
+      <div class="check"><p class="q">2. Can a Linux PC open a folder shared by Windows?</p><button class="reveal">Show answer</button><div class="ans">Yes. Both speak SMB: Linux uses Samba's client (smbclient, or the file manager's smb:// address).</div></div>
+    </div>
+  </div>
+
+  <div class="plain guess" id="g-apipa"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A PC is set to "Obtain an IP address automatically", but the DHCP router is switched off. What does ipconfig show a minute later?</p>
+    <div class="gopts"><button>No address at all</button><button>192.168.10.101, the address it had yesterday</button><button data-right="1">An address starting 169.254</button></div>
+    <div class="gfb">Windows gives itself a link-local address from 169.254.0.0/16 and keeps asking for a DHCP server in the background. (If an old lease is still valid and the gateway answers, Windows may keep the old address, so test with the router off for a while.)</div>
+  </div>
+  <div class="trap"><span class="who">Exam and lab traps</span><ol>
+    <li>DHCP is not a layer-2 protocol. It is an application-layer protocol over UDP, even though it sets up layer-3 addresses.</li>
+    <li>A 169.254 address does not mean "the LAN is fine". It means DHCP failed.</li>
+    <li>Two DHCP servers on one LAN is a fault, not a backup: PCs may get addresses and gateways from the wrong one.</li>
+    <li>Sharing a folder needs the SMB port open: the Windows network profile must be Private and file sharing turned on.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Board: draw the four layers and place ARP, IP, ICMP, UDP, TCP, DHCP, DNS, SMB on them. Ask students to place each one.</li>
+    <li>Take the guess. Then switch off the bench router in front of the class and run ipconfig /release and ipconfig /renew on one PC to show the 169.254 address.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="DHCP in four messages" data-goal="Scroll scene: Discover, Offer, Request, Ack, address check, renewal at T1, and APIPA when the server is gone.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+
+  <h2>A new PC asks for an address</h2>
+  <p class="dim">Scroll slowly. Each DHCP message has its own colour; the key under the picture names it.</p>
+  <div class="scrolly" id="dhcp-scrolly">
+    <figure class="sfig" aria-label="A new PC, a switch, a DHCP server and another PC">
+      <svg id="dhsv" viewBox="0 0 360 260" role="img" aria-label="DHCP messages between a new PC and the server"></svg>
+      <div class="wkey" id="dh-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="dh-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">A new PC</span>
+        <p>Counter PC 5 is new. Its IPv4 setting is "Obtain an IP address automatically". When it starts, its address is <b>0.0.0.0</b>: it has none. The lab router at 192.168.10.1 runs the DHCP server.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>The new PC does not know the server's address. Where does it send its first DHCP message?</p>
+        <div class="gopts"><button>To 192.168.10.1</button><button data-right="1">To 255.255.255.255, everyone</button><button>It waits for the server to call</button></div>
+        <div class="gfb">It cannot address the server, so it asks everyone. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">1. Discover (broadcast)</span>
+        <p>From 0.0.0.0 port 68 to <b>255.255.255.255</b> port 67, in a frame to FF-FF-FF-FF-FF-FF. The switch floods it, so the server and every other PC receive it. Only the DHCP server answers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">2. Offer</span>
+        <p>The server picks a free address from its pool: "You may have <b>192.168.10.101</b>, mask 255.255.255.0, gateway and DNS 192.168.10.1, for 24 hours."</p></div></div>
+      <div class="step"><div class="scard"><span class="k">3. Request (broadcast)</span>
+        <p>The client answers "I take 192.168.10.101 from server 192.168.10.1". It is a broadcast again, so any other server would know its offer was not taken.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">4. Ack</span>
+        <p>The server records the lease and confirms. Now the PC configures itself: address, mask, gateway, DNS. ipconfig /all shows <b>DHCP Enabled: Yes</b> and the lease times.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Check the address with ARP</span>
+        <p>Before using it, the PC sends an ARP for its own new address. If any PC answers, the address is already in use: the client sends a <b>Decline</b> and starts again. No answer, so 192.168.10.101 is safe.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Renew at T1</span>
+        <p>Twelve hours later (T1 = 50% of 24 h) the PC sends a Request <b>straight to the server</b> (unicast) and gets an Ack: a fresh 24-hour lease, same address.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Next morning the router is switched off. Another new PC starts and broadcasts Discover after Discover. What happens?</p>
+        <div class="gopts"><button>It copies PC 5's address</button><button data-right="1">It gives itself a 169.254 address</button><button>It takes 0.0.0.0 forever</button></div>
+        <div class="gfb">With no answer, it falls back to link-local addressing. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">No server: APIPA</span>
+        <p>No Offer comes, so the new PC picks an address in <b>169.254.0.0/16</b>, checks it with ARP, and keeps asking for DHCP every few minutes. It can reach no 192.168.10.x PC. The red address is the clue: DHCP failed.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Mnemonic: <b>DORA</b>. Ask which two of the four are broadcasts (Discover and Request).</li>
+    <li>If Wireshark is on the teacher PC, filter on <code>dhcp</code> (older versions: <code>bootp</code>) and run ipconfig /release then /renew on a student PC. The four messages appear in order.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Try it" data-goal="DHCP pool simulator and a protocol explorer for everyday LAN actions.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+
+  <h2>Run your own DHCP server</h2>
+  <div class="plain guess" id="g-pool"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The pool is 192.168.10.110 to 192.168.10.129. Twenty-four PCs switch on. How many get a 192.168.10.x address?</p>
+    <div class="gopts"><button>24</button><button data-right="1">20</button><button>19</button></div>
+    <div class="gfb">The pool holds 129 − 110 + 1 = 20 addresses. The other 4 PCs get no Offer and fall back to 169.254 addresses. Set the pool below to 110 and 129 and the slider to 24 to check.</div>
+  </div>
+  <div class="lab" id="lab-dhcp">
+    <div class="lab-title"><span class="pill">Explore</span> DHCP pool</div>
+    <p class="lab-sub">Set the pool on the router, then switch PCs on. Each tile is one PC and the address it ends up with. The printer has the static address 192.168.10.105: try leaving it in the pool.</p>
+    <div class="dfields">
+      <div class="field"><label for="d-start">Pool starts at 192.168.10.</label><input type="number" id="d-start" min="2" max="254" value="100"></div>
+      <div class="field"><label for="d-end">Pool ends at 192.168.10.</label><input type="number" id="d-end" min="2" max="254" value="199"></div>
+      <div class="field"><label for="d-lease">Lease (hours)</label><input type="number" id="d-lease" min="1" max="720" value="24"></div>
+      <div class="field"><label for="d-n">PCs switched on: <b id="d-nv">10</b></label><input type="range" id="d-n" min="1" max="40" value="10"></div>
+    </div>
+    <div class="modebar"><span class="dim" style="font-size:.85rem">DHCP server:</span><div class="seg" id="d-srv"><button data-v="on">On</button><button data-v="off">Off</button></div>
+      <span class="dim" style="font-size:.85rem">Printer's .105:</span><div class="seg" id="d-ex"><button data-v="ex">Excluded from pool</button><button data-v="in">Left in pool</button></div></div>
+    <dl class="readout" id="d-out"></dl>
+    <ul class="leases" id="d-list" aria-live="polite"></ul>
+    <div class="wkey" id="d-key"></div>
+    <div class="msg" id="d-msg" aria-live="polite"></div>
+  </div>
+
+  <h3>Which protocols does one click use?</h3>
+  <div class="lab" id="lab-proto">
+    <div class="lab-title"><span class="pill">Explore</span> Protocol explorer</div>
+    <p class="lab-sub">Pick something you do on the LAN. The table lists the protocols, in order, that make it happen, and the command that shows each one.</p>
+    <div class="seg" id="p-act"><button data-v="boot">Switch on a DHCP PC</button><button data-v="ping">ping 192.168.10.12</button><button data-v="share">Open \\192.168.10.12\shared</button><button data-v="name">ping example.com</button></div>
+    <div class="tablewrap"><table class="t pseq"><thead><tr><th>#</th><th>Protocol</th><th>Layer</th><th>Carried by</th><th>What it does here</th><th>See it with</th></tr></thead><tbody id="p-rows"></tbody></table></div>
+    <div class="wkey" id="p-key"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Pool: ask a bench to set a pool too small for the class, then explain the red tiles. Then leave the printer's address in the pool and read the Decline note.</li>
+    <li>Explorer: point out that ARP appears in every action. Every conversation on a LAN starts with "who has this IP?"</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-lab" data-label="Lab procedure" data-goal="Hands-on: switch to DHCP, read the lease, release and renew, share a folder, and check the protocols with commands.">
+  <div class="part-head"><span class="part-num">Stage 6 · 40 min</span><span class="part-tag">Lab procedure</span></div>
+
+  <h2>Part A: from static to DHCP</h2>
+  <div class="seg ostabs" data-group="os"><button data-v="win">Windows</button><button data-v="lx">Linux</button></div>
+  <div class="osp" data-group="os" data-os="win">
+    <ol class="steps-gui">
+      <li>Press Windows + R, type <code>ncpa.cpl</code>, press Enter. Right-click <b>Ethernet</b>, choose <b>Properties</b>.</li>
+      <li>Select <b>Internet Protocol Version 4 (TCP/IPv4)</b>, click <b>Properties</b>.</li>
+      <li>Choose <b>Obtain an IP address automatically</b> and <b>Obtain DNS server address automatically</b>. Click OK, then Close.</li>
+    </ol>
+    <p>Or in a Command Prompt opened with <b>Run as administrator</b>:</p>
+    <pre class="code cmd"><code>netsh interface ipv4 set address name="Ethernet" source=dhcp
+netsh interface ipv4 set dnsservers name="Ethernet" source=dhcp</code></pre>
+    <p>Read the lease, then give it back and ask again:</p>
+    <pre class="code cmd"><code>ipconfig /all
+ipconfig /release
+ipconfig /renew</code></pre>
+    <div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="/all adds the MAC address, the DHCP fields and the DNS servers to the plain ipconfig output.">C:\&gt; ipconfig /all</span>
+
+<span class="ln" data-h="Adapter" data-x="The wired NIC.">Ethernet adapter Ethernet:</span>
+
+<span class="ln" data-h="Description" data-x="The NIC model, as in Device Manager (Practical 4.3).">   Description . . . . . . . . . . . : Realtek PCIe GbE Family Controller</span>
+<span class="ln" data-h="Physical Address" data-x="The MAC address. The DHCP server records the lease against this.">   Physical Address. . . . . . . . . : 00-00-5E-00-53-21</span>
+<span class="ln" data-h="DHCP Enabled" data-x="&lt;b&gt;Yes&lt;/b&gt;: the address came from DHCP. A static address shows No.">   DHCP Enabled. . . . . . . . . . . : Yes</span>
+<span class="ln" data-h="Autoconfiguration" data-x="Yes: if DHCP fails, Windows may give itself a 169.254 address.">   Autoconfiguration Enabled . . . . : Yes</span>
+<span class="ln" data-h="IPv4 Address" data-x="The leased address, from the pool .100 to .199. (Preferred) means it is in use and not a duplicate.">   IPv4 Address. . . . . . . . . . . : 192.168.10.101(Preferred)</span>
+<span class="ln" data-h="Subnet Mask" data-x="Given by the server along with the address.">   Subnet Mask . . . . . . . . . . . : 255.255.255.0</span>
+<span class="ln" data-h="Lease Obtained" data-x="When the Ack arrived.">   Lease Obtained. . . . . . . . . . : Wednesday, 16 December 2026 10:02:11</span>
+<span class="ln" data-h="Lease Expires" data-x="Lease Obtained plus the lease time: 24 hours here. Renewal starts at half of it, about 22:02 today.">   Lease Expires . . . . . . . . . . : Thursday, 17 December 2026 10:02:11</span>
+<span class="ln" data-h="Default Gateway" data-x="The router. Also given by DHCP.">   Default Gateway . . . . . . . . . : 192.168.10.1</span>
+<span class="ln" data-h="DHCP Server" data-x="Who gave the lease. If this is not your bench router, a second DHCP server is on your LAN: tell your teacher.">   DHCP Server . . . . . . . . . . . : 192.168.10.1</span>
+<span class="ln" data-h="DNS Servers" data-x="Where name lookups go. Small routers usually give their own address and forward the questions.">   DNS Servers . . . . . . . . . . . : 192.168.10.1</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means. (Sample output: your model, MAC and times will differ.)</div></div>
+  </div>
+  <div class="osp" data-group="os" data-os="lx">
+    <ol class="steps-gui">
+      <li>Open <b>Settings</b>, then <b>Network</b>. Under <b>Wired</b>, click the gear icon.</li>
+      <li>On the <b>IPv4</b> tab choose <b>Automatic (DHCP)</b>. Click <b>Apply</b>.</li>
+      <li>Switch the wired connection off and on again.</li>
+    </ol>
+    <p>Or with NetworkManager (use your own connection name from <code>nmcli connection show</code>):</p>
+    <pre class="code cmd"><code>sudo nmcli connection modify "Wired connection 1" ipv4.method auto ipv4.addresses ""
+sudo nmcli connection down "Wired connection 1"
+sudo nmcli connection up "Wired connection 1"</code></pre>
+    <p>Check the lease:</p>
+    <pre class="code cmd"><code>ip addr show enp3s0
+nmcli device show enp3s0 | grep -i -E "ip4|dhcp"</code></pre>
+    <div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Addresses on one interface.">$ ip addr show enp3s0</span>
+<span class="ln" data-h="Interface" data-x="UP and LOWER_UP: enabled, link present.">2: enp3s0: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 qdisc fq_codel state UP group default qlen 1000</span>
+<span class="ln" data-h="MAC" data-x="The DHCP server records the lease against this MAC.">    link/ether 00:00:5e:00:53:22 brd ff:ff:ff:ff:ff:ff</span>
+<span class="ln" data-h="inet ... dynamic" data-x="&lt;b&gt;dynamic&lt;/b&gt;: this address is leased, not static. It came from the pool.">    inet 192.168.10.102/24 brd 192.168.10.255 scope global dynamic noprefixroute enp3s0</span>
+<span class="ln" data-h="Lifetimes" data-x="Seconds left on the lease. 86321 s is just under 24 h (86400 s): the lease began 79 s ago. A static address says forever.">       valid_lft 86321sec preferred_lft 86321sec</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means. (Sample output.)</div></div>
+  </div>
+
+  <h2>Part B: share a folder</h2>
+  <div class="seg ostabs" data-group="os2"><button data-v="win">Windows</button><button data-v="lx">Linux (Samba)</button></div>
+  <div class="osp" data-group="os2" data-os="win">
+    <p><b>On the PC that shares</b> (say 192.168.10.12):</p>
+    <ol class="steps-gui">
+      <li>Settings, Network &amp; internet, Ethernet: set the network profile to <b>Private</b>.</li>
+      <li>Control Panel, Network and Sharing Center, <b>Change advanced sharing settings</b>: turn on <b>network discovery</b> and <b>file and printer sharing</b> for Private networks.</li>
+      <li>Make an empty folder <code>C:\shared</code>. Right-click it, Properties, <b>Sharing</b> tab, <b>Advanced Sharing</b>. Tick <b>Share this folder</b>, keep the share name <b>shared</b>, click <b>Permissions</b> and give the lab user Read (or Change, if your teacher says so).</li>
+    </ol>
+    <pre class="code cmd"><code>net share</code></pre>
+    <p><b>On another PC</b>: press Windows + R and type <code>\\192.168.10.12\shared</code>. Give the lab user name and password of the sharing PC if asked. Or map it to a drive letter:</p>
+    <pre class="code cmd"><code>net use Z: \\192.168.10.12\shared
+net use</code></pre>
+    <p class="dim" style="font-size:.88rem">At the end: <code>net use Z: /delete</code> on the client, and untick Share this folder on the server.</p>
+  </div>
+  <div class="osp" data-group="os2" data-os="lx">
+    <p><b>On the Linux PC that shares</b> (Samba installed by your teacher). Make the folder and add this block at the end of <code>/etc/samba/smb.conf</code> (edit with <code>sudo nano /etc/samba/smb.conf</code>):</p>
+    <pre class="code cmd"><code>[shared]
+   path = /home/student/shared
+   read only = no
+   browseable = yes</code></pre>
+    <p>Give the user a Samba password, restart Samba, and check:</p>
+    <pre class="code cmd"><code>mkdir -p /home/student/shared
+sudo smbpasswd -a student
+sudo systemctl restart smbd
+testparm -s
+smbclient -L //192.168.10.12 -U student</code></pre>
+    <p><b>On another PC</b>: Linux file manager, <b>Other Locations</b>, Connect to Server: <code>smb://192.168.10.12/shared</code>. Windows: <code>\\192.168.10.12\shared</code>. Or from a Linux terminal:</p>
+    <pre class="code cmd"><code>smbclient //192.168.10.12/shared -U student</code></pre>
+    <p class="dim" style="font-size:.88rem">At the end: delete the [shared] block and restart smbd.</p>
+  </div>
+
+  <h2>Part C: see the protocols with commands</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Protocol</th><th>Windows</th><th>Linux</th><th>What you should see</th></tr></thead>
+    <tbody>
+      <tr><td>DHCP</td><td><code>ipconfig /all</code></td><td><code>ip addr</code>, <code>nmcli device show</code></td><td>DHCP Enabled Yes, DHCP Server, lease times; "dynamic"</td></tr>
+      <tr><td>ARP</td><td><code>arp -a</code></td><td><code>ip neigh</code></td><td>The IP and MAC of every PC you talked to</td></tr>
+      <tr><td>ICMP</td><td><code>ping 192.168.10.12</code></td><td><code>ping -c 4 192.168.10.12</code></td><td>Replies</td></tr>
+      <tr><td>DNS</td><td><code>nslookup example.com</code></td><td><code>nslookup example.com</code> or <code>resolvectl query example.com</code></td><td>The server asked and the address returned (needs a DNS server that can answer)</td></tr>
+      <tr><td>SMB</td><td><code>netstat -an | findstr :445</code></td><td><code>ss -tn | grep :445</code></td><td>An ESTABLISHED TCP connection to port 445 while the share is open</td></tr>
+    </tbody></table></div>
+
+  <h3>Steps</h3>
+  <div class="chkbar" data-for="proc"><span class="track"><span class="fill"></span></span><span class="n"></span></div>
+  <ol class="chk" id="proc">
+    <li><input type="checkbox" class="tick" aria-label="Step 1 done"><b>1. Save the static view</b><p>Run <code>ipconfig /all</code> or <code>ip addr</code> with the static address from 4.5.</p><p class="exp"><b>Expected:</b> DHCP Enabled: No (Windows); no "dynamic" (Linux).</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 2 done"><b>2. Connect the DHCP router</b><p>Your teacher plugs the bench router's LAN port into the switch.</p><p class="exp"><b>Expected:</b> Link light on that switch port.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 3 done"><b>3. Switch to DHCP</b><p>Part A, on every PC of the bench.</p><p class="exp"><b>Expected:</b> An address from 192.168.10.100 to 192.168.10.199, gateway 192.168.10.1.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 4 done"><b>4. Read the lease</b><p>Note DHCP Server, Lease Obtained and Lease Expires.</p><p class="exp"><b>Expected:</b> Lease Expires minus Lease Obtained = the lease time set on the router.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 5 done"><b>5. Release and renew</b><p>Windows: <code>ipconfig /release</code> then <code>ipconfig /renew</code>. Linux: connection down, then up.</p><p class="exp"><b>Expected:</b> Usually the same address comes back: the server remembers your MAC.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 6 done"><b>6. See APIPA</b><p>With your teacher's permission, unplug the router's cable from the switch, then renew again and wait a minute.</p><p class="exp"><b>Expected:</b> Windows shows an address starting 169.254 (Autoconfiguration IPv4 Address). Plug the router back and renew.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 7 done"><b>7. Ping by the new addresses</b><p>Ping your neighbour's DHCP address.</p><p class="exp"><b>Expected:</b> Replies, as in 4.5.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 8 done"><b>8. Share a folder</b><p>Part B on one PC of the bench. Check with <code>net share</code> or <code>smbclient -L</code>.</p><p class="exp"><b>Expected:</b> The share "shared" is listed.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 9 done"><b>9. Open it from another PC</b><p>Open <code>\\address\shared</code> or <code>smb://address/shared</code>, and copy a small text file into it.</p><p class="exp"><b>Expected:</b> The file appears on the sharing PC.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 10 done"><b>10. See the protocols</b><p>While the share is open, run the commands of Part C.</p><p class="exp"><b>Expected:</b> An ARP entry for the sharing PC and an ESTABLISHED connection to port 445.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 11 done"><b>11. Clean up</b><p>Remove the share and any mapped drive. Leave the PC on DHCP or put back the settings you found at the start, as your teacher says.</p><p class="exp"><b>Expected:</b> net share lists only the built-in shares; no Z: drive.</p></li>
+  </ol>
+  <aside class="tnote"><span class="who">Talking points · 40 min</span><ul>
+    <li>If a PC gets an address outside .100 to .199, there is another DHCP server on the bench switch. Find it before going on.</li>
+    <li>Sharing fails most often because the network profile is Public. Check that first.</li>
+    <li>DNS lookups for example.com need a DNS server that can reach the internet. Without one, nslookup fails: that is fine and becomes a fault in 4.7.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Pool sizes, leases and renew times: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 7 · 10 min</span><span class="part-tag">Solve it</span></div>
+
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Plan a DHCP pool for a lab of 30 PCs on 192.168.10.0/24, with the router at .1 and two printers at .2 and .3.</h3>
+    <ol>
+      <li>Keep the low addresses for fixed devices: .1 router, .2 and .3 printers, up to .99 for future servers.</li>
+      <li>Pool from <b>.100 to .199</b>: <span class="math">199 − 100 + 1 = 100</span> addresses.</li>
+      <li>100 ≥ 30 PCs, with room for laptops and phones. No fixed address lies inside the pool, so no conflict is possible.</li>
+      <li>Lease 24 h: a PC renews at <span class="math">T1 = 0.5 × 24 = 12 h</span>, and rebinds at <span class="math">T2 = 0.875 × 24 = 21 h</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A pool runs from 192.168.10.150 to 192.168.10.180 with a lease of 8 hours.</h3>
+    <ol>
+      <li>Pool size = end − start + 1.</li>
+      <li class="yours"><span class="tag">Your step</span><br>How many addresses are in the pool?
+        <div class="ans-in" data-ans="31" data-why="180 − 150 + 1 = 31."><input inputmode="numeric" aria-label="Pool size"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Count both ends: from 150 to 180 there are 30 steps, so 31 addresses.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>After how many hours does a PC first try to renew?
+        <div class="ans-in" data-ans="4" data-why="T1 = 50% of 8 h = 4 h."><input inputmode="decimal" aria-label="T1 in hours"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Leases and ports.</h3>
+    <ol>
+      <li class="yours"><span class="tag">T2</span><br>Lease 8 hours. At how many hours does the PC rebind (T2)?
+        <div class="ans-in" data-ans="7" data-why="T2 = 87.5% of 8 h = 7 h."><input inputmode="decimal" aria-label="T2 in hours"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Pool</span><br>Pool .110 to .129 and 24 PCs switch on. How many get 169.254 addresses?
+        <div class="ans-in" data-ans="4" data-why="The pool has 20 addresses; 24 − 20 = 4 PCs get none."><input inputmode="numeric" aria-label="PCs left without a lease"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Port</span><br>Which UDP port does a DHCP server listen on?
+        <div class="ans-in" data-ans="67" data-why="Server 67, client 68."><input inputmode="numeric" aria-label="DHCP server port"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Linux</span><br>ip addr shows valid_lft 43200sec. How many hours are left on the lease?
+        <div class="ans-in" data-ans="12" data-why="43200 / 3600 = 12 hours."><input inputmode="numeric" aria-label="Hours left"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>The off-by-one in pool size (end − start + 1) catches many students. Use fence posts on the board.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check your work" data-goal="Expected outputs and the common mistakes.">
+  <div class="part-head"><span class="part-num">Stage 8 · 5 min</span><span class="part-tag">Expected output</span></div>
+
+  <h2>What you should see</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Check</th><th>Expected</th><th>If not</th></tr></thead>
+    <tbody>
+      <tr><td>ipconfig /all after DHCP</td><td class="okt">DHCP Enabled Yes, address .100 to .199, DHCP Server 192.168.10.1</td><td>Still static: step 3 not saved</td></tr>
+      <tr><td>Address starts 169.254</td><td class="badt">DHCP failed</td><td>Router off or unplugged, cable, switch</td></tr>
+      <tr><td>DHCP Server is not 192.168.10.1</td><td class="badt">A second DHCP server</td><td>Find and remove it</td></tr>
+      <tr><td>net share / smbclient -L</td><td class="okt">The share "shared" listed</td><td>Sharing off, wrong path in smb.conf</td></tr>
+      <tr><td>Open \\address\shared</td><td class="okt">Folder opens</td><td>Profile Public, firewall, wrong user or password</td></tr>
+      <tr><td>netstat -an | findstr :445</td><td class="okt">ESTABLISHED to port 445</td><td>Share not open at the moment</td></tr>
+    </tbody></table></div>
+  <div class="trap"><span class="who">Common mistakes</span><ol>
+    <li>Leaving a static address on a PC after "switching to DHCP": the DNS setting was changed but the IP setting was not.</li>
+    <li>Giving the printer an address inside the DHCP pool.</li>
+    <li>Writing "DHCP gives the MAC address". The MAC is in the NIC; DHCP gives the IP settings.</li>
+    <li>Sharing the whole C: drive "to make it work".</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Sign off when the student shows the leased address, the share opened from a second PC, and the port 445 connection.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud to your partner first, then open the model answer.</p>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva 1</span><p>What is a protocol?</p><button class="reveal">Model answer</button><div class="ans">A set of rules that fixes the <b>format</b> and <b>order</b> of messages between devices and the <b>action</b> taken on each.</div></div>
+    <div class="eq"><span class="mk">Viva 2</span><p>Compare static IP addressing with DHCP.</p><button class="reveal">Model answer</button><div class="ans">Static: typed on each host, never changes, suits servers and printers, risk of typing errors and duplicates. DHCP: leased automatically from a server with mask, gateway and DNS, no duplicates, addresses reused; suits ordinary PCs and mobiles.</div></div>
+    <div class="eq"><span class="mk">Viva 3</span><p>Name the four DHCP messages in order and say which are broadcast.</p><button class="reveal">Model answer</button><div class="ans"><b>Discover</b> (broadcast), <b>Offer</b>, <b>Request</b> (broadcast), <b>Ack</b>. Remembered as DORA.</div></div>
+    <div class="eq"><span class="mk">Viva 4</span><p>Which transport protocol and ports does DHCP use?</p><button class="reveal">Model answer</button><div class="ans"><b>UDP</b>: server port <b>67</b>, client port <b>68</b>.</div></div>
+    <div class="eq"><span class="mk">Viva 5</span><p>What is a DHCP lease, and when does a client renew it?</p><button class="reveal">Model answer</button><div class="ans">The time for which the address is lent. The client renews with its own server at T1 = 50% of the lease, and with any server at T2 = 87.5%. A 24-hour lease: 12 h and 21 h.</div></div>
+    <div class="eq"><span class="mk">Viva 6</span><p>A PC shows the address 169.254.37.8. What does it mean?</p><button class="reveal">Model answer</button><div class="ans">It is a <b>link-local (APIPA)</b> address the PC gave itself because <b>no DHCP server answered</b>. Check the cable, switch and DHCP server.</div></div>
+    <div class="eq"><span class="mk">Viva 7</span><p>What is the role of ARP in a LAN?</p><button class="reveal">Model answer</button><div class="ans">It finds the <b>MAC address</b> for an IP address on the same LAN, by a broadcast request and a unicast reply. Results are kept in the ARP cache, shown by arp -a or ip neigh.</div></div>
+    <div class="eq"><span class="mk">Viva 8</span><p>What is SMB, and which port does it use?</p><button class="reveal">Model answer</button><div class="ans">Server Message Block, the protocol for shared folders and printers. It runs over <b>TCP port 445</b>. Samba implements it on Linux.</div></div>
+    <div class="eq"><span class="mk">Viva 9</span><p>How do you open a folder shared by 192.168.10.12 from Windows and from Linux?</p><button class="reveal">Model answer</button><div class="ans">Windows: <code>\\192.168.10.12\shared</code> in Run or File Explorer, or <code>net use Z: \\192.168.10.12\shared</code>. Linux: <code>smb://192.168.10.12/shared</code> in the file manager, or <code>smbclient //192.168.10.12/shared -U user</code>.</div></div>
+    <div class="eq"><span class="mk">Viva 10</span><p>Why should a printer not get its address from the middle of the DHCP pool?</p><button class="reveal">Model answer</button><div class="ans">Its address must not change, or PCs lose it; and a static address inside the pool may be handed to a PC as well, causing a conflict. Give it a static address outside the pool, or a DHCP reservation.</div></div>
+    <div class="eq"><span class="mk">Viva 11</span><p>What does DNS do, and which port does it use?</p><button class="reveal">Model answer</button><div class="ans">It translates <b>names</b> such as example.com into IP addresses. Queries usually go over <b>UDP port 53</b>.</div></div>
+    <div class="eq"><span class="mk">Viva 12</span><p>Which commands show the DHCP lease on Windows and Linux?</p><button class="reveal">Model answer</button><div class="ans">Windows: <code>ipconfig /all</code> (DHCP Enabled, DHCP Server, Lease Obtained, Lease Expires). Linux: <code>ip addr</code> (dynamic, valid_lft) and <code>nmcli device show</code>.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Questions 3, 6 and 10 test understanding rather than recall. Ask them to every pair.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+
+  <h2>Record-book write-up</h2>
+  <div class="rec" id="rec-text">
+    <h4>Aim</h4><p>To study and use the protocols involved in establishing a LAN: static addressing and DHCP, ARP, DNS and SMB file sharing.</p>
+    <h4>Apparatus and software</h4><p>The bench LAN (PCs, switch, straight cables), a router with a DHCP server, Windows (ipconfig, netsh, net share, net use, arp, netstat) and / or Linux (ip, nmcli, Samba, smbclient, ss).</p>
+    <h4>Theory (write in your own words, about one page)</h4><p>Explain protocols and layers, static versus dynamic addressing, the four DHCP messages with ports, lease renewal at T1 and T2, APIPA, ARP, DNS, and SMB file sharing. Draw the DORA exchange.</p>
+    <h4>Procedure</h4><ol><li>Recorded the static configuration.</li><li>Connected the DHCP router and set every PC to obtain an address automatically.</li><li>Read the lease with ipconfig /all or ip addr; released and renewed it.</li><li>Removed the DHCP server and observed the 169.254 address; restored it.</li><li>Shared a folder and opened it from another PC.</li><li>Observed ARP, DHCP and SMB with commands; cleaned up.</li></ol>
+    <h4>Observations</h4><p>ipconfig /all before and after DHCP; lease times; the APIPA address; the share path; net share or smbclient -L output; arp -a; netstat or ss lines for port 445.</p>
+    <h4>Result</h4><p>Hosts on the LAN were configured both statically and by DHCP; a folder was shared over SMB; ARP, DHCP and SMB were observed with commands.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Real lease times and a real port 445 line, not copies of the samples on this page.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links onward and references.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">What's next</span></div>
+
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p07-troubleshooting/index.html"><span class="tag">Next practical · 4.7</span><b>Troubleshooting</b><span>169.254 addresses, wrong gateways and DNS failures become clues.</span></a>
+    <a href="../p09-p2p-client-server/index.html"><span class="tag">Practical · 4.9</span><b>Peer-to-peer and client-server</b><span>Sharing between equals, then a real server.</span></a>
+    <a href="../../../unit-1/lecture-03.html"><span class="tag">Theory · Lecture 3</span><b>Layers and protocols</b><span>Where each protocol of this page lives.</span></a>
+    <a href="../../../unit-2/lecture-12.html"><span class="tag">Theory · Lecture 12</span><b>An address for every device</b><span>IPv4 addressing and masks.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Forouzan, Data Communications and Networking 5e: ch 9 Introduction to Data-Link Layer (ARP), ch 18 Introduction to Network Layer (DHCP), ch 19 Network-Layer Protocols (ICMP), ch 25 Introduction to Application Layer, ch 26 Standard Client-Server Protocols (DNS).</li>
+    <li>Tanenbaum, Computer Networks 4e: ch 5 The Network Layer (DHCP, ARP), ch 7 The Application Layer (DNS).</li>
+    <li>RFC 2131 (DHCP), RFC 3927 (IPv4 link-local addresses), RFC 826 (ARP).</li>
+  </ul>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Keep the bench routers set up: Practical 4.7 uses them to create faults.</li>
+  </ul></aside>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

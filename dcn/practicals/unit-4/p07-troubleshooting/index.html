@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.7 · Troubleshooting of networks · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.7: troubleshooting a LAN layer by layer. Link lights, ipconfig, loopback, ping to the neighbour, the gateway and an outside address, then DNS, with a fault-finding simulator and a troubleshooting log.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<style>
+/* Unit 4 practical guides: small extras, theme variables only */
+.pmap{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius);padding:14px 14px 12px;box-shadow:var(--shadow);margin:16px 0}
+.pmap h3{margin:0 0 2px;font-size:1rem}
+.pmap .sub{margin:0 0 10px;color:var(--muted);font-size:.88rem}
+.pmap .unode .dot{font-size:.68rem}
+.kit{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:12px 0;padding:0;list-style:none}
+.kit li{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius-s);padding:8px 11px;font-size:.9rem;line-height:1.45}
+.kit li b{display:block;font-family:var(--display)}
+.chkbar{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:.78rem;color:var(--muted);margin:10px 0}
+.chkbar .track{flex:1;height:10px;background:var(--panel-2);border:1px solid var(--rule);border-radius:99px;overflow:hidden}
+.chkbar .fill{display:block;height:100%;width:0;background:var(--ok);transition:width .4s}
+.chk{list-style:none;margin:12px 0;padding:0}
+.chk>li{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius-s);padding:12px 14px 12px 50px;margin:10px 0;box-shadow:var(--shadow);transition:border-color .3s,background .3s}
+.chk>li>input.tick{position:absolute;left:14px;top:14px;width:22px;height:22px;accent-color:var(--ok);cursor:pointer;margin:0}
+.chk>li>b{font-family:var(--display);font-size:1.02rem}
+.chk>li p{margin:4px 0}
+.chk>li.done{border-color:var(--ok);background:var(--ok-soft)}
+.chk .exp{font-size:.92rem;border-left:3px solid var(--ok);padding-left:9px;margin-top:6px}
+.chk .exp b{color:var(--ok)}
+.chk pre.code{margin:8px 0}
+.cmdbar{display:flex;justify-content:flex-end;margin:6px 0 -8px}
+.cmdbar .tbtn{min-height:32px;padding:4px 12px}
+pre.code .ln{display:block;cursor:pointer;border-radius:4px;padding:0 6px;margin:0 -6px;white-space:pre}
+pre.code .ln:hover{background:color-mix(in srgb,var(--signal) 22%,transparent)}
+pre.code .ln.on{background:color-mix(in srgb,var(--signal) 42%,transparent)}
+.outx pre.code{margin-bottom:0;border-radius:var(--radius-s) var(--radius-s) 0 0}
+.xbox{padding:10px 13px;border-radius:0 0 12px 12px;background:var(--signal-soft);border:1px solid var(--rule);border-top:0;border-left:4px solid var(--signal);font-size:.94rem;min-height:2.8em;margin-bottom:14px}
+.xbox b{color:var(--signal)}
+.ostabs{margin:10px 0}
+.osp{display:none}
+.osp.on{display:block;animation:fade .3s ease}
+.rec{background:var(--panel);border:1px dashed var(--rule-hard);border-radius:var(--radius-s);padding:12px 16px;margin:12px 0}
+.rec h4{margin:12px 0 4px;font-family:var(--display);font-size:.98rem;color:var(--signal)}
+.rec h4:first-child{margin-top:0}
+.rec p,.rec li{font-size:.94rem}
+.math{font-family:var(--mono);font-size:.92em}
+.vtag{display:inline-block;font-family:var(--mono);font-size:.62rem;font-weight:700;letter-spacing:.08em;padding:2px 8px;border-radius:999px;background:var(--panel-2);border:1px solid var(--rule-hard);color:var(--muted)}
+.okt{color:var(--ok);font-weight:700}
+.badt{color:var(--bad);font-weight:700}
+.modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}
+.steps-gui{margin:8px 0 14px 18px}
+.steps-gui li{margin:4px 0}
+.n-bad .n-body{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+.n-good .n-body{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2.4}
+.iplab{font-family:var(--mono);font-size:8.5px;fill:var(--ink)}
+.iplab.badip{fill:var(--bad);font-weight:700}
+.iplab.goodip{fill:var(--ok);font-weight:700}
+.fxsay{font-family:var(--display);font-size:1rem;background:var(--panel-2);border-left:5px solid var(--story);border-radius:var(--radius-s);padding:8px 12px;margin:8px 0}
+.fxfig{max-width:520px;margin:6px auto 0}
+.fxfig svg{width:100%;height:auto;display:block}
+.fxbtns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.fxbtns .tbtn.done-ok{border-color:var(--ok);background:var(--ok-soft);color:var(--ok)}
+.fxbtns .tbtn.done-bad{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.fxbtns .tbtn.right{border-color:var(--ok);background:var(--ok);color:var(--bg)}
+.fxbtns .tbtn.wrong{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.lab h4{margin:14px 0 2px;font-family:var(--display);font-size:.98rem}
+pre.fxout{min-height:7em;max-height:22em;overflow:auto;white-space:pre;font-size:.78rem}
+.floors td:first-child{font-weight:700;white-space:nowrap}
+.floors td{font-size:.88rem;vertical-align:top}
+.flog td{height:1.8em}
+</style>
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.7 · Troubleshooting</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · PG-C-DSC-422 · Unit 4 · Practical 4.7</div>
+  <h1>Find the fault one floor at a time</h1>
+  <p class="lede">Troubleshooting of networks. Start at the cable and climb: link light, address, loopback, neighbour, gateway, outside address, then names. Each test clears one floor, and the first test that fails points at the fault.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Find and fix faults in a LAN with a layer-by-layer checklist and the standard commands</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-03.html">L3</a> the layers of OSI and TCP/IP; Practicals 4.5 and 4.6</dd></div>
+    <div><dt>Lab time</dt><dd>One lab session, about 2 hours</dd></div>
+    <div><dt>Submit</dt><dd>Record book: the healthy baseline outputs and a troubleshooting log for three faults (symptom, tests in order, fault, fix, test after the fix)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The path through this practical">
+    <li><a href="#s-aim">Aim</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">One ticket, step by step</a></li>
+    <li><a href="#s-play">Try it</a></li>
+    <li><a href="#s-lab">Lab procedure</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check your work</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook, aim, kit, safety and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 10 min</span><span class="part-tag">Story and aim</span></div>
+
+  <h2>"The internet is not working." Where do you start?</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>4.7</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>Saturday, the busiest day. Counter1 calls: "Nothing opens." Kabir's first idea is to restart the router, then to buy a new cable, then to reinstall Windows. Each takes time, and none of them may be the problem.</p>
+    <p class="ask">Today you learn to stop guessing: climb the layers from the cable up, one test per floor, and let the first failing test tell you where the fault is.</p>
+  </div>
+  <div class="pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each one builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-topic="Identify connectors, cables, NIC, hub, switch, router" data-href="../p01-components/index.html"><span class="dot">4.1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-topic="Wiring diagram for a lab of 10 systems" data-href="../p02-wiring-diagram/index.html"><span class="dot">4.2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-topic="Interfacing with the Ethernet card" data-href="../p03-nic/index.html"><span class="dot">4.3</span><span class="nm">Network card</span></button>
+      <button class="unode" data-n="4.4" data-topic="Preparing straight and crossover cables" data-href="../p04-cables/index.html"><span class="dot">4.4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-topic="Connect PCs to a switch, set IPs, ping" data-href="../p05-lan/index.html"><span class="dot">4.5</span><span class="nm">Build a LAN</span></button>
+      <button class="unode" data-n="4.6" data-topic="Static IP, DHCP, ARP, file sharing" data-href="../p06-lan-protocols/index.html"><span class="dot">4.6</span><span class="nm">LAN protocols</span></button>
+      <button class="unode here" data-n="4.7" data-topic="Layer-by-layer fault finding" data-href="../p07-troubleshooting/index.html"><span class="dot">4.7</span><span class="nm">Troubleshoot</span></button>
+      <button class="unode" data-n="4.8" data-topic="Installing network device drivers" data-href="../p08-drivers/index.html"><span class="dot">4.8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-topic="Peer-to-peer and client-server set-up" data-href="../p09-p2p-client-server/index.html"><span class="dot">4.9</span><span class="nm">P2P and servers</span></button>
+      <button class="unode" data-n="4.10" data-topic="Use and installation of a proxy server" data-href="../p10-proxy/index.html"><span class="dot">4.10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-topic="Configure devices in Packet Tracer" data-href="../p11-pt-config/index.html"><span class="dot">4.11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-topic="Communication between devices in Packet Tracer" data-href="../p12-pt-communication/index.html"><span class="dot">4.12</span><span class="nm">PT comms</span></button>
+      <button class="unode" data-n="4.13" data-topic="Traffic monitoring with Wireshark" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">4.13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+
+  <h3>Aim</h3>
+  <p>To troubleshoot a LAN systematically: to record the outputs of a healthy network, then to find and correct faults in cabling, addressing, gateway and name resolution using a layer-by-layer checklist and the commands ipconfig, ping, arp, tracert and nslookup (or their Linux equivalents).</p>
+  <h3>What you need</h3>
+  <ul class="kit">
+    <li><b>Network</b>The bench LAN with its DHCP router from Practical 4.6</li>
+    <li><b>Fault cards</b>Faults your teacher sets on your bench while you are out of the room</li>
+    <li><b>Software</b>Windows Command Prompt and / or a Linux terminal; nothing to install</li>
+    <li><b>For you</b>Record book, the IP plan from 4.5, a spare patch cable from the teacher's box</li>
+  </ul>
+  <h3>What you submit</h3>
+  <p>The baseline outputs of a healthy PC (ipconfig /all, the pings, arp -a, nslookup), and a troubleshooting log for at least three faults: the symptom, every test in order with its result, the floor where the fault was, the fix, and the test that proved the fix.</p>
+  <div class="trap"><span class="who">Safety</span><ol>
+    <li>Touch only your own bench. Never unplug or reconfigure another bench, the college network or the teacher's PC to "test something".</li>
+    <li>Do not open a PC case or a router. A missing link is checked from the outside: lights, cable, settings.</li>
+    <li>Write down every setting before you change it, change one thing at a time, and put back anything that did not fix the fault.</li>
+    <li>Plug and unplug patch cables by the connector, with the latch pressed, never by pulling the cable.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask: "When your phone says No internet, what do you try first?" Collect answers: restart, switch Wi-Fi off and on, move closer. Point out that each one tests a layer without saying so.</li>
+    <li>Before class, set up every bench as at the end of 4.6, and prepare one fault card per bench (the table in Stage 6 lists six). Students wait outside while you set the fault.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words for fault finding.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Symptom</b><span>Tap to flip</span></span><span class="b">What the user <b>sees</b>: "no website opens". It is not the fault, only the clue.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Bottom-up</b><span>Tap to flip</span></span><span class="b">Test the <b>lowest layer first</b>, the cable, then climb one layer at a time.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Link light</b><span>Tap to flip</span></span><span class="b">The LED on a network port. <b>On</b> means the two ends of the cable hear each other.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Loopback</b><span>Tap to flip</span></span><span class="b"><b>127.0.0.1</b>: a PC talking to itself. Tests the TCP/IP software without the cable.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Default gateway</b><span>Tap to flip</span></span><span class="b">The <b>router</b> a PC sends to for every address outside its own network.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Request timed out</b><span>Tap to flip</span></span><span class="b">ping sent the request but <b>no reply came back</b> in time.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Host unreachable</b><span>Tap to flip</span></span><span class="b">The request <b>could not be delivered</b>: usually no device answered the ARP for the next hop.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Name resolution</b><span>Tap to flip</span></span><span class="b">Turning a name such as example.com into an IP address, done by <b>DNS</b>.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Stress the difference between a symptom and a fault. "No internet" has at least six different causes in this practical.</li>
+    <li>Timed out and unreachable sound alike but point to different places. Come back to them in the theory.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="Bottom-up troubleshooting, the three answers of ping, name versus connectivity faults, and the checklist table.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+
+  <h2>A network is a building with floors</h2>
+  <p>A message goes down the floors of the sender and up the floors of the receiver (<a href="../../../unit-1/lecture-03.html">Lecture 3</a>). If one floor is broken, nothing above it can work. So you test the floors in order, from the bottom, and stop at the first one that fails.</p>
+
+  <div class="defn" id="d-bottomup" data-term="Bottom-up troubleshooting" data-short="Test the layers in order from the physical layer up; the first failing test locates the fault.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bottom-up (layer-by-layer) troubleshooting</span><span class="defn-src">Built on the layer models of Forouzan 5e, ch 2 Network Models</span></div>
+    <p class="defn-body">Start at the <b>physical</b> layer and test each layer in turn: link, address settings, the local network, the gateway, the outside network, then names and applications. Every test that passes <b>clears</b> its floor and all below it. The fault lies between the <b>last test that passed</b> and the <b>first test that failed</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. ping to the neighbour works, ping to the gateway fails. Which floors are cleared?</p><button class="reveal">Show answer</button><div class="ans">Cable, NIC, switch, IP address and mask on the LAN. The fault is at the <b>gateway</b>: the router itself, its cable, or the gateway setting.</div></div>
+      <div class="check"><p class="q">2. Why not start by restarting the router?</p><button class="reveal">Show answer</button><div class="ans">It interrupts every user, and it only tests one floor. If the fault is a loose cable or a wrong setting on one PC, the restart wastes time and hides nothing.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ping" data-term="The three answers of ping" data-short="Reply, Request timed out, Destination host unreachable: each points to a different place.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">ping and its three answers</span><span class="defn-src">Forouzan 5e, ch 19 Network-Layer Protocols (ICMP)</span></div>
+    <p class="defn-body"><code>ping</code> sends ICMP <b>echo request</b> messages and waits for <b>echo replies</b>. <b>Reply from</b> the target: the whole path works both ways. <b>Request timed out</b>: the request left, but no reply came back (target off, a firewall dropping ICMP, or a fault further on). <b>Destination host unreachable</b>, often "Reply from" your <b>own</b> address: your PC could not even deliver the request, because nobody answered the ARP for the target or for the gateway. Windows counts these as "received", so always read the lines, not only the loss figure.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. "Reply from 192.168.10.11: Destination host unreachable" on PC 192.168.10.11. Who sent this reply?</p><button class="reveal">Show answer</button><div class="ans">The PC <b>itself</b>. It found no device to hand the packet to, so it reports the failure to its own ping.</div></div>
+      <div class="check"><p class="q">2. ping to the billing PC times out, but its shared folder opens. Is the network broken?</p><button class="reveal">Show answer</button><div class="ans">No. SMB works, so every layer up to the application works. The billing PC's <b>firewall</b> drops ICMP echo requests. A failed ping alone does not prove a fault.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-name" data-term="Name fault or connection fault" data-short="If ping by IP works but ping by name fails, the fault is name resolution (DNS), not the connection.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Can't reach it, or can't find its name?</span><span class="defn-src">Forouzan 5e, ch 26 Standard Client-Server Protocols (DNS)</span></div>
+    <p class="defn-body">Users type names, but packets carry addresses. Test the two separately. Ping an outside <b>IP address</b> first: if that works, the cable, addresses and gateway are fine. Then test the <b>name</b> with <code>nslookup example.com</code>. If the address works and the name does not, the fault is in <b>DNS</b>: a wrong DNS server setting, or a DNS server that cannot answer.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. ping 203.0.113.10 replies; ping example.com says "could not find host". Which setting do you check first?</p><button class="reveal">Show answer</button><div class="ans">The <b>DNS server</b> in ipconfig /all (Linux: <code>resolvectl status</code> or /etc/resolv.conf).</div></div>
+      <div class="check"><p class="q">2. Name two causes of the opposite case: names fail and outside addresses fail too.</p><button class="reveal">Show answer</button><div class="ans">Anything below DNS: wrong gateway, router down, internet line down, or a cable or address fault. Climb the checklist from the bottom again.</div></div>
+    </div>
+  </div>
+
+  <h3>The checklist: one test per floor</h3>
+  <div class="tablewrap"><table class="t floors">
+    <thead><tr><th>Floor</th><th>Test (Windows / Linux)</th><th>Good sign</th><th>Bad sign, likely cause</th></tr></thead>
+    <tbody>
+      <tr><td><span class="lay" style="--c:var(--w5)">1. Cable and port</span></td><td>Look at the link lights; <code>ipconfig</code> / <code>ip link</code></td><td>Lights on; state UP</td><td>Lights off, "Media disconnected", NO-CARRIER: cable, socket, switch port</td></tr>
+      <tr><td><span class="lay" style="--c:var(--w5)">2. NIC and driver</span></td><td><code>ipconfig /all</code> / <code>ip link</code>; Device Manager</td><td>The Ethernet adapter is listed</td><td>Adapter missing or disabled: driver (4.8)</td></tr>
+      <tr><td><span class="lay" style="--c:var(--w1)">3. Address settings</span></td><td><code>ipconfig /all</code> / <code>ip addr</code>, <code>ip route</code></td><td>Right network, mask, gateway, DNS</td><td>169.254.x.x: no DHCP; wrong mask or gateway: typing error</td></tr>
+      <tr><td><span class="lay" style="--c:var(--w1)">4. Own TCP/IP</span></td><td><code>ping 127.0.0.1</code>, then your own address</td><td>Replies</td><td>Fails: TCP/IP software broken (rare)</td></tr>
+      <tr><td><span class="lay" style="--c:var(--w1)">5. The LAN</span></td><td><code>ping</code> a neighbour; <code>arp -a</code> / <code>ip neigh</code></td><td>Replies; the neighbour's MAC in the ARP table</td><td>Unreachable: cable, switch, wrong network; timed out with a MAC listed: the neighbour's firewall</td></tr>
+      <tr><td><span class="lay" style="--c:var(--w2)">6. Gateway</span></td><td><code>ping</code> the Default Gateway from ipconfig</td><td>Replies</td><td>Unreachable: wrong gateway setting, or router off</td></tr>
+      <tr><td><span class="lay" style="--c:var(--w2)">7. Outside</span></td><td><code>ping</code> an outside IP; <code>tracert</code> / <code>traceroute</code></td><td>Replies; tracert passes the router</td><td>Timed out after the router: internet line down</td></tr>
+      <tr><td><span class="lay" style="--c:var(--w3)">8. Names</span></td><td><code>nslookup example.com</code>; <code>ping example.com</code></td><td>An address comes back</td><td>Timed out or server failed: DNS setting or DNS server</td></tr>
+    </tbody></table></div>
+  <div class="wkey"><span><i style="--c:var(--w5)"></i>Brown: physical and link floors</span><span><i style="--c:var(--w1)"></i>Blue: addressing and the LAN</span><span><i style="--c:var(--w2)"></i>Orange: routing beyond the LAN</span><span><i style="--c:var(--w3)"></i>Purple: names (application)</span></div>
+
+  <div class="plain guess" id="g-name"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A PC can ping 203.0.113.10, an address on the internet, but every website fails to open by name. Which floor is broken?</p>
+    <div class="gopts"><button>The cable</button><button>The default gateway</button><button data-right="1">Name resolution (DNS)</button></div>
+    <div class="gfb">If an outside address answers, the cable, the addresses and the gateway all work. Only names fail, so look at DNS.</div>
+  </div>
+  <div class="trap"><span class="who">Exam and lab traps</span><ol>
+    <li>"Request timed out" does not always mean the target is off. Firewalls often drop ping on purpose.</li>
+    <li>Windows reports "Destination host unreachable" lines as received, with 0% loss. The loss figure looks fine; the lines say it failed.</li>
+    <li>An address starting 169.254 is a fault (no DHCP answer), not a working address.</li>
+    <li>Change one thing at a time. If you change three settings and it works, you do not know which one was the fault.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Board: draw the eight floors as a staircase. Students copy it on the first page of the record book; they tick it during every fault.</li>
+    <li>Demonstrate the Windows quirk: ping an unused address on the LAN, such as 192.168.10.250. Ask what the loss figure says, then what the lines say.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="One ticket, step by step" data-goal="Scroll scene: Ticket 3 (no website opens) solved with five tests from the bottom up.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+
+  <h2>Ticket 3: "No website opens"</h2>
+  <p class="dim">Scroll slowly. Each test colours what it proved; the key under the picture says what each colour means at this step.</p>
+  <div class="scrolly" id="ts-scrolly">
+    <figure class="sfig" aria-label="Counter1, the billing PC, a switch, the router and the internet">
+      <svg id="tssv" viewBox="0 0 360 220" role="img" aria-label="The shop network, coloured by which links the tests have proved"></svg>
+      <div class="wkey" id="ts-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ts-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The ticket</span>
+        <p>Counter1 says: "I can open the billing share and print, but no website opens." Kabir wants to restart the router. Instead, start at the bottom floor and climb. Every link is grey: nothing is proved yet.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Floor 1: the link light</span>
+        <p>The light on Counter1's network port and on switch port 1 is on. The cable, the socket and the NIC have a link. The wire from Counter1 to the switch turns <b>green</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Floor 3: read the settings</span>
+        <p><code>ipconfig /all</code> shows DHCP Enabled No, IPv4 192.168.10.11, mask 255.255.255.0, gateway <b>192.168.10.254</b>, DNS 192.168.10.1. Write all four down. Someone typed these by hand. Nothing looks impossible yet.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Floor 4: loopback</span>
+        <p><code>ping 127.0.0.1</code> replies. The PC's own TCP/IP software works. Counter1's box turns <b>green</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Floor 5: the neighbour</span>
+        <p><code>ping 192.168.10.12</code>, the billing PC: four replies. The switch, both cables, both NICs, and the address and mask on the LAN all work. That matches the ticket: the share opens.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Next floor: ping the gateway that ipconfig shows, 192.168.10.254. What comes back?</p>
+        <div class="gopts"><button>Four replies</button><button data-right="1">Destination host unreachable</button><button>General failure</button></div>
+        <div class="gfb">Nothing on the LAN has the address .254, so no device answers the ARP. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Floor 6 fails</span>
+        <p>"Reply from 192.168.10.11: Destination host unreachable", four times. The reply comes from Counter1 itself: it asked "who has 192.168.10.254?" and nobody answered. The way to the router is now a <b>suspect</b>, shown in red dashes.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Router or setting?</span>
+        <p>The label on the router says 192.168.10.1. <code>ping 192.168.10.1</code> replies. So the router and its cable are fine: the <b>setting</b> on Counter1 points to an address where no router lives. The red text marks the wrong setting.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Fix, then test again</span>
+        <p>Set the gateway to 192.168.10.1 (or go back to Obtain automatically). Now <code>ping 203.0.113.10</code> replies and <code>nslookup example.com</code> answers. Every link is green. Five tests, no restart, no new cable.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Pause at the guess and ask why the reply comes from the PC's own address. Link it to ARP from 4.6.</li>
+    <li>Point out that the user's own words ("the share opens") already cleared floors 1 to 5. Listening to the symptom is the first test.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Try it" data-goal="Fault-finding simulator: eight tickets, ten tests, one diagnosis each.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+
+  <h2>Solve the tickets</h2>
+  <div class="plain guess" id="g-fw"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>ping to the billing PC says "Request timed out", but <code>arp -a</code> lists the billing PC's MAC address. What does that tell you?</p>
+    <div class="gopts"><button>The cable to the billing PC is cut</button><button data-right="1">The billing PC is on the LAN, but something drops the ping</button><button>The switch is broken</button></div>
+    <div class="gfb">A MAC in the ARP table means the billing PC answered ARP, so the cable, switch and NIC work. Its firewall drops ICMP echo requests. Try Ticket 5 below.</div>
+  </div>
+  <div class="lab" id="lab-fx">
+    <div class="lab-title"><span class="pill">Explore</span> Fault-finding tickets</div>
+    <p class="lab-sub">Each ticket hides one fault in the shop network. Run tests from the bottom of the checklist up. A test that works turns its links green; a test that fails turns the links it used red, until another test proves them. When you know the fault, name it.</p>
+    <div class="modebar"><label for="fx-scn" class="dim" style="font-size:.85rem">Ticket:</label><select id="fx-scn"></select><button class="tbtn" type="button" id="fx-reset">Start again</button><span class="dim" id="fx-n" style="font-size:.85rem"></span></div>
+    <p class="fxsay" id="fx-say"></p>
+    <figure class="fxfig"><svg id="fxsv" viewBox="0 0 360 220" role="img" aria-label="The shop network coloured by your test results"></svg></figure>
+    <div class="wkey" id="fx-key" aria-live="polite"></div>
+    <h4>1. Run tests, bottom first</h4>
+    <div class="fxbtns" id="fx-tests"></div>
+    <pre class="code fxout" id="fx-out" aria-live="polite"></pre>
+    <h4>2. Name the fault</h4>
+    <div class="fxbtns" id="fx-diag"></div>
+    <div class="msg" id="fx-msg" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 20 min</span><ul>
+    <li>Pairs: one reads the ticket and runs tests, the other writes the log (tests in order, result, conclusion). Swap at each ticket.</li>
+    <li>Ticket 1 and Ticket 6 look the same at the link light. Ask what ipconfig shows in each: Media disconnected (cable) versus no adapter listed (disabled NIC).</li>
+    <li>Ticket 7 and Ticket 8 both say "no internet". The gateway ping tells them apart.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-lab" data-label="Lab procedure" data-goal="Hands-on: record a healthy baseline, then find and fix the faults the teacher sets.">
+  <div class="part-head"><span class="part-num">Stage 6 · 40 min</span><span class="part-tag">Lab procedure</span></div>
+
+  <h2>Part A: record a healthy network</h2>
+  <p>You cannot spot a wrong output if you have never seen a right one. With the bench working, run every test once and copy the key lines into the record book.</p>
+  <div class="seg ostabs" data-group="os"><button data-v="win">Windows</button><button data-v="lx">Linux</button></div>
+  <div class="osp" data-group="os" data-os="win">
+    <p>In a Command Prompt, run these in order (use your own neighbour's and gateway's addresses):</p>
+    <pre class="code cmd"><code>ipconfig /all
+ping 127.0.0.1
+ping 192.168.10.12
+arp -a
+ping 192.168.10.1
+tracert 192.168.10.1
+nslookup example.com</code></pre>
+  </div>
+  <div class="osp" data-group="os" data-os="lx">
+    <p>In a terminal (<code>enp3s0</code> is an example: use the name <code>ip link</code> shows):</p>
+    <pre class="code cmd"><code>ip link show
+ip addr show enp3s0
+ip route
+ping -c 4 127.0.0.1
+ping -c 4 192.168.10.12
+ip neigh
+ping -c 4 192.168.10.1
+resolvectl status
+nslookup example.com</code></pre>
+    <p>If <code>resolvectl</code> is not found, read the DNS server with <code>cat /etc/resolv.conf</code>.</p>
+  </div>
+
+  <h2>Part B: find the fault</h2>
+  <p>Leave the room while your teacher sets one fault on your bench. Come back, take the symptom from the teacher as a ticket, and climb the checklist. Log every test before you run the next one.</p>
+  <h3>What a fault looks like</h3>
+  <div class="seg ostabs" data-group="os2"><button data-v="win">Windows</button><button data-v="lx">Linux</button></div>
+  <div class="osp" data-group="os2" data-os="win">
+    <div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Ping the Default Gateway that ipconfig shows, not the address you think it should be.">C:\&gt; ping 192.168.10.254</span>
+
+<span class="ln" data-h="Header" data-x="32 bytes of test data in each ICMP echo request. Four requests by default on Windows.">Pinging 192.168.10.254 with 32 bytes of data:</span>
+<span class="ln" data-h="Unreachable" data-x="The reply comes from this PC's &lt;b&gt;own&lt;/b&gt; address: it sent ARP for .254 and nobody answered, so the request never left.">Reply from 192.168.10.11: Destination host unreachable.</span>
+<span class="ln" data-h="Unreachable" data-x="Same result four times: not a passing glitch.">Reply from 192.168.10.11: Destination host unreachable.</span>
+<span class="ln" data-h="Unreachable" data-x="Same result four times: not a passing glitch.">Reply from 192.168.10.11: Destination host unreachable.</span>
+<span class="ln" data-h="Unreachable" data-x="Same result four times: not a passing glitch.">Reply from 192.168.10.11: Destination host unreachable.</span>
+
+<span class="ln" data-h="Statistics" data-x="Summary for the target address.">Ping statistics for 192.168.10.254:</span>
+<span class="ln" data-h="The trap" data-x="Windows counts the four error replies as &lt;b&gt;received&lt;/b&gt;, so it says 0% loss. Read the lines above, not this figure.">    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means. (Sample output from the wrong-gateway fault: your addresses will differ.)</div></div>
+  </div>
+  <div class="osp" data-group="os2" data-os="lx">
+    <div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Shows the routing table: where packets for each destination go.">$ ip route</span>
+<span class="ln" data-h="Default route" data-x="Every address not on the LAN goes to &lt;b&gt;192.168.10.254&lt;/b&gt;. Compare it with the router's label: the router is .1, so this is the fault.">default via 192.168.10.254 dev enp3s0 proto static metric 100</span>
+<span class="ln" data-h="LAN route" data-x="192.168.10.0/24 is reached directly on this NIC. This line is right, which is why the neighbour answers.">192.168.10.0/24 dev enp3s0 proto kernel scope link src 192.168.10.11 metric 100</span>
+<span class="ln" data-h="Command" data-x="-c 4 sends four requests and stops; without it, Linux ping runs until Ctrl+C.">$ ping -c 4 192.168.10.254</span>
+<span class="ln" data-h="Header" data-x="56 bytes of data by default on Linux, 84 bytes with the IP and ICMP headers.">PING 192.168.10.254 (192.168.10.254) 56(84) bytes of data.</span>
+<span class="ln" data-h="Unreachable" data-x="From this PC's own address: no device answered ARP for .254.">From 192.168.10.11 icmp_seq=1 Destination Host Unreachable</span>
+<span class="ln" data-h="Unreachable" data-x="Same for every request.">From 192.168.10.11 icmp_seq=2 Destination Host Unreachable</span>
+<span class="ln" data-h="Summary" data-x="Linux counts these as errors, not as received: 0 received, 100% loss.">4 packets transmitted, 0 received, +4 errors, 100% packet loss, time 3062ms</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means. (Sample output: your interface name, times and addresses will differ.)</div></div>
+  </div>
+
+  <h3>Fault cards (for the teacher)</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Card</th><th>How to set it</th><th>Symptom to give</th><th>Undo</th></tr></thead>
+    <tbody>
+      <tr><td>1. Cable</td><td>Unplug the PC's cable at the switch, or swap in a broken one</td><td>"No network at all"</td><td>Plug back</td></tr>
+      <tr><td>2. No DHCP</td><td>Turn off the DHCP server on the bench router</td><td>"No Internet, and the share does not open"</td><td>DHCP on, ipconfig /renew</td></tr>
+      <tr><td>3. Gateway</td><td>Static settings on one PC with gateway .254</td><td>"Share works, websites do not"</td><td>Back to Obtain automatically</td></tr>
+      <tr><td>4. DNS</td><td>Set the DNS server by hand to an unused address, such as 192.168.10.53</td><td>"Websites do not open by name"</td><td>DNS back to automatic, ipconfig /flushdns</td></tr>
+      <tr><td>5. Firewall</td><td>On the neighbour, block inbound ICMP echo (it is blocked on a Public profile by default)</td><td>"I can't ping the billing PC"</td><td>Remove the rule or set the profile back</td></tr>
+      <tr><td>6. NIC</td><td>Disable the Ethernet adapter in ncpa.cpl</td><td>"No network since someone cleaned up"</td><td>Enable it</td></tr>
+    </tbody></table></div>
+
+  <h3>Fixes you may need</h3>
+  <div class="seg ostabs" data-group="os3"><button data-v="win">Windows</button><button data-v="lx">Linux</button></div>
+  <div class="osp" data-group="os3" data-os="win">
+    <ol class="steps-gui">
+      <li>Adapter disabled: Windows + R, <code>ncpa.cpl</code>, right-click <b>Ethernet</b>, <b>Enable</b>.</li>
+      <li>Wrong address, gateway or DNS: in the same window, Ethernet, Properties, Internet Protocol Version 4, correct the values or choose <b>Obtain automatically</b>.</li>
+      <li>After a DNS change, clear the old answers, and after a DHCP fix, ask for a new lease (Command Prompt):</li>
+    </ol>
+    <pre class="code cmd"><code>ipconfig /flushdns
+ipconfig /release
+ipconfig /renew</code></pre>
+  </div>
+  <div class="osp" data-group="os3" data-os="lx">
+    <ol class="steps-gui">
+      <li>Interface down: bring it up, then check that the state is UP.</li>
+      <li>Wrong settings: correct them in the network settings window, or with nmcli, then bring the connection down and up.</li>
+    </ol>
+    <pre class="code cmd"><code>sudo ip link set enp3s0 up
+nmcli connection show
+nmcli connection down "Wired connection 1"
+nmcli connection up "Wired connection 1"</code></pre>
+  </div>
+
+  <h3>Steps</h3>
+  <div class="chkbar" data-for="proc"><span class="track"><span class="fill"></span></span><span class="n"></span></div>
+  <ol class="chk" id="proc">
+    <li><input type="checkbox" class="tick" aria-label="Step 1 done"><b>1. Draw the staircase</b><p>Copy the eight floors of the checklist into the record book.</p><p class="exp"><b>Expected:</b> One line per floor, with its test.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 2 done"><b>2. Record the baseline</b><p>Part A on a working PC. Copy the address, mask, gateway and DNS, and one reply line of each ping.</p><p class="exp"><b>Expected:</b> Every test passes; arp -a lists the neighbour and the router.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 3 done"><b>3. Write the original settings</b><p>Note how each PC on the bench is set (DHCP or static) before any fault.</p><p class="exp"><b>Expected:</b> A small table you can restore from.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 4 done"><b>4. Take the first ticket</b><p>Wait outside while the teacher sets a fault, then write the symptom word for word.</p><p class="exp"><b>Expected:</b> A symptom, not a guess at the cause.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 5 done"><b>5. Climb the checklist</b><p>Run one test per floor, from floor 1 up. Write each result before the next test.</p><p class="exp"><b>Expected:</b> A last test that passed and a first test that failed.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 6 done"><b>6. Name the fault</b><p>Say which floor and which part, and show your partner the output that proves it.</p><p class="exp"><b>Expected:</b> For example "gateway set to .254, router is .1".</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 7 done"><b>7. Fix one thing</b><p>Change only what the evidence points to.</p><p class="exp"><b>Expected:</b> One change written in the log.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 8 done"><b>8. Prove the fix</b><p>Rerun the test that failed and every test above it.</p><p class="exp"><b>Expected:</b> The same outputs as the baseline.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 9 done"><b>9. Two more tickets</b><p>Repeat steps 4 to 8 for two more faults.</p><p class="exp"><b>Expected:</b> Three complete log entries.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 10 done"><b>10. Put the bench back</b><p>Restore the settings from step 3 and show the teacher a passing baseline.</p><p class="exp"><b>Expected:</b> All tests pass again on every PC.</p></li>
+  </ol>
+  <aside class="tnote"><span class="who">Talking points · 40 min</span><ul>
+    <li>If the bench routers have no internet line, the outside-address and name tests fail even on a healthy bench. Then use cards 1, 2, 3, 5 and 6 only, or connect one bench to the internet for card 4.</li>
+    <li>Do not accept "I restarted it and it works" in the log. Ask which test proved the fault before the restart.</li>
+    <li>Card 5: allow ping again afterwards by removing the rule, or with the Windows Firewall rule "File and Printer Sharing (Echo Request - ICMPv4-In)" on a Private profile.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Read outputs and name the fault: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 7 · 10 min</span><span class="part-tag">Solve it</span></div>
+
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A PC shows "No Internet". ipconfig: Autoconfiguration IPv4 Address 169.254.37.8, mask 255.255.0.0, no gateway. The link light is on.</h3>
+    <ol>
+      <li>Floor 1 passes: the link light is on.</li>
+      <li>Floor 3 fails: an address in <b>169.254.0.0/16</b> means the PC asked for DHCP and got no answer.</li>
+      <li>The PC has no gateway and is not on 192.168.10.0/24, so pinging the neighbour fails as well. That is a result of the same fault, not a second fault.</li>
+      <li>Check the DHCP server (router on, DHCP on, its cable in the switch), then run <code>ipconfig /renew</code>. A 192.168.10.x address means it is fixed.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>ping 127.0.0.1 and ping 192.168.10.12 reply. ping to the Default Gateway, 192.168.10.254, says Destination host unreachable. The router's label says 192.168.10.1, and ping 192.168.10.1 replies.</h3>
+    <ol>
+      <li>Floors 1 to 5 pass: the LAN works.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Which setting is wrong? (one or two words)
+        <div class="ans-in" data-ans="gateway|default gateway|defaultgateway" data-why="The gateway setting points to .254, where no router lives."><input aria-label="Wrong setting"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>What should it be?
+        <div class="ans-in" data-ans="192.168.10.1" data-why="The router answers at 192.168.10.1."><input inputmode="decimal" aria-label="Correct gateway"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Read the clue, name the fault.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Loss</span><br>Linux ping: 4 packets transmitted, 1 received. What is the packet loss in per cent?
+        <div class="ans-in" data-ans="75|75%" data-why="3 lost out of 4: 3 ÷ 4 = 75%."><input inputmode="numeric" aria-label="Loss in per cent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Service</span><br>A PC has the address 169.254.37.8. Which service did not answer? (one word)
+        <div class="ans-in" data-ans="dhcp" data-why="169.254 is the self-assigned address a PC uses when no DHCP server answers."><input aria-label="Service"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Names</span><br>ping 203.0.113.10 replies, nslookup example.com times out. Which service has the fault? (one word)
+        <div class="ans-in" data-ans="dns" data-why="The outside address works, so only name resolution is left."><input aria-label="Service with the fault"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Loopback</span><br>Which address tests a PC's own TCP/IP software without the cable?
+        <div class="ans-in" data-ans="127.0.0.1" data-why="The loopback address never leaves the PC."><input inputmode="decimal" aria-label="Loopback address"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Example 1 shows a common error in logs: listing three faults when one fault causes three failed tests.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check your work" data-goal="Expected outputs for each fault and the common mistakes.">
+  <div class="part-head"><span class="part-num">Stage 8 · 5 min</span><span class="part-tag">Expected output</span></div>
+
+  <h2>What you should see</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Fault</th><th>First test that fails</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Cable unplugged</td><td>Floor 1, link light</td><td class="badt">Light off; ipconfig: Media disconnected</td></tr>
+      <tr><td>NIC disabled</td><td>Floor 2, ipconfig /all</td><td class="badt">No Ethernet adapter listed</td></tr>
+      <tr><td>No DHCP</td><td>Floor 3, ipconfig</td><td class="badt">169.254.x.x, mask 255.255.0.0, no gateway</td></tr>
+      <tr><td>Wrong gateway</td><td>Floor 6, ping gateway</td><td class="badt">Destination host unreachable from your own address</td></tr>
+      <tr><td>Firewall on neighbour</td><td>Floor 5, ping neighbour</td><td class="badt">Request timed out, but the MAC is in arp -a and the share opens</td></tr>
+      <tr><td>Wrong DNS</td><td>Floor 8, nslookup</td><td class="badt">DNS request timed out, while ping to an outside IP works</td></tr>
+      <tr><td>Fixed</td><td>None</td><td class="okt">The same outputs as your baseline</td></tr>
+    </tbody></table></div>
+  <div class="trap"><span class="who">Common mistakes</span><ol>
+    <li>Starting at the top ("reinstall the browser") instead of at the cable.</li>
+    <li>Pinging the address the gateway should be, instead of the one ipconfig shows.</li>
+    <li>Reading only the loss figure on Windows and missing "Destination host unreachable".</li>
+    <li>Changing several settings at once, then not knowing which one fixed it.</li>
+    <li>Forgetting to put the bench back, so the next class starts with your fault.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Sign off when the log shows, for each fault, the last test that passed, the first that failed, one fix, and the test after the fix.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud to your partner first, then open the model answer.</p>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva 1</span><p>What is meant by bottom-up troubleshooting?</p><button class="reveal">Model answer</button><div class="ans">Testing the layers in order from the <b>physical</b> layer upwards: cable and link, NIC, address settings, the LAN, the gateway, the outside network, then names and applications. The fault lies between the last test that passed and the first that failed.</div></div>
+    <div class="eq"><span class="mk">Viva 2</span><p>What does the link light on a network port tell you?</p><button class="reveal">Model answer</button><div class="ans">On: the NIC and the switch port detect each other over the cable, so the <b>physical</b> layer works. Off: cable unplugged or broken, port dead, or NIC disabled.</div></div>
+    <div class="eq"><span class="mk">Viva 3</span><p>Why do you ping 127.0.0.1?</p><button class="reveal">Model answer</button><div class="ans">It is the <b>loopback</b> address. The packet never leaves the PC, so a reply shows that the PC's own TCP/IP software works, without testing the cable.</div></div>
+    <div class="eq"><span class="mk">Viva 4</span><p>What is the difference between "Request timed out" and "Destination host unreachable"?</p><button class="reveal">Model answer</button><div class="ans">Timed out: the request was sent but <b>no reply came back</b> (target off, firewall, fault further on). Unreachable: the request <b>could not be delivered</b>, usually because nobody answered ARP for the target or the gateway; on Windows the message often comes from your own address.</div></div>
+    <div class="eq"><span class="mk">Viva 5</span><p>A PC shows an address 169.254.x.x. What is the fault and how do you fix it?</p><button class="reveal">Model answer</button><div class="ans">The PC is set to obtain an address automatically but <b>no DHCP server answered</b>. Check the DHCP server, its cable and the switch, then run <code>ipconfig /renew</code>.</div></div>
+    <div class="eq"><span class="mk">Viva 6</span><p>A PC can ping its neighbour but not the default gateway. What do you check?</p><button class="reveal">Model answer</button><div class="ans">The <b>Default Gateway</b> setting in ipconfig against the router's real address, then whether the router is on and its cable is in the switch.</div></div>
+    <div class="eq"><span class="mk">Viva 7</span><p>ping to an outside IP address works but websites do not open by name. Where is the fault?</p><button class="reveal">Model answer</button><div class="ans">In <b>name resolution</b>: a wrong DNS server setting or a DNS server that cannot answer. Test with <code>nslookup</code>, fix the setting, then <code>ipconfig /flushdns</code>.</div></div>
+    <div class="eq"><span class="mk">Viva 8</span><p>Can a ping fail while the network works? Give an example.</p><button class="reveal">Model answer</button><div class="ans">Yes. A <b>firewall</b> may drop ICMP echo requests, as Windows does on a Public network profile. The shared folder still opens and arp -a lists the PC's MAC, so the network works.</div></div>
+    <div class="eq"><span class="mk">Viva 9</span><p>What do arp -a and tracert show during troubleshooting?</p><button class="reveal">Model answer</button><div class="ans"><code>arp -a</code>: the MAC addresses this PC has learned, so whether a neighbour or the router answered on the LAN. <code>tracert</code>: each router on the way to a destination, so <b>where</b> on the path packets stop.</div></div>
+    <div class="eq"><span class="mk">Viva 10</span><p>How do you tell a disabled NIC from an unplugged cable using ipconfig?</p><button class="reveal">Model answer</button><div class="ans">Unplugged cable: the adapter is listed with <b>Media disconnected</b>. Disabled NIC: the adapter is <b>not listed</b> at all. Enable it in ncpa.cpl or Device Manager.</div></div>
+    <div class="eq"><span class="mk">Viva 11</span><p>Which Linux commands replace ipconfig, arp -a and tracert?</p><button class="reveal">Model answer</button><div class="ans"><code>ip addr</code> and <code>ip route</code> (with <code>ip link</code> for the link state), <code>ip neigh</code>, and <code>traceroute</code> (or <code>tracepath</code>).</div></div>
+    <div class="eq"><span class="mk">Viva 12</span><p>Why should you change only one thing at a time when fixing a fault?</p><button class="reveal">Model answer</button><div class="ans">So you know <b>which change</b> fixed it, can undo changes that did not help, and do not create a second fault while fixing the first.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Questions 4, 8 and 10 test understanding rather than recall. Ask them to every pair.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template with a troubleshooting log.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Record book</span></div>
+
+  <h2>Record-book write-up</h2>
+  <div class="rec" id="rec-text">
+    <h4>Aim</h4><p>To troubleshoot a LAN systematically using a layer-by-layer checklist and network commands.</p>
+    <h4>Apparatus and software</h4><p>The bench LAN (PCs, switch, patch cables, DHCP router), Windows (ipconfig, ping, arp, tracert, nslookup) and / or Linux (ip, ping, ip neigh, traceroute, resolvectl, nslookup).</p>
+    <h4>Theory (write in your own words, about one page)</h4><p>Explain bottom-up troubleshooting with the layers, the eight floors of the checklist and the test for each, the three answers of ping, APIPA addresses, and the difference between a connection fault and a name fault.</p>
+    <h4>Baseline</h4><p>Address, mask, gateway and DNS of a healthy PC; one reply line of each ping; the arp -a entries; the nslookup answer.</p>
+    <h4>Troubleshooting log (one table per fault)</h4>
+    <div class="tablewrap"><table class="t flog"><thead><tr><th>Symptom</th><th>Tests in order, with results</th><th>Fault (floor and part)</th><th>Fix</th><th>Test after the fix</th></tr></thead><tbody><tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr></tbody></table></div>
+    <h4>Result</h4><p>Three faults were located with the layer-by-layer checklist and corrected, and the network was shown to give the same outputs as the baseline.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>A good log can be followed by someone who was not there. Ask a student from another bench to read one entry aloud.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links onward and references.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">What's next</span></div>
+
+  <h2>Where this leads</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>4.7</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>Kabir pins the staircase next to the router. The next Saturday call takes four minutes: link light on, 169.254 address, the router's DHCP was switched off by a power cut reset. No new cable this time.</p>
+  </div>
+  <div class="ahead">
+    <a href="../p08-drivers/index.html"><span class="tag">Next practical · 4.8</span><b>Network device drivers</b><span>When ipconfig lists no adapter at all, the driver is the next floor.</span></a>
+    <a href="../p13-wireshark-monitoring/index.html"><span class="tag">Practical · 4.13</span><b>Wireshark</b><span>See the ARP requests nobody answered, frame by frame.</span></a>
+    <a href="../../../unit-1/lecture-03.html"><span class="tag">Theory · Lecture 3</span><b>Seven floors or four?</b><span>The layers this checklist climbs.</span></a>
+    <a href="../p06-lan-protocols/index.html"><span class="tag">Practical · 4.6</span><b>LAN protocols</b><span>DHCP, ARP and DNS, the protocols behind most of these faults.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Forouzan, Data Communications and Networking 5e: ch 2 Network Models, ch 19 Network-Layer Protocols (ICMP and the ping and traceroute programs), ch 26 Standard Client-Server Protocols (DNS).</li>
+    <li>Tanenbaum, Computer Networks 4e: ch 1 Introduction (reference models), ch 5 The Network Layer (ICMP, ARP, DHCP).</li>
+    <li>RFC 792 (ICMP), RFC 3927 (IPv4 link-local addresses).</li>
+    <li>Microsoft documentation for the ping, ipconfig, arp, tracert and nslookup commands; the Linux manual pages ip(8), ping(8) and traceroute(8).</li>
+  </ul>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Keep the fault cards: Practical 4.8 starts from card 6 (no adapter listed).</li>
+  </ul></aside>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

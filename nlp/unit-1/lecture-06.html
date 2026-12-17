@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L6 · The Transformer, and where each word sits · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 1, Lecture 6: the Transformer encoder-decoder architecture, masked self-attention, and positional encoding (sinusoidal and learned).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.lab .row{margin-bottom:6px}
+.blk{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2;cursor:pointer;transition:fill .3s,stroke .3s}
+.blk.on{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.blk.dim{opacity:.45}
+.grp{fill:none;stroke:var(--rule-hard);stroke-width:1.2;stroke-dasharray:5 4}
+.grp.e{stroke:var(--w1)}.grp.d{stroke:var(--w2)}
+.overlay{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2}
+.tok{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2}
+.cellbg{fill:var(--panel);stroke:var(--rule);stroke-width:.6}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.pev{font-family:var(--mono);font-size:.9rem;margin:8px 0 0;overflow-x:auto;white-space:nowrap}
+.tgl{display:inline-flex;align-items:center;gap:8px;font-weight:600;margin-top:8px}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-06.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 1 / <b>Lecture 6</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 1 · Lecture 6 of 16</div>
+  <h1>The Transformer, and where each word sits</h1>
+  <p class="lede">We now have every attention we need. Today we put them together into the full Transformer: an encoder that reads, a decoder that writes. Then we fix its blind spot: attention on its own has no idea of word order.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Transformer encoder-decoder architecture, positional encoding (sinusoidal and learned)</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3, Transformers chapter; Vaswani et al. 2017; Tunstall et al., ch 3 Transformer Anatomy</dd></div><div><dt>You will be able to</dt><dd>Draw and explain the encoder-decoder, explain the decoder's mask, and compute sinusoidal positional encodings</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-arch">The architecture</a></li><li><a href="#s-pos">Word order</a></li><li><a href="#s-waves">Position waves lab</a></li><li><a href="#s-mask">Mask lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: two sentences with the same words get the same vectors.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Who paid whom?</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>6</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya joins her attention layers into a full model and tests it on two messages: <b>"Meera paid the tailor"</b> and <b>"the tailor paid Meera"</b>. They mean opposite things. One is a receipt; the other is a refund.</p>
+    <p>Her model gives "Meera" exactly the same vector in both. She checks with the textbook pair, <b>"dog bites man"</b> and <b>"man bites dog"</b>: same again.</p>
+    <p class="ask">How is the full Transformer built, and how does it learn where each word sits?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Ask: "Who paid whom?" in both sentences. Everyone knows. Then ask: which part of self-attention ever looked at the position of a word? None.</li><li>Board sketch: two rows of the same three words in different orders, with arrows showing the same output vector for "dog".</li><li>Tell the class: first half of today, the architecture; second half, positions.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 6 assembles the attention of L4 and L5 into the Transformer; L7 opens each block.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya builds a helper for Meera's store, one idea per lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Riya's word counter scores &quot;Not good, not at all&quot; as positive" data-topic="Limitations of bag-of-words and n-gram models" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Counting words</span></button>
+      <button class="unode" data-n="2" data-story="&quot;saree&quot;, &quot;sari&quot; and &quot;lehenga&quot; should sit close together" data-topic="Word embeddings overview" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Embeddings</span></button>
+      <button class="unode" data-n="3" data-story="A long complaint: the key word was in the first line" data-topic="RNN, LSTM, GRU limitations; attention motivation" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">RNN to attention</span></button>
+      <button class="unode" data-n="4" data-story="Which word should &quot;torn&quot; look at?" data-topic="Scaled dot-product attention" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Attention</span></button>
+      <button class="unode" data-n="5" data-story="Read a Gujarati message, write an English reply" data-topic="Self-attention, cross-attention, multi-head attention" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Many heads</span></button>
+      <button class="unode here" data-n="6" data-story="&quot;Dog bites man&quot; or &quot;man bites dog&quot;?" data-topic="Transformer encoder-decoder, positional encoding" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Transformer</span></button>
+      <button class="unode" data-n="7" data-story="Twelve blocks stacked, and training breaks" data-topic="Feed-forward networks, residual connections, layer normalization" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Inside a block</span></button>
+      <button class="unode" data-n="8" data-story="&quot;sareeeee&quot;, &quot;saari&quot; and Gujarati words" data-topic="Tokenization (BPE, WordPiece, SentencePiece), MLM and CLM" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Tokens</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Lecture 5 gave three kinds of attention. Today each gets its place in the diagram.</li><li>Two boxes in today's diagram (feed-forward, add and norm) are opened properly in Lecture 7. Today we only name them.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Encoder</b><span>Tap to flip</span></span><span class="b">The half that <b>reads</b> the whole input and turns each token into a context-rich vector.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Decoder</b><span>Tap to flip</span></span><span class="b">The half that <b>writes</b> the output one token at a time, looking at its own past and at the encoder.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Encoder stack</b><span>Tap to flip</span></span><span class="b">N identical layers on top of each other. <b>N = 6</b> in the original Transformer, for the encoder and for the decoder.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Masked self-attention</b><span>Tap to flip</span></span><span class="b">Self-attention in which a position may look only at itself and <b>earlier</b> positions, never later ones.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Positional encoding</b><span>Tap to flip</span></span><span class="b">A vector that says <b>where</b> a token sits. It is added to the token's embedding before the first layer.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Sinusoidal</b><span>Tap to flip</span></span><span class="b">Positions written with <b>sine and cosine</b> waves of many speeds. Fixed by a formula; nothing to learn.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Learned position embedding</b><span>Tap to flip</span></span><span class="b">A <b>table</b> with one learned vector per position (0, 1, 2, …), trained like word embeddings. Used by BERT and GPT-2.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Sequence length</b><span>Tap to flip</span></span><span class="b">The number of tokens in an input. A model with a learned table has a <b>maximum</b>, such as 512 in BERT.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Encoder reads, decoder writes. Get students to repeat this; it carries half the 7-mark answer.</li><li>For "masked", ask: in an exam, may you look at the answer key while writing? The mask is the invigilator.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-arch" data-label="The architecture" data-goal="Scroll scene: tap through the encoder-decoder block by block, with the mask, cross-attention and the output softmax.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>The Transformer, block by block</h2>
+  <p class="dim">Scroll slowly, or tap any block in the diagram to jump to its card. Left: the encoder. Right: the decoder.</p>
+  <div class="scrolly" id="arch-scrolly">
+    <figure class="sfig" aria-label="The Transformer encoder-decoder architecture">
+      <svg id="arch" viewBox="0 0 360 330" role="img" aria-label="The Transformer encoder-decoder architecture"></svg>
+      <div class="wkey" id="arch-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="arch-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Two halves</span>
+        <p>The Transformer of Vaswani et al. (2017) was built for translation. The <b>encoder</b> (blue frame) reads the whole input. The <b>decoder</b> (orange frame) writes the output one token at a time.</p><p>For Riya: the encoder reads the Gujarati message, the decoder writes the English reply.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Into vectors</span>
+        <p>Each token becomes a vector of d<sub>model</sub> = 512 numbers through an <b>embedding</b> table (Lecture 2). Then a <b>positional encoding</b> of the same size is <b>added</b> to it, so the vector also says where the token sits. The second half of today explains how.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">One encoder layer</span>
+        <p>An encoder layer has two sub-layers: <b>multi-head self-attention</b> (Lecture 5) and a <b>feed-forward network</b>. After each comes an <b>add and norm</b> step (Lecture 7).</p><p>N = 6 such layers are stacked; the output of one is the input of the next.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-size"><span class="k">Guess first</span>
+        <p>Four tokens of 512 numbers each go into an encoder layer. What comes out?</p>
+        <div class="gopts"><button>One vector of 512</button><button data-right="1">Four vectors of 512</button><button>Four vectors of 64</button></div>
+        <div class="gfb">Every layer keeps the shape: one d<sub>model</sub> vector per token. That is what lets us stack six of them.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The encoder's output</span>
+        <p>After six layers, each input token has a vector that has looked at the whole message. These vectors (often called the <b>memory</b>) are sent to <b>every</b> decoder layer.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Shifted right</span>
+        <p>The decoder's input is the reply so far, started with a special start token &lt;s&gt;: to produce "sorry your saree is torn", it is fed "&lt;s&gt; sorry your saree is" and must predict the next word at each position.</p><p>During training we feed the true reply (shifted one place right), so all positions are trained at once. This is called <b>teacher forcing</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Masked self-attention</span>
+        <p>The decoder's first sub-layer is self-attention with a <b>mask</b>: position i may look at positions 1 to i only. The scores of later positions are set to −∞ before the softmax, so their weights become 0.</p><p>In the grid, the grey cells above the diagonal are blocked.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-mask"><span class="k">Guess first</span>
+        <p>Why must the decoder not see later positions during training?</p>
+        <div class="gopts"><button>To save memory</button><button data-right="1">Because the later word is the answer it must predict</button><button>Because softmax cannot handle long rows</button></div>
+        <div class="gfb">If "your" could see "saree", predicting "saree" would be copying. At test time there is no later word to see, so training must match that.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Cross-attention</span>
+        <p>The second sub-layer is <b>cross-attention</b>: queries from the decoder, keys and values from the encoder output (Lecture 5). This is where the reply looks at the message.</p><p>Then a feed-forward network. Each sub-layer is followed by add and norm, and the decoder too has N = 6 layers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Linear and softmax</span>
+        <p>The top decoder vector of each position goes through a <b>linear</b> layer with one output per word in the vocabulary, then a <b>softmax</b>. The result is a probability for every possible next token.</p><p>The bars are illustrative: after "&lt;s&gt; sorry your saree is", "torn" gets the highest probability.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Writing the reply</span>
+        <p>At test time the decoder runs again and again: pick a token, add it to the input, predict the next one, until it writes the end token &lt;/s&gt;. This is <b>auto-regressive</b> decoding. The encoder runs only once.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul><li>Draw the diagram on the board while you scroll, adding one block per card. By the end students have the 7-mark diagram in their notebooks.</li><li>Students mix up the decoder's two attentions. Say: "first look at your own past (masked), then look at the message (cross)."</li><li>Ask: in training, how many times does the decoder run for a 5-word reply? Once, with the mask. In use, five times. That difference is why the mask exists.</li><li>Family names to plant for Unit 2: BERT keeps only the encoder, GPT keeps only the decoder (without cross-attention), T5 keeps both.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-pos" data-label="Word order" data-goal="Scroll scene: attention ignores order; add sine and cosine position vectors; learned positions as the alternative.">
+  <div class="part-head"><span class="part-num">Stage 5 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Where does each word sit?</h2>
+  <div class="scrolly" id="pos-scrolly">
+    <figure class="sfig" aria-label="Word order and positional encoding">
+      <svg id="pos" viewBox="0 0 360 240" role="img" aria-label="Word order and positional encoding"></svg>
+      <div class="wkey" id="pos-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="pos-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Same words</span>
+        <p>"dog bites man" and "man bites dog" use the same three tokens. Give them tiny 2-number embeddings: dog = [1, 0], bites = [0, 1], man = [1, 1].</p><p>Run one self-attention head (here with W<sup>Q</sup> = W<sup>K</sup> = W<sup>V</sup> = identity, to keep the numbers small) on each sentence.</p></div></div>
+      <div class="step guess-step"><div class="scard guess" id="g-order"><span class="k">Guess first</span>
+        <p>Without any position information, is the output vector of "dog" different in the two sentences?</p>
+        <div class="gopts"><button>Yes, very different</button><button>Yes, a little</button><button data-right="1">No, exactly the same</button></div>
+        <div class="gfb">Attention only compares tokens with tokens. Reordering the tokens reorders the rows, but each token sees the same set of keys and values.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Order is lost</span>
+        <p>"dog" comes out as <b>[0.802, 0.599]</b> in both sentences. The model cannot tell the biter from the bitten.</p><p>In maths language: self-attention is <b>permutation equivariant</b>. Shuffle the input rows, and the output rows are shuffled the same way, nothing more.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Add a position vector</span>
+        <p>Fix: <b>add</b> a vector p<sub>pos</sub> that depends only on the position: <span class="math">input = embedding + p<sub>pos</sub></span>.</p><p>With p<sub>pos</sub> = [sin pos, cos pos]: "dog" at position 0 becomes [1, 1], at position 2 it becomes [1.909, −0.416]. Now its output is <b>[1.290, 1.032]</b> in one sentence and <b>[1.696, 0.060]</b> in the other.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Why not 0, 1, 2, …?</span>
+        <p>The simplest idea is to add the position number itself. But position 500 would add 500 to every number and drown the word's meaning.</p><p>Dividing by the length (pos / n) keeps it small, but then position 3 means 0.3 in a 10-word message and 0.03 in a 100-word one. We want small, bounded values that mean the same in every sentence.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Sine and cosine</span>
+        <p>The original Transformer uses waves:</p><p><span class="math">PE(pos, 2i) = sin(pos / 10000^(2i/d))</span><br><span class="math">PE(pos, 2i+1) = cos(pos / 10000^(2i/d))</span></p><p>pos is the position, d = d<sub>model</sub>, and i counts the pairs of dimensions (i = 0, 1, …, d/2 − 1). Values stay between −1 and 1.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Fast and slow waves</span>
+        <p>Each pair of dimensions has its own speed. The first pair changes fast, like the seconds hand of a clock. Later pairs change slowly, like the minutes and hours hands. Together they give every position its own pattern.</p><p>The wavelengths grow from 2π to 10000 × 2π.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Position 1, first pair</span>
+        <p>pos = 1, i = 0: the divisor is 10000⁰ = 1.</p><p><span class="math">PE(1, 0) = sin(1) ≈ 0.8415</span>, <span class="math">PE(1, 1) = cos(1) ≈ 0.5403</span>.</p><p>One more useful fact from the paper: for a fixed offset k, PE(pos + k) is a linear function of PE(pos), which helps the model attend by relative position.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Or learn them</span>
+        <p>Another way: keep a table of one learned vector per position, trained with the rest of the model. BERT-base learns 512 positions × 768 numbers = <b>393,216</b> weights.</p><p>The original paper tried both and found nearly identical results. It chose sinusoids because they might extend to sequences longer than those seen in training; a learned table has no row for position 513. Many newer models use <b>relative</b> or <b>rotary</b> positions instead.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>On "Order is lost", have one student compute dog's output on the board for one sentence while another does the other. They match to three decimals.</li><li>The clock analogy works well: a time like 7:42:15 is unique because three hands move at different speeds. Sinusoidal encoding does the same with d/2 hands.</li><li>Warn: the formula uses 2i and 2i + 1 for the dimension number, but i in the exponent. Many students put the dimension number itself in the exponent.</li><li>Rotary position embedding (RoPE) is only named here; it is beyond the syllabus.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-waves" data-label="Position waves lab" data-goal="Explorable: stripe chart of sinusoidal positions; the dot product of two positions depends only on their distance.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Position waves</h2>
+  <div class="plain guess" id="g-dot"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Take the sinusoidal vectors of positions 5 and 8, and of positions 20 and 23. Both pairs are 3 apart. Is PE(5)·PE(8) equal to PE(20)·PE(23)?</p>
+    <div class="gopts"><button data-right="1">Yes, exactly equal</button><button>No, the later pair is larger</button><button>No, the later pair is smaller</button></div>
+    <div class="gfb">sin a sin b + cos a cos b = cos(a − b), so each pair of dimensions gives cos(k / 10000^(2i/d)), which depends only on the gap k. Check it with the sliders below.</div>
+  </div>
+  <div class="lab" id="lab-waves">
+    <div class="lab-title"><span class="pill">Explore</span> Sinusoidal stripes</div>
+    <p class="lab-sub">Each column is one position (0 to 50); each row is one dimension of the vector, fast waves at the top. Pick a width d, a position, and a gap k.</p>
+    <div class="field"><label>Width d</label>
+      <div class="seg wrapseg" id="pw-d"><button data-v="8">8</button><button data-v="16">16</button><button data-v="32">32</button><button data-v="64">64</button></div></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label for="pw-pos">Position pos: <b id="pw-posv">1</b></label><input type="range" id="pw-pos" min="0" max="50" step="1" value="1"></div>
+      <div class="field"><label for="pw-k">Gap k: <b id="pw-kv">3</b></label><input type="range" id="pw-k" min="0" max="20" step="1" value="3"></div>
+    </div>
+    <svg id="pw-svg" class="hsvg" viewBox="0 0 360 200" role="img" aria-label="Sinusoidal positional encoding as stripes"></svg>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue cell: positive value (darker = nearer +1)</span><span><i style="--c:var(--w2)"></i>Orange cell: negative value (darker = nearer −1)</span><span><i style="--c:var(--ink)"></i>Outlined columns: pos and pos + k</span></div>
+    <p class="pev" id="pw-vec"></p>
+    <dl class="readout">
+      <div><dt>PE(pos)·PE(pos+k)</dt><dd id="pw-dot"></dd></div>
+      <div><dt>PE(0)·PE(k)</dt><dd id="pw-dot0"></dd></div>
+      <div><dt>PE(pos)·PE(pos)</dt><dd id="pw-self"></dd></div>
+    </dl>
+    <div class="insight" id="pw-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Start at d = 16, pos = 1: the first two numbers are 0.8415 and 0.5403, the worked example.</li><li>Move pos and leave k alone: the first two readouts stay equal. That is the relative-position property.</li><li>The third readout is always d / 2, because sin² + cos² = 1 for every pair. Ask why.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-mask" data-label="Mask lab" data-goal="Explorable: the three attention grids of the Transformer; remove the decoder mask and see the cheating cells.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Who may look at whom?</h2>
+  <div class="plain guess" id="g-cells"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The decoder has written 5 tokens. In its masked self-attention grid (5 × 5), how many cells are allowed?</p>
+    <div class="gopts"><button>25</button><button>10</button><button data-right="1">15</button><button>5</button></div>
+    <div class="gfb">Row 1 sees 1 cell, row 2 sees 2, and so on: 1 + 2 + 3 + 4 + 5 = 15 = 5 × 6 / 2. Check it below.</div>
+  </div>
+  <div class="lab" id="lab-mask">
+    <div class="lab-title"><span class="pill">Explore</span> Attention grids of the Transformer</div>
+    <p class="lab-sub">Rows are queries, columns are keys. Pick an attention and the lengths. For the decoder, try removing the mask.</p>
+    <div class="field"><label>Attention</label>
+      <div class="seg wrapseg" id="mk-type"><button data-v="enc">Encoder self</button><button data-v="dec">Decoder masked self</button><button data-v="cross">Decoder cross</button></div></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label for="mk-m">Reply tokens m: <b id="mk-mv">5</b></label><input type="range" id="mk-m" min="2" max="8" step="1" value="5"></div>
+      <div class="field"><label for="mk-n">Message tokens n: <b id="mk-nv">4</b></label><input type="range" id="mk-n" min="2" max="8" step="1" value="4"></div>
+    </div>
+    <label class="tgl"><input type="checkbox" id="mk-off"> Remove the decoder's mask</label>
+    <svg id="mk-svg" class="hsvg" viewBox="0 0 360 220" role="img" aria-label="Attention grid with allowed and blocked cells"></svg>
+    <div class="wkey" id="mk-key"></div>
+    <dl class="readout">
+      <div><dt>Grid</dt><dd id="mk-grid"></dd></div>
+      <div><dt>Allowed cells</dt><dd id="mk-allow"></dd></div>
+      <div><dt>Blocked cells</dt><dd id="mk-block"></dd></div>
+    </dl>
+    <div class="verdict" id="mk-verdict" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 4 min</span><ul><li>Encoder self: the message is complete, so nothing is hidden. Decoder masked: a triangle. Cross: a full m × n rectangle, because the whole message is known.</li><li>Tick "Remove the decoder's mask": the red cells are the places where the model would read the answer. Ask what would happen to its test accuracy.</li><li>Formula to write: allowed = n(n + 1)/2, blocked = n(n − 1)/2.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (positional encoding; counting the architecture): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · sinusoidal positional encoding</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Find the positional encoding of position 1 when d = 4.</h3>
+    <ol>
+      <li>d = 4 gives two pairs: i = 0 (dimensions 0, 1) and i = 1 (dimensions 2, 3).</li>
+      <li>Divisors: <span class="math">10000^(2·0/4) = 1</span> and <span class="math">10000^(2·1/4) = 10000^0.5 = 100</span>.</li>
+      <li>i = 0: <span class="math">sin(1/1) = 0.8415</span>, <span class="math">cos(1/1) = 0.5403</span>.</li>
+      <li>i = 1: <span class="math">sin(1/100) = 0.0100</span>, <span class="math">cos(1/100) = 1.0000</span> (0.99995).</li>
+      <li>So <span class="math">PE(1) = [0.8415, 0.5403, 0.0100, 1.0000]</span>. The slow pair has hardly moved from position 0, which is [0, 1, 0, 1].</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Same d = 4, position 2. Use radians on your calculator.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>PE(2, 0) = sin(2) = ? (four decimals)
+        <div class="ans-in" data-ans="0.9093|.9093|0.909" data-why="sin 2 = 0.9093 (radians)."><input inputmode="decimal" aria-label="PE 2 0"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Set the calculator to radians (RAD), not degrees.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>PE(2, 1) = cos(2) = ? (four decimals)
+        <div class="ans-in" data-ans="-0.4161|−0.4161|-.4161|-0.416" data-why="cos 2 = −0.4161: negative, because 2 radians is past π/2."><input inputmode="decimal" aria-label="PE 2 1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>PE(2, 2) = sin(2/100) = ? (two decimals)
+        <div class="ans-in" data-ans="0.02|.02|0.0200" data-why="sin 0.02 = 0.0200. For small x, sin x ≈ x."><input inputmode="decimal" aria-label="PE 2 2"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>d = 512, i = 1, position 10.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Divisor</span><br>10000^(2/512) = ? (four decimals)
+        <div class="ans-in" data-ans="1.0366|1.037" data-why="10000^(1/256) = e^(ln 10000 / 256) = e^0.03598 = 1.0366."><input inputmode="decimal" aria-label="Divisor"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">ln 10000 = 9.2103. Divide by 256, then take e to that power.</div></li>
+      <li class="yours"><span class="tag">PE(10, 2)</span><br>sin(10 / 1.0366) = ? (two decimals)
+        <div class="ans-in" data-ans="-0.22|−0.22|-.22" data-why="10 / 1.03663 = 9.6466 radians; sin 9.6466 = −0.2200. With the rounded divisor 1.0366 you get 9.6469 and −0.2203: both round to −0.22."><input inputmode="decimal" aria-label="PE 10 2"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set B · counting the architecture</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>How many weights does a learned position table need?</h3>
+    <ol>
+      <li>One row per position, one column per dimension.</li>
+      <li>BERT-base: 512 positions × 768 = <span class="math">393,216</span> weights.</li>
+      <li>GPT-2 small: 1024 positions × 768 = <span class="math">786,432</span> weights.</li>
+      <li>Sinusoidal encoding: <span class="math">0</span> learned weights; the formula gives any position.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>The decoder's masked self-attention on 6 tokens.</h3>
+    <ol>
+      <li>Row i may see positions 1 to i, so the allowed cells are 1 + 2 + … + n = n(n + 1)/2.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Allowed cells for n = 6?
+        <div class="ans-in" data-ans="21" data-why="6 × 7 / 2 = 21."><input inputmode="decimal" aria-label="Allowed cells"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Blocked cells?
+        <div class="ans-in" data-ans="15" data-why="36 − 21 = 15 = 6 × 5 / 2."><input inputmode="decimal" aria-label="Blocked cells"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">The whole grid has 6 × 6 = 36 cells.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>The original Transformer: N = 6 encoder layers, N = 6 decoder layers, d<sub>model</sub> = 512, h = 8.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Blocks</span><br>How many multi-head attention blocks in the whole model?
+        <div class="ans-in" data-ans="18" data-why="Encoder: 6 × 1 self-attention. Decoder: 6 × 2 (masked self and cross). 6 + 12 = 18."><input inputmode="decimal" aria-label="Attention blocks"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">Each encoder layer has one attention; each decoder layer has two.</div></li>
+      <li class="yours"><span class="tag">Heads</span><br>How many heads in all?
+        <div class="ans-in" data-ans="144" data-why="18 blocks × 8 heads = 144."><input inputmode="decimal" aria-label="Heads"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Weights</span><br>Weights in all these attention blocks, no biases (use 4 × 512² each)?
+        <div class="ans-in" data-ans="18874368|18,874,368" data-why="18 × 1,048,576 = 18,874,368."><input inputmode="decimal" aria-label="Weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Check every calculator is in radians before Example 2. Degrees give sin 2° = 0.0349, a common wrong answer.</li><li>Example 3 needs ln or the x^y key. If calculators lack it, give 10000^(1/256) = 1.0366 and ask only for the sine.</li><li>Example 6 is a favourite "count the blocks" question. Students forget that the decoder has two attentions per layer.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-arch" data-term="Encoder-decoder architecture" data-short="An encoder reads the whole input; a decoder writes the output token by token, attending to the encoder.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Transformer encoder-decoder architecture</span><span class="defn-src">Vaswani et al. 2017 · SLP3, Transformers chapter</span></div>
+    <p class="defn-body">The <b>Transformer</b> is an encoder-decoder model built only from attention and feed-forward layers. A stack of N encoder layers maps the input tokens to contextual vectors; a stack of N decoder layers generates the output one token at a time, using masked self-attention on its own output so far and cross-attention to the encoder's vectors. A final linear layer and softmax give the next-token probabilities.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What did the original Transformer remove that earlier translation models used?</p><button class="reveal">Show answer</button><div class="ans">Recurrence (RNNs and LSTMs). Every layer looks at all positions at once with attention.</div></div>
+      <div class="check"><p class="q">2. Give N, d<sub>model</sub> and h for the original base model.</p><button class="reveal">Show answer</button><div class="ans">N = 6 layers in each stack, d<sub>model</sub> = 512, h = 8 heads.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-enc" data-term="Encoder" data-short="Stack of layers (self-attention + feed-forward) that turns input tokens into contextual vectors.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Encoder</span><span class="defn-src">Vaswani et al. 2017</span></div>
+    <p class="defn-body">The <b>encoder</b> is a stack of identical layers, each with a multi-head self-attention sub-layer and a position-wise feed-forward sub-layer, each followed by a residual connection and layer normalization. Every position can attend to every other position of the input.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Does the encoder use a mask on future positions?</p><button class="reveal">Show answer</button><div class="ans">No (apart from padding). The whole input is known, so each position may look both ways.</div></div>
+      <div class="check"><p class="q">2. Which family of models keeps only the encoder?</p><button class="reveal">Show answer</button><div class="ans">The <b>BERT</b> family (BERT, RoBERTa, DistilBERT). Unit 2 compares the families.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dec" data-term="Decoder" data-short="Stack of layers (masked self-attention, cross-attention, feed-forward) that generates output token by token.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Decoder</span><span class="defn-src">Vaswani et al. 2017</span></div>
+    <p class="defn-body">The <b>decoder</b> is a stack of identical layers, each with three sub-layers: masked multi-head self-attention, multi-head cross-attention over the encoder output, and a feed-forward network, each followed by add and norm. It generates the output auto-regressively, one token at a time.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the three sub-layers of a decoder layer in order.</p><button class="reveal">Show answer</button><div class="ans">Masked self-attention, cross-attention (encoder-decoder attention), feed-forward network.</div></div>
+      <div class="check"><p class="q">2. A decoder-only model such as GPT drops which sub-layer?</p><button class="reveal">Show answer</button><div class="ans">The <b>cross-attention</b>, because there is no encoder to look at.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-mask" data-term="Masked self-attention" data-short="Self-attention in which a position can attend only to itself and earlier positions.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Masked (causal) self-attention</span><span class="defn-src">SLP3, Transformers chapter · Vaswani et al. 2017</span></div>
+    <p class="defn-body"><b>Masked self-attention</b> sets the scores of all positions after the query to −∞ before the softmax, so their weights are 0. Position i can then attend only to positions 1 to i. It keeps training honest: the model cannot see the token it must predict.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why −∞ and not 0 for a blocked score?</p><button class="reveal">Show answer</button><div class="ans">Softmax of 0 is e⁰ = 1, not zero weight. e^(−∞) = 0, so the blocked position gets exactly zero weight.</div></div>
+      <div class="check"><p class="q">2. How many cells are allowed in the mask of a 4-token sequence?</p><button class="reveal">Show answer</button><div class="ans">4 × 5 / 2 = <b>10</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-pe" data-term="Positional encoding" data-short="A vector added to each token embedding that tells the model the token's position.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Positional encoding</span><span class="defn-src">Vaswani et al. 2017 · SLP3, Transformers chapter</span></div>
+    <p class="defn-body">A <b>positional encoding</b> is a vector of size d<sub>model</sub> that depends on the position of a token and is <b>added</b> to its embedding at the bottom of the encoder and decoder stacks. Without it, self-attention treats the input as an unordered set.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is the positional encoding added or joined (concatenated) to the embedding in the original model?</p><button class="reveal">Show answer</button><div class="ans"><b>Added</b>. Both have d<sub>model</sub> numbers, so the size stays the same.</div></div>
+      <div class="check"><p class="q">2. Why do RNNs not need positional encodings?</p><button class="reveal">Show answer</button><div class="ans">They read tokens one after another, so order is built into the computation. Attention reads all tokens at once.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sin" data-term="Sinusoidal positional encoding" data-short="PE(pos,2i) = sin(pos/10000^(2i/d)), PE(pos,2i+1) = cos(pos/10000^(2i/d)).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Sinusoidal positional encoding</span><span class="defn-src">Vaswani et al. 2017</span></div>
+    <p class="defn-body">The <b>sinusoidal encoding</b> fills even dimensions with sines and odd dimensions with cosines of the position at geometrically spaced frequencies: <span class="math">PE(pos, 2i) = sin(pos / 10000^(2i/d))</span>, <span class="math">PE(pos, 2i+1) = cos(pos / 10000^(2i/d))</span>. It has no learned weights, its values stay in [−1, 1], and PE(pos + k) is a linear function of PE(pos).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. PE(0) for d = 4?</p><button class="reveal">Show answer</button><div class="ans">[sin 0, cos 0, sin 0, cos 0] = <b>[0, 1, 0, 1]</b>.</div></div>
+      <div class="check"><p class="q">2. Which dimensions change fastest as pos grows?</p><button class="reveal">Show answer</button><div class="ans">The first pair (i = 0), with divisor 1 and wavelength 2π. Later pairs change more slowly.</div></div>
+      <div class="check"><p class="q">3. Why might sinusoids work for longer sequences than seen in training?</p><button class="reveal">Show answer</button><div class="ans">The formula gives a value for any position, and relative offsets behave the same everywhere. A learned table has no row beyond its last trained position.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-learned" data-term="Learned position embedding" data-short="A trained table with one vector per position, added to the token embedding.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Learned position embedding</span><span class="defn-src">SLP3, Transformers chapter · Devlin et al. 2019 (BERT)</span></div>
+    <p class="defn-body">A <b>learned position embedding</b> is a weight matrix of size (maximum length × d<sub>model</sub>) whose row pos is trained, like word embeddings, and added to the token at that position. BERT and GPT-2 use learned positions. It is simple and flexible, but it cannot handle positions beyond the table, and rare late positions get little training.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Weights in a learned table for 1024 positions and d<sub>model</sub> = 768?</p><button class="reveal">Show answer</button><div class="ans">1024 × 768 = <b>786,432</b>.</div></div>
+      <div class="check"><p class="q">2. Give one disadvantage of learned positions.</p><button class="reveal">Show answer</button><div class="ans">A fixed maximum length (no vector for longer inputs), and positions seen rarely in training are learned poorly.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-len" data-term="Maximum sequence length" data-short="The longest input a model accepts; 512 tokens for BERT.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Sequence length and maximum length</span><span class="defn-src">SLP3, Transformers chapter</span></div>
+    <p class="defn-body">The <b>sequence length</b> n is the number of tokens in an input. The <b>maximum length</b> (context length) is the largest n a model accepts, set by its position table and its training. The attention grid costs n² per head, so longer inputs grow expensive quickly.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A customer pastes a 700-token message into a BERT model with 512 positions. What happens?</p><button class="reveal">Show answer</button><div class="ans">It must be cut (truncated) or split into chunks of at most 512 tokens. Practical 1.2 shows truncation.</div></div>
+      <div class="check"><p class="q">2. Doubling n multiplies the attention grid by?</p><button class="reveal">Show answer</button><div class="ans"><b>4</b>, because the grid is n × n.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ar" data-term="Auto-regressive decoding" data-short="Generating one token at a time, each conditioned on the tokens already generated.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Auto-regressive decoding and teacher forcing</span><span class="defn-src">SLP3, Transformers chapter</span></div>
+    <p class="defn-body"><b>Auto-regressive decoding</b> generates the output one token at a time, feeding each chosen token back as input for the next step. In training, <b>teacher forcing</b> feeds the true output shifted one place right, so all positions are predicted in parallel, with the mask keeping later tokens hidden.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the decoder input in training for the target "your saree is torn"?</p><button class="reveal">Show answer</button><div class="ans">"&lt;s&gt; your saree is" (shifted right), with targets "your saree is torn".</div></div>
+      <div class="check"><p class="q">2. During generation, how often does the encoder run for one reply?</p><button class="reveal">Show answer</button><div class="ans"><b>Once</b>. Its output is reused by every decoding step.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The decoder has <b>two</b> attention sub-layers (masked self and cross), the encoder has one.</li>
+    <li>The mask sets blocked scores to <b>−∞</b> before softmax, not 0 after it (0 before softmax still gives weight).</li>
+    <li>In PE, the exponent is 2i/d where i counts <b>pairs</b>; sine goes in even dimensions, cosine in odd ones.</li>
+    <li>Use <b>radians</b>: sin(1) = 0.8415, not sin 1° = 0.0175.</li>
+    <li>Positional encodings are <b>added</b> to embeddings, not multiplied, and not concatenated (in the original model).</li>
+    <li>Sinusoidal encoding has <b>no</b> learned weights; learned position embeddings do (max length × d<sub>model</sub>).</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Ask students to answer each check aloud before revealing.</li><li>Trap 2 and trap 4 cost marks every year. Do one wrong example of each on the board.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals and the 7-mark architecture answer.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Why does a Transformer need positional encoding?</p><button class="reveal">Model answer</button><div class="ans">Self-attention ignores the order of tokens (it treats the input as a set), so a position vector is added to each embedding to tell the model where each token sits.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is masked self-attention?</p><button class="reveal">Model answer</button><div class="ans">Self-attention in the decoder where each position may attend only to itself and earlier positions; later scores are set to −∞ before softmax.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Compare sinusoidal and learned positional encodings.</p><button class="reveal">Model answer</button><div class="ans">Sinusoidal: fixed sine and cosine formula, no weights, defined for any position, relative offsets are linear. Learned: a trained table (max length × d<sub>model</sub>), flexible, but limited to the maximum length. The original paper found nearly identical results; BERT and GPT-2 use learned positions.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>What are the roles of the encoder and the decoder?</p><button class="reveal">Model answer</button><div class="ans">The encoder reads the whole input and produces one contextual vector per input token. The decoder generates the output one token at a time, using masked self-attention on what it has written and cross-attention to the encoder's vectors.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Find PE(pos = 1) for d = 4 using the sinusoidal formula.</p><button class="reveal">Model answer</button><div class="ans">Divisors 10000^0 = 1 and 10000^(2/4) = 100. <span class="math">PE(1) = [sin 1, cos 1, sin 0.01, cos 0.01] = [0.8415, 0.5403, 0.0100, 1.0000]</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Find PE(2, 0) and PE(2, 1) for any d.</p><button class="reveal">Model answer</button><div class="ans">i = 0, divisor 1: <span class="math">PE(2, 0) = sin 2 = 0.9093</span>, <span class="math">PE(2, 1) = cos 2 = −0.4161</span> (radians).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A model learns positions for 512 tokens with d<sub>model</sub> = 768. How many weights is that? How many cells of a 6-token causal mask are allowed?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">512 × 768 = 393,216</span> weights. Allowed cells <span class="math">6 × 7 / 2 = 21</span> (15 blocked).</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Why is the decoder input "shifted right" during training?</p><button class="reveal">Model answer</button><div class="ans">So that at each position the decoder sees only the tokens before the one it must predict: input "&lt;s&gt; y₁ … y<sub>n−1</sub>", targets "y₁ … yₙ". With the mask, all positions are trained in parallel (teacher forcing) without seeing their own answer.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain positional encoding in Transformers. Give the sinusoidal formula and compare it with learned position embeddings.</p><button class="reveal">Answer outline</button><div class="ans">Need: attention is order-blind (dog bites man example). Idea: add p<sub>pos</sub> to each embedding. Formula with symbols pos, i, d; even dims sine, odd cosine; fast to slow waves (clock analogy); values in [−1, 1]; PE(pos + k) linear in PE(pos). Example PE(1) for d = 4. Learned: a table, max length, 512 × 768 = 393,216 weights in BERT. Paper: nearly identical results; sinusoids chosen to extend to longer inputs. Mention relative and rotary positions as later ideas.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Draw and explain the Transformer encoder-decoder architecture.</p><button class="reveal">Answer outline</button><div class="ans">Diagram: left, inputs → input embedding → ⊕ positional encoding → [multi-head self-attention → add and norm → feed-forward → add and norm] × N. Right, outputs shifted right → output embedding → ⊕ PE → [masked multi-head self-attention → add and norm → multi-head cross-attention (K, V from the encoder) → add and norm → feed-forward → add and norm] × N → linear → softmax → output probabilities. Explain: N = 6, d<sub>model</sub> = 512, h = 8; encoder reads, decoder writes; mask and why; cross-attention; teacher forcing in training, auto-regressive decoding in use; the encoder runs once.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>The 7-mark question is the most likely long question of the unit. Give five minutes for students to draw it from memory, then reveal.</li><li>Marking tip: the arrow from the encoder output into every decoder cross-attention is worth a mark on its own.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, free sources, the linked practical and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft), the Transformers chapter: the transformer block, positional embeddings and the language-modelling head. Free at <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+      <li>Tunstall, von Werra and Wolf, NLP with Transformers, ch 3 Transformer Anatomy: encoder, decoder and positional embeddings in code.</li>
+      <li>Koenigstein, Transformers in Action, and Rothman, Transformers for NLP 2e: the chapters on the original Transformer architecture.</li>
+      <li>The original paper: Vaswani et al., "Attention Is All You Need" (2017), the model architecture and positional encoding sections: <a href="https://arxiv.org/abs/1706.03762">arxiv.org/abs/1706.03762</a>.</li>
+      <li>Hugging Face LLM Course, chapter 1 Transformer models: encoder models, decoder models and sequence-to-sequence models.</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practical</span>
+    <p>Practical 1.1 Hugging Face ecosystem and loading pretrained models: load a model and print its config. Find <span class="math">num_hidden_layers</span>, <span class="math">hidden_size</span>, <span class="math">num_attention_heads</span> and <span class="math">max_position_embeddings</span>, and match them to today's diagram.</p>
+    <p><a href="../practicals/unit-1/p1-1/index.html">Open the Practical 1.1 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.1-hf-ecosystem.ipynb">Open notebook 1.1 in Colab</a></p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-05.html"><span class="tag">Back</span><b>Lecture 5 · Many heads</b><span>Self-attention, cross-attention and multi-head attention, the parts of today's diagram.</span></a>
+    <a href="lecture-07.html"><span class="tag">Next story beat</span><b>Twelve blocks, and training breaks</b><span>Inside each block: the feed-forward network, residual connections and layer normalization.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Set the reading: the transformer block and positional embedding parts of the SLP3 Transformers chapter.</li><li>Preview Lecture 7: Riya stacks 12 of today's layers and training stops improving. Ask what the "add" in "add and norm" might add.</li></ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 1. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>

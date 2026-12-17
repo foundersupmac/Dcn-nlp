@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L10 · Bigger is different: scaling laws and emergent abilities · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 2, Lecture 10: scaling laws for data, parameters and compute, training compute 6ND, compute-optimal training (Chinchilla), and the debate about emergent abilities.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.lab .row{margin-bottom:6px}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.axis{stroke:var(--rule-hard);stroke-width:1}
+.grid{stroke:var(--rule);stroke-width:.6}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-10.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 2 / <b>Lecture 10</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 2 · Lecture 10 of 16</div>
+  <h1>Bigger is different: scaling laws and emergent abilities</h1>
+  <p class="lede">Lecture 9 ended with GPT-3, about 117 times bigger than GPT-2. Today we ask what size buys. Loss falls along a smooth, predictable curve as we add parameters, data and compute. Some skills, though, seem to appear suddenly at large sizes, and researchers still argue about whether that suddenness is real.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Scaling laws (data, parameters, compute), emergent abilities in LLMs</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>Kaplan et al. 2020; Hoffmann et al. 2022 (Chinchilla); Wei et al. 2022; Schaeffer et al. 2023; SLP3, the Transformers and pretraining chapter</dd></div><div><dt>You will be able to</dt><dd>Read a power law on log-log axes, compute training FLOPs as 6ND, pick a compute-optimal size with the 20-tokens rule, and argue both sides of the emergence debate</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-laws">Scaling laws</a></li><li><a href="#s-emerge">Emergence</a></li><li><a href="#s-scale">Scaling lab</a></li><li><a href="#s-metric">Metric lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: does a model twice as big become twice as good?">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Twice the model, twice as good?</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>10</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya shows her manager two models on the Hub: one with 1 billion parameters and one with 2 billion. The bigger one costs twice as much to run per message.</p>
+    <p>Her manager runs a courier company on the side and thinks like a shopkeeper: "If I pay for two delivery vans, I deliver twice the parcels. <b>If we double the model, does it get twice as good?</b>"</p>
+    <p class="ask">What does "good" even mean for a language model, how fast does it improve with size, and do new skills switch on at some size?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Take a quick vote: twice as good, a little better, or no better? Write the counts on the board and return to them at the end.</li><li>Point out the hidden question: "good" needs a number. Today that number is the test loss, and later a task score.</li><li>Recall from Lecture 9: GPT-2 1.5 B, GPT-3 175 B. Ask: did GPT-3 make 117 times fewer mistakes?</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 10 explains what size buys before later lectures adapt and shrink models.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya chooses a real model for Meera's store, adapts it cheaply, runs it within budget, and keeps it safe. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Sort, reply, translate: which family fits which job?" data-topic="BERT, GPT and T5 families; encoder vs decoder vs encoder-decoder" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Model families</span></button>
+      <button class="unode here" data-n="10" data-story="If we double the model, does it get twice as good?" data-topic="Scaling laws (data, parameters, compute), emergent abilities" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Scaling</span></button>
+      <button class="unode" data-n="11" data-story="The helper invents a return policy and assumes every tailor is a man" data-topic="Limitations of LLMs: bias, hallucination" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Bias and errors</span></button>
+      <button class="unode" data-n="12" data-story="Polite essays when customers want one line" data-topic="Full fine-tuning, feature extraction, instruction tuning, RLHF" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">Fine-tuning</span></button>
+      <button class="unode" data-n="13" data-story="One free Colab GPU: full fine-tuning will not fit" data-topic="PEFT: adapters, LoRA, prefix tuning, prompt tuning" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">PEFT</span></button>
+      <button class="unode" data-n="14" data-story="Can the helper run on the shop laptop?" data-topic="Small language models, quantization, compression" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">SLMs</span></button>
+      <button class="unode" data-n="15" data-story="A teacher model, a student model; cloud or own machine?" data-topic="Distillation, API use vs local deployment" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Distil, deploy</span></button>
+      <button class="unode" data-n="16" data-story="Fair, explainable, and hard to trick" data-topic="Ethical and responsible LLMs" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Responsible</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Lecture 9 named the families and their sizes. Today: why people kept making them bigger, and why they then started making them smaller again (Lectures 13 to 15).</li><li>Lecture 11 follows naturally: bigger models are better on average, but they still invent facts.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Parameters N</b><span>Tap to flip</span></span><span class="b">The number of learned <b>weights</b> in the model. BERT-base: about 110 million. GPT-3: 175 billion.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Tokens D</b><span>Tap to flip</span></span><span class="b">The number of training <b>tokens</b> the model reads during pre-training. GPT-3 read about 300 billion.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Compute C</b><span>Tap to flip</span></span><span class="b">The total <b>arithmetic</b> spent on training, counted in FLOPs. Rule of thumb: C ≈ 6 × N × D.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>FLOP</b><span>Tap to flip</span></span><span class="b">One <b>floating-point operation</b>: one multiply or one add. FLOPs (small s) is a count; FLOP/s is a speed.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Power law</b><span>Tap to flip</span></span><span class="b">y = a × x<sup>−α</sup>. Each time x doubles, y is multiplied by the <b>same factor</b> 2<sup>−α</sup>. On log-log axes it is a straight line.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Compute-optimal</b><span>Tap to flip</span></span><span class="b">The split of a fixed compute budget between N and D that gives the <b>lowest loss</b>. Chinchilla: about <b>20 tokens per parameter</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Emergent ability</b><span>Tap to flip</span></span><span class="b">A skill that is <b>absent in smaller models</b> but present in larger ones, so it cannot be predicted by stretching the small models' line.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>In-context learning</b><span>Tap to flip</span></span><span class="b">Doing a new task from instructions or <b>a few examples in the prompt</b>, with no change to the weights.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Write the three letters N, D, C large on the board with their units: parameters, tokens, FLOPs. Every numerical today uses them.</li><li>FLOPs vs FLOP/s trips students up. Use the courier picture: parcels delivered (a count) vs parcels per hour (a speed).</li><li>Do not define "emergent" fully yet; the second scene builds the definition and then questions it.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-laws" data-label="Scaling laws" data-goal="Scroll scene: loss as a power law of N, D and C; compute 6ND; Kaplan vs Chinchilla on how to spend compute.">
+  <div class="part-head"><span class="part-num">Stage 4 · 11 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Smooth lines on log paper</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows under the picture also move you one step.</p>
+  <div class="scrolly" id="sc-scrolly">
+    <figure class="sfig" aria-label="Test loss against model size, data and compute">
+      <svg id="sc" viewBox="0 0 360 240" role="img" aria-label="Scaling law plots"></svg>
+      <div class="wkey" id="sc-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="sc-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Three knobs</span>
+        <p>When we train a language model we choose three things: the number of parameters <b>N</b>, the number of training tokens <b>D</b>, and the compute <b>C</b> we can pay for. The result we measure is the <b>test loss</b>.</p><p>The manager's question is really: how does the loss change when we turn the N knob?</p></div></div>
+      <div class="step"><div class="scard"><span class="k">What "good" means</span>
+        <p>The test loss is the average of <span class="math">−ln P(correct next token)</span> over text the model never saw, in nats per token. If the model gives the right next token probability 0.5, that token costs <span class="math">−ln 0.5 = 0.693</span>; probability 0.1 costs 2.303.</p><p>Lower loss means better next-token guesses. Perplexity is <span class="math">e<sup>loss</sup></span>: a loss of 2.0 is a perplexity of about 7.4, as if the model were choosing among about 7 equally likely tokens.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Ordinary axes</span>
+        <p>Kaplan et al. (2020) trained many models of different sizes, each with plenty of data, and plotted the loss against N.</p><p>On ordinary axes the curve drops steeply for small models and then flattens. It is hard to read anything from it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Log-log axes: a straight line</span>
+        <p>Put both axes on a log scale (10⁷, 10⁸, 10⁹, ... ) and the curve becomes a <b>straight line</b>. A straight line on log-log axes is a <b>power law</b>:</p><p><span class="math">L(N) = (N<sub>c</sub> / N)<sup>α<sub>N</sub></sup></span>, with <span class="math">α<sub>N</sub> ≈ 0.076</span>.</p><p>The slope of the line is −α. A small α means a gentle slope.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-double"><span class="k">Guess first</span>
+        <p>With <span class="math">α<sub>N</sub> ≈ 0.076</span>, we double N and keep plenty of data. The loss is multiplied by <span class="math">2<sup>−0.076</sup></span>. About how much lower is the loss?</p>
+        <div class="gopts"><button>50% lower</button><button>About 25% lower</button><button data-right="1">About 5% lower</button><button>No change</button></div>
+        <div class="gfb"><span class="math">2<sup>−0.076</sup> ≈ 0.949</span>, so the loss is about 5% lower. Not twice as good, but reliably better. To halve the loss with this law, N would have to grow about 9,000 times.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Data and compute too</span>
+        <p>The same study found power laws for data and for compute: <span class="math">α<sub>D</sub> ≈ 0.095</span> when data is the limit, and <span class="math">α<sub>C</sub> ≈ 0.050</span> for compute spent in the best way.</p><p>Each law holds only when the <b>other knobs are not the bottleneck</b>. A huge model trained on a tiny dataset stops improving: it runs out of new text to learn from.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Counting compute: 6ND</span>
+        <p>For each training token, the forward pass does about one multiply and one add per parameter: <b>2N</b> FLOPs. The backward pass costs about twice the forward: <b>4N</b>.</p><p>So one token costs about <b>6N</b> FLOPs, and the whole run about <span class="math">C ≈ 6 N D</span>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-6nd"><span class="k">Guess first</span>
+        <p>A 7 B model is trained on 140 B tokens. Which is closest to the training compute <span class="math">6 × 7×10⁹ × 140×10⁹</span>?</p>
+        <div class="gopts"><button>5.88 × 10¹⁸ FLOPs</button><button data-right="1">5.88 × 10²¹ FLOPs</button><button>5.88 × 10²⁴ FLOPs</button></div>
+        <div class="gfb">6 × 7 × 140 = 5,880 and 10⁹ × 10⁹ = 10¹⁸, so 5,880 × 10¹⁸ = 5.88 × 10²¹ FLOPs. Add the exponents, then move the decimal point.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Kaplan 2020: grow the model</span>
+        <p>Kaplan et al. concluded that when compute grows, most of it should go into a <b>bigger model</b>, with data growing more slowly. Big models were also more sample-efficient: they learned more from each token.</p><p>GPT-3 (2020) followed this spirit: <b>175 B parameters</b> on about <b>300 B tokens</b>, under 2 tokens per parameter.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Chinchilla 2022: grow both equally</span>
+        <p>Hoffmann et al. trained over 400 models and found that N and D should grow in <b>equal proportion</b>: double the compute, multiply both by about √2. The rule of thumb is about <b>20 tokens per parameter</b>.</p><p>To test it they trained <b>Chinchilla</b>, 70 B parameters on 1.4 T tokens, with about the same compute as their earlier <b>Gopher</b>, 280 B on 300 B tokens. The smaller Chinchilla did better on most tasks, and it is four times cheaper to run.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 11 min</span><ul><li>Board sketch: two axes labelled "log N" and "log loss", one straight line going down to the right. Write "slope = −α" beside it.</li><li>The exponents are rounded from Kaplan et al. (2020) and hold for their setting (one kind of model and data). Tell students to remember the idea and the rough size of α, not three decimals.</li><li>On the doubling guess most students pick 50%. Work 2<sup>−0.076</sup> on a calculator together: it is the answer to the manager.</li><li>Many students write "FLOPS" for both a count and a speed. Insist on "FLOPs" for the count of operations in training.</li><li>Do not let students think Kaplan was "wrong": the two studies differ in how they set learning-rate schedules and how far they trained. The practical message since 2022 is: do not starve a big model of data.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-emerge" data-label="Emergence" data-goal="Scroll scene: in-context learning, emergent abilities (Wei et al.) and the metric argument against them (Schaeffer et al.).">
+  <div class="part-head"><span class="part-num">Stage 5 · 9 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Skills that seem to switch on</h2>
+  <div class="scrolly" id="em-scrolly">
+    <figure class="sfig" aria-label="Task scores against model size">
+      <svg id="em" viewBox="0 0 360 240" role="img" aria-label="Task score against model size"></svg>
+      <div class="wkey" id="em-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="em-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Loss is smooth</span>
+        <p>The first scene showed that the test loss falls <b>smoothly</b> and predictably with size.</p><p>But Meera does not care about loss. She cares about tasks: does the helper add up a bill correctly, does it answer a return question? Does a smooth loss give smooth task scores?</p></div></div>
+      <div class="step"><div class="scard"><span class="k">In-context learning</span>
+        <p>GPT-3's paper showed a new way to use a model. Write a few solved examples in the prompt, then a new case, and let the model continue:</p><p><span class="math">"great saree → positive</span><br><span class="math">torn on arrival → negative</span><br><span class="math">colours faded → ?"</span></p><p>No weights change. This is <b>in-context learning</b> (few-shot prompting). It worked much better in the largest GPT-3 models than in small ones.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A score that jumps</span>
+        <p>Wei et al. (2022) collected tasks where a model family scores near <b>zero</b> (or near random guessing) at small sizes and then rises <b>sharply</b> past some size.</p><p>They called these <b>emergent abilities</b>: abilities that are not present in smaller models but are present in larger models, so they cannot be predicted by extending the small models' curve.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Examples reported</span>
+        <p>Reported examples include few-shot multi-digit arithmetic, unscrambling the letters of a word, and answering exam-style questions across many school and college subjects.</p><p>They also reported that some prompting methods, such as asking the model to write its reasoning step by step (chain-of-thought), helped only the largest models and hurt small ones.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-mirage"><span class="k">Guess first</span>
+        <p>The arithmetic task is scored by <b>exact match</b>: a 5-digit answer earns 1 only if all 5 digits are right, else 0. Could this scoring rule alone make a smooth improvement look like a sudden jump?</p>
+        <div class="gopts"><button data-right="1">Yes: all-or-nothing scoring hides partial progress</button><button>No: a score is a score</button><button>Only for small models</button></div>
+        <div class="gfb">Yes. If each digit is right with probability p, all five are right with probability p⁵. p = 0.5 gives 0.03 and p = 0.9 gives 0.59: steady progress in p looks like a jump in p⁵.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Look at the metric</span>
+        <p>Schaeffer et al. (2023) made exactly this argument. Suppose per-token accuracy p rises smoothly with size (blue). The exact-match score of a 5-token answer is <span class="math">p⁵</span> (orange).</p><p>The orange curve sits near zero, then shoots up: it <b>looks emergent</b>. Nothing sudden happened inside the model.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Change the metric</span>
+        <p>When they re-scored the <b>same model outputs</b> with a continuous metric, such as per-token accuracy or how many digits are wrong (edit distance), many jumps turned into smooth, predictable curves.</p><p>They also showed that testing too few model sizes can hide the slope between them.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Both sides</span>
+        <p><b>Wei et al.</b>: on the metrics that users care about (is the answer right?), some abilities appear only past a size, and we could not have predicted them from small models.</p><p><b>Schaeffer et al.</b>: much of that suddenness comes from all-or-nothing metrics and sparse sampling of sizes; the underlying improvement is smooth.</p><p>Both can be true. For Riya the lesson is practical: test on <b>her own task</b>, with a metric that shows partial progress, at more than one size.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 9 min</span><ul><li>The curves in this scene are illustrative, drawn from a simple model: per-token accuracy p = 1 / (1 + e<sup>−1.5(log₁₀N − 9)</sup>). They show the shape of the argument, not the data of any paper.</li><li>Stop on the guess card and let two students argue each side for one minute.</li><li>Indian example for exact match: a UPI amount of ₹12,450 typed with one wrong digit is simply wrong. All-or-nothing scores are often what users feel, which is why Wei et al.'s view still matters.</li><li>Board: write p, p², p⁵ for p = 0.5, 0.8, 0.9 in a small table. Students see the jump appear from arithmetic alone.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-scale" data-label="Scaling lab" data-goal="Explorable: set N and D; see the loss, the compute 6ND, tokens per parameter and the 20-tokens alternative.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Spend the compute well</h2>
+  <div class="plain guess" id="g-gpt3"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>GPT-3 has 175 B parameters and read about 300 B tokens, about 1.7 tokens per parameter. By Chinchilla's rule of about 20, was it trained on too few tokens, about the right number, or too many?</p>
+    <div class="gopts"><button data-right="1">Too few tokens</button><button>About right</button><button>Too many tokens</button></div>
+    <div class="gfb">Too few: 1.7 is far below 20. For the same compute, a smaller model trained on more tokens would reach a lower loss. Pick GPT-3 below and compare it with the 20-tokens line.</div>
+  </div>
+  <div class="lab" id="lab-scale">
+    <div class="lab-title"><span class="pill">Explore</span> Loss, compute and the 20-tokens rule</div>
+    <p class="lab-sub">Choose a model, or move the sliders for parameters N and tokens D. The loss comes from the formula Chinchilla's authors fitted to their runs, <span class="math">L = 1.69 + 406.4 / N<sup>0.34</sup> + 410.7 / D<sup>0.28</sup></span>. Treat it as an approximation: it shows the shape, not exact scores.</p>
+    <div class="field"><label>Model</label>
+      <div class="seg wrapseg" id="sl-model"><button data-v="plan">7 B on 140 B</button><button data-v="gpt3">GPT-3</button><button data-v="gopher">Gopher</button><button data-v="chinchilla">Chinchilla</button><button data-v="small">1 B on 20 B</button></div></div>
+    <div class="field" style="margin-top:8px"><label for="sl-n">Parameters N: <b id="sl-nv"></b></label><input type="range" id="sl-n" min="70" max="120" step="1" value="98"></div>
+    <div class="field" style="margin-top:8px"><label for="sl-d">Tokens D: <b id="sl-dv"></b></label><input type="range" id="sl-d" min="90" max="135" step="1" value="111"></div>
+    <div class="btnrow"><button class="btn alt" type="button" id="sl-2n">Double N</button><button class="btn alt" type="button" id="sl-2d">Double D</button></div>
+    <svg id="sl-svg" class="hsvg" viewBox="0 0 360 200" role="img" aria-label="Loss against model size on log axes"></svg>
+    <div class="wkey" id="sl-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Loss L</dt><dd id="sl-loss"></dd></div>
+      <div><dt>Compute 6ND</dt><dd id="sl-c"></dd></div>
+      <div><dt>Tokens per parameter</dt><dd id="sl-r"></dd></div>
+      <div><dt>Same compute, 20 per parameter</dt><dd id="sl-alt"></dd></div>
+    </dl>
+    <div class="verdict" id="sl-verdict" aria-live="polite"></div>
+    <div class="insight" id="sl-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Start on "7 B on 140 B": the plan's example, exactly 20 tokens per parameter, compute 5.88 × 10²¹.</li><li>Press GPT-3, then Chinchilla: Chinchilla's loss is lower with less than twice GPT-3's compute and less than half its parameters. Then Gopher vs Chinchilla: similar compute, Chinchilla lower.</li><li>Press "Double N" a few times from the 1 B model and watch the loss fall by smaller and smaller amounts while the tokens per parameter fall into the red zone.</li><li>Honest note: the fitted formula's lowest point for a fixed compute sits at more than 20 tokens per parameter, but the valley is very flat from about 10 to a few hundred. The 20 rule comes from the paper's other two methods. Do not let this become an exam point.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-metric" data-label="Metric lab" data-goal="Explorable: one smooth per-token accuracy, scored two ways; see how exact match makes a jump.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Is the jump in the model or in the marking?</h2>
+  <div class="plain guess" id="g-p5"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Per-token accuracy rises from 0.5 to 0.9. The answer has 5 tokens and is scored by exact match. What does the exact-match score rise to?</p>
+    <div class="gopts"><button>0.9</button><button data-right="1">About 0.59</button><button>About 0.18</button></div>
+    <div class="gfb">0.9⁵ = 0.590. It starts at 0.5⁵ = 0.031, so it looks like it leapt from almost nothing. Try it below.</div>
+  </div>
+  <div class="lab" id="lab-metric">
+    <div class="lab-title"><span class="pill">Explore</span> One model family, two ways of marking</div>
+    <p class="lab-sub">An illustrative family whose per-token accuracy p grows smoothly with size. Choose the model size, the answer length k and the metric. Exact match scores p<sup>k</sup>: every token must be right.</p>
+    <div class="field"><label for="mt-n">Model size: <b id="mt-nv"></b></label><input type="range" id="mt-n" min="70" max="120" step="1" value="90"></div>
+    <div class="field" style="margin-top:8px"><label for="mt-k">Answer length k: <b id="mt-kv">5</b> tokens</label><input type="range" id="mt-k" min="1" max="10" step="1" value="5"></div>
+    <div class="field" style="margin-top:8px"><label>Metric</label>
+      <div class="seg wrapseg" id="mt-metric"><button data-v="exact">Exact match</button><button data-v="token">Per-token accuracy</button></div></div>
+    <svg id="mt-svg" class="hsvg" viewBox="0 0 360 190" role="img" aria-label="Score against model size for two metrics"></svg>
+    <div class="wkey" id="mt-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Per-token p</dt><dd id="mt-p"></dd></div>
+      <div><dt>Exact match p<sup>k</sup></dt><dd id="mt-e"></dd></div>
+      <div><dt>Chosen metric</dt><dd id="mt-m"></dd></div>
+    </dl>
+    <div class="insight" id="mt-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 4 min</span><ul><li>Set k = 1: the two curves are the same, and nothing looks emergent. Then k = 10: the orange curve becomes a cliff.</li><li>Switch the metric to per-token accuracy and drag the size: the same models now improve steadily.</li><li>Ask: which metric would Meera use for the bill total? (Exact match: a bill with one wrong digit is wrong.) Which would a researcher use to predict the next model? (A continuous one.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (compute; power laws and metrics): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · how much compute?</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A 7 B model is trained on 140 B tokens. Find the training compute, the tokens per parameter, and the time on 1,000 GPUs that each deliver an assumed 10¹⁴ FLOP/s in practice.</h3>
+    <ol>
+      <li>Rule of thumb: <span class="math">C ≈ 6 N D</span>, with N = 7 × 10⁹ and D = 140 × 10⁹ = 1.4 × 10¹¹.</li>
+      <li><span class="math">C = 6 × 7×10⁹ × 140×10⁹ = 5,880 × 10¹⁸ = 5.88 × 10²¹ FLOPs</span>.</li>
+      <li>Tokens per parameter: <span class="math">140 / 7 = 20</span>. That is Chinchilla's rule of thumb, so this is close to compute-optimal.</li>
+      <li>The cluster does <span class="math">1,000 × 10¹⁴ = 10¹⁷ FLOP/s</span>. Time <span class="math">= 5.88 × 10²¹ / 10¹⁷ = 58,800 s ≈ 16.3 hours</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>GPT-3: N = 175 B parameters, D = 300 B tokens.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Training compute, written like 1.23e45?
+        <div class="ans-in" data-ans="3.15e23|3.15×10^23|3.15x10^23|3.15*10^23|315000000000000000000000" data-why="6 × 175×10⁹ × 300×10⁹ = 315,000 × 10¹⁸ = 3.15 × 10²³ FLOPs. The GPT-3 paper reports about 3.14 × 10²³."><input aria-label="Compute"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">6 × 175 × 300 = 315,000; then 10⁹ × 10⁹ = 10¹⁸.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Tokens per parameter, two decimals?
+        <div class="ans-in" data-ans="1.71|1.7" data-why="300 / 175 = 1.71, far below Chinchilla's 20: GPT-3 was trained on too few tokens for its size."><input inputmode="decimal" aria-label="Tokens per parameter"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Chinchilla: 70 B parameters on 1.4 T tokens. Gopher: 280 B parameters on 300 B tokens.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Chinchilla</span><br>Training compute, written like 1.23e45?
+        <div class="ans-in" data-ans="5.88e23|5.88×10^23|5.88x10^23|5.88*10^23" data-why="6 × 70×10⁹ × 1.4×10¹² = 588 × 10²¹ = 5.88 × 10²³ FLOPs."><input aria-label="Chinchilla compute"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Gopher</span><br>Training compute, written like 1.23e45?
+        <div class="ans-in" data-ans="5.04e23|5.04×10^23|5.04x10^23|5.04*10^23" data-why="6 × 280×10⁹ × 300×10⁹ = 504,000 × 10¹⁸ = 5.04 × 10²³ FLOPs: about the same budget as Chinchilla, spent on a model four times bigger."><input aria-label="Gopher compute"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Ratio</span><br>Chinchilla's tokens per parameter?
+        <div class="ans-in" data-ans="20" data-why="1,400 B / 70 B = 20 tokens per parameter."><input inputmode="decimal" aria-label="Chinchilla tokens per parameter"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">1.4 T = 1,400 B. Divide by 70 B.</div></li>
+    </ol>
+  </div>
+  <h3>Set B · power laws, budgets and metrics</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>With <span class="math">L(N) = (N<sub>c</sub> / N)<sup>0.076</sup></span>, how does the loss change when N doubles, when N grows 10 times, and how much bigger must N be to halve the loss?</h3>
+    <ol>
+      <li>N → 2N: <span class="math">L(2N) / L(N) = 2<sup>−0.076</sup> = 0.949</span>. The loss falls by about 5.1%. N<sub>c</sub> cancels, so we never need its value.</li>
+      <li>N → 10N: <span class="math">10<sup>−0.076</sup> = 0.839</span>, about 16% lower.</li>
+      <li>Halve the loss: we need <span class="math">k<sup>−0.076</sup> = 0.5</span>, so <span class="math">k = 2<sup>1/0.076</sup> = 2<sup>13.16</sup> ≈ 9,140</span>. The model must be about nine thousand times bigger.</li>
+      <li>Answer to the manager: doubling the model does not make it twice as good. It lowers the loss by about 5%, every time you double.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>Riya's lab can afford <span class="math">C = 1.2 × 10²⁰</span> FLOPs. Use the rule D = 20N, so <span class="math">C = 6 × N × 20N = 120 N²</span>.</h3>
+    <ol>
+      <li>So <span class="math">N = √(C / 120) = √(1.2 × 10²⁰ / 120) = √(10¹⁸)</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>N, in billions of parameters?
+        <div class="ans-in" data-ans="1|1b|1.0" data-why="√(10¹⁸) = 10⁹ = 1 billion parameters."><input inputmode="decimal" aria-label="N in billions"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">The square root of 10¹⁸ is 10⁹. Halve the exponent.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>D, in billions of tokens?
+        <div class="ans-in" data-ans="20|20b" data-why="D = 20 × 1 B = 20 B tokens. Check: 6 × 10⁹ × 2×10¹⁰ = 1.2 × 10²⁰."><input inputmode="decimal" aria-label="D in billions"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own (metrics)</span>
+    <h3>A model gets each token of an answer right with probability p, independently. Answers have 5 tokens and are scored by exact match.</h3>
+    <ol>
+      <li class="yours"><span class="tag">p = 0.9</span><br>Exact-match score, two decimals?
+        <div class="ans-in" data-ans="0.59|.59|0.590" data-why="0.9⁵ = 0.59049 ≈ 0.59."><input inputmode="decimal" aria-label="Exact match at 0.9"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">p = 0.5</span><br>Exact-match score, two decimals?
+        <div class="ans-in" data-ans="0.03|.03|0.031" data-why="0.5⁵ = 1/32 = 0.03125 ≈ 0.03. Per-token accuracy went from 0.5 to 0.9; exact match went from 0.03 to 0.59."><input inputmode="decimal" aria-label="Exact match at 0.5"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">All five tokens must be right: multiply p by itself five times.</div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Do Examples 1 and 4 on the board. In Example 1, make students write the powers of ten separately before multiplying: most errors are in the exponents.</li><li>The 10¹⁴ FLOP/s per GPU in Example 1 is an assumption for the sum, not a fact about any GPU. Real utilisation varies a lot.</li><li>Example 5 is the reverse problem (budget to size). It appears in exams less often but tests whether students understand that D is tied to N.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-law" data-term="Scaling law" data-short="An empirical rule saying how test loss falls as parameters, data or compute grow, usually a power law.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Scaling law</span><span class="defn-src">Kaplan et al. 2020 · SLP3, Transformers and pretraining chapter</span></div>
+    <p class="defn-body">A <b>scaling law</b> is an empirical rule, found by training many models, that says how a model's test loss falls as the number of parameters N, the training tokens D or the compute C grows. For language models these are close to <b>power laws</b> over many orders of magnitude, as long as the other factors are not the bottleneck.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is a scaling law derived from theory or measured?</p><button class="reveal">Show answer</button><div class="ans"><b>Measured</b> (empirical): fitted to the losses of many trained models. It can change with the data, the model type and the training recipe.</div></div>
+      <div class="check"><p class="q">2. Why does the law for N need "with enough data"?</p><button class="reveal">Show answer</button><div class="ans">If data is too small, data becomes the bottleneck and extra parameters stop helping; the curve flattens below the power law.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-power" data-term="Power law" data-short="y = a·x^(−α): every doubling of x multiplies y by 2^(−α); a straight line on log-log axes.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Power law</span><span class="defn-src">Kaplan et al. 2020</span></div>
+    <p class="defn-body">A <b>power law</b> is a relation <span class="math">y = a × x<sup>−α</sup></span>. Taking logs gives <span class="math">log y = log a − α log x</span>: a straight line on log-log axes with slope −α. Multiplying x by k always multiplies y by the same factor <span class="math">k<sup>−α</sup></span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. With α = 0.076, by what factor does the loss change when N doubles?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">2<sup>−0.076</sup> ≈ 0.949</span>: about 5% lower.</div></div>
+      <div class="check"><p class="q">2. How do you recognise a power law on a graph?</p><button class="reveal">Show answer</button><div class="ans">Plot both axes on a log scale: the points fall on a straight line. Its slope gives −α.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-n" data-term="Parameters N and tokens D" data-short="N: number of learned weights. D: number of training tokens read in pre-training.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Parameters N and training tokens D</span><span class="defn-src">Kaplan et al. 2020 · Hoffmann et al. 2022</span></div>
+    <p class="defn-body"><b>N</b> is the number of learned weights in the model (Kaplan et al. count the non-embedding weights). <b>D</b> is the number of tokens the model reads in pre-training. Their ratio D/N, <b>tokens per parameter</b>, says how much data each weight gets.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. D = 300 B and N = 175 B. Tokens per parameter?</p><button class="reveal">Show answer</button><div class="ans"><b>1.71</b> (GPT-3).</div></div>
+      <div class="check"><p class="q">2. If the same 300 B tokens are read twice (two epochs), is D 300 B or 600 B?</p><button class="reveal">Show answer</button><div class="ans">D counts tokens <b>processed</b>: 600 B. But repeated tokens teach less than new ones, which is why large models need large, fresh datasets.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-c" data-term="Training compute C" data-short="Total floating-point operations used in training; C ≈ 6ND.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Training compute C (in FLOPs)</span><span class="defn-src">Kaplan et al. 2020</span></div>
+    <p class="defn-body"><b>Training compute</b> is the total number of floating-point operations (FLOPs) spent training the model. For a Transformer, the forward pass costs about 2N FLOPs per token and the backward pass about 4N, so <span class="math">C ≈ 6 N D</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Where do the 2 and the 4 in 6N come from?</p><button class="reveal">Show answer</button><div class="ans">Forward: one multiply and one add per parameter per token (2N). Backward: about twice the forward, because it works out the derivatives with respect to both the activations and the weights (4N).</div></div>
+      <div class="check"><p class="q">2. What is the difference between FLOPs and FLOP/s?</p><button class="reveal">Show answer</button><div class="ans">FLOPs is a <b>count</b> of operations (the size of the job); FLOP/s is a <b>speed</b> (how fast the hardware works). Time = FLOPs ÷ FLOP/s.</div></div>
+      <div class="check"><p class="q">3. Does 6ND include the cost of answering customers after training?</p><button class="reveal">Show answer</button><div class="ans">No. Using the model (inference) costs about 2N FLOPs per token generated, paid on every message. A smaller model is cheaper for every customer.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-opt" data-term="Compute-optimal training" data-short="The split of a fixed compute budget between N and D that minimises loss; Chinchilla: N and D grow equally, about 20 tokens per parameter.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Compute-optimal training (Chinchilla scaling)</span><span class="defn-src">Hoffmann et al. 2022</span></div>
+    <p class="defn-body">For a fixed compute budget C, <b>compute-optimal</b> training chooses the N and D (with 6ND = C) that give the lowest loss. Hoffmann et al. found that N and D should grow in <b>equal proportion</b> with compute, roughly <b>20 tokens per parameter</b>, and that many earlier large models, such as GPT-3 and Gopher, were undertrained.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Compute grows 4 times. By the Chinchilla rule, how do N and D change?</p><button class="reveal">Show answer</button><div class="ans">Each grows by √4 = <b>2 times</b>, so 6ND grows 4 times.</div></div>
+      <div class="check"><p class="q">2. Give one practical benefit of a compute-optimal model over a bigger undertrained one.</p><button class="reveal">Show answer</button><div class="ans">It is smaller, so it is cheaper and faster to run and to fine-tune, for the same or better quality.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-emerge" data-term="Emergent ability" data-short="An ability not present in smaller models but present in larger models (Wei et al. 2022).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Emergent ability</span><span class="defn-src">Wei et al. 2022</span></div>
+    <p class="defn-body">Wei et al. define an <b>emergent ability</b> as an ability that is not present in smaller models but is present in larger models. On a plot of task score against size, the score stays near random until some size and then rises sharply, so it cannot be predicted by extending the small models' trend.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give two abilities reported as emergent.</p><button class="reveal">Show answer</button><div class="ans">Few-shot multi-digit arithmetic; unscrambling words; exam-style questions across many subjects; benefiting from chain-of-thought prompting (any two).</div></div>
+      <div class="check"><p class="q">2. What is the main counter-argument?</p><button class="reveal">Show answer</button><div class="ans">Schaeffer et al. (2023): the sharp jumps often come from all-or-nothing metrics such as exact match, and from testing few sizes. With continuous metrics the improvement looks smooth.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-icl" data-term="In-context learning" data-short="Doing a task from instructions or examples given in the prompt, with no weight updates.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">In-context learning (few-shot prompting)</span><span class="defn-src">Brown et al. 2020 · SLP3, Transformers and pretraining chapter</span></div>
+    <p class="defn-body"><b>In-context learning</b> is a model's ability to perform a task from a description and a few examples written in the prompt, with <b>no change to its weights</b>. Zero-shot gives only the instruction; one-shot one example; few-shot several. GPT-3 showed it works much better in large models.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How is few-shot prompting different from fine-tuning?</p><button class="reveal">Show answer</button><div class="ans">Few-shot: examples go in the prompt and the weights stay the same. Fine-tuning: examples are used to update the weights (Lecture 12).</div></div>
+      <div class="check"><p class="q">2. Write a two-shot prompt for sorting Meera's messages.</p><button class="reveal">Show answer</button><div class="ans">"Where is my parcel? → order. I want my money back → return. Paid twice by UPI → ?" The model should continue with "payment".</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-loss" data-term="Test loss and perplexity" data-short="Average −ln P(correct next token) on unseen text; perplexity = e^loss.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Test loss and perplexity</span><span class="defn-src">SLP3, N-gram Language Models chapter and Transformers and pretraining chapter</span></div>
+    <p class="defn-body">The <b>test loss</b> of a language model is the average cross-entropy, <span class="math">−ln P(correct next token)</span>, over text it did not train on, in nats per token. <b>Perplexity</b> is <span class="math">e<sup>loss</sup></span>. Lower is better for both. Scaling laws are stated in terms of this loss.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A loss of 2.0 nats per token is what perplexity?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">e² ≈ 7.39</span>.</div></div>
+      <div class="check"><p class="q">2. Why can the loss never reach zero on real text?</p><button class="reveal">Show answer</button><div class="ans">Real text is partly unpredictable: many next words are reasonable. Chinchilla's fitted formula has a floor term E ≈ 1.69 for this.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Doubling N does <b>not</b> halve the loss. With α ≈ 0.076 it lowers it by about 5%.</li>
+    <li>Compute is <span class="math">6ND</span>, not ND and not 2ND (2N per token is the forward pass only, used for inference).</li>
+    <li>Write powers of ten carefully: 7×10⁹ × 140×10⁹ = 980 × 10¹⁸, times 6 is 5.88 × 10²¹, not 10¹⁸.</li>
+    <li>Chinchilla did not say "smaller is better". It said: for a fixed budget, balance N and D (about 20 tokens per parameter).</li>
+    <li>When asked about emergent abilities, give both sides: Wei et al. (they appear) and Schaeffer et al. (partly a metric effect).</li>
+    <li>FLOPs (a count) and FLOP/s (a speed) are different units.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Ask students to answer each check aloud before revealing. Pick students who were quiet in the scenes.</li><li>Trap 3 costs marks every year in any numerical with powers of ten. Make students rewrite 140×10⁹ as 1.4×10¹¹ once.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals and the 5 and 7 mark long answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is an emergent ability?</p><button class="reveal">Model answer</button><div class="ans">An ability that is not present in smaller models but is present in larger models, so it cannot be predicted by extending the trend of the small models (Wei et al. 2022).</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>Write the rule of thumb for training compute and name the symbols.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">C ≈ 6 N D</span>: C is training compute in FLOPs, N the number of parameters, D the number of training tokens.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>What did the Chinchilla study change?</p><button class="reveal">Model answer</button><div class="ans">It showed that for a fixed compute budget, parameters and training tokens should grow in equal proportion (about 20 tokens per parameter), not mostly parameters as Kaplan et al. suggested. Chinchilla (70 B, 1.4 T tokens) beat Gopher (280 B, 300 B tokens) with about the same compute, so many large models were undertrained.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate in-context learning and fine-tuning.</p><button class="reveal">Model answer</button><div class="ans">In-context learning: the task is shown by instructions and examples in the prompt; the weights do not change; works best in large models. Fine-tuning: labelled examples update the weights; the adapted model does the task without examples in the prompt.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A 7 B model is trained on 140 B tokens. Find the training compute and say whether it follows the Chinchilla rule.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">C = 6 × 7×10⁹ × 140×10⁹ = 5.88 × 10²¹ FLOPs</span>. Tokens per parameter <span class="math">= 140 / 7 = 20</span>, which matches the rule of about 20, so it is close to compute-optimal.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A budget of <span class="math">1.2 × 10²²</span> FLOPs is available. Using C = 6ND and D = 20N, find the compute-optimal N and D.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">C = 120 N²</span>, so <span class="math">N = √(1.2 × 10²² / 120) = √(10²⁰) = 10¹⁰</span> = 10 B parameters. <span class="math">D = 20 × 10¹⁰ = 2 × 10¹¹</span> = 200 B tokens.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Loss follows <span class="math">L ∝ N<sup>−0.076</sup></span>. By what factor does the loss change when N grows 10 times? What percentage drop is that?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">10<sup>−0.076</sup> = 0.839</span>. The loss falls by about 16%. (Doubling: <span class="math">2<sup>−0.076</sup> = 0.949</span>, about 5%.)</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Explain with numbers how the choice of metric can make an ability look emergent.</p><button class="reveal">Model answer</button><div class="ans">Exact match on a k-token answer scores p<sup>k</sup> if each token is right with probability p. With k = 5: p = 0.5 gives 0.03, p = 0.8 gives 0.33, p = 0.9 gives 0.59. A smooth rise in p looks like a sudden jump in exact match. Per-token accuracy or edit distance on the same outputs shows the smooth trend (Schaeffer et al. 2023).</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain scaling laws and the debate about emergent abilities.</p><button class="reveal">Answer outline</button><div class="ans">1. Scaling laws: test loss falls as a power law in N, D and C (Kaplan et al. 2020), α<sub>N</sub> ≈ 0.076, α<sub>D</sub> ≈ 0.095, α<sub>C</sub> ≈ 0.050; straight lines on log-log axes; each holds when the other factors are not the bottleneck. 2. Compute C ≈ 6ND; Chinchilla: grow N and D equally, about 20 tokens per parameter. 3. Emergence: Wei et al. 2022, abilities absent in small models appear in large ones (arithmetic, chain-of-thought). 4. Counter-argument: Schaeffer et al. 2023, exact-match metrics and sparse sizes create jumps; continuous metrics are smooth; example p⁵. 5. Conclusion: loss is predictable; task skills partly so; test on your own task with suitable metrics. Diagram: a log-log straight line, and a task-score curve with a jump.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Compare the Kaplan and Chinchilla views of how to spend a compute budget. Use GPT-3, Gopher and Chinchilla as examples, with compute figures, and say what this means for a team choosing a model.</p><button class="reveal">Answer outline</button><div class="ans">1. Define N, D, C and C ≈ 6ND (2N forward, 4N backward per token). 2. Kaplan et al. 2020: power laws; with more compute, grow mostly N; large models are sample-efficient. 3. GPT-3: 6 × 175×10⁹ × 300×10⁹ = 3.15 × 10²³ FLOPs, 1.71 tokens per parameter. 4. Hoffmann et al. 2022: N and D in equal proportion, about 20 tokens per parameter. Gopher 280 B on 300 B: 5.04 × 10²³; Chinchilla 70 B on 1.4 T: 5.88 × 10²³; Chinchilla better on most tasks. 5. Implications: do not starve big models of data; a compute-optimal smaller model is cheaper to run (inference ≈ 2N FLOPs per token); for the store, a smaller well-trained model may serve better. 6. Diagram: loss against N on log-log axes for fixed compute, showing a valley.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Let students choose two numericals to attempt in three minutes, then reveal.</li><li>For the long answers, the marks come from having both sides: Kaplan and Chinchilla, Wei and Schaeffer. A one-sided answer loses about a third of the marks.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Papers, free sources, an optional practical and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft), the Transformers and pretraining chapter: the section on scaling laws and on in-context learning. Free at <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+      <li>Kaplan et al., "Scaling Laws for Neural Language Models" (2020): <a href="https://arxiv.org/abs/2001.08361">arxiv.org/abs/2001.08361</a>. Read the abstract and the summary list at the start.</li>
+      <li>Hoffmann et al., "Training Compute-Optimal Large Language Models" (2022), the Chinchilla paper: <a href="https://arxiv.org/abs/2203.15556">arxiv.org/abs/2203.15556</a>.</li>
+      <li>Wei et al., "Emergent Abilities of Large Language Models" (2022): <a href="https://arxiv.org/abs/2206.07682">arxiv.org/abs/2206.07682</a>.</li>
+      <li>Schaeffer, Miranda and Koyejo, "Are Emergent Abilities of Large Language Models a Mirage?" (2023): <a href="https://arxiv.org/abs/2304.15004">arxiv.org/abs/2304.15004</a>.</li>
+      <li>Brown et al., "Language Models are Few-Shot Learners" (2020), on in-context learning and GPT-3's compute.</li>
+      <li>Hugging Face LLM Course, chapter 1 Transformer models: the section on how Transformers are trained and why pre-training is expensive. Free at <a href="https://huggingface.co/learn/llm-course/chapter1/1">huggingface.co/learn/llm-course</a>.</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practical</span>
+    <p>No practical is built on this lecture. To see size at work, open notebook 1.6 Text generation with causal models and run the same prompt on gpt2 and then on a larger GPT-2 size; compare the outputs and the parameter counts.</p>
+    <p><a href="../practicals/unit-1/p1-6/index.html">Open the Practical 1.6 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.6-text-generation.ipynb">Open notebook 1.6 in Colab</a></p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-09.html"><span class="tag">Back</span><b>Lecture 9 · BERT, GPT and T5</b><span>The three families and how big they are.</span></a>
+    <a href="lecture-11.html"><span class="tag">Next story beat</span><b>The helper invents a return policy</b><span>Bigger models are better on average, but they still state false things confidently and repeat biases. Where LLMs go wrong.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Go back to the opening vote. The answer: doubling the model lowers the loss by about 5%, reliably, and some task scores may rise sharply; but "twice as good" is not what the laws say.</li><li>Set the reading: the abstracts of the Chinchilla paper and of Schaeffer et al. Ask each student to write two lines: one for each side of the emergence debate.</li><li>Preview Lecture 11: show a made-up answer from a chatbot about a shop's return policy. Ask: where did it get that from?</li></ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 2. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>
