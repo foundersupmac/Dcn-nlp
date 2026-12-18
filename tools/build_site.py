@@ -37,7 +37,7 @@ def head(title, desc, home, crumb, extra_css=""):
 <style>
 .links{{display:flex;flex-wrap:wrap;gap:6px}}
 .links a{{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:2px 10px;font-size:.82rem;font-weight:600;text-decoration:none;white-space:nowrap;background:var(--panel)}}
-.links a.pdf{{color:var(--bad);border-color:var(--bad)}}
+.links a.pdf{{color:var(--ink);border-color:var(--ink)}}
 .links a.word{{color:var(--signal);border-color:var(--signal)}}
 .links a.teach{{color:var(--ok);border-color:var(--ok)}}
 .t small{{color:var(--muted)}}
@@ -274,7 +274,7 @@ def build_dcn_practicals():
         s += f"""<section class="part" id="u{u}" data-label="{label}" data-goal="{goal}">
   <div class="part-head"><span class="part-num">{label}</span><span class="part-tag">{len(items)} practicals</span></div>
   <h2>{label} practicals</h2>
-  <div class="tablewrap"><table class="t"><thead><tr><th>#</th><th>Practical and what it teaches</th><th>Type</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <div class="tablewrap"><table class="t list"><thead><tr><th>#</th><th>Practical and what it teaches</th><th>Type</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
 </section>
 """
     md += ["Viva questions for every practical, with a teacher copy that has answers: "
@@ -328,7 +328,7 @@ def build_nlp_practicals():
         s += f"""<section class="part" id="u{u}" data-label="Unit {u}" data-goal="{E(grp['unit'])}">
   <div class="part-head"><span class="part-num">Unit {u}</span><span class="part-tag">{len(items)} practicals</span></div>
   <h2>{E(grp['unit'].split('·', 1)[-1].split('(')[0].strip())}</h2>
-  <div class="tablewrap"><table class="t"><thead><tr><th>#</th><th>Practical and what it teaches</th><th>Lectures</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <div class="tablewrap"><table class="t list"><thead><tr><th>#</th><th>Practical and what it teaches</th><th>Lectures</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
 </section>
 """
     md += ["Viva questions for every practical, with a teacher copy that has answers: "
@@ -375,7 +375,7 @@ def build_notes():
         s += f"""<section class="part" id="{subj}" data-label="{subj.upper()}" data-goal="{E(name)}">
   <div class="part-head"><span class="part-num">{subj.upper()}</span><span class="part-tag">16 lectures</span></div>
   <h2>{E(name)}</h2>
-  <div class="tablewrap"><table class="t"><thead><tr><th>#</th><th>Topic</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <div class="tablewrap"><table class="t list"><thead><tr><th>#</th><th>Topic</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
 </section>
 """
     s += tail()
@@ -412,7 +412,7 @@ def build_banks():
         s += f"""<section class="part" id="{subj}" data-label="{subj.upper()}" data-goal="{E(name)}">
   <div class="part-head"><span class="part-num">{subj.upper()}</span><span class="part-tag">2 units + viva</span></div>
   <h2>{E(name)}</h2>
-  <div class="tablewrap"><table class="t"><thead><tr><th>Bank</th><th>Copy</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <div class="tablewrap"><table class="t list"><thead><tr><th>Bank</th><th>Copy</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
 </section>
 """
     s += tail()
