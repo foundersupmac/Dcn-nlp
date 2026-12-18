@@ -1,12 +1,12 @@
 # Packet Tracer plan for the DCN practicals (revised draft)
 
-Status: **plan only, nothing built yet.** Revised on Dec 18 after your answers. Waiting on your go.
+Status: **plan only, nothing built yet.** Revised twice on Dec 18 after your answers. Waiting on your go.
 
 ## Your answers, as I understood them
 
 - Students will download the free Cisco Packet Tracer themselves. They have no software yet.
-- Only two tools in the lab: **C programming** and **Cisco Packet Tracer**.
-- No Packet Tracer screenshots or .pkt files on the site. Instead: very detailed, click-by-click written steps ("spoon feeding") with drawn diagrams and visuals.
+- Main tools: **C programming** and **Cisco Packet Tracer**. Wireshark, Linux install, drivers, proxy and serial transfer stay hands-on with free software.
+- No Packet Tracer screenshots or .pkt files. Every step for every practical written so that someone who knows nothing about computers can install the software and finish the practical, with pictures for each step.
 - C practicals keep C as the main work, and each one gets Packet Tracer steps as a second part where Packet Tracer can show the idea.
 - The topology lab has no page of its own. It goes inside practical 3.17, with all its visuals.
 
@@ -31,21 +31,42 @@ Getting the software: practical 3.17 starts with the free download and installat
 |---|---|---|
 | **C main, Packet Tracer second (10)** | 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.9, 3.10, 3.12, 3.14 | Write and run the C program, then a short Packet Tracer part showing the same idea in a working network |
 | **C only (2)** | 3.7, 3.8 | No honest Packet Tracer match (see below) |
-| **Packet Tracer main (13)** | 3.11, 3.13, 3.16, 3.17 (with topology lab), 4.2, 4.3, 4.5, 4.6, 4.7, 4.9, 4.11, 4.12, 4.13 | Full click-by-click Packet Tracer lab |
-| **Hands-on hardware plus Packet Tracer (2)** | 4.1, 4.4 | Handle real cables and parts if the lab has them, then the Packet Tracer part |
-| **Concept walkthrough (3)** | 3.15, 4.8, 4.10 | Neither C nor Packet Tracer can do these, so they become illustrated read-through steps |
+| **Packet Tracer main (11)** | 3.11, 3.13, 3.17 (with topology lab), 4.2, 4.3, 4.5, 4.6, 4.7, 4.9, 4.11, 4.12 | Full click-by-click Packet Tracer lab |
+| **Free software hands-on (4)** | 3.15, 3.16, 4.10, 4.13 | VirtualBox with Ubuntu, Wireshark, Squid; 4.8 and 3.12 also use them |
+| **Hands-on hardware or system (3)** | 4.1, 4.4, 4.8 | Real cables, parts and drivers, then a Packet Tracer part (4.1, 4.4) or the VirtualBox practice (4.8) |
 
-## Real changes, because only C and Packet Tracer are used
+## Hands-on with free software (revised Dec 18)
 
-These practicals used other software before. Please check each one.
+You asked that these stay real practicals that students do themselves, with free software, and every step shown on the site:
 
-1. **3.13 Network commands:** students now type ping, ipconfig, tracert, arp, nslookup and netstat in a Packet Tracer PC's Command Prompt, not on Windows or Linux. Small change; the outputs look much the same.
-2. **3.16 and 4.13 Wireshark:** replaced by Packet Tracer's simulation mode, which shows each packet's layers and lets students filter by protocol. **Real change:** the syllabus names Wireshark (Ethereal), and this is a simulated capture, not live traffic.
-3. **3.15 Linux installation:** Packet Tracer can't install an operating system. It becomes an illustrated walkthrough of the steps. **Real change:** students read the steps but don't install.
-4. **4.8 Installing drivers:** becomes a walkthrough, plus the network-card swap in Packet Tracer from 4.3. **Real change.**
-5. **4.10 Squid proxy:** Packet Tracer has no proxy server, so it becomes a walkthrough of how a proxy works and how Squid is set up. **Real change.**
-6. **3.12 Serial byte transfer in C:** the C program needed a serial port or an extra tool. I'll add a mode to the program that copies the serial line inside the program, so only a C compiler is needed. The Packet Tracer part uses the console cable.
-7. **4.5, 4.6, 4.9 LAN labs:** Packet Tracer becomes the main way. Steps on real PCs stay as an optional box if your lab has the hardware.
+| Practical | Free software | What students do |
+|---|---|---|
+| 3.15 Linux installation | VirtualBox and Ubuntu Desktop (both free) | Install VirtualBox on Windows, download Ubuntu, make a virtual machine, install Ubuntu inside it. Includes turning on virtualisation in the computer's setup screen (BIOS) if VirtualBox asks for it |
+| 3.16 and 4.13 Wireshark | Wireshark (free; the Windows installer adds Npcap, the capture driver) | Install, pick the network card, capture while opening a web page, filter, read each layer, read the statistics |
+| 4.8 Network drivers | Built-in Device Manager (Windows), the Ubuntu machine from 3.15 | Find the network card and its driver, update it, and practise safely by switching the virtual machine's network card type in VirtualBox and watching Ubuntu pick the right driver |
+| 4.10 Squid proxy | Squid on the Ubuntu machine from 3.15 | Install Squid, change one setting so the lab network may use it, point the browser at it (port 3128), watch the access log |
+| 3.12 Serial transfer in C | C compiler, plus socat in Ubuntu (free) to make two linked virtual serial ports | Run the sender and receiver on the two ports. A built-in test mode in the C program works with no serial ports at all, as a backup |
+
+3.15 comes first because 4.8, 4.10 and 3.12 reuse its Ubuntu machine, so students install Linux once.
+
+**C practicals:** students install Code::Blocks (free, with the C compiler included) on Windows. The steps cover download, install, a first project, typing or pasting the program, build and run, and reading errors. Ubuntu users install gcc with one command.
+
+**Packet Tracer:** stays as planned, with the download and install steps in 3.17.
+
+## Steps for someone who has never used a computer
+
+Every install and every practical will be written at this level:
+
+- One action per step, naming exactly what to click or type and where it is on screen.
+- After each step: "You should see..." so students know they are on track, and "If you see this instead..." for the common problems.
+- A shared **Start here** page, linked from every practical, covering the basics once: downloading a file, finding the Downloads folder, running an installer and saying Yes to the security prompt, opening the Command Prompt or Terminal, typing a command and pressing Enter, copying and pasting, saving and finding a file, and checking whether Windows is 64-bit.
+- Windows steps first (most lab PCs), Ubuntu steps where the practical runs there.
+
+## Pictures
+
+- **Stock images:** for hardware (cables, connectors, network cards, switches) and for screens of free software (Wireshark, Ubuntu, VirtualBox), I'd use freely licensed images from Wikimedia Commons, with credit under each picture.
+- **No stock images exist** for Windows screens or Packet Tracer screens, because those belong to Microsoft and Cisco. For those, the site uses drawn step pictures in its own style.
+- **Access:** Wikimedia Commons and the stock photo sites are blocked from my workspace right now, so I can't fetch or check images yet. If you allow commons.wikimedia.org and upload.wikimedia.org for this project, I'll add real pictures. If not, every step gets a drawn picture instead, and the pages still work.
 
 ## New topology lab, inside 3.17
 
@@ -75,7 +96,6 @@ Built side by side in one Packet Tracer file, with a drawn diagram and colour ke
 
 - **3.11 RS-232C:** console cable from a PC to a router; Terminal at 9600 bits per second, 8 data bits, no parity, 1 stop bit; match each setting to the drawn frame.
 - **3.13 Network commands:** each command run on a ready shop network, with the output explained line by line.
-- **3.16 Packet capture:** follow one web page request in simulation mode; read the Ethernet, IP, TCP and HTTP layers.
 - **3.17 Packet Tracer tour:** download, install, the screen, cables, the first network, simulation mode, then the topology lab.
 - **4.2 Lab of 10 systems:** ten PCs and a printer on one switch, each labelled, with a port table; ping all.
 - **4.3 Network card:** power the PC off, swap its network card module, power on, read the MAC address.
@@ -85,13 +105,12 @@ Built side by side in one Packet Tracer file, with a drawn diagram and colour ke
 - **4.9 Peer-to-peer and client-server:** two PCs talking directly, then a server giving web, DNS, FTP and email to three PCs.
 - **4.11 Router and switch setup:** already built; add a full walk through the saved settings and one fault.
 - **4.12 Communication between networks:** already built; add a third router and dynamic routing (RIP).
-- **4.13 Traffic monitoring:** simulation-mode filters, following one conversation, counting events.
+- **3.16 and 4.13:** Wireshark is the main work; a short Packet Tracer simulation-mode part comes first as a warm-up.
 
-## What I can and can't make
+## Router setup
 
-- I can write every click, command and expected output, and draw every diagram and step card.
-- I can't run Packet Tracer here, so the steps come from Cisco's documentation and are not tested in Packet Tracer itself. Please try one lab before class.
+Typed commands in the CLI tab are the main way, with the Config tab shown once for comparison, unless you say otherwise.
 
-## One open choice
+## What I can't test here
 
-**Router setup:** in Packet Tracer you can set up a router in two ways. You can type commands in its CLI tab, as on a real router, or fill in boxes in its Config tab. My suggestion: typed commands as the main way, because that is what real jobs and exams use, with the Config tab shown once for comparison.
+I can't run Packet Tracer, VirtualBox, Wireshark or Squid in my workspace, so installer screens and outputs are written from each tool's documentation and may differ a little by version. Please try one practical of each kind before class.
