@@ -1,104 +1,97 @@
-# Packet Tracer plan for the DCN practicals (draft for review)
+# Packet Tracer plan for the DCN practicals (revised draft)
 
-Status: **plan only, nothing built yet.** Waiting on your answers and your go.
+Status: **plan only, nothing built yet.** Revised on Dec 18 after your answers. Waiting on your go.
 
-Goal: wherever a DCN practical can be done in Cisco Packet Tracer (PT), give students the exact in-software steps: which devices to drag in, which cable, what to type, what to test, and what they should see. The story stays Meera's saree shop in Surat, so every lab builds a piece of the same shop network.
+## Your answers, as I understood them
 
-## How each Packet Tracer section will look
+- Students will download the free Cisco Packet Tracer themselves. They have no software yet.
+- Only two tools in the lab: **C programming** and **Cisco Packet Tracer**.
+- No Packet Tracer screenshots or .pkt files on the site. Instead: very detailed, click-by-click written steps ("spoon feeding") with drawn diagrams and visuals.
+- C practicals keep C as the main work, and each one gets Packet Tracer steps as a second part where Packet Tracer can show the idea.
+- The topology lab has no page of its own. It goes inside practical 3.17, with all its visuals.
 
-Every PT section on a practical page gets the same parts:
+## How every Packet Tracer part will look
 
-1. **Build:** devices to drag in, with the model name (for example 2960-24TT switch, PC-PT, Server-PT, 1941 router) and a drawn diagram with a colour key for each cable type.
-2. **Cable table:** which port goes to which port, and which cable. Students are told not to use the lightning-bolt "automatic" cable, so they learn to choose.
-3. **Configure:** step-by-step clicks (Desktop > IP Configuration) and the CLI commands in copyable boxes.
-4. **Test:** what to type, then the expected output, then what it means.
-5. **Simulation mode:** which event filters to switch on (ARP, ICMP, DHCP, DNS, HTTP and so on), what to click, and what the PDU details show at each OSI layer.
-6. **Break it:** one planned fault and how to spot it (red link light, failed ping, wrong route).
-7. **Record book:** what to write and which screenshots to paste.
-8. **Viva:** questions about what they just saw.
+1. **Before you start:** what you will build, drawn as a diagram with a colour key for each cable type.
+2. **Click-by-click steps:** every click named. For example: "At the bottom left, click Network Devices, then Switches, then drag the 2960 onto the white workspace." One action per step, tap to go to the next step.
+3. **Cable table:** which port goes to which port and which cable. Students never use the lightning-bolt "automatic" cable, so they learn to choose.
+4. **Type this:** commands in copyable boxes, each line explained.
+5. **You should see:** the expected output, written out, and what it means.
+6. **Simulation mode:** which event filters to tick, what to press, and what each layer of the packet shows.
+7. **Break it and fix it:** one planned fault and how to find it.
+8. **Record book and viva questions.**
 
-Link lights follow your colour rule: green means up and forwarding, red means down or the wrong cable. Amber means the switch is holding the port back (STP blocking or still starting).
+The visuals are drawn in the site's own style, not copied from Cisco's screens. They cover topology diagrams, a labelled sketch of the Packet Tracer window parts, step cards, and link lights that follow your colour rule. Green means the link is up, red means down or the wrong cable, and amber means the switch is holding the port back.
 
-## The 30 practicals sorted
+Getting the software: practical 3.17 starts with the free download and installation on Windows or Linux. Students make a free Cisco Networking Academy account first. Steps are written for Packet Tracer 8.2, and other versions may have small menu differences.
 
-**A. Packet Tracer is the main tool (10, plus a new lab)**
-3.11, 3.13, 3.17, 4.2, 4.5, 4.6, 4.7, 4.9, 4.11, 4.12, plus one **new topology lab** (bus, star, ring, mesh, tree). 3.17, 4.11 and 4.12 already have full PT steps; they get a check and more depth.
+## The 30 practicals, sorted
 
-**B. Packet Tracer as a second part (9)**
-The practical keeps its main work (C program, real hardware or Wireshark) and gets a short PT part that shows the same idea on a working network: 3.6, 3.9, 3.12, 3.14, 3.16, 4.1, 4.3, 4.4, 4.13.
-
-**C. Packet Tracer does not fit (11)**
-3.1, 3.2, 3.3, 3.4, 3.5, 3.7, 3.8, 3.10 (C programs on bits and bytes; PT has no place to run C code), 3.15 (installing Linux in VirtualBox), 4.8 (installing drivers), 4.10 (Squid proxy). These keep their current simulator, C program or guide.
-
-So 19 of the 30 practicals get Packet Tracer work. The C-program practicals can't move into PT, because PT works with whole networks, not with the code that builds frames.
-
-## New: Topology lab (links to Lecture 1 and practical 3.17)
-
-Build each topology side by side in one PT file, as the shop grows.
-
-| Topology | Build in PT | What students see |
+| Group | Practicals | What students do |
 |---|---|---|
-| Bus | 4 PCs on one Hub-PT (PT has no real bus cable, so a hub stands in for the shared wire) | In simulation mode, two pings sent at once collide on the hub |
-| Star | 4 PCs on one 2960 switch | Each ping goes only to its target; no collisions |
-| Ring | 4 switches joined in a loop, one PC on each | One link turns amber: the switches block it so frames don't loop forever. `show spanning-tree` shows the port in BLK state |
-| Ring, broken | Shut one ring link (`interface fa0/2`, `shutdown`) | After a short wait the amber link turns green and pings work again: the ring heals |
-| Mesh | 4 switches, every switch joined to every other | Several links turn amber; only a tree of links forwards |
-| Tree | One core switch, three access switches, PCs below | Traffic between branches passes the core |
+| **C main, Packet Tracer second (10)** | 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.9, 3.10, 3.12, 3.14 | Write and run the C program, then a short Packet Tracer part showing the same idea in a working network |
+| **C only (2)** | 3.7, 3.8 | No honest Packet Tracer match (see below) |
+| **Packet Tracer main (13)** | 3.11, 3.13, 3.16, 3.17 (with topology lab), 4.2, 4.3, 4.5, 4.6, 4.7, 4.9, 4.11, 4.12, 4.13 | Full click-by-click Packet Tracer lab |
+| **Hands-on hardware plus Packet Tracer (2)** | 4.1, 4.4 | Handle real cables and parts if the lab has them, then the Packet Tracer part |
+| **Concept walkthrough (3)** | 3.15, 4.8, 4.10 | Neither C nor Packet Tracer can do these, so they become illustrated read-through steps |
 
-Cables: copper straight-through from PC to switch; copper cross-over between switches (newer switches correct a wrong cable by themselves, so we teach the classic rule and say so).
+## Real changes, because only C and Packet Tracer are used
 
-## Group A: in-software steps
+These practicals used other software before. Please check each one.
 
-**3.11 RS-232C and UART:** Connect a PC's RS-232 port to a router's Console port with the Console cable. PC > Desktop > Terminal: 9600 bits per second, 8 data bits, parity None, 1 stop bit, flow control None. Press Enter and the router's prompt appears. Students match each setting to the start bit, data bits, parity and stop bit on the existing frame drawing, then change parity to Even and see what happens.
+1. **3.13 Network commands:** students now type ping, ipconfig, tracert, arp, nslookup and netstat in a Packet Tracer PC's Command Prompt, not on Windows or Linux. Small change; the outputs look much the same.
+2. **3.16 and 4.13 Wireshark:** replaced by Packet Tracer's simulation mode, which shows each packet's layers and lets students filter by protocol. **Real change:** the syllabus names Wireshark (Ethereal), and this is a simulated capture, not live traffic.
+3. **3.15 Linux installation:** Packet Tracer can't install an operating system. It becomes an illustrated walkthrough of the steps. **Real change:** students read the steps but don't install.
+4. **4.8 Installing drivers:** becomes a walkthrough, plus the network-card swap in Packet Tracer from 4.3. **Real change.**
+5. **4.10 Squid proxy:** Packet Tracer has no proxy server, so it becomes a walkthrough of how a proxy works and how Squid is set up. **Real change.**
+6. **3.12 Serial byte transfer in C:** the C program needed a serial port or an extra tool. I'll add a mode to the program that copies the serial line inside the program, so only a C compiler is needed. The Packet Tracer part uses the console cable.
+7. **4.5, 4.6, 4.9 LAN labs:** Packet Tracer becomes the main way. Steps on real PCs stay as an optional box if your lab has the hardware.
 
-**3.13 Network commands:** Open a ready two-LAN shop network. From a PC's Command Prompt run `ipconfig`, `ipconfig /all`, `ping`, `tracert`, `arp -a`, `nslookup` (against a Server-PT running DNS) and `netstat`. Each output is explained line by line, next to the real Windows and Linux outputs already on the page.
+## New topology lab, inside 3.17
 
-**3.17 Packet Tracer tour:** Already built (install, screen, cables, two PCs and a switch, ARP and ping in simulation mode). Add: logical and physical views, the device list, saving and opening .pkt files, and a link to the new topology lab.
+Built side by side in one Packet Tracer file, with a drawn diagram and colour key for each:
 
-**4.2 Wiring diagram for 10 systems:** Ten PC-PT and one printer on a 2960-24TT switch, each labelled (Counter1, Counter2 and so on). Fill a port table (PC to switch port). Use the Physical view to place the switch in a rack and the PCs in rooms. Ping sweep from one PC to all others.
+| Topology | Build | What students see |
+|---|---|---|
+| Bus | 4 PCs on one hub (Packet Tracer has no bus cable, so the hub stands in for the shared wire) | Two pings sent at once collide on the hub in simulation mode |
+| Star | 4 PCs on one switch | Each ping goes only to its target |
+| Ring | 4 switches joined in a loop, one PC on each | One link turns amber: the switches block it so frames don't loop forever. `show spanning-tree` shows that port blocked |
+| Ring, broken | Shut one ring link with a command | After a short wait the amber link turns green and pings work again |
+| Mesh | 4 switches, each joined to every other | Several links turn amber; only a tree of links carries traffic |
+| Tree | One main switch, three branch switches, PCs below | Traffic between branches passes the main switch |
 
-**4.5 Establishment of a LAN:** Four PCs and a switch. Set static IPs 192.168.10.11 to .14 with mask 255.255.255.0. Ping each pair. Then pull one cable and watch the red light and the failed ping.
+## The Packet Tracer part of each C practical
 
-**4.6 Protocols in a LAN:** Same LAN plus a Server-PT. Turn on the server's DHCP service (pool, gateway, DNS), set the PCs to DHCP, and watch DISCOVER, OFFER, REQUEST and ACK in simulation mode. Then turn on DNS (add a record for billing.shop), HTTP (open the page in the PC's web browser) and FTP (`ftp 192.168.10.20` from the Command Prompt). Same steps with DHCP on the router (`ip dhcp pool`) for comparison.
+- **3.1 and 3.2 Stuffing:** open a ping in simulation mode and find where the frame starts and ends in the Ethernet layer. Shows why framing is needed.
+- **3.3, 3.4, 3.5 Parity, CRC, checksum:** in the same packet, find the frame's error-check field (FCS, a CRC) and the IP header checksum. Shows where each method is used in real networks.
+- **3.6 ALOHA:** pings from several PCs at once on a hub collide; on a switch they don't.
+- **3.9 Shortest path:** four routers running OSPF, with link costs set to match the graph in the C program. The route table and tracert show the same path Dijkstra found. Change one cost and the path moves.
+- **3.10 Encryption:** log in to a router with Telnet, then with SSH. In simulation mode the Telnet password shows in plain text; the SSH one is scrambled.
+- **3.12 Serial transfer:** the console cable from a PC to a router, with the same serial settings as the C program.
+- **3.14 IP details:** build the network the C program describes, put PCs on the first and last host addresses, and ping. Then try the network and broadcast addresses as PC addresses and see Packet Tracer refuse them.
+- **3.7 Bitmap and 3.8 Binary countdown:** Packet Tracer has no way to show these turn-taking methods, so they stay C only, with the drawn simulator already on the page.
 
-**4.7 Troubleshooting:** Five broken shop networks, one fault each: wrong cable, interface shut down, wrong mask, wrong gateway, DNS record missing. Students use the existing layer-by-layer checklist inside PT and fill the troubleshooting log.
+## Packet Tracer main labs, in short
 
-**4.9 Peer-to-peer and client-server:** Peer-to-peer: two PCs ping and talk directly, no server. Client-server: a Server-PT with HTTP, DNS, FTP and Email services; three PCs use them through the web browser, FTP and the email client. Simulation mode shows the client's request and the server's reply. (PT has no Windows-style shared folders, so the real peer-to-peer folder sharing stays on the hardware guide.)
-
-**4.11 Configuring a router and a switch:** Already built (CLI modes, hostname, passwords, interfaces, show commands, saving). Add: `show running-config` walk-through and one fault (forgot `no shutdown`).
-
-**4.12 Communication between devices:** Already built (two LANs, a router, ARP hop by hop, static routes for a third network). Add a third router and RIP so students compare static and dynamic routes.
-
-## Group B: the short PT part
-
-**3.6 ALOHA:** The hub bus from the topology lab: send pings from several PCs at once and see collisions on the shared hub. Then the same on a switch with no collisions. This shows why the formulas matter.
-
-**3.9 Shortest path (Dijkstra):** Four routers in a square with a diagonal, OSPF on all (`router ospf 1`, `network ... area 0`). Set link costs with `ip ospf cost` to match the graph in the C program. `show ip route` and `tracert` show the path Dijkstra picked. Change one cost and see the path move. (OSPF runs Dijkstra inside each router.)
-
-**3.12 Serial byte transfer:** The console link from 3.11 as a picture of a serial line: same settings, same frame. The C program stays the main work.
-
-**3.14 IP details:** Run the C program for an address and prefix, then build that network in PT: put PCs on the first and last host addresses, ping, then try to give a PC the network or broadcast address and see PT refuse it.
-
-**3.16 Wireshark:** Before the real capture, follow one web request in PT simulation mode and open the PDU details: Ethernet, IP, TCP and HTTP layers, the same headers students then find in Wireshark.
-
-**4.1 Network components:** Find each part in PT: hub, switch, router, NIC modules, and the cable types (straight-through, cross-over, coaxial, fibre, console, serial). The hands-on identification stays the main work.
-
-**4.3 Ethernet card:** PC > Physical tab: power off, take out the network module, put in a different one (Fast Ethernet, Gigabit, wireless), power on. Read the MAC address in Config and in `ipconfig /all`.
-
-**4.4 Cables:** Join two PCs with a straight-through cable (red, no link), then with a cross-over (green, link up). Crimping stays hands-on.
-
-**4.13 Traffic monitoring:** PT simulation mode with event filters as a warm-up for the real Wireshark capture: filter by protocol, follow one conversation, count the events.
+- **3.11 RS-232C:** console cable from a PC to a router; Terminal at 9600 bits per second, 8 data bits, no parity, 1 stop bit; match each setting to the drawn frame.
+- **3.13 Network commands:** each command run on a ready shop network, with the output explained line by line.
+- **3.16 Packet capture:** follow one web page request in simulation mode; read the Ethernet, IP, TCP and HTTP layers.
+- **3.17 Packet Tracer tour:** download, install, the screen, cables, the first network, simulation mode, then the topology lab.
+- **4.2 Lab of 10 systems:** ten PCs and a printer on one switch, each labelled, with a port table; ping all.
+- **4.3 Network card:** power the PC off, swap its network card module, power on, read the MAC address.
+- **4.5 LAN:** four PCs on a switch with fixed addresses; ping; pull a cable and watch it go red.
+- **4.6 Protocols:** a server hands out addresses (DHCP); add DNS, a web page and FTP; watch each in simulation mode.
+- **4.7 Troubleshooting:** five broken networks to fix, one fault each, with the layer-by-layer checklist.
+- **4.9 Peer-to-peer and client-server:** two PCs talking directly, then a server giving web, DNS, FTP and email to three PCs.
+- **4.11 Router and switch setup:** already built; add a full walk through the saved settings and one fault.
+- **4.12 Communication between networks:** already built; add a third router and dynamic routing (RIP).
+- **4.13 Traffic monitoring:** simulation-mode filters, following one conversation, counting events.
 
 ## What I can and can't make
 
-- I can write every step, every command and its expected output, draw each network diagram with a colour key, and add viva questions.
-- I can't run Packet Tracer here. So I can't make .pkt files or take real screenshots. The commands and outputs will come from Cisco IOS and PT documentation and are not tested in PT itself; please try one lab before class.
-- If you build the .pkt files once from the steps, I can add them to the repo and link them from each page.
+- I can write every click, command and expected output, and draw every diagram and step card.
+- I can't run Packet Tracer here, so the steps come from Cisco's documentation and are not tested in Packet Tracer itself. Please try one lab before class.
 
-## Questions before building
+## One open choice
 
-1. Which Packet Tracer version does your lab use (for example 8.2), and do students already have Cisco Networking Academy accounts to download it?
-2. Should the C-program practicals keep C as the main work, with PT as a second part where it fits (my suggestion), or do you want more of them moved to PT?
-3. Should the topology lab be a new page of its own, or part of 3.17?
-4. Router and switch setup: CLI commands as the main way (closer to real jobs), with the Config tab shown once? That is my suggestion.
-5. Written steps with drawn diagrams, plus a space on each page for your own screenshots or .pkt files later: is that fine?
+**Router setup:** in Packet Tracer you can set up a router in two ways. You can type commands in its CLI tab, as on a real router, or fill in boxes in its Config tab. My suggestion: typed commands as the main way, because that is what real jobs and exams use, with the Config tab shown once for comparison.
