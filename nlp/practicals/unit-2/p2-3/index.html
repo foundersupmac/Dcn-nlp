@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 2.3 · Evaluation metrics · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Unit 2, Practical 2.3: accuracy, precision, recall, F1 and the confusion matrix; decision thresholds; seqeval entity-level scores for NER; ROUGE and BLEU for generated text; perplexity for language models. Notebook for Colab or Codespaces with a confusion-matrix calculator and a threshold slider.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* NLP practical pages 2.1 to 2.5 (own to these pages; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.92rem}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid var(--wbase)}
+.anno pre.code .al:hover,.anno pre.code .al.on{border-left-color:var(--signal);outline:1px solid var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:12px 0 12px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:12px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+ol.proc .task{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-left:6px}
+ol.proc .see{font-size:.9rem;background:var(--panel-2);border-radius:10px;padding:8px 11px;margin:8px 0 4px}
+li.ticked::before{background:var(--ok)!important}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.colab a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard);min-width:160px}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.mono{font-family:var(--mono)}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+svg .fn rect{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.4;transition:fill .3s,stroke .3s}
+svg .fn.on rect{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.4}
+svg .fn.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2.4}
+svg .fn.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+svg .fn.dim{opacity:.35}
+svg .fn text{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+svg .fn text.s{font-size:8.5px;fill:var(--muted)}
+svg .cap{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .capm{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .cell{stroke:var(--panel);stroke-width:1}
+.pmap .unode .dot{font-size:.74rem}
+svg .lbl{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .lblm{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .cmc.ok{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.4}
+svg .cmc.bad{fill:var(--bad-soft);stroke:var(--bad);stroke-width:1.4}
+svg .cmd.ok{fill:var(--ok);stroke:var(--panel);stroke-width:1}
+svg .cmd.bad{fill:var(--bad);stroke:var(--panel);stroke-width:1}
+svg .thl{stroke:var(--signal);stroke-width:2.2}
+svg .flag{fill:var(--signal-soft)}
+svg .track{fill:var(--panel)}
+.cmrow .field input{width:76px}
+.thl-t tr.ok td:first-child{border-left:4px solid var(--ok)}
+.thl-t tr.bad td:first-child{border-left:4px solid var(--bad)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>2.3 · Metrics</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 2 · Practical 2.3</div>
+  <h1>Eighty-eight per cent of what? Measuring NLP models honestly</h1>
+  <p class="lede">Riya's sentiment model reports 88% accuracy. Meera wants to know how many angry customers it catches, how good its order tags are, and whether its summaries say the right thing. Each task needs its own measure: precision, recall and F1; entity-level scores; ROUGE and BLEU; and perplexity.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>Compute and interpret metrics for classification, NER, generated text and language models</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-11.html">Lecture 11</a> (why overlap scores miss wrong facts), <a href="../../../unit-2/lecture-12.html">Lecture 12</a> (evaluating a fine-tuned model) and <a href="../../../unit-2/lecture-10.html">Lecture 10</a> (loss and perplexity)</dd></div><div><dt>Lab time</dt><dd>2 hours · no GPU needed: Colab CPU or Codespaces, a few minutes of computing</dd></div><div><dt>Submit</dt><dd>The record-book table of Stage 12, the Task 1 matrix worked by hand, and the quiz answers</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Aim and story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch it happen</a></li><li><a href="#s-play">Play with it</a></li><li><a href="#s-cells">Notebook walk-through</a></li><li><a href="#s-output">Expected output</a></li><li><a href="#s-errors">Errors and fixes</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: one accuracy number is not enough; set the aim and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>One number, many questions</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.3</span>
+    <span class="who">Meera's saree store, Surat</span>
+    <p>Riya proudly shows 88% accuracy. Meera is not impressed yet: "Out of the customers who complained, how many did it catch? When it flags a review, how often is it right? And the order tags and the summaries you showed me last week, how do I know those are good?"</p>
+    <p class="ask">By the end of this practical you will compute the right metric for each of Meera's questions, by hand and with the libraries, and explain what each number hides.</p>
+  </div>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.3-evaluation-metrics.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.3-evaluation-metrics.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.3-evaluation-metrics.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>No GPU needed.</b> The sentiment model is already fine-tuned; we only measure it. A CPU runtime is enough.</li>
+      <li><b>Calculator:</b> Tasks 1, 7, 8, 9 and 10 have exact answers you can check by hand. Do them on paper first.</li>
+      <li><b>No token needed.</b> Results are saved to the local folder <code>results/2.3</code>.</li>
+    </ul>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Ask the class Meera's first question before showing any formula. Most will say "use accuracy"; let the Stage 5 guess change their mind.</li><li>Hand out squared paper: the four exact tasks are done by hand first.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 2.3 after training and before LoRA: we now judge models.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 2: nine notebooks</h3>
+    <p class="sub">Each practical uses what the one before it built. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 practicals">
+      <button class="unode" data-n="2.1" data-story="Load, clean, split and tokenize reviews; data collators" data-topic="Practical 2.1" data-href="../p2-1/index.html"><span class="dot">2.1</span><span class="nm">Data prep</span></button>
+      <button class="unode" data-n="2.2" data-story="Fine-tune DistilBERT for review sentiment" data-topic="Practical 2.2" data-href="../p2-2/index.html"><span class="dot">2.2</span><span class="nm">Trainer</span></button>
+      <button class="unode here" data-n="2.3" data-story="Accuracy, precision, recall, F1; seqeval; ROUGE, BLEU; perplexity" data-topic="Practical 2.3" data-href="../p2-3/index.html"><span class="dot">2.3</span><span class="nm">Metrics</span></button>
+      <button class="unode" data-n="2.4" data-story="Wrap a model with LoRA, count, train, merge" data-topic="Practical 2.4" data-href="../p2-4/index.html"><span class="dot">2.4</span><span class="nm">LoRA</span></button>
+      <button class="unode" data-n="2.5" data-story="Same task both ways, one comparison table" data-topic="Practical 2.5" data-href="../p2-5/index.html"><span class="dot">2.5</span><span class="nm">Full vs PEFT</span></button>
+      <button class="unode" data-n="2.6" data-story="Zero-shot, few-shot and grounded prompts; hosted APIs" data-topic="Practical 2.6" data-href="../p2-6/index.html"><span class="dot">2.6</span><span class="nm">Prompts, APIs</span></button>
+      <button class="unode" data-n="2.7" data-story="Small models locally in 8-bit and 4-bit" data-topic="Practical 2.7" data-href="../p2-7/index.html"><span class="dot">2.7</span><span class="nm">SLM, 4-bit</span></button>
+      <button class="unode" data-n="2.8" data-story="A Gradio app around the classifier" data-topic="Practical 2.8" data-href="../p2-8/index.html"><span class="dot">2.8</span><span class="nm">Deploy</span></button>
+      <button class="unode" data-n="2.9" data-story="Chatbot, classifier or domain model, with a model card" data-topic="Practical 2.9" data-href="../p2-9/index.html"><span class="dot">2.9</span><span class="nm">Mini project</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p><a href="../p2-2/index.html">2.2</a> trained a model and printed accuracy and F1. Today we look under those numbers. <a href="../p2-4/index.html">2.4</a> and <a href="../p2-5/index.html">2.5</a> use the same metrics to compare LoRA with full fine-tuning.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-10.html">Lecture 10</a> defines test loss and perplexity; <a href="../../../unit-1/lecture-01.html">Unit 1, Lecture 1</a> met perplexity for n-gram models; <a href="../../../unit-2/lecture-11.html">Lecture 11</a> shows why a fluent output can still be wrong.</p>
+
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul><li>Remind students that 2.2 printed accuracy and F1 every epoch: today we learn exactly what those were.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words needed before the notebook.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Confusion matrix</b><span>Tap to flip</span></span><span class="b">A table of true class against predicted class; for two classes: TP, FN, FP, TN.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Precision</b><span>Tap to flip</span></span><span class="b">Of the rows the model flagged, the share that was really positive.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Recall</b><span>Tap to flip</span></span><span class="b">Of the really positive rows, the share the model flagged.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>F1</b><span>Tap to flip</span></span><span class="b">Harmonic mean of precision and recall: 2PR / (P + R).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Threshold</b><span>Tap to flip</span></span><span class="b">The probability above which the model says "positive". Usually 0.5.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>seqeval</b><span>Tap to flip</span></span><span class="b">A library that scores NER on whole entities, using BIO tags.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ROUGE and BLEU</b><span>Tap to flip</span></span><span class="b">Overlap scores for generated text: ROUGE leans on recall (summaries), BLEU on precision (translation).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Perplexity</b><span>Tap to flip</span></span><span class="b">e raised to the mean loss per token. Lower means the language model is less surprised.</span></span></button>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Ask: "Precision or recall: which one would a doctor screening for a disease care about most?" (Recall: missing a sick patient costs most.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: the confusion matrix and its metrics, entity-level NER scores, ROUGE and BLEU, perplexity; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 14 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Four ways to measure</h2>
+  <div class="defn" id="d-cm" data-term="Confusion matrix, precision, recall, F1" data-short="Counts of right and wrong decisions for one class, and the ratios built from them.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Confusion matrix, precision, recall, F1</span><span class="defn-src">SLP3, chapter on Naive Bayes and sentiment (evaluation: precision, recall, F-measure) · scikit-learn docs, Model evaluation</span></div>
+    <p class="defn-body">For the positive class (here: complaint), every row is one of <b>TP</b> (complaint, flagged), <b>FN</b> (complaint, missed), <b>FP</b> (no complaint, flagged) or <b>TN</b> (no complaint, left alone). <span class="math">accuracy = (TP + TN) / n</span>, <span class="math">precision = TP / (TP + FP)</span>, <span class="math">recall = TP / (TP + FN)</span>, <span class="math">F1 = 2PR / (P + R) = 2TP / (2TP + FP + FN)</span>. Meera's detector: TP 40, FP 10, FN 5, TN 45 gives accuracy 0.85, precision 0.8, recall 0.889, F1 <span class="math">80 / 95 = 0.842</span>. With more than two classes, compute these per class and average: <b>macro</b> (plain mean) or <b>weighted</b> (by class size).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. TP 40, FP 10, FN 5. Is the detector better at catching complaints or at avoiding false alarms?</p><button class="reveal">Show answer</button><div class="ans">Catching: recall 0.889 is higher than precision 0.8. It misses 5 complaints but raises 10 false alarms.</div></div><div class="check"><p class="q">2. A model flags nothing. What are TP, FP and its recall?</p><button class="reveal">Show answer</button><div class="ans">TP = FP = 0, recall = 0. Precision is 0 / 0, undefined; libraries report it as 0 with a warning.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ner" data-term="Entity-level scoring (seqeval)" data-short="An entity counts as correct only if its whole span and its type match.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Entity-level scoring (seqeval)</span><span class="defn-src">seqeval library (Nakayama 2018) · CoNLL-2003 shared task evaluation · Hugging Face LLM Course, ch 7 (token classification)</span></div>
+    <p class="defn-body">Tags use the BIO scheme: <code>B-PER</code> begins a person, <code>I-PER</code> continues it, <code>O</code> is outside. seqeval joins tags into entities, then precision = matched / predicted entities and recall = matched / gold entities. In "Priya Shah ordered a Banarasi saree from Surat" and "Ship to Ravi Kumar in Ahmedabad" there are 5 gold entities. A tagger that tags only "Banarasi" as the product and calls Ahmedabad a person predicts 5 entities, 3 matched: <span class="math">P = R = F1 = 3/5 = 0.6</span>, while tag accuracy is <span class="math">12/14 = 0.857</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Gold has 4 entities; the tagger predicts 5 and 3 match. Precision, recall, F1?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">P = 3/5 = 0.6</span>, <span class="math">R = 3/4 = 0.75</span>, <span class="math">F1 = 6/9 = 0.667</span>.</div></div><div class="check"><p class="q">2. Why is tag accuracy a poor NER score?</p><button class="reveal">Show answer</button><div class="ans">Most tags are <code>O</code>, so a tagger that finds no entities at all still gets high tag accuracy.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-overlap" data-term="ROUGE and BLEU" data-short="Overlap of n-grams between generated text and a human reference: ROUGE for summaries, BLEU for translation.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">ROUGE and BLEU</span><span class="defn-src">Lin 2004 (ROUGE) · Papineni et al. 2002 (BLEU) · Post 2018 (sacreBLEU) · Hugging Face evaluate docs</span></div>
+    <p class="defn-body"><b>ROUGE-n</b> counts n-grams shared by candidate and reference: precision over candidate n-grams, recall over reference n-grams, reported as F1. <b>ROUGE-L</b> uses the longest common subsequence. <b>BLEU</b> = <span class="math">BP × exp(¼ Σ ln pₙ)</span> over clipped n-gram precisions p₁ to p₄, with <span class="math">BP = e^(1 − r/c)</span> when the candidate is shorter than the reference. Reference "the saree arrived late and torn", candidate "saree arrived torn and late": ROUGE-1 F1 <span class="math">0.909</span>, ROUGE-2 F1 <span class="math">0.222</span>, ROUGE-L F1 <span class="math">0.545</span>; BLEU-4 <span class="math">0</span> (no shared 3-gram), BLEU-2 <span class="math">0.8187 × √0.25 = 0.409</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Candidate 4 words, reference 5 words. Brevity penalty?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">e^(1 − 5/4) = e^(−0.25) = 0.779</span>.</div></div><div class="check"><p class="q">2. Why is BLEU-4 of one short sentence often exactly 0?</p><button class="reveal">Show answer</button><div class="ans">If no 4-gram matches, p₄ = 0 and the geometric mean is 0. Corpus-level BLEU or smoothing avoids this.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ppl" data-term="Perplexity" data-short="e raised to the average per-token loss of a language model on held-out text.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Perplexity</span><span class="defn-src">SLP3, N-gram Language Models chapter · Lecture 10 · Hugging Face Transformers docs, Perplexity of fixed-length models</span></div>
+    <p class="defn-body">For tokens with model probabilities <span class="math">p₁ … pₙ</span>, the mean loss is <span class="math">L = −(1/n) Σ ln pᵢ</span> and <span class="math">perplexity = e^L</span>. Probabilities 0.5, 0.25, 0.125, 0.5 give <span class="math">L = (7/4) ln 2 = 1.213</span> and perplexity <span class="math">2^(7/4) = 3.364</span>. It needs no labels, only text, and it depends on the tokenizer, so compare models only on the same tokens.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Every token gets probability 0.25. Perplexity?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">e^(−ln 0.25) = 4</span>: like choosing among 4 equal options.</div></div><div class="check"><p class="q">2. A model is perfectly sure of every right token (p = 1). Perplexity?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">e^0 = 1</span>, the smallest possible value.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Traps</span><ol>
+    <li>Reporting accuracy alone on unbalanced data: 95% for a model that never finds a complaint.</li>
+    <li>Swapping precision and recall: precision divides by what was <b>flagged</b>, recall by what is <b>really there</b>.</li>
+    <li>Scoring NER per token: tag accuracy 0.857 hides an entity F1 of 0.6.</li>
+    <li>Reading a high ROUGE as "the summary is true": overlap does not check facts (Lecture 11).</li>
+    <li>Comparing perplexities of models with different tokenizers.</li>
+  </ol></div>
+
+  <aside class="tnote"><span class="who">Talking points · 14 min</span><ul><li>Draw the 2 × 2 matrix on the board with Meera's numbers and colour the diagonal. Point: precision reads down the "flagged" column, recall reads along the "complaint" row.</li><li>For ROUGE and BLEU write the two sentences on the board and let students underline shared words and shared pairs.</li><li>Perplexity: link back to Lecture 10's "a loss of 2.0 is a perplexity of about 7.4".</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: the four families of metrics, with the accuracy trap as a guess.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Four families of metrics</h2>
+  <p class="dim">Scroll slowly. The boxes on the right are the four kinds of task; the small picture under them shows the numbers of each step. The key under the picture says what each colour means at that step.</p>
+  <div class="scrolly" id="fam">
+    <figure class="sfig" aria-label="Reference and model output feed a comparison, which feeds four kinds of metric">
+      <svg id="fam-svg" viewBox="0 0 360 230" role="img" aria-label="Reference and model output feed a comparison, which feeds four kinds of metric"></svg>
+      <div class="wkey" id="fam-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="fam-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Measure against what?</span><p>Every metric compares what the model produced with something we trust: gold labels, gold entities, a human reference text. Perplexity is the exception: it only needs real text. The task decides what counts as a match.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Classification</span><p>100 reviews, 45 of them complaints. The detector flags 50 and 40 of those are real. The four cells: TP 40, FN 5, FP 10, TN 45. Precision 0.8, recall 0.889, F1 0.842.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-trap"><span class="k">Guess first</span><p>Now only 5 of 100 reviews are complaints, and a lazy model always says "no complaint". What is its accuracy?</p><div class="gopts"><button>0.05</button><button>0.50</button><button data-right="1">0.95</button><button>1.00</button></div><div class="gfb">It is right on all 95 normal reviews: 95 / 100 = 0.95. Scroll on to see what it misses.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The accuracy trap</span><p>TP 0, FN 5, FP 0, TN 95. Accuracy 0.95 looks excellent, yet recall is 0: every unhappy customer is ignored. With a rare class, report recall, precision and F1 for that class.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Threshold</span><p>The model outputs a probability; we choose where to cut. On ten scored reviews, moving the cut from 0.5 to 0.75 drops recall from 0.8 to 0.4 while precision stays 0.667. The lab in Stage 6 lets you move it yourself.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">NER: whole entities</span><p>seqeval joins BIO tags into entities. "Banarasi" alone misses the product "Banarasi saree", and Ahmedabad tagged as a person is wrong. 3 of 5 entities match: F1 0.6, although 12 of 14 tags are right.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">ROUGE for summaries</span><p>All 5 words of the candidate are in the reference (ROUGE-1 precision 1, recall 5/6, F1 0.909), but only one word pair is (ROUGE-2 F1 0.222). The longest common subsequence has 3 words (ROUGE-L F1 0.545).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">BLEU for translation</span><p>Clipped precisions 1, 0.25, 0 and 0 for n = 1 to 4. One zero makes BLEU-4 zero. The candidate is shorter (5 against 6 words), so BP = e^(1 − 6/5) = 0.8187; BLEU-2 = 0.8187 × 0.5 = 0.409.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Perplexity</span><p>A language model gives the true next tokens probabilities 0.5, 0.25, 0.125 and 0.5. Mean loss (7/4) ln 2 = 1.213; perplexity 2^(7/4) = 3.364. No labels are needed, only text.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Choose by task</span><p>Sentiment: F1 (macro F1 if classes differ in size) with the confusion matrix. NER: seqeval entity F1. Summaries: ROUGE. Translation: corpus BLEU. Language models: perplexity on the same tokenizer.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul><li>At the guess, take a vote. Most say 0.95 is "good". Ask: "Would Meera be happy?"</li><li>At NER, read the two sentences aloud and let students find the two wrong tags before the step shows them.</li><li>At BLEU, ask why a geometric mean is used. (It needs every n-gram size to match a little; one zero means no fluent phrase was matched.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Two labs: a confusion-matrix calculator with presets, and a threshold slider over ten scored reviews.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Count, then move the cut</h2>
+  <div class="lab" id="lab-cm">
+    <div class="lab-title"><span class="pill">Explore</span> Confusion-matrix calculator</div>
+    <p class="lab-sub">Type the four counts, or pick a preset. The grid and the bars update. A value of 0 / 0 is shown as undefined; libraries report it as 0 with a warning.</p>
+    <div class="field"><label>Preset</label><div class="seg wrapseg" id="cm-pre"><button data-v="meera">Meera's detector</button><button data-v="lazy">Always "no complaint"</button><button data-v="eager">Flags too much</button><button data-v="strict">Flags too little</button></div></div>
+    <div class="row cmrow" style="margin-top:8px">
+      <div class="field"><label for="cm-tp">TP</label><input type="number" id="cm-tp" min="0" max="999" value="40"></div>
+      <div class="field"><label for="cm-fp">FP</label><input type="number" id="cm-fp" min="0" max="999" value="10"></div>
+      <div class="field"><label for="cm-fn">FN</label><input type="number" id="cm-fn" min="0" max="999" value="5"></div>
+      <div class="field"><label for="cm-tn">TN</label><input type="number" id="cm-tn" min="0" max="999" value="45"></div>
+    </div>
+    <svg id="cm-svg" class="hsvg" viewBox="0 0 360 120" role="img" aria-label="A two by two confusion matrix and four bars for accuracy, precision, recall and F1"></svg>
+    <div class="wkey" id="cm-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Rows</dt><dd id="cm-n"></dd></div>
+      <div><dt>Accuracy</dt><dd id="cm-acc"></dd></div>
+      <div><dt>Precision</dt><dd id="cm-p"></dd></div>
+      <div><dt>Recall</dt><dd id="cm-r"></dd></div>
+      <div><dt>F1</dt><dd id="cm-f1"></dd></div>
+    </dl>
+    <div class="verdict" id="cm-verdict" aria-live="polite"></div>
+  </div>
+  <p class="dim" style="font-size:.88rem">Try these: the lazy preset (accuracy 0.95, recall 0); "flags too much" (recall 1, precision 0.6); "flags too little" (precision 0.952, recall 0.444). Which would Meera prefer, and why?</p>
+  <div class="plain guess" id="g-thr"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>On the ten reviews below, the threshold moves from 0.5 to 0.75. What happens to recall?</p>
+    <div class="gopts"><button>It rises</button><button data-right="1">It falls</button><button>It stays the same</button><button>It becomes undefined</button></div>
+    <div class="gfb">Fewer reviews are flagged, so fewer complaints are caught: recall falls from 0.8 to 0.4. Set the slider to 0.75 to check.</div>
+  </div>
+  <div class="lab" id="lab-th">
+    <div class="lab-title"><span class="pill">Explore</span> Threshold slider</div>
+    <p class="lab-sub">Ten reviews with the model's probability that each is a complaint. Every review at or above the threshold is flagged. Move the threshold and watch precision and recall pull against each other.</p>
+    <div class="field"><label for="th-t">Threshold: <b id="th-tv">0.50</b></label><input type="range" id="th-t" min="0" max="1" step="0.05" value="0.5"></div>
+    <svg id="th-svg" class="hsvg" viewBox="0 0 360 110" role="img" aria-label="Ten reviews placed on a line from 0 to 1 by complaint probability, with the threshold drawn as a vertical line"></svg>
+    <div class="wkey" id="th-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>TP / FP</dt><dd><span id="th-tp"></span> / <span id="th-fp"></span></dd></div>
+      <div><dt>FN / TN</dt><dd><span id="th-fn"></span> / <span id="th-tn"></span></dd></div>
+      <div><dt>Precision</dt><dd id="th-p"></dd></div>
+      <div><dt>Recall</dt><dd id="th-r"></dd></div>
+      <div><dt>F1</dt><dd id="th-f1"></dd></div>
+      <div><dt>Accuracy</dt><dd id="th-acc"></dd></div>
+    </dl>
+    <div class="verdict" id="th-verdict" aria-live="polite"></div>
+    <div class="tablewrap"><table class="t thl-t">
+      <thead><tr><th>Review</th><th>Score</th><th>Truth</th><th>Decision</th></tr></thead>
+      <tbody id="th-list"></tbody></table></div>
+  </div>
+  <p class="dim" style="font-size:.88rem">Find the threshold with the best F1. Then find one with no false alarms. Which reviews fool the model at every threshold, and why? ("Not bad at all" contains a negative word; "Nice, but the blouse piece was missing" hides the complaint.)</p>
+
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul><li>Pairs: one student calls a threshold, the other predicts P and R before moving the slider.</li><li>Ask which errors cost Meera more: a missed complaint (an angry customer) or a false alarm (a wasted phone call). That decides the threshold.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Notebook walk-through" data-goal="Run the notebook cell by cell; tick each cell; compare with the expected output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">Notebook walk-through</span></div>
+  <h2>Run the notebook, cell by cell</h2>
+  <p>Open the notebook, run each cell in order and tick it here. The code below is the same as in the notebook. Tasks 1, 2, 3, 7, 8, 9 and 10 print exact numbers; the SST-2 scores and the perplexities of Task 11 are approximate.</p>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.3-evaluation-metrics.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.3-evaluation-metrics.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.3-evaluation-metrics.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <ol class="proc" data-count="cw-count">
+    <li><b>Install the libraries</b><span class="task">Setup</span>
+      <p><code>evaluate</code> loads each metric by name; some metrics need a helper package: <code>seqeval</code> for NER, <code>rouge_score</code> and <code>nltk</code> for ROUGE, <code>sacrebleu</code> for the standard BLEU.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-1">Copy</button></div>
+<pre class="code" id="cw-1"><code>%pip install -q transformers datasets evaluate scikit-learn seqeval rouge_score nltk sacrebleu
+# Codespaces only (no PyTorch yet): remove the # from the next line to get the small CPU build
+# %pip install -q torch --index-url https://download.pytorch.org/whl/cpu</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a few pip lines and no error. If pip upgraded <code>transformers</code>, use <i>Runtime, Restart session</i>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>CONFIG cell</b><span class="task">Setup</span>
+      <p>All settings in one place. The sentiment model is already fine-tuned on SST-2, so we only measure it. <code>SMALL</code> scores fewer sentences when there is no GPU.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-2">Copy</button></div>
+<pre class="code" id="cw-2"><code># ===================== CONFIG =====================
+import math, os, json
+import numpy as np
+import torch
+from transformers import set_seed
+
+ON_GPU = torch.cuda.is_available()
+SMALL = not ON_GPU                 # True = fewer sentences on a CPU (Codespaces)
+
+CLASSIFIER = "distilbert-base-uncased-finetuned-sst-2-english"   # a sentiment model that is already fine-tuned
+LM_NAME = "distilgpt2"                                          # a small language model for perplexity
+N_EVAL = 300 if SMALL else 872     # SST-2 validation sentences to score (872 = all of them)
+BATCH = 32
+SEED = 42
+OUT_DIR = "results/2.3"            # results are saved here, on this machine only
+os.makedirs(OUT_DIR, exist_ok=True)
+set_seed(SEED)
+print("GPU:", ON_GPU, "| SMALL:", SMALL, "| sentences:", N_EVAL)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>GPU: False | SMALL: True | sentences: 300</code> on a CPU, or <code>... SMALL: False | sentences: 872</code> on a GPU.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Confusion matrix by hand</b><span class="task">Task 1</span>
+      <p>Each pair (true, predicted) falls in one of four cells. The metrics are ratios of these cells: precision looks along the "flagged" column, recall along the "complaint" row.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-3">Copy</button></div>
+<pre class="code" id="cw-3"><code># Meera's complaint detector on 100 reviews: 1 = complaint, 0 = no complaint
+y_true = [1] * 45 + [0] * 55
+y_pred = [1] * 40 + [0] * 5 + [1] * 10 + [0] * 45
+
+TP = sum(t == 1 and p == 1 for t, p in zip(y_true, y_pred))
+FN = sum(t == 1 and p == 0 for t, p in zip(y_true, y_pred))
+FP = sum(t == 0 and p == 1 for t, p in zip(y_true, y_pred))
+TN = sum(t == 0 and p == 0 for t, p in zip(y_true, y_pred))
+
+accuracy = (TP + TN) / len(y_true)
+precision = TP / (TP + FP)
+recall = TP / (TP + FN)
+f1 = 2 * precision * recall / (precision + recall)
+print(f"TP={TP} FP={FP} FN={FN} TN={TN}")
+print(f"accuracy={accuracy:.3f} precision={precision:.3f} recall={recall:.3f} f1={f1:.3f}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>TP=40 FP=10 FN=5 TN=45</code> and <code>accuracy=0.850 precision=0.800 recall=0.889 f1=0.842</code> (exact).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Check with scikit-learn and evaluate</b><span class="task">Task 2</span>
+      <p><code>labels=[1, 0]</code> puts the complaint class first, so the matrix reads <span class="math">[[TP, FN], [FP, TN]]</span>. <code>evaluate</code> uses class 1 as the positive class by default.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-4">Copy</button></div>
+<pre class="code" id="cw-4"><code>from sklearn.metrics import confusion_matrix, classification_report, precision_recall_fscore_support
+import evaluate
+
+r3 = lambda d: {k: round(float(v), 3) for k, v in d.items()}   # round a dict of scores for printing
+
+print(confusion_matrix(y_true, y_pred, labels=[1, 0]))   # rows: true complaint, true none; columns: predicted
+clf_metrics = evaluate.combine(["accuracy", "precision", "recall", "f1"])
+print(r3(clf_metrics.compute(predictions=y_pred, references=y_true)))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>[[40  5] [10 45]]</code> and <code>{'accuracy': 0.85, 'precision': 0.8, 'recall': 0.889, 'f1': 0.842}</code> (exact).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Accuracy on a rare class</b><span class="task">Task 3</span>
+      <p>The lazy model never flags anything, so TP = FP = 0. Precision is 0 / 0; we tell the libraries to report it as 0. The report also shows the macro average (plain mean of the two classes) and the weighted average.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-5">Copy</button></div>
+<pre class="code" id="cw-5"><code>y_true_rare = [1] * 5 + [0] * 95
+y_lazy = [0] * 100
+print(r3(clf_metrics.compute(predictions=y_lazy, references=y_true_rare)))
+print(classification_report(y_true_rare, y_lazy, target_names=["no complaint", "complaint"],
+                            digits=3, zero_division=0))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>{'accuracy': 0.95, 'precision': 0.0, 'recall': 0.0, 'f1': 0.0}</code> (a warning about an ill-defined precision may also appear), then a report with F1 0.974 for "no complaint", 0.000 for "complaint", macro F1 0.487 and weighted F1 0.926 (exact).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Predict on SST-2 validation</b><span class="task">Task 4</span>
+      <p>The pipeline returns one label and one score (the probability of that label) per sentence. On a CPU, 300 sentences take well under a minute.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-6">Copy</button></div>
+<pre class="code" id="cw-6"><code>from datasets import load_dataset
+from transformers import pipeline
+
+sst2 = load_dataset("nyu-mll/glue", "sst2", split="validation")
+if N_EVAL &lt; sst2.num_rows:
+    sst2 = sst2.shuffle(seed=SEED).select(range(N_EVAL))
+print(sst2)
+print(sst2.features["label"])            # 0 = negative, 1 = positive
+
+clf = pipeline("text-classification", model=CLASSIFIER, device=0 if ON_GPU else -1)
+outs = clf(sst2["sentence"], batch_size=BATCH, truncation=True)
+print(outs[:3])</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a dataset with columns <code>sentence</code>, <code>label</code>, <code>idx</code> and 872 rows (300 when <code>SMALL</code>); <code>ClassLabel(names=['negative', 'positive'])</code>; then three items such as <code>{'label': 'POSITIVE', 'score': 0.99}</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Report for the real model</b><span class="task">Task 5</span>
+      <p>Here precision and recall are for the positive class. The report shows both classes; the two are close because SST-2 is roughly balanced.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-7">Copy</button></div>
+<pre class="code" id="cw-7"><code>y_true_s = sst2["label"]
+y_pred_s = [1 if o["label"] == "POSITIVE" else 0 for o in outs]
+
+sst2_scores = r3(clf_metrics.compute(predictions=y_pred_s, references=y_true_s))
+print(sst2_scores)
+print(confusion_matrix(y_true_s, y_pred_s, labels=[1, 0]))
+print(classification_report(y_true_s, y_pred_s, target_names=["negative", "positive"], digits=3))
+with open(os.path.join(OUT_DIR, "sst2_scores.json"), "w") as f:
+    json.dump(sst2_scores, f, indent=1)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> accuracy about 0.91 and F1 about 0.91 (approximate; the model card reports about 91% on this split), a confusion matrix whose diagonal holds most of the rows, and a report where both classes score close to 0.9.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Threshold sweep</b><span class="task">Task 6</span>
+      <p>Raising the threshold flags fewer rows as positive: the ones it keeps are surer (precision up) but more real positives are missed (recall down).</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-8">Copy</button></div>
+<pre class="code" id="cw-8"><code>p_pos = np.array([o["score"] if o["label"] == "POSITIVE" else 1 - o["score"] for o in outs])
+y = np.array(y_true_s)
+print("threshold  precision  recall  f1     flagged positive")
+for t in [0.1, 0.3, 0.5, 0.7, 0.9, 0.99]:
+    pred_t = (p_pos &gt;= t).astype(int)
+    p, r, f, _ = precision_recall_fscore_support(y, pred_t, average="binary", zero_division=0)
+    print(f"{t:&lt;10} {p:&lt;10.3f} {r:&lt;7.3f} {f:&lt;6.3f} {pred_t.sum()}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> six rows; as the threshold rises, precision rises a little and recall falls (approximate). Because this model is very confident, the middle thresholds change little and the biggest drop in recall is at 0.99.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>seqeval on two sentences</b><span class="task">Task 7</span>
+      <p>seqeval first joins tags into entities, then compares whole entities. Gold has 5 entities; the tagger predicts 5, and 3 match exactly. "Banarasi" alone is not the product "Banarasi saree", and "Ahmedabad" has the wrong type.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-9">Copy</button></div>
+<pre class="code" id="cw-9"><code>seqeval = evaluate.load("seqeval")
+
+words = [["Priya", "Shah", "ordered", "a", "Banarasi", "saree", "from", "Surat"],
+         ["Ship", "to", "Ravi", "Kumar", "in", "Ahmedabad"]]
+gold = [["B-PER", "I-PER", "O", "O", "B-PROD", "I-PROD", "O", "B-LOC"],
+        ["O", "O", "B-PER", "I-PER", "O", "B-LOC"]]
+pred = [["B-PER", "I-PER", "O", "O", "B-PROD", "O", "O", "B-LOC"],
+        ["O", "O", "B-PER", "I-PER", "O", "B-PER"]]
+
+for w, g, p in zip(words, gold, pred):
+    for x, a, b in zip(w, g, p):
+        print(f"{x:&lt;10} gold {a:&lt;7} pred {b:&lt;7} {'' if a == b else '&lt;- wrong'}")
+
+ner = seqeval.compute(predictions=pred, references=gold)
+print({k: round(float(v), 3) for k, v in ner.items() if k.startswith("overall")})
+for k, v in ner.items():
+    if not k.startswith("overall"):
+        print(k, {m: round(float(x), 3) for m, x in v.items()})</code></pre>
+      <p class="see"><b>You should see (approximately):</b> two lines marked <code>&lt;- wrong</code> (<code>saree</code> and <code>Ahmedabad</code>), then <code>{'overall_precision': 0.6, 'overall_recall': 0.6, 'overall_f1': 0.6, 'overall_accuracy': 0.857}</code> and one line each for LOC, PER and PROD (exact).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>ROUGE</b><span class="task">Task 8</span>
+      <p>All 5 candidate words appear in the 6-word reference, so ROUGE-1 precision is 1 and recall 5/6. Only one candidate word pair ("saree arrived") appears in the reference, so ROUGE-2 is low. ROUGE-L uses the longest common subsequence, here 3 words.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-10">Copy</button></div>
+<pre class="code" id="cw-10"><code>rouge = evaluate.load("rouge")
+
+reference = "the saree arrived late and torn"
+candidate = "saree arrived torn and late"
+
+# ROUGE-1 by hand: words of the candidate that are also in the reference
+c, r = candidate.split(), reference.split()
+overlap1 = sum(min(c.count(w), r.count(w)) for w in set(c))
+print("ROUGE-1 by hand: precision =", overlap1 / len(c), "| recall =", round(overlap1 / len(r), 3))
+
+rg = rouge.compute(predictions=[candidate], references=[reference])
+print(r3(rg))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>ROUGE-1 by hand: precision = 1.0 | recall = 0.833</code>, then <code>{'rouge1': 0.909, 'rouge2': 0.222, 'rougeL': 0.545, 'rougeLsum': 0.545}</code> (exact; these are F1 values).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>BLEU</b><span class="task">Task 9</span>
+      <p>The candidate has no 3-gram or 4-gram in common with the reference, so BLEU-4 is 0. With only 1-grams and 2-grams: <span class="math">0.8187 × √(1 × 0.25) = 0.409</span>. The brevity penalty <span class="math">e^(1 − 6/5)</span> punishes the shorter candidate.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-11">Copy</button></div>
+<pre class="code" id="cw-11"><code>bleu = evaluate.load("bleu")
+
+b4 = bleu.compute(predictions=[candidate], references=[[reference]])
+b2 = bleu.compute(predictions=[candidate], references=[[reference]], max_order=2)
+print("BLEU-4:", round(b4["bleu"], 3), "| precisions:", [round(p, 3) for p in b4["precisions"]],
+      "| brevity penalty:", round(b4["brevity_penalty"], 4))
+print("BLEU-2:", round(b2["bleu"], 3))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>BLEU-4: 0.0 | precisions: [1.0, 0.25, 0.0, 0.0] | brevity penalty: 0.8187</code> and <code>BLEU-2: 0.409</code> (exact).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Perplexity by hand</b><span class="task">Task 10</span>
+      <p>The losses are ln 2, ln 4, ln 8 and ln 2; their mean is <span class="math">(7/4) ln 2</span>, so the perplexity is <span class="math">2^(7/4) = 3.364</span>: about as unsure as choosing among 3.4 equal options.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-12">Copy</button></div>
+<pre class="code" id="cw-12"><code># By hand: a model gives the four tokens of a short sentence these probabilities
+probs = [0.5, 0.25, 0.125, 0.5]
+nll = -sum(math.log(p) for p in probs) / len(probs)     # mean loss in nats
+print(f"mean loss = {nll:.4f} nats, perplexity = e^loss = {math.exp(nll):.3f}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>mean loss = 1.2130 nats, perplexity = e^loss = 3.364</code> (exact).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Perplexity with distilgpt2</b><span class="task">Task 11</span>
+      <p>The same words in a scrambled order surprise the model far more. Hinglish is also surprising, because the model was trained on English web text: perplexity measures fit to the training text, not quality of meaning.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-13">Copy</button></div>
+<pre class="code" id="cw-13"><code>from transformers import AutoTokenizer, AutoModelForCausalLM
+
+lm_tok = AutoTokenizer.from_pretrained(LM_NAME)
+lm = AutoModelForCausalLM.from_pretrained(LM_NAME).eval()
+
+def perplexity(text):
+    ids = lm_tok(text, return_tensors="pt").input_ids
+    with torch.no_grad():
+        loss = lm(ids, labels=ids).loss          # mean -ln p over the predicted tokens
+    return math.exp(loss.item()), ids.shape[1]
+
+SENTENCES = ["The saree arrived on time and the colour is beautiful.",
+             "Beautiful the colour time on arrived saree the and is.",
+             "Saree bahut sundar hai, delivery bhi fast thi."]
+ppl = {}
+for s in SENTENCES:
+    ppl[s], n = perplexity(s)
+    print(f"{ppl[s]:10.1f}  ({n} tokens)  {s}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> three perplexities with their token counts: the fluent English sentence lowest, the scrambled sentence and the Hinglish sentence several times higher. The values and the token counts are approximate: they depend on the model and tokenizer versions.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Save the summary</b><span class="task">Task 12</span>
+      <p>Collects every metric of this notebook into <code>results/2.3/summary.json</code>. Copy these numbers into your record book.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-14">Copy</button></div>
+<pre class="code" id="cw-14"><code>summary = {"complaint_detector": r3({"accuracy": accuracy, "precision": precision, "recall": recall, "f1": f1}),
+           "sst2": sst2_scores,
+           "seqeval": {k: round(float(v), 3) for k, v in ner.items() if k.startswith("overall")},
+           "rouge": r3(rg),
+           "bleu4": round(b4["bleu"], 3), "bleu2": round(b2["bleu"], 3),
+           "perplexity": {s: round(v, 1) for s, v in ppl.items()}}
+with open(os.path.join(OUT_DIR, "summary.json"), "w") as f:
+    json.dump(summary, f, indent=1)
+print(json.dumps(summary, indent=1))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> the summary printed as JSON, with the exact values of Tasks 1, 7, 8 and 9 and your own SST-2 scores and perplexities.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+  </ol>
+  <p class="msg" id="cw-count" aria-live="polite">0 of 14 cells run</p>
+
+  <aside class="tnote"><span class="who">Talking points · 30 min</span><ul><li>Before Task 1 runs, students compute the four metrics on paper; the cell checks them.</li><li>Task 4 downloads a model and a dataset: start it early, and use the wait to discuss Task 3.</li><li>Early finishers: Try it yourself 2 (their own 2.2 model on SST-2) and 3 (fix the saree tag).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the key printed lines; exact and approximate values are marked.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What a correct run prints</h2>
+  <p>Key lines of a correct run. The note on each line says whether the value is exact or approximate. SST-2 scores depend on the sentences scored (all 872, or 300 when <code>SMALL</code>); perplexities depend on library versions.</p>
+  <div class="anno">
+<div class="codebar"><span>Key lines from Tasks 1 to 11</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Exact. 45 complaints: 40 caught, 5 missed. 55 others: 10 false alarms, 45 left alone.">TP=40 FP=10 FN=5 TN=45</span><span class="al" tabindex="0" data-note="Exact. 85/100, 40/50, 40/45 and 80/95.">accuracy=0.850 precision=0.800 recall=0.889 f1=0.842</span><span class="al" tabindex="0" data-note="Exact. The lazy model: accuracy looks fine, every complaint is missed. Precision 0 / 0 is reported as 0.">{'accuracy': 0.95, 'precision': 0.0, 'recall': 0.0, 'f1': 0.0}</span><span class="al" tabindex="0" data-note="Exact. Plain mean of the two classes: (0.974 + 0) / 2 = 0.487 for F1.">macro avg  0.475  0.500  0.487  100</span><span class="al" tabindex="0" data-note="Approximate. The SST-2 model scores about 0.91 on validation; your values will differ a little, especially with SMALL.">{'accuracy': 0.911, 'precision': 0.9, 'recall': 0.93, 'f1': 0.914}</span><span class="al" tabindex="0" data-note="Exact. 3 of 5 entities match in both directions; 12 of 14 tags are right.">{'overall_precision': 0.6, 'overall_recall': 0.6, 'overall_f1': 0.6, 'overall_accuracy': 0.857}</span><span class="al" tabindex="0" data-note="Exact. F1 values: 10/11, 2/9 and 6/11.">{'rouge1': 0.909, 'rouge2': 0.222, 'rougeL': 0.545, 'rougeLsum': 0.545}</span><span class="al" tabindex="0" data-note="Exact. No shared 3-gram, so the product is 0. BP = e^(1 − 6/5).">BLEU-4: 0.0 | precisions: [1.0, 0.25, 0.0, 0.0] | brevity penalty: 0.8187</span><span class="al" tabindex="0" data-note="Exact. 0.8187 × √(1 × 0.25) = 0.409.">BLEU-2: 0.409</span><span class="al" tabindex="0" data-note="Exact. (7/4) ln 2 and 2^(7/4).">mean loss = 1.2130 nats, perplexity = e^loss = 3.364</span><span class="al" tabindex="0" data-note="Approximate, including the token count. The fluent sentence has the lowest perplexity of the three; your value may be quite different from 45.">      45.0  (13 tokens)  The saree arrived on time and the colour is beautiful.</span><span class="al" tabindex="0" data-note="Approximate. The same words scrambled are far more surprising to the model, so the perplexity is many times higher. Only the order (fluent lowest) is to be expected in every run.">    2500.0  (13 tokens)  Beautiful the colour time on arrived saree the and is.</span></code></pre>
+<div class="anote" aria-live="polite">Tap a line of the output to see what it means.</div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Ask: "Which of these lines must match yours digit for digit?" (Tasks 1, 3, 7, 8, 9 and 10.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the cause and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>When a cell fails</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>What you see</th><th>Why it happens</th><th>Fix</th></tr></thead>
+    <tbody><tr><td><code>ImportError: To be able to use evaluate-metric/seqeval, you need to install the following dependencies: seqeval</code></td><td>Each metric has its own helper package, and it was not installed.</td><td>Run the install cell again (it installs <code>seqeval</code>, <code>rouge_score</code>, <code>nltk</code> and <code>sacrebleu</code>), then rerun the cell.</td></tr><tr><td><code>UndefinedMetricWarning: Precision is ill-defined and being set to 0.0</code></td><td>The model flagged no positive rows, so precision is 0 / 0.</td><td>Expected in Task 3. Pass <code>zero_division=0</code> to say what to report, and read recall as well.</td></tr><tr><td><code>ValueError: Classification metrics can't handle a mix of binary and multiclass targets</code></td><td>The predictions are strings such as <code>"POSITIVE"</code> while the labels are 0 and 1.</td><td>Map the pipeline labels to 0 and 1 first, as Task 5 does.</td></tr><tr><td>Precision and recall look swapped</td><td>The positive class or the label order differs from what you think: <code>evaluate</code> uses class 1 as positive by default.</td><td>Check <code>pos_label</code>, and pass <code>labels=[1, 0]</code> to <code>confusion_matrix</code> so the order is fixed.</td></tr><tr><td>seqeval gives 0 for a type you expected to match</td><td>The span differs by one token (for example <code>B-PROD O</code> against <code>B-PROD I-PROD</code>), or the tags do not follow the BIO scheme.</td><td>Print words, gold and predicted tags side by side as Task 7 does, and fix the tags.</td></tr><tr><td><code>ValueError</code> about <code>references</code> in BLEU, or a very low BLEU score</td><td>BLEU expects a list of reference lists, one list per prediction.</td><td>Write <code>references=[[reference]]</code> for one prediction with one reference.</td></tr><tr><td>Perplexity is <code>inf</code> or <code>nan</code></td><td>The text is empty after tokenization, or the loss overflowed.</td><td>Check that the sentence is not empty and print the loss before taking <code>math.exp</code>.</td></tr><tr><td>The SST-2 download is slow or fails</td><td>The Hub is busy or the network dropped.</td><td>Rerun the cell; while testing, set <code>N_EVAL = 100</code> in CONFIG.</td></tr></tbody></table></div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Most errors here are a missing helper package or labels in the wrong form. Print what goes into the metric.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Confusion-matrix metrics; brevity penalty, perplexity and entity F1: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Meera's detector: TP 40, FP 10, FN 5, TN 45. Find accuracy, precision, recall and F1.</h3>
+    <ol>
+      <li>Accuracy: <span class="math">(40 + 45) / 100 = 0.85</span>.</li>
+      <li>Precision: <span class="math">40 / (40 + 10) = 0.8</span>. Of 50 flagged reviews, 40 were complaints.</li>
+      <li>Recall: <span class="math">40 / (40 + 5) = 0.889</span>. Of 45 complaints, 40 were caught.</li>
+      <li>F1: <span class="math">2 × 40 / (80 + 10 + 5) = 80 / 95 = 0.842</span>, the same as <span class="math">2 × 0.8 × 0.889 / (0.8 + 0.889)</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A toxicity filter checks 200 comments; 30 are toxic. It flags 36, of which 27 are toxic.</h3>
+    <ol>
+      <li>TP = 27, FP = 36 − 27 = 9, FN = 30 − 27 = 3, TN = 200 − 27 − 9 − 3 = 161.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Precision?
+        <div class="ans-in" data-ans="0.75|.75|3/4|75%" data-why="27 / (27 + 9) = 27 / 36 = 0.75."><input inputmode="decimal" aria-label="Precision"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h23-1">Show a hint</button><div class="hint" id="h23-1">Precision divides by everything that was flagged.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Recall?
+        <div class="ans-in" data-ans="0.9|.9|0.90|9/10|90%" data-why="27 / (27 + 3) = 27 / 30 = 0.9."><input inputmode="decimal" aria-label="Recall"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>F1 (three decimals)?
+        <div class="ans-in" data-ans="0.818|.818|0.82|9/11" data-why="2 × 27 / (54 + 9 + 3) = 54 / 66 = 0.818."><input inputmode="decimal" aria-label="F1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h23-2">Show a hint</button><div class="hint" id="h23-2">Use F1 = 2TP / (2TP + FP + FN).</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · your turn</span>
+    <h3>Three quick ones: a language model, a short translation and a tagger.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>A model gives each of four tokens probability 0.25. Perplexity?
+        <div class="ans-in" data-ans="4|4.0|4.00" data-why="Mean loss −ln 0.25 = ln 4, so perplexity e^(ln 4) = 4."><input inputmode="decimal" aria-label="Perplexity"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Candidate 4 words, reference 5 words. Brevity penalty (three decimals)?
+        <div class="ans-in" data-ans="0.779|.779|0.78|0.7788" data-why="e^(1 − 5/4) = e^(−0.25) = 0.779."><input inputmode="decimal" aria-label="Brevity penalty"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Gold has 4 entities; the tagger predicts 5, and 3 match exactly. Entity F1 (three decimals)?
+        <div class="ans-in" data-ans="0.667|.667|0.67|2/3" data-why="P = 3/5, R = 3/4, F1 = 2 × 3 / (5 + 4) = 6/9 = 0.667."><input inputmode="decimal" aria-label="Entity F1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h23-3">Show a hint</button><div class="hint" id="h23-3">F1 = 2 × matched / (predicted + gold).</div></li>
+    </ol>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Example 2: the common slip is to divide by 30 for precision. Ask "flagged or real?" for every fraction.</li><li>Example 3 mixes three topics on purpose: this is the form of the end-semester short questions.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>Define precision and recall in words and as formulas.</p><button class="reveal">Model answer</button><div class="ans">Precision = TP / (TP + FP): of everything the model flagged, the share that was really positive. Recall = TP / (TP + FN): of everything really positive, the share the model caught. With TP 40, FP 10, FN 5: precision 0.8, recall 0.889.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Why is F1 a harmonic mean and not the plain average of precision and recall?</p><button class="reveal">Model answer</button><div class="ans">The harmonic mean is pulled down by the smaller of the two, so a model cannot score well by being good at only one. Precision 1 and recall 0 give a plain average of 0.5 but an F1 of 0. F1 = 2PR / (P + R) = 2TP / (2TP + FP + FN).</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>When does accuracy mislead? Give an example.</p><button class="reveal">Model answer</button><div class="ans">When one class is rare. With 5 complaints in 100 reviews, a model that always says "no complaint" has accuracy 0.95 but recall 0 for complaints. Report precision, recall and F1 for the rare class, or macro F1.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>What is the difference between macro, micro and weighted averages?</p><button class="reveal">Model answer</button><div class="ans">Macro: compute the metric for each class and take the plain mean, so every class counts equally. Weighted: the mean weighted by the number of true rows in each class. Micro: pool all TP, FP and FN first; for single-label classification micro F1 equals accuracy. In the lazy example macro F1 is 0.487 and weighted F1 is 0.926.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What does moving the decision threshold do?</p><button class="reveal">Model answer</button><div class="ans">A higher threshold flags fewer rows: precision usually rises and recall falls. A lower threshold catches more positives but raises more false alarms. On the ten scored reviews, raising it from 0.5 to 0.75 drops recall from 0.8 to 0.4 while precision stays at 0.667. Choose it on validation data according to the cost of each error.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Why is NER evaluated with seqeval at the entity level and not per token?</p><button class="reveal">Model answer</button><div class="ans">Most tokens are <code>O</code>, so token accuracy is high even for a weak tagger. Users need whole entities: "Banarasi" alone is not the product "Banarasi saree". seqeval joins BIO tags into entities and counts a match only if the span and the type are both right. In Task 7 tag accuracy is 0.857 but entity F1 is 0.6.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What does ROUGE measure, and what are ROUGE-1, ROUGE-2 and ROUGE-L?</p><button class="reveal">Model answer</button><div class="ans">ROUGE compares a generated summary with a reference by overlap: ROUGE-1 counts shared words, ROUGE-2 shared word pairs, ROUGE-L the longest common subsequence. Libraries report the F1 of precision and recall. For "saree arrived torn and late" against "the saree arrived late and torn": ROUGE-1 0.909, ROUGE-2 0.222, ROUGE-L 0.545.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Explain BLEU and the brevity penalty.</p><button class="reveal">Model answer</button><div class="ans">BLEU takes clipped n-gram precisions for n = 1 to 4, combines them with a geometric mean and multiplies by a brevity penalty BP = e^(1 − r/c) when the candidate (c words) is shorter than the reference (r words). Without BP a very short output with only safe words would get high precision. A single zero precision makes sentence-level BLEU-4 zero, which is why BLEU is reported over a whole test set or with smoothing (sacreBLEU).</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Define perplexity and compute it for token probabilities 0.5, 0.25, 0.125, 0.5.</p><button class="reveal">Model answer</button><div class="ans">Perplexity = e^(mean loss), where each token costs −ln p. Mean loss = (ln 2 + ln 4 + ln 8 + ln 2) / 4 = (7/4) ln 2 = 1.213, so perplexity = 2^(7/4) = 3.364. Lower is better: it is the number of equally likely choices the model is as unsure as.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Can you compare the perplexity of two models with different tokenizers?</p><button class="reveal">Model answer</button><div class="ans">Not directly. Perplexity is per token, and different tokenizers cut the same text into different numbers of tokens. Compare models on the same tokenizer and test text, or use a per-character or per-word measure such as bits per character.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>What are the limits of ROUGE and BLEU?</p><button class="reveal">Model answer</button><div class="ans">They count surface overlap. A correct paraphrase with other words scores low, and a fluent output that states a wrong fact can score high if it reuses the reference words (Lecture 11, hallucination). Use several references, report them with human judgement or model-based checks, and never use them as the only test of meaning.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>Which metric would you report for each task: review sentiment, NER, summarisation, translation, a language model?</p><button class="reveal">Model answer</button><div class="ans">Sentiment: accuracy and F1 (macro F1 when classes are unbalanced), with the confusion matrix. NER: seqeval entity-level precision, recall and F1. Summarisation: ROUGE-1, ROUGE-2 and ROUGE-L. Translation: corpus BLEU with sacreBLEU (and chrF). Language model: perplexity on held-out text with the same tokenizer.</div></div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Ask Q3 and Q6 with the student's own notebook output on screen.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To compute and interpret evaluation metrics for NLP tasks: accuracy, precision, recall, F1 and the confusion matrix; seqeval entity-level scores; ROUGE and BLEU; and perplexity.</p>
+    <p><b>Apparatus:</b> Google Colab or Codespaces (CPU is enough); Python 3 with <code>evaluate</code>, <code>scikit-learn</code>, <code>seqeval</code>, <code>rouge_score</code>, <code>transformers</code>, <code>datasets</code> and <code>torch</code> (write the versions); the models <code>distilbert-base-uncased-finetuned-sst-2-english</code> and <code>distilgpt2</code>; the SST-2 validation split.</p>
+    <p><b>Theory (half a page):</b> the confusion matrix with the four formulas; macro and weighted averages; the threshold trade-off; BIO tags and entity-level scoring; ROUGE-n, ROUGE-L, BLEU and the brevity penalty; perplexity as e^(mean loss).</p>
+    <p><b>Procedure:</b> the tasks of the notebook in your own words, one line per cell, with the settings you used (model, data size, seed).</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody><tr><td>Task 1 matrix and the four metrics (worked by hand)</td><td class="blank"></td><td>Task 1</td></tr><tr><td>Lazy model: accuracy, recall, macro F1, weighted F1</td><td class="blank"></td><td>Task 3</td></tr><tr><td>SST-2: number of sentences, accuracy, precision, recall, F1</td><td class="blank"></td><td>Task 5</td></tr><tr><td>SST-2 confusion matrix</td><td class="blank"></td><td>Task 5</td></tr><tr><td>Threshold table (6 rows)</td><td class="blank"></td><td>Task 6</td></tr><tr><td>seqeval overall scores and per-type F1</td><td class="blank"></td><td>Task 7</td></tr><tr><td>ROUGE-1, ROUGE-2, ROUGE-L; BLEU-4 and BLEU-2</td><td class="blank"></td><td>Tasks 8 and 9</td></tr><tr><td>Perplexity by hand and for the three sentences</td><td class="blank"></td><td>Tasks 10 and 11</td></tr></tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> On ______ SST-2 sentences the sentiment model reached accuracy ______ and F1 ______. The lazy model showed that accuracy (0.95) can hide a recall of 0. For NER, entity F1 (0.6) was lower than tag accuracy (0.857). The scrambled sentence had a perplexity ______ times that of the fluent one.</p>
+    <p><b>Precautions:</b> decide the positive class before computing precision and recall; use the same tokenizer when comparing perplexities; report the number of rows with every score; do not tune the threshold on the test set.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Check that every book shows the Task 1 fractions worked by hand, not only the printed numbers.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Books, documentation, linked lectures and practicals, and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Jurafsky and Martin, <i>Speech and Language Processing</i> (SLP3): the evaluation section of the Naive Bayes and sentiment chapter; the N-gram Language Models chapter (perplexity); the machine translation chapter (BLEU and chrF).</li>
+    <li>Hugging Face LLM Course, chapter 7 (token classification with seqeval; summarisation with ROUGE; translation with sacreBLEU).</li>
+    <li>Hugging Face <b>evaluate</b> documentation: accuracy, precision, recall, f1, seqeval, rouge, bleu, sacrebleu; and the Transformers page "Perplexity of fixed-length models".</li>
+    <li>scikit-learn documentation: Metrics and scoring (confusion matrix, classification report, averaging).</li>
+    <li>Papineni et al. 2002, "BLEU: a method for automatic evaluation of machine translation"; Lin 2004, "ROUGE: a package for automatic evaluation of summaries"; Post 2018, "A call for clarity in reporting BLEU scores".</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-11.html"><span class="tag">Theory</span><b>Lecture 11 · Bias and hallucination</b><span>Why a high overlap score can still hide a wrong fact.</span></a>
+    <a href="../p2-4/index.html"><span class="tag">Next practical</span><b>2.4 LoRA with PEFT</b><span>Train 1.1% of the weights and measure it with today's metrics.</span></a>
+    <a href="../p2-5/index.html"><span class="tag">Then</span><b>2.5 Full fine-tuning against LoRA</b><span>Accuracy, memory and time in one table.</span></a>
+    <a href="../../../notebooks/2.3-evaluation-metrics.ipynb"><span class="tag">Notebook</span><b>2.3-evaluation-metrics.ipynb</b><span>The notebook file itself.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>2.4</span>
+    <span class="who">Next</span>
+    <p>Meera now trusts the numbers, but the GPU budget is the next problem: "Can you train it without changing all 67 million weights?" LoRA trains about 1% of them.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Close with: "Name one task and the metric you would report for it, and one thing that metric cannot see."</li></ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

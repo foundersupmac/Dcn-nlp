@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 1.6 · Text generation · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Practical 1.6: text generation with DistilGPT-2; next-token probabilities; greedy decoding by hand and with generate(); beam search; sampling with temperature, top-k and top-p; product descriptions for an Indian saree store.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 1.6 (own to this page; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.cellw{border-top:1px dashed var(--rule-hard);padding-top:6px;margin-top:18px}
+.cellw h3{margin-bottom:4px}
+.cellw .see{font-size:.9rem;color:var(--muted);margin:4px 0 0}
+.cellw .see b{color:var(--ink)}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.cellw.ticked h3{color:var(--ok)}
+table.errt td:first-child{border-left:4px solid var(--bad);font-family:var(--mono);font-size:.8rem;color:var(--bad)}
+table.errt td:last-child{border-left:4px solid var(--ok)}
+.rec td:nth-child(2){min-width:160px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600;background:var(--panel-2)}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.bars .br{display:grid;grid-template-columns:minmax(70px,30%) 1fr 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:.82rem}
+.bars .br .tr{height:14px;background:var(--panel-2);border:1px solid var(--rule);border-radius:4px;position:relative;overflow:hidden}
+.bars .br .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--c,var(--w1));border-radius:3px}
+.bars .br .tr i.ghost{background:transparent;border:1.5px dashed var(--c,var(--w1))}
+.bars .br.off{opacity:.45}
+.bars .br.off .tr i{background:var(--wbase)}
+.bars .br.pick b{color:var(--signal)}
+.bars .br span:last-child{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 11px;font-family:var(--mono);font-size:.8rem;cursor:pointer;min-height:36px}
+.chips button[aria-pressed="true"]{border-color:var(--signal);background:var(--signal-soft);color:var(--ink);font-weight:700}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.mono{font-family:var(--mono)}
+
+#g-out{font-family:var(--mono);font-size:.86rem}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>1.6 · Generation</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 1 · Practical 1.6</div>
+  <h1>One word at a time</h1>
+  <p class="lede">Meera wants short descriptions for new sarees. A language model writes them one token at a time, and every token is a choice. In this practical you look at the choices, make them yourself, and see how greedy, beam search and sampling change what gets written.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Write text one token at a time, and compare greedy, beam search and sampling</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-08.html">Lecture 8: Tokens and language models</a> (next-token prediction and decoding), <a href="../../../unit-2/lecture-09.html">Lecture 9: BERT, GPT and T5</a> (decoder-only GPT)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.6-text-generation.ipynb">Open 1.6-text-generation.ipynb in Colab</a></dd></div>
+    <div><dt>Submit</dt><dd>The top 10 next tokens with probabilities, greedy output by hand and from generate(), three beams, samples at four temperatures, the top-p token counts, and your best product description (Stage 11)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-open">Open the notebook</a></li>
+    <li><a href="#s-cells">Cell by cell</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: product descriptions written by a model; set the aim, the decoding strategies and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Fifty new sarees, fifty descriptions</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.6</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Fifty new sarees arrived for Diwali. Each needs two lines for the website. Riya tries a small text generator: sometimes it writes "silk sarees and silk sarees and silk sarees", sometimes it wanders off to mobile phones. The model is the same; the way of choosing words is not.</p>
+    <p class="ask">By the end of this practical you will read a model's next-token probabilities, write the greedy loop yourself, and choose a decoding strategy that gives varied but sensible descriptions.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Theory:</b> <a href="../../../unit-1/lecture-08.html">Lecture 8</a> (tokens, next-token prediction, decoding) and <a href="../../../unit-2/lecture-09.html">Lecture 9</a> (GPT as a decoder-only model).</li>
+      <li><b>Practicals 1.2 and 1.3</b> done: byte-level BPE tokens and softmax.</li>
+      <li><b>Data used:</b> short prompts about sarees, written for this practical.</li>
+      <li><b>Model:</b> <code>distilgpt2</code>, a small English GPT-2 (6 layers). Its text is often odd; that makes the effect of each strategy easy to see.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask the class to continue "Meera's saree shop sells beautiful ..." one word each, going round the room. That is sampling.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 1.6 in the chain of seven notebooks and link it to the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 1: seven notebooks</h3>
+    <p class="sub">Each practical uses what the one before taught. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 practicals">
+      <button class="unode" data-n="1.1" data-story="Load models, tokenizers and datasets; run pipelines on three tasks" data-topic="Practical 1.1" data-href="../p1-1/index.html"><span class="dot">1</span><span class="nm">HF ecosystem</span></button>
+      <button class="unode" data-n="1.2" data-story="WordPiece, BPE and SentencePiece; IDs, masks, padding, truncation" data-topic="Practical 1.2" data-href="../p1-2/index.html"><span class="dot">2</span><span class="nm">Tokenization</span></button>
+      <button class="unode" data-n="1.3" data-story="Sentiment and zero-shot labels, with the pipeline and by hand" data-topic="Practical 1.3" data-href="../p1-3/index.html"><span class="dot">3</span><span class="nm">Classification</span></button>
+      <button class="unode" data-n="1.4" data-story="Tag names, places and shops in orders; group sub-word pieces" data-topic="Practical 1.4" data-href="../p1-4/index.html"><span class="dot">4</span><span class="nm">NER</span></button>
+      <button class="unode" data-n="1.5" data-story="Find the answer span in the store policy, with its score" data-topic="Practical 1.5" data-href="../p1-5/index.html"><span class="dot">5</span><span class="nm">Question answering</span></button>
+      <button class="unode here" data-n="1.6" data-story="Greedy, beam, temperature, top-k and top-p" data-topic="Practical 1.6" data-href="../p1-6/index.html"><span class="dot">6</span><span class="nm">Text generation</span></button>
+      <button class="unode" data-n="1.7" data-story="Logits, hidden states and attention heat maps per head" data-topic="Practical 1.7" data-href="../p1-7/index.html"><span class="dot">7</span><span class="nm">Inside the model</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>In <a href="../p1-5/index.html">1.5</a> the model pointed at words that were already there. Here the model writes new words. The softmax from <a href="../p1-3/index.html">1.3</a> now runs over 50,257 tokens, and the byte-level BPE from <a href="../p1-2/index.html">1.2</a> decides what a "token" is. <a href="../p1-7/index.html">1.7</a> opens the model to look at its hidden states and attention.</p>
+  <p>Theory: <a href="../../../unit-1/lecture-08.html">Lecture 8</a> explains next-token prediction and the decoding strategies. <a href="../../../unit-2/lecture-09.html">Lecture 9</a> explains why GPT can only look left.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Contrast with 1.5: pointing at old words against writing new ones.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="8 words students need before the first cell.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Causal language model</b><span>Tap to flip</span></span><span class="b">A model that predicts the next token from the tokens before it only.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Next-token distribution</b><span>Tap to flip</span></span><span class="b">The softmax over the whole vocabulary at the last position.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Greedy decoding</b><span>Tap to flip</span></span><span class="b">Always pick the single most likely next token.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Beam search</b><span>Tap to flip</span></span><span class="b">Keep the num_beams most likely partial sentences at each step.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Temperature</b><span>Tap to flip</span></span><span class="b">Divide logits by T before softmax: T < 1 sharper, T > 1 flatter.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Top-k</b><span>Tap to flip</span></span><span class="b">Keep only the k most likely tokens, then renormalise.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Top-p (nucleus)</b><span>Tap to flip</span></span><span class="b">Keep the fewest top tokens whose probabilities add up to at least p.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Seed</b><span>Tap to flip</span></span><span class="b">The start value of the random number generator; the same seed gives the same samples.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Write the ten lab tokens with their logits on the board before the lab.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: decoding strategies with greedy and beam search; sampling with temperature, top-k and top-p; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Choosing the next token</h2>
+  <div class="defn" id="d-beam" data-term="Greedy decoding and beam search" data-short="Greedy takes the best token at each step; beam search keeps the best few partial sentences and returns the most likely whole one.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Greedy decoding and beam search</span><span class="defn-src">SLP3, Transformers and Large Language Models chapter, decoding · Holtzman et al. (2020), The Curious Case of Neural Text Degeneration</span></div>
+    <p class="defn-body">A sentence's probability is the product of its next-token probabilities. <b>Greedy</b> picks the best token at each step and never looks back. <b>Beam search</b> with B beams keeps the B best partial sentences at each step, extends each by every token, and keeps the B best again. Example: after "sells", p(silk) = 0.5 and p(cotton) = 0.4. After "silk" the best next word is "sarees" with 0.4; after "cotton" it is "sarees" with 0.9. Greedy writes "silk sarees": <span class="math">0.5 × 0.4 = 0.20</span>. A beam of 2 also keeps "cotton" and finds "cotton sarees": <span class="math">0.4 × 0.9 = 0.36</span>, which is more likely. Both are <b>deterministic</b>: the same prompt gives the same text. Both tend to repeat themselves; <code>no_repeat_ngram_size</code> forbids repeating any n-gram.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can greedy miss the most likely two-word continuation?</p><button class="reveal">Show answer</button><div class="ans">It commits to the best first word. A slightly worse first word can lead to a much better second word, as with cotton sarees (0.36) against silk sarees (0.20).</div></div>
+      <div class="check"><p class="q">2. Is beam search with num_beams = 1 different from greedy?</p><button class="reveal">Show answer</button><div class="ans">No. One beam keeps only the best token at each step, which is greedy.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-sample" data-term="Sampling with temperature, top-k and top-p" data-short="Drawing the next token at random after reshaping the distribution: divide logits by T, keep the top k, keep the top tokens up to total p, renormalise.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Temperature, top-k and top-p</span><span class="defn-src">Holtzman et al. (2020), nucleus sampling · Fan, Lewis and Dauphin (2018), top-k sampling · Hugging Face transformers documentation, generation strategies</span></div>
+    <p class="defn-body">With logits <span class="math">z</span>, temperature gives <span class="math">p_i = e^(z_i ÷ T) ÷ Σ_j e^(z_j ÷ T)</span>. <b>Top-k</b> sets every token outside the k most likely to zero. <b>Top-p</b> sorts the tokens, keeps them from the top until their total reaches p, and drops the rest. The kept probabilities are divided by their sum, and one token is drawn. Example from the lab: the logit of "silk" is 3.2, and <span class="math">e^3.2 ÷ Σ e^z = 24.53 ÷ 67.13 ≈ 0.365</span> at T = 1; at T = 0.5 it rises to about 0.612. With top-p = 0.9 the first five tokens add up to only 0.897, so six tokens are kept.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What does T → 0 turn sampling into?</p><button class="reveal">Show answer</button><div class="ans">Greedy decoding: almost all probability goes to the most likely token.</div></div>
+      <div class="check"><p class="q">2. Probabilities sorted are 0.5, 0.3, 0.1, 0.1. Which tokens does top-p = 0.75 keep, and what are their new probabilities?</p><button class="reveal">Show answer</button><div class="ans">The first two (0.5 + 0.3 = 0.8 ≥ 0.75). New probabilities <span class="math">0.5 ÷ 0.8 = 0.625</span> and <span class="math">0.3 ÷ 0.8 = 0.375</span>.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Setting <code>temperature</code> or <code>top_p</code> without <code>do_sample=True</code>. Without sampling they are ignored (with a warning) and decoding stays greedy.</li>
+    <li>Forgetting that <code>top_k</code> is 50 by default in GPT-2 generation. Pass <code>top_k=0</code> to switch it off.</li>
+    <li>Forgetting <code>set_seed</code>. Sampled text changes every run, so results cannot be compared or written in the record.</li>
+    <li>Thinking beam search gives "better" text. It gives more likely text, which is often more repetitive.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Board: the silk and cotton tree with the two products. It is the clearest beam example.</li>
+    <li>Board: one bar chart at T = 0.5 and one at T = 2.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Guess the effect of temperature; reshape a next-token distribution with temperature, top-k and top-p and sample from it; compare greedy and beam.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Shape the next-token choice</h2>
+  <div class="plain guess" id="g-temp"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Temperature goes down from 1.0 to 0.5. What happens to the probability of the most likely next token?</p>
+    <div class="gopts"><button data-right="1">It goes up</button><button>It goes down</button><button>It stays the same</button><button>It becomes 0</button></div>
+    <div class="gfb">Dividing by 0.5 doubles every logit, so the gaps between them double and the top token takes more of the probability. In the lab, "silk" goes from 0.365 at T = 1.0 to 0.612 at T = 0.5.</div>
+  </div>
+
+  <div class="lab" id="lab-gen">
+    <div class="lab-title"><span class="pill">Explore</span> Next-token sampler</div>
+    <p class="lab-sub">Prompt: "Meera's saree shop sells beautiful". The ten candidate tokens and their logits are made up for this page (the real model has 50,257 tokens). Move the sliders; the steps run in the order temperature, top-k, top-p.</p>
+    <div class="field"><label>Temperature T <b id="g-tv"></b></label><input type="range" id="g-t" min="0.1" max="2" step="0.1" value="1"></div>
+    <div class="field"><label>top_k <b id="g-kv"></b></label><input type="range" id="g-k" min="0" max="10" step="1" value="0"></div>
+    <div class="field"><label>top_p <b id="g-pv"></b></label><input type="range" id="g-p" min="0.1" max="1" step="0.05" value="1"></div>
+    <div class="bars" id="g-bars"></div>
+    <div class="wkey" id="g-key"></div>
+    <div class="readout"><div><span>Tokens kept</span><b id="g-kept"></b></div><div><span>Greedy picks</span><b id="g-greedy"></b></div><div><span>p(top token)</span><b id="g-top"></b></div></div>
+    <div class="controls"><button class="btn sig" type="button" id="g-draw">Sample 20 tokens</button><button class="btn alt" type="button" id="g-seed">New seed</button><span class="dim" id="g-seedv"></span></div>
+    <div class="verdict" id="g-out" aria-live="polite"></div>
+    <div class="insight" id="g-ins"></div>
+  </div>
+
+  <div class="plain guess" id="g-beam"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>After "sells": p(silk) = 0.5, p(cotton) = 0.4. Next: p(sarees | silk) = 0.4, p(sarees | cotton) = 0.9. Which two-word continuation is more likely?</p>
+    <div class="gopts"><button>silk sarees, the greedy choice</button><button data-right="1">cotton sarees</button><button>They are equal</button></div>
+    <div class="gfb">silk sarees: 0.5 × 0.4 = 0.20. cotton sarees: 0.4 × 0.9 = 0.36. Greedy takes "silk" first and never sees the better pair; a beam of 2 keeps "cotton" and finds it.</div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Ask students to find settings where only "silk" can be chosen (T small, or top-k = 1).</li>
+    <li>Then ask for settings where "phones" can appear (T high and no top-k or top-p).</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-open" data-label="Open the notebook" data-goal="Open the notebook in Colab or Codespaces and run the set-up cells.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Open the notebook</span></div>
+  <h2>Open the notebook</h2>
+  <p>The notebook is the practical. This page explains it. Open it one of two ways.</p>
+  <div class="colab">
+    <a class="btn sig" id="colab-btn" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.6-text-generation.ipynb">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/1.6-text-generation.ipynb" download>Download the .ipynb</a>
+  </div>
+  <div class="plain"><span class="who">Google Colab (recommended)</span>
+    <ol>
+      <li>Tap <b>Open in Colab</b> and sign in with any Google account. Colab opens a copy; nothing is installed on your phone or PC.</li>
+      <li><b>File, Save a copy in Drive</b>, so your changes are kept.</li>
+      <li>Optional: <b>Runtime, Change runtime type, T4 GPU</b>. Everything in this notebook also runs on the CPU, only slower.</li>
+      <li>Run the cells from the top with <b>Shift + Enter</b>. Task 0 installs the libraries; the first model download takes a minute.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Run in GitHub Codespaces</span>
+    <ol>
+      <li>Open the course repository on GitHub, tap <b>Code, Codespaces, Create codespace</b>.</li>
+      <li>In the file list open <code>nlp/notebooks/1.6-text-generation.ipynb</code>. When asked for a kernel, pick <b>Python 3</b> (install the Jupyter and Python extensions if VS Code asks).</li>
+      <li>Run Task 0. If PyTorch is missing, the second set-up cell installs the CPU-only build. Codespaces has no GPU, so generation and big batches are slower.</li>
+      <li>Models are saved in <code>~/.cache/huggingface</code>, so a second run starts at once.</li>
+    </ol>
+  </div>
+  <p class="small">No key or token is needed: every model in this practical is public. Never paste a token into a notebook cell. If a later practical needs one, it is read from Colab's Secrets panel or an environment variable.</p>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>DistilGPT-2 runs fine on CPU; generation of 30 tokens takes a second or two.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Cell by cell" data-goal="Run the notebook task by task: next-token probabilities, greedy with generate(), greedy by hand, beam search, temperature, top-k and top-p, and product descriptions with the pipeline.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, cell by cell</h2>
+  <p>Each task below is one code cell of the notebook, in the same order. Read the explanation, run the cell, and tick it off. <b>Expected results are approximate</b>: scores and generated text change a little with library versions.</p>
+  <p class="msg" id="cells-done" aria-live="polite"></p>
+  <div class="cellw" id="cell-1">
+    <h3>Task 1 · Next-token probabilities</h3>
+    <p>Loads DistilGPT-2, runs it on the prompt, takes softmax at the last position and prints the ten most likely next tokens.</p>
+<div class="codebar"><span>Notebook, Task 1 (Python)</span><button class="cpy" type="button" data-copy="code-1">Copy</button></div>
+<pre class="code" id="code-1"><code>from transformers import AutoTokenizer, AutoModelForCausalLM, set_seed
+
+name = &quot;distilgpt2&quot;
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name).to(&quot;cuda&quot; if device == 0 else &quot;cpu&quot;)
+model.eval()
+
+prompt = &quot;Meera&#x27;s saree shop in Surat sells beautiful&quot;
+enc = tok(prompt, return_tensors=&quot;pt&quot;).to(model.device)
+with torch.no_grad():
+    logits = model(**enc).logits
+print(&quot;logits shape:&quot;, tuple(logits.shape))        # (1, tokens, 50257)
+probs = torch.softmax(logits[0, -1], dim=-1)
+top = torch.topk(probs, 10)
+for p, i in zip(top.values, top.indices):
+    print(f&quot;{tok.decode(int(i))!r:14s} {float(p):.3f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>logits shape: (1, 10, 50257)</code> or close (the token count depends on the split), then ten tokens such as <code>' and'</code>, <code>' silk'</code>, <code>' designs'</code>, <code>','</code>, each with a probability; the top one is often below 0.2.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-2">
+    <h3>Task 2 · Greedy decoding with generate()</h3>
+    <p>Generates 30 new tokens greedily and prints the text. Look for repetition.</p>
+<div class="codebar"><span>Notebook, Task 2 (Python)</span><button class="cpy" type="button" data-copy="code-2">Copy</button></div>
+<pre class="code" id="code-2"><code>out = model.generate(**enc, max_new_tokens=30, do_sample=False, pad_token_id=tok.eos_token_id)
+print(tok.decode(out[0], skip_special_tokens=True))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the prompt followed by a plausible start that soon repeats a phrase, for example the same few words two or three times. Run it again: the text is exactly the same.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-3">
+    <h3>Task 3 · Greedy decoding by hand</h3>
+    <p>Runs the model eight times, each time appending the most likely token, and checks that the result matches the start of the greedy output from Task 2.</p>
+<div class="codebar"><span>Notebook, Task 3 (Python)</span><button class="cpy" type="button" data-copy="code-3">Copy</button></div>
+<pre class="code" id="code-3"><code>ids = enc[&quot;input_ids&quot;]
+for step in range(8):
+    with torch.no_grad():
+        next_logits = model(input_ids=ids).logits[0, -1]
+    next_id = next_logits.argmax().view(1, 1)
+    ids = torch.cat([ids, next_id], dim=1)
+    print(step + 1, repr(tok.decode(next_id[0])))
+n = enc[&quot;input_ids&quot;].shape[1] + 8
+print(&quot;same as generate():&quot;, torch.equal(ids[0], out[0][:n]))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> eight lines, one token each, and <code>same as generate(): True</code>.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-4">
+    <h3>Task 4 · Beam search</h3>
+    <p>Generates with five beams and prints the three best sequences, then generates again with repeated 2-grams forbidden.</p>
+<div class="codebar"><span>Notebook, Task 4 (Python)</span><button class="cpy" type="button" data-copy="code-4">Copy</button></div>
+<pre class="code" id="code-4"><code>beams = model.generate(**enc, max_new_tokens=30, num_beams=5, num_return_sequences=3,
+                       early_stopping=True, pad_token_id=tok.eos_token_id)
+for b in beams:
+    print(&quot;-&quot;, tok.decode(b, skip_special_tokens=True))
+
+no_rep = model.generate(**enc, max_new_tokens=30, num_beams=5, no_repeat_ngram_size=2,
+                        early_stopping=True, pad_token_id=tok.eos_token_id)
+print(&quot;\nno_repeat_ngram_size=2:&quot;, tok.decode(no_rep[0], skip_special_tokens=True))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> three beams that start the same way and differ near the end, often with repeated phrases; the last line has no repeated word pair, so it reads less like a loop.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-5">
+    <h3>Task 5 · Temperature</h3>
+    <p>Prints the top token's probability and the number of tokens above 1% at three temperatures, then samples 25 tokens at four temperatures with the same seed.</p>
+<div class="codebar"><span>Notebook, Task 5 (Python)</span><button class="cpy" type="button" data-copy="code-5">Copy</button></div>
+<pre class="code" id="code-5"><code>last = logits[0, -1]
+for T in [0.5, 1.0, 2.0]:
+    p = torch.softmax(last / T, dim=-1)
+    v, i = p.max(dim=-1)
+    print(f&quot;T={T}: top {tok.decode(int(i))!r} p={float(v):.3f}  tokens above 1%: {int((p &gt; 0.01).sum())}&quot;)
+
+n_prompt = enc[&quot;input_ids&quot;].shape[1]
+for T in [0.3, 0.7, 1.0, 1.5]:
+    set_seed(42)
+    s = model.generate(**enc, max_new_tokens=25, do_sample=True, temperature=T, top_k=0,
+                       pad_token_id=tok.eos_token_id)
+    print(f&quot;\nT={T}:&quot;, tok.decode(s[0][n_prompt:], skip_special_tokens=True))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the top probability going down and the count of tokens above 1% going up as T rises. At T = 0.3 the text is close to greedy; at T = 1.5 it often drifts into unrelated words.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-6">
+    <h3>Task 6 · Top-k and top-p</h3>
+    <p>Sorts the next-token probabilities, uses the running total to count the tokens kept at three values of top_p, then samples three continuations.</p>
+<div class="codebar"><span>Notebook, Task 6 (Python)</span><button class="cpy" type="button" data-copy="code-6">Copy</button></div>
+<pre class="code" id="code-6"><code>sorted_p, _ = torch.sort(probs, descending=True)
+cum = torch.cumsum(sorted_p, dim=0)
+for top_p in [0.5, 0.9, 0.95]:
+    kept = int((cum &lt; top_p).sum()) + 1            # the token that crosses top_p is kept too
+    print(f&quot;top_p={top_p}: keeps {kept} of {len(probs)} tokens&quot;)
+
+set_seed(7)
+outs = model.generate(**enc, max_new_tokens=30, do_sample=True, top_k=50, top_p=0.9,
+                      temperature=0.8, num_return_sequences=3, pad_token_id=tok.eos_token_id)
+for o in outs:
+    print(&quot;-&quot;, tok.decode(o[n_prompt:], skip_special_tokens=True))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> a few tokens kept at 0.5, more (often dozens or hundreds) at 0.9 and 0.95, because the tail of the distribution is long; then three different continuations.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-7">
+    <h3>Task 7 · Product descriptions with the pipeline</h3>
+    <p>Writes two descriptions for a Banarasi saree and two continuations of a Hinglish prompt with the pipeline, using top-p sampling with a fixed seed.</p>
+<div class="codebar"><span>Notebook, Task 7 (Python)</span><button class="cpy" type="button" data-copy="code-7">Copy</button></div>
+<pre class="code" id="code-7"><code>from transformers import pipeline
+
+gen = pipeline(&quot;text-generation&quot;, model=&quot;distilgpt2&quot;, device=device)
+prompts = [
+    &quot;Product description: Banarasi silk saree in deep red with a gold zari border.&quot;,
+    &quot;Meera ki dukaan mein naye saree aaye hain&quot;,
+]
+for pr in prompts:
+    set_seed(1)
+    for r in gen(pr, max_new_tokens=30, do_sample=True, top_p=0.9, temperature=0.8,
+                 num_return_sequences=2, pad_token_id=gen.tokenizer.eos_token_id):
+        print(&quot;-&quot;, r[&quot;generated_text&quot;])
+    print()</code></pre>
+    <p class="see"><b>You should see (approximately):</b> English continuations that sound like product text but may state false details (fabric, price, place); the Hinglish prompt continues with broken words or switches to English. Never publish generated details without checking them.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 40 min</span><ul>
+    <li>Task 3 is the code students should be able to explain in the viva.</li>
+    <li>Run Task 5 twice to show that set_seed makes samples repeat.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the next-token and generation output line by line.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs, shortened. <b>They are approximate</b>: tokens, probabilities and generated words change with versions and seeds, and were not produced on this page. An x marks a digit that changes. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 1 output, first lines (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="One row of 50,257 logits for each prompt token. Only the last row is used to predict the next token.">logits shape: (1, 10, 50257)</span><span class="al" tabindex="0" data-note="The token includes its leading space: GPT-2's byte-level BPE stores the space inside the token.">' and'         0.0xx</span><span class="al" tabindex="0" data-note="Even the most likely tokens have small probabilities: many words could come next.">' silk'         0.0xx</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 3 output (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Step 1 of the loop: the argmax token is appended to the input and the model runs again.">1 ' and'</span><span class="al" tabindex="0" data-note="Each step depends on every token chosen before it.">2 ' beautiful'</span><span class="al" tabindex="0" data-note="True: your loop chose the same tokens as generate() with do_sample=False. Greedy is deterministic.">same as generate(): True</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Point out the leading spaces in the tokens.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the reason and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Red is what you see when it goes wrong; green is the fix.</p>
+  <div class="tablewrap"><table class="t errt">
+    <thead><tr><th>What you see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>Setting pad_token_id to eos_token_id:50256 for open-end generation.</td><td>GPT-2 has no pad token; generate() picks one and warns.</td><td>Pass <code>pad_token_id=tok.eos_token_id</code>.</td></tr>
+      <tr><td>UserWarning: do_sample is set to False. However, temperature is set ...</td><td>Sampling settings were given for greedy decoding.</td><td>Add <code>do_sample=True</code>, or remove temperature, top_k and top_p.</td></tr>
+      <tr><td>ValueError: Greedy methods without beam search do not support num_return_sequences different than 1</td><td>Asked for several sequences from greedy decoding.</td><td>Use <code>do_sample=True</code> or <code>num_beams</code> at least as large as <code>num_return_sequences</code>.</td></tr>
+      <tr><td>The same sampled text every run, or a different one every run</td><td>set_seed was called once, or not at all.</td><td>Call <code>set_seed(n)</code> right before each generate() you want to repeat.</td></tr>
+      <tr><td>The text repeats the same phrase</td><td>Greedy and beam search favour likely loops.</td><td>Use <code>no_repeat_ngram_size</code>, <code>repetition_penalty</code>, or sampling.</td></tr>
+      <tr><td>RuntimeError: Expected all tensors to be on the same device</td><td>The model is on the GPU but the inputs are on the CPU.</td><td>Move inputs with <code>.to(model.device)</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The do_sample warning is the most common: students set temperature and forget sampling.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="10 viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is a causal language model?</p><button class="reveal">Model answer</button><div class="ans">A model that predicts the next token using only the tokens before it; GPT-2 is one. Text is generated one token at a time.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>What is the shape of GPT-2 logits for a prompt of 10 tokens?</p><button class="reveal">Model answer</button><div class="ans">(1, 10, 50257): one logit per vocabulary token at each position. The last position predicts the next token.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>How does greedy decoding work, and what is its weakness?</p><button class="reveal">Model answer</button><div class="ans">It always takes the most likely token. It is fast and repeatable but can repeat itself and can miss a more likely whole sentence.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Explain beam search with num_beams = 2.</p><button class="reveal">Model answer</button><div class="ans">At each step keep the two best partial sentences by total probability, extend both by every token, and keep the best two again. Return the best finished sentence.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>p(silk) = 0.5, p(sarees | silk) = 0.4, p(cotton) = 0.4, p(sarees | cotton) = 0.9. Which does greedy pick, and which is more likely?</p><button class="reveal">Model answer</button><div class="ans">Greedy picks silk sarees (0.20); cotton sarees is more likely (0.36). A beam of 2 finds it.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What does temperature do to the logits?</p><button class="reveal">Model answer</button><div class="ans">Divides them by T before softmax. T &lt; 1 makes the distribution sharper; T &gt; 1 makes it flatter; T → 0 becomes greedy.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is the difference between top-k and top-p?</p><button class="reveal">Model answer</button><div class="ans">Top-k keeps a fixed number of tokens. Top-p keeps as many top tokens as needed to reach total probability p, so the number changes with how sure the model is.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Sorted probabilities 0.5, 0.3, 0.1, 0.1 and top-p 0.75. What is kept?</p><button class="reveal">Model answer</button><div class="ans">The first two tokens; renormalised to 0.625 and 0.375.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Why do we call set_seed before sampling?</p><button class="reveal">Model answer</button><div class="ans">Sampling uses random numbers. The same seed gives the same samples, so results can be compared and recorded.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Why should generated product descriptions be checked by a person?</p><button class="reveal">Model answer</button><div class="ans">The model writes likely-sounding text, not true text. It can invent fabric, price, origin or offers.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Q5 and Q8 are quick calculations for the viva.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To generate text with a small GPT-2 model, to see how it picks each next token, and to compare greedy decoding, beam search and sampling with temperature, top-k and top-p.</p>
+    <p><b>Software:</b> Google Colab or GitHub Codespaces, Python 3, PyTorch, Hugging Face transformers (write the versions printed by Task 0).</p>
+    <p><b>Theory (half a page):</b> Causal language models and next-token probabilities; greedy decoding; beam search with the silk and cotton example; sampling with temperature, top-k and top-p; seeds; checking generated text.</p>
+    <p><b>Procedure:</b> the tasks of Stage 7 in your own words, with the model names you loaded.</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Top 10 next tokens with probabilities</td><td class="blank"></td><td>Task 1</td></tr>
+      <tr><td>Greedy output; repeated phrases marked</td><td class="blank"></td><td>Task 2</td></tr>
+      <tr><td>Eight tokens by hand; same as generate()?</td><td class="blank"></td><td>Task 3</td></tr>
+      <tr><td>Three beams and the no-repeat version</td><td class="blank"></td><td>Task 4</td></tr>
+      <tr><td>Top probability and tokens above 1% at T = 0.5, 1.0, 2.0; samples at four temperatures</td><td class="blank"></td><td>Task 5</td></tr>
+      <tr><td>Tokens kept at top_p 0.5, 0.9, 0.95; three samples</td><td class="blank"></td><td>Task 6</td></tr>
+      <tr><td>Your best product description, with its settings and seed</td><td class="blank"></td><td>Task 7</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result</span>
+    <p><b>Result:</b> Greedy decoding ______ (did / did not) repeat itself. At T = 0.5 the top token had p = ______, at T = 2.0 p = ______. Top-p 0.9 kept ______ tokens. The best descriptions came from ______.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask students to record the seed with every sample.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Jurafsky and Martin, <i>Speech and Language Processing</i> (3rd ed. draft), Transformers and Large Language Models chapter, section on decoding.</li>
+    <li>Holtzman, Buys, Du, Forbes and Choi (2020), The Curious Case of Neural Text Degeneration.</li>
+    <li>Radford et al. (2019), Language Models are Unsupervised Multitask Learners (GPT-2).</li>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i>, ch 5 Text Generation.</li>
+    <li>Hugging Face transformers documentation: text generation strategies and generate().</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-1/lecture-08.html"><span class="tag">Theory</span><b>Lecture 8 · Tokens</b><span>Next-token prediction and decoding.</span></a>
+    <a href="../../../unit-2/lecture-09.html"><span class="tag">Theory</span><b>Lecture 9 · BERT, GPT and T5</b><span>Decoder-only GPT.</span></a>
+    <a href="../p1-5/index.html"><span class="tag">Earlier practical</span><b>1.5 Question answering</b><span>Pointing at answers.</span></a>
+    <a href="../p1-7/index.html"><span class="tag">Next practical</span><b>1.7 Inspecting model outputs</b><span>Hidden states and attention.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.6</span>
+    <span class="who">Next</span>
+    <p>The models answer, tag and write. But what is happening inside? Next, Riya opens a model and looks at its hidden states and attention for one complaint.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask: "What does the model look at when it reads 'torn'?" Next practical.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

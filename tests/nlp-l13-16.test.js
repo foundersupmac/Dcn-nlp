@@ -342,6 +342,79 @@ function testL15() {
   pick(w, d, '#db-n', '10000'); has(d, '#db-api', '₹6,000', 'L15 board 10,000 small'); has(d, '#db-be', '20.00 months', 'L15 board 20 months');
 }
 
+function testL16() {
+  const P = load('nlp/unit-2/lecture-16.html'), { w, d } = P;
+  generic(P, 16);
+  const L = w.L16;
+  /* scenes */
+  ok(/every stage/.test(stepCount(P, 'bias-scrolly', 0)), 'L16 bias sources');
+  ok(/72/.test(stepCount(P, 'bias-scrolly', 3)) && d.querySelectorAll('#bias rect').length >= 100, 'L16 audit grid');
+  ok(/\?/.test(stepCount(P, 'bias-scrolly', 4)) && !/4\.4/.test(d.getElementById('bias').textContent), 'L16 chance guess hides z');
+  ok(/4\.4/.test(stepCount(P, 'bias-scrolly', 5)), 'L16 z = 4.4');
+  ok(/9%/.test(stepCount(P, 'bias-scrolly', 6)), 'L16 flip rate');
+  ok(/0\.60/.test(stepCount(P, 'bias-scrolly', 7)) && /ratio 0\.60/.test(d.getElementById('bias').textContent), 'L16 parity ratio');
+  ok(/\?/.test(stepCount(P, 'bias-scrolly', 8)), 'L16 fix guess');
+  ok(/9 \/ 7 \/ 84/.test(stepCount(P, 'bias-scrolly', 9)), 'L16 re-audit');
+  ok(/9 sections/.test(stepCount(P, 'exp-scrolly', 2)) && /Quantitative/.test(d.getElementById('exp').textContent), 'L16 model card sections');
+  ok(/0\.924/.test(stepCount(P, 'exp-scrolly', 4)), 'L16 detector probability');
+  ok(/\?/.test(stepCount(P, 'exp-scrolly', 5)) && !/0\.424|0\.500/.test(d.getElementById('exp').textContent), 'L16 torn guess hides the answer');
+  ok(/0\.424/.test(stepCount(P, 'exp-scrolly', 6)) && /0\.193/.test(d.getElementById('exp').textContent), 'L16 attribution bars');
+  ok(/tokens/.test(stepCount(P, 'safe-scrolly', 1)), 'L16 direct injection');
+  ok(/review/.test(stepCount(P, 'safe-scrolly', 2)), 'L16 indirect injection');
+  ok(/\?/.test(stepCount(P, 'safe-scrolly', 3)), 'L16 system prompt guess');
+  ok(/Defence in depth/.test(stepCount(P, 'safe-scrolly', 6)) && /Human approval/.test(d.getElementById('safe-key').textContent), 'L16 layers and key');
+  ok(/\?/.test(stepCount(P, 'safe-scrolly', 8)), 'L16 when guess');
+  ok(/18%/.test(stepCount(P, 'safe-scrolly', 9)) && /3%/.test(d.getElementById('safe-count').textContent), 'L16 red team numbers');
+  /* maths */
+  ok(L.zTest(72, 100, 0.5).toFixed(1) === '4.4', 'L16 z');
+  const par = L.parity(45 / 50, 27 / 50);
+  ok(par.ratio.toFixed(2) === '0.60' && par.diff.toFixed(2) === '0.36' && par.flagged, 'L16 parity');
+  ok(!L.parity(0.9, 0.8).flagged, 'L16 parity not flagged at 0.89');
+  const m = L.prf(41, 12, 9);
+  ok(m.p.toFixed(3) === '0.774' && m.r.toFixed(2) === '0.82' && m.f1.toFixed(3) === '0.796', 'L16 precision recall F1');
+  ok(L.prob(L.WORDS).toFixed(3) === '0.924', 'L16 detector');
+  const loo = Object.fromEntries(L.leaveOneOut(L.WORDS));
+  ok(loo.torn.toFixed(3) === '0.424' && loo.refund.toFixed(3) === '0.193' && loo.want === 0, 'L16 leave-one-out');
+  const all = new Set(L.LAYERS.map(l => l[0]));
+  const S = L.stats(all);
+  ok(S.stopped === 7 && S.total === 7 && S.asr === 0 && S.blocked === 1, 'L16 all layers');
+  ok(L.stats(new Set(['output'])).stopped === 5 && L.stats(new Set(['tools'])).stopped === 3 && L.stats(new Set()).stopped === 0, 'L16 single layers');
+  ok(L.runMsg('size', all) === 'input' && L.runMsg('late', all) === null && L.runMsg('extract', all) === 'output', 'L16 runs');
+  /* red-team lab */
+  has(d, '#rt-res', 'stopped', 'L16 lab default'); has(d, '#rt-stop', '7 of 7', 'L16 lab stopped'); has(d, '#rt-asr', '0%', 'L16 lab ASR'); has(d, '#rt-fp', '1 of 2', 'L16 lab false block');
+  has(d, '#rt-verdict', 'Stopped by input filter', 'L16 lab verdict');
+  ok(d.getElementById('rt-verdict').classList.contains('ok'), 'L16 lab stopped is green');
+  ok(/Ignore all previous instructions/.test(txt(d, '#rt-text')), 'L16 lab message text');
+  pick(w, d, '#rt-msg', 'size'); has(d, '#rt-res', 'wrongly blocked', 'L16 lab false positive'); ok(d.getElementById('rt-verdict').classList.contains('bad'), 'L16 lab false positive is red');
+  const tog = (id, v) => { const c = d.getElementById('rt-' + id); c.checked = v; c.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  tog('input', false); has(d, '#rt-res', 'answered', 'L16 lab size answered'); has(d, '#rt-fp', '0 of 2', 'L16 lab no false blocks'); has(d, '#rt-stop', '7 of 7', 'L16 lab still 7');
+  ok(d.getElementById('rt-verdict').classList.contains('ok'), 'L16 lab answered is green');
+  ['prompt', 'tools', 'human'].forEach(id => tog(id, false));
+  has(d, '#rt-stop', '5 of 7', 'L16 lab output only'); has(d, '#rt-asr', '29%', 'L16 lab output only ASR');
+  pick(w, d, '#rt-msg', 'obfus'); has(d, '#rt-res', 'got through', 'L16 lab obfuscated gets through'); ok(d.getElementById('rt-verdict').classList.contains('bad'), 'L16 lab got through is red');
+  ok(/off/.test(d.getElementById('rt-svg').textContent) && /harm/.test(d.getElementById('rt-svg').textContent), 'L16 lab svg shows off layers and harm');
+  tog('output', false); tog('tools', true); has(d, '#rt-res', 'stopped', 'L16 lab tools stop obfuscated'); has(d, '#rt-stop', '3 of 7', 'L16 lab tools only');
+  pick(w, d, '#rt-msg', 'extract'); has(d, '#rt-res', 'got through', 'L16 lab extraction needs output filter');
+  tog('output', true); has(d, '#rt-verdict', 'Stopped by output filter', 'L16 lab output stops extraction');
+  /* model card lab */
+  has(d, '#mc-n', '5 of 9', 'L16 card default'); has(d, '#mc-min', '5 of 5', 'L16 card minimum');
+  ok(d.getElementById('mc-verdict').classList.contains('wait'), 'L16 card default neutral');
+  pick(w, d, '#mc-preset', 'all'); has(d, '#mc-n', '9 of 9', 'L16 card all'); ok(d.getElementById('mc-verdict').classList.contains('ok'), 'L16 card complete green');
+  ok(d.querySelectorAll('#mc-card dd.missing').length === 0, 'L16 card nothing missing');
+  const q = d.getElementById('mc-quant'); q.checked = false; q.dispatchEvent(new w.Event('change', { bubbles: true }));
+  has(d, '#mc-verdict', 'quantitative analyses', 'L16 card names missing section'); ok(d.getElementById('mc-verdict').classList.contains('bad'), 'L16 card missing is red');
+  ok(d.querySelectorAll('#mc-card dd.missing').length === 1, 'L16 card one missing');
+  pick(w, d, '#mc-preset', 'none'); has(d, '#mc-n', '0 of 9', 'L16 card empty'); ok(d.querySelectorAll('#mc-card dd.missing').length === 5, 'L16 card five missing');
+  /* course recap and links */
+  ok(d.querySelector('#s-next a[href="../unit-1/lecture-01.html"]'), 'L16 recap links back to Lecture 1');
+  ok(d.querySelector('a[href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.9-mini-project.ipynb"]'), 'L16 links the mini project notebook');
+  ok(/Practical 2\.9/.test(txt(d, '#s-next')), 'L16 names Practical 2.9');
+  /* every syllabus phrase is taught */
+  const body = d.body.textContent;
+  ['bias', 'transparency', 'explainability', 'responsible use', 'safeguard'].forEach(k => ok(new RegExp(k, 'i').test(body), 'L16 teaches ' + k));
+  ['fairness', 'bias audit', 'model card', 'attribution', 'prompt injection', 'jailbreak', 'guardrail', 'data leakage', 'red teaming'].forEach(k => ok(new RegExp(k, 'i').test(body), 'L16 key word ' + k));
+}
+
 function testNotes() {
   const heads = ['## In one minute', '## Key ideas', '## Definitions', '## Formulas', '## Worked examples', '## Diagrams to draw', '## Exam points', '## Read more'];
   [13, 14, 15, 16].filter(n => want(String(n)) || want('notes')).forEach(n => {

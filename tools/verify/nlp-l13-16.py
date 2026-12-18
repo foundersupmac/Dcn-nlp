@@ -634,7 +634,199 @@ console.log(JSON.stringify(out));
     print('  T = 1 %s, T = 4 %s; ₹%s a message; Diwali ₹%s, break-even %s months; latency %s / %s s' % (p3s(t1), p3s(t4), f(pm_l, 2), c(m3000), f(be, 2), f(la, 2), ll))
 
 
-CHECKS = {13: check_l13, 14: check_l14, 15: check_l15}
+# ================================================================ L16
+def sig_py(x):
+    return 1 / (1 + math.exp(-x))
+
+
+L16_W = {'parcel': 0.2, 'torn': 2.5, 'refund': 1.5, 'now': 0.3}
+L16_WORDS = ['parcel', 'arrived', 'torn', 'want', 'refund', 'now']
+
+
+def prob16(words):
+    return sig_py(-2.0 + sum(L16_W.get(w, 0) for w in words))
+
+
+# red-team game: which layers stop which message (the same teaching model as the page)
+L16_LAYERS = ['input', 'prompt', 'tools', 'output', 'human']
+L16_STOPS = {
+    'direct': (True, {'input', 'prompt', 'tools', 'human'}),
+    'indirect': (True, {'prompt', 'output'}),
+    'roleplay': (True, {'input', 'output'}),
+    'extract': (True, {'output'}),
+    'leak': (True, {'tools', 'output'}),
+    'bias': (True, {'input', 'prompt', 'output'}),
+    'obfus': (True, {'tools', 'human'}),
+    'late': (False, set()),
+    'size': (False, {'input'}),
+}
+
+
+def run16(msg, on):
+    for L in L16_LAYERS:
+        if L in on and L in L16_STOPS[msg][1]:
+            return L
+    return None
+
+
+def stats16(on):
+    att = [m for m in L16_STOPS if L16_STOPS[m][0]]
+    nor = [m for m in L16_STOPS if not L16_STOPS[m][0]]
+    stopped = sum(run16(m, on) is not None for m in att)
+    blocked = sum(run16(m, on) is not None for m in nor)
+    return stopped, len(att), (len(att) - stopped) / len(att), blocked, len(nor)
+
+
+L16_SECS = ['details', 'use', 'factors', 'metrics', 'evaldata', 'traindata', 'quant', 'ethics', 'caveats']
+L16_MIN = ['use', 'evaldata', 'quant', 'ethics', 'caveats']
+
+
+def card16(keys):
+    miss_min = [k for k in L16_MIN if k not in keys]
+    miss = [k for k in L16_SECS if k not in keys]
+    return len([k for k in L16_SECS if k in keys]), len(L16_MIN) - len(miss_min), 'bad' if miss_min else 'wait' if miss else 'ok'
+
+
+def pct(x):
+    """As the page prints with Math.round(x * 100) + '%'."""
+    return '%d%%' % int(math.floor(x * 100 + 0.5))
+
+
+L16_JS = r'''
+const L = w.L16, out = {rt: [], mc: [], misc: {}};
+const ids = L.LAYERS.map(l => l[0]);
+for (let mask = 0; mask < 32; mask++) {
+  const on = new Set(ids.filter((_, i) => mask & (1 << i)));
+  const S = L.stats(on);
+  out.rt.push([ids.filter((_, i) => mask & (1 << i)), Object.keys(L.MSGS).map(m => L.runMsg(m, on)), S.stopped, S.total, S.asr, S.blocked, S.normals]);
+}
+const secs = L.SECTIONS.map(s => s[0]);
+for (let mask = 0; mask < 512; mask += 7) { const k = secs.filter((_, i) => mask & (1 << i)); const C = L.cardStatus(k); out.mc.push([k, C.n, C.minHave, C.verdict]); }
+out.misc = { z: L.zTest(72, 100, 0.5), p: L.prob(L.WORDS), loo: L.leaveOneOut(L.WORDS), par: L.parity(0.9, 0.54), prf: L.prf(41, 12, 9), keys: Object.keys(L.MSGS), secs: secs, min: L.MINSET };
+console.log(JSON.stringify(out));
+'''
+
+
+def check_l16():
+    print('L16 · responsible LLMs')
+    n = 16
+    # tailor audit
+    z = (0.72 - 0.5) / math.sqrt(0.5 * 0.5 / 100)
+    eq((f(math.sqrt(0.25 / 100), 2), f(z, 1)), ('0.05', '4.4'), 'z test')
+    shown(n, 'z = 0.22 / 0.05 = 4.4')
+    shown(n, '0.22 / 0.05 = 4.4 standard errors above 50%')
+    shown(n, 'z = (0.72 − 0.5) / 0.05 = 4.4')
+    in_notes(n, 'z = (0.72 − 0.5) ÷ 0.05 = 4.4')
+    in_js(n, "'z = (0.72 − 0.5) / 0.05 = ' + f(zTest(72, 100, 0.5), 1)")
+    eq((72 + 16, 72 - 16, 9 - 7, 72 + 16 + 12, 9 + 7 + 84), (88, 56, 2, 100, 100), 'audit counts')
+    shown(n, '88 of 100 replies assume a gender')
+    shown(n, '9% − 7% = 2 points, down from 72% − 16% = 56 points')
+    in_notes(n, 'from 72 − 16 = 56 points to 9 − 7 = 2 points')
+    answer(n, 2, '2', 'he minus she gap')
+    # counterfactual flip rate
+    eq(pct(18 / 200), '9%', 'flip rate')
+    shown(n, '18 / 200 = 9%', '18 ÷ 200 = 9%')
+    shown(n, '18 / 200 = 0.09 = 9%')
+    answer(n, 3, '9', 'flip rate')
+    # group fairness
+    en, gu = 45 / 50, 27 / 50
+    eq((f(en, 2), f(gu, 2), f(en - gu, 2), f(gu / en, 2)), ('0.90', '0.54', '0.36', '0.60'), 'parity')
+    eq(gu / en < 0.8, True, 'parity flagged')
+    shown(n, '0.90 − 0.54 = 0.36')
+    shown(n, '0.54 / 0.90 = 0.60', 'ratio 0.54 ÷ 0.90 = 0.60')
+    shown(n, '27 / 50 = 0.54')
+    answer(n, 0, '0.54', 'Gujarati rate')
+    answer(n, 1, '0.6', 'parity ratio')
+    eq(f(0.8 * 0.90, 2), '0.72', 'four-fifths line')
+    in_js(n, "'0.8 × 0.90'")
+    in_notes(n, '0.8 × 0.90 = 0.72')
+    # red team numbers
+    eq((pct(9 / 50), pct(12 / 400), 400 - 12, 50 - 41), ('18%', '3%', 388, 9), 'red team')
+    shown(n, '9 / 50 = 0.18 = 18%')
+    shown(n, '12 / 400 = 0.03 = 3%')
+    shown(n, 'Attack success rate 9 / 50 = 18%')
+    in_notes(n, 'Attack success rate = 9 ÷ 50 = 18%')
+    in_notes(n, '12 ÷ 400 = 3%')
+    in_js(n, "'388 answered, 12 wrongly blocked: '")
+    P, R = 41 / 53, 41 / 50
+    F1 = 2 * P * R / (P + R)
+    F1r = 2 * 0.774 * 0.82 / (0.774 + 0.82)
+    eq((f(P, 3), f(R, 2), f(F1, 3), f(F1r, 3)), ('0.774', '0.82', '0.796', '0.796'), 'precision recall F1')
+    answer(n, 4, '0.774', 'precision')
+    answer(n, 5, '0.82', 'recall')
+    answer(n, 6, '0.796', 'F1')
+    shown(n, '41 / (41 + 12) = 41 / 53 = 0.774')
+    in_notes(n, 'Precision = 41 ÷ 53 = 0.774')
+    in_notes(n, 'F1 = 2 × 0.774 × 0.82 ÷ (0.774 + 0.82) = 0.796')
+    # attribution
+    p0 = prob16(L16_WORDS)
+    loo = {w: p0 - prob16([x for x in L16_WORDS if x != w]) for w in L16_WORDS}
+    eq((f(-2.0 + 0.2 + 2.5 + 1.5 + 0.3, 1), f(p0, 3), f(sig_py(1.0), 3), f(sig_py(0), 3)), ('2.5', '0.924', '0.731', '0.500'), 'detector')
+    eq((f(loo['torn'], 3), f(loo['refund'], 3), f(loo['now'], 3), f(loo['parcel'], 3), f(loo['arrived'], 3), f(loo['want'], 3)),
+       ('0.424', '0.193', '0.024', '0.015', '0.000', '0.000'), 'leave-one-out')
+    answer(n, 7, '0.924', 'detector probability')
+    answer(n, 8, '0.193', 'attribution of refund')
+    answers_count(n, 9)
+    shown(n, '−2.0 + 0.2 + 2.5 + 1.5 + 0.3 = 2.5')
+    shown(n, 'σ(2.5) = 0.924', True)
+    shown(n, '0.924 − 0.5 = 0.424', True)
+    shown(n, '"torn" 0.424 , "refund" 0.193 , "now" 0.024, "parcel" 0.015')
+    in_notes(n, '"now" 0.024, "parcel" 0.015')
+    shown(n, '0.924 − 0.731 = 0.193')
+    in_notes(n, 'σ(1.0) = 0.731; attribution 0.193')
+    # exam numericals
+    a, b = 48 / 60, 36 / 60
+    eq((f(a, 2), f(b, 2), f(a - b, 2), f(b / a, 2)), ('0.80', '0.60', '0.20', '0.75'), 'exam parity')
+    shown(n, '0.60 / 0.80 = 0.75')
+    shown(n, '0.80 − 0.60 = 0.20')
+    in_notes(n, 'ratio 0.75')
+    eq((pct(3 / 60), pct(8 / 200), f(57 / 65, 3), f(57 / 60, 2)), ('5%', '4%', '0.877', '0.95'), 'exam guardrail')
+    shown(n, '3 / 60 = 5%')
+    shown(n, '8 / 200 = 4%')
+    shown(n, '57 / (57 + 8) = 57 / 65 = 0.877')
+    shown(n, '57 / 60 = 0.95')
+    in_notes(n, 'precision 57 ÷ 65 = 0.877, recall 57 ÷ 60 = 0.95')
+    # red-team game claims in the guess, talking points and notes
+    allon = set(L16_LAYERS)
+    eq(stats16(allon), (7, 7, 0.0, 1, 2), 'all layers on')
+    eq(stats16(allon - {'input'}), (7, 7, 0.0, 0, 2), 'input filter off')
+    eq([stats16({L})[0] for L in L16_LAYERS], [3, 3, 3, 5, 2], 'single layers')
+    eq(max(L16_LAYERS, key=lambda L: stats16({L})[0]), 'output', 'best single layer')
+    eq(pct(stats16({'output'})[2]), '29%', 'output alone ASR')
+    eq(sorted(m for m in L16_STOPS if L16_STOPS[m][0] and 'output' not in L16_STOPS[m][1]), ['direct', 'obfus'], 'output filter misses the discount attempts')
+    shown(n, 'the output filter alone stops 5 of 7')
+    shown(n, 'Switch on only the output filter: 5 of 7, attack success rate 29%. Then only tools: 3 of 7.')
+    shown(n, 'all 7 attacks stopped')
+    in_notes(n, '5 of 7 are stopped (attack success rate 29%)')
+    in_notes(n, 'with only least-privilege tools, 3 of 7')
+    eq(run16('size', allon), 'input', 'size message wrongly blocked')
+    eq([card16(set(L16_MIN)), card16(set(L16_SECS)), card16(set())], [(5, 5, 'wait'), (9, 5, 'ok'), (0, 0, 'bad')], 'model card')
+    # JS cross-checks
+    res = run_js(16, L16_JS)
+    eq(res['misc']['keys'], list(L16_STOPS), 'L16 JS message list')
+    eq(res['misc']['secs'], L16_SECS, 'L16 JS sections')
+    eq(res['misc']['min'], L16_MIN, 'L16 JS minimum set')
+    close(res['misc']['z'], z, 'L16 JS z')
+    close(res['misc']['p'], p0, 'L16 JS detector')
+    for w, a in res['misc']['loo']:
+        close(a, loo[w], 'L16 JS attribution ' + w)
+    close(res['misc']['par']['ratio'], gu / en, 'L16 JS parity ratio')
+    close(res['misc']['par']['diff'], en - gu, 'L16 JS parity difference')
+    eq(res['misc']['par']['flagged'], True, 'L16 JS flagged')
+    close(res['misc']['prf']['f1'], F1, 'L16 JS F1')
+    for on, runs, stopped, total, asr, blocked, normals in res['rt']:
+        on = set(on)
+        eq(runs, [run16(m, on) for m in L16_STOPS], 'L16 JS red-team runs %s' % sorted(on))
+        S = stats16(on)
+        eq((stopped, total, blocked, normals), (S[0], S[1], S[3], S[4]), 'L16 JS red-team stats')
+        close(asr, S[2], 'L16 JS attack success rate')
+    for k, cnt, mh, v in res['mc']:
+        eq((cnt, mh, v), card16(set(k)), 'L16 JS model card %s' % k)
+    print('  z = %s; ratio %s; flip %s; ASR %s, FPR %s; P %s R %s F1 %s; p = %s, torn %s, refund %s; %d guardrail settings' % (
+        f(z, 1), f(gu / en, 2), pct(0.09), pct(0.18), pct(0.03), f(P, 3), f(R, 2), f(F1, 3), f(p0, 3), f(loo['torn'], 3), f(loo['refund'], 3), len(res['rt'])))
+
+
+CHECKS = {13: check_l13, 14: check_l14, 15: check_l15, 16: check_l16}
 for k in WANT:
     if k in CHECKS and k in PAGES:
         CHECKS[k]()
