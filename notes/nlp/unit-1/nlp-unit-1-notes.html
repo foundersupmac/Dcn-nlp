@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NLP Unit 1 notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;Unit 1&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · All notes in one file</div>
+  <div class="dl"><a class="pdf" href="nlp-unit-1-notes.pdf">PDF</a><a class="word" href="nlp-unit-1-notes.docx">Word (DOCX)</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="nlp-unit-1-notes">NLP · Unit 1 notes</h1>
+<p><em>DSC-M-AIML-484 · Transformer foundations and architecture · Lectures 1 to 8</em></p>
+<h2 id="l1-why-counting-words-is-not-enough">L1 · Why counting words is not enough</h2>
+<p><em>Unit 1 · Syllabus: Limitations of bag-of-words and n-gram models</em></p>
+<h3 id="in-one-minute">In one minute</h3>
+<p>Meera’s online saree store gets hundreds of customer messages a day. Riya, a data science student, first sorts reviews by counting words: +1 for “good”, −1 for “bad”. The review “Not good, not at all” and the review “good” both score +1. This lecture explains what counting keeps and what it throws away. A bag-of-words keeps word counts and loses word order. An n-gram language model keeps a little order (the last n − 1 words), but it meets zero counts, needs smoothing, and cannot see clues far back in the sentence. These limits are the reason for embeddings, recurrent networks, attention and subword tokens in the rest of the unit.</p>
+<h3 id="key-ideas">Key ideas</h3>
+<h4 id="bag-of-words">Bag-of-words</h4>
+<ul>
+<li>First list every different word once. This list is the <strong>vocabulary</strong>, and its size is written V.</li>
+<li>A text becomes a <strong>count vector</strong> of length V: the number in each position is how many times that word occurs in the text.</li>
+<li>A collection of documents becomes a document-term matrix: one row per document, one column per vocabulary word.</li>
+<li>A classifier (Naive Bayes, logistic regression) learns one weight per column. For topic labels and spam filtering this works well, because those tasks depend mainly on which words occur.</li>
+</ul>
+<h4 id="four-limits-of-bag-of-words">Four limits of bag-of-words</h4>
+<ol type="1">
+<li><strong>Word order is lost.</strong> “the saree is good not bad” and “the saree is bad not good” use the same six words once each. Both give [1, 1, 1, 1, 1, 1], and their cosine similarity is 1. The model must give them the same label, although one is mild praise and the other is a complaint. “Meera paid the tailor” and “the tailor paid Meera” behave the same way.</li>
+<li><strong>Sparse and huge vectors.</strong> A store vocabulary of 10,000 words and a review of 20 different words give a vector with 9,980 zeros: 99.8% of it is empty. Long sparse vectors waste memory, and the model needs a lot of data to learn a weight for every rare column.</li>
+<li><strong>No meaning.</strong> Each word has its own column, so “saree” and “sari” share nothing. “good saree” = [1, 1, 0, 0] and “nice sari” = [0, 0, 1, 1] over the vocabulary (good, saree, nice, sari) have cosine 0. To a counter, “saree” is as far from “sari” as from “invoice”.</li>
+<li><strong>Fixed vocabulary.</strong> A new spelling such as “sareeee”, or a word typed in Gujarati script after training, has no column at all. It is an <strong>out-of-vocabulary (OOV)</strong> word.</li>
+</ol>
+<p>A natural fix for limit 1 is to count pairs of words as extra columns (“not good” becomes a feature). This helps a little, but the number of possible pair columns grows from V = 10⁴ to V² = 10⁸, and almost all of them are never seen. The fix for order makes the sparsity limit worse.</p>
+<h4 id="language-models-and-the-chain-rule">Language models and the chain rule</h4>
+<p>A <strong>language model</strong> gives a probability to a sentence, or to the next word. A phone keyboard that suggests the next word uses one. The chain rule writes the probability of a sentence as a product of next-word probabilities:</p>
+<p>P(w₁ … wₙ) = P(w₁) × P(w₂ | w₁) × P(w₃ | w₁ w₂) × … × P(wₙ | w₁ … wₙ₋₁).</p>
+<p>The last factors depend on long histories, and most long histories never occur in any corpus, so we cannot count them.</p>
+<h4 id="the-markov-assumption-and-n-grams">The Markov assumption and n-grams</h4>
+<p>The <strong>Markov assumption</strong> says that the next word depends only on the last few words. A <strong>bigram</strong> model keeps one previous word: P(wᵢ | w₁ … wᵢ₋₁) ≈ P(wᵢ | wᵢ₋₁). A trigram model keeps two, and an n-gram model keeps n − 1. Each sentence gets a start marker &lt;s&gt; and an end marker &lt;/s&gt;. The end marker is predicted like a word, so the probabilities of all sentences of all lengths add up to 1.</p>
+<h4 id="estimating-bigram-probabilities">Estimating bigram probabilities</h4>
+<p>The <strong>maximum likelihood estimate (MLE)</strong> is a relative count:</p>
+<p>P(wᵢ | wᵢ₋₁) = C(wᵢ₋₁ wᵢ) / C(wᵢ₋₁).</p>
+<p>Divide the count of the pair by the count of the previous word. Each row of the bigram table then adds up to 1.</p>
+<p>For the corpus “I like tea”, “I like coffee”, “you like tea”: P(like | I) = 2/2 = 1, P(tea | like) = 2/3, P(coffee | like) = 1/3, and P(&lt;s&gt; I like tea &lt;/s&gt;) = 2/3 × 1 × 2/3 × 1 = 4/9 ≈ 0.444. In practice we add log probabilities instead of multiplying, so long sentences do not underflow to 0.</p>
+<h4 id="limits-of-n-gram-models">Limits of n-gram models</h4>
+<ol type="1">
+<li><strong>Sparsity and zeros.</strong> In the tiny corpus, 28 of the 36 cells of the bigram table are zero. With V = 10,000 there are 10⁸ possible bigrams and 10,000³ = 10¹² possible trigrams; no corpus can show most of them. Under MLE an unseen pair gets probability 0. One zero factor makes the whole sentence probability 0: “I like you” uses only known words, but “like you” was never seen, so the model calls it impossible.</li>
+<li><strong>Smoothing is a patch.</strong> <strong>Add-one (Laplace) smoothing</strong> adds 1 to every pair count: P(wᵢ | wᵢ₋₁) = (C(wᵢ₋₁ wᵢ) + 1) / (C(wᵢ₋₁) + V), where V is the number of word types that can come next. For our corpus V = 6 (I, you, like, tea, coffee, &lt;/s&gt;). Now P(you | like) = 1/9 and “I like you” gets 1/504 ≈ 0.00198. Seen pairs pay for it: P(tea | like) falls from 2/3 to 3/9. Better methods exist (add-k, interpolation, backoff, Kneser-Ney), but every one of them still guesses from short windows.</li>
+<li><strong>Short memory.</strong> “The saree that my aunt bought from the Surat shop last Diwali was ___“. The right word (”torn”, “lovely”) depends on “saree”, with 11 words in between. A trigram model sees only “Diwali was”. Making n bigger makes sparsity worse, so n-gram models cannot hold long-range meaning, agreement or negation.</li>
+<li><strong>No similarity between words.</strong> Seeing “saree is lovely” many times tells the model nothing about “sari is lovely”, because each word is a separate symbol.</li>
+<li><strong>Fixed vocabulary.</strong> An unknown word has no row and no column. Count models map it to a special &lt;UNK&gt; token. Add-one smoothing cannot help, because it only spreads probability over known words.</li>
+</ol>
+<h4 id="measuring-a-language-model-perplexity">Measuring a language model: perplexity</h4>
+<p><strong>Perplexity</strong> is the inverse probability of a test text, normalised by the number of predicted tokens N (words plus &lt;/s&gt;, not &lt;s&gt;):</p>
+<p>PP(W) = P(w₁ … w_N)^(−1/N).</p>
+<p>Lower is better. It can be read as the average number of choices the model is unsure between: a model that picks uniformly among 6 words has perplexity 6. “I like tea” has N = 4. Under MLE, PP = (4/9)^(−1/4) ≈ 1.22. Under add-one, P = 1/64 and PP = 64^(1/4) ≈ 2.83. If any test factor is 0, perplexity is infinite, which is one more reason to smooth. Perplexity must be measured on test text the model did not see in training.</p>
+<h4 id="what-fixes-what">What fixes what</h4>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Limit</th>
+<th>Fixed by</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>No meaning, sparse vectors</td>
+<td>Dense word embeddings (Lecture 2)</td>
+</tr>
+<tr class="even">
+<td>No order, short memory</td>
+<td>Recurrent networks (Lecture 3), then attention (Lecture 4)</td>
+</tr>
+<tr class="odd">
+<td>Fixed vocabulary, OOV words</td>
+<td>Subword tokenizers: BPE, WordPiece, SentencePiece (Lecture 8)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="definitions">Definitions</h3>
+<p><strong>Bag-of-words.</strong> A representation of a text as an unordered collection of its words, keeping only how often each word occurs; over a vocabulary of V words a document becomes a count vector of length V. (Source: SLP3, chapter on Naive Bayes and text classification)</p>
+<p><strong>Vocabulary.</strong> The fixed set of word types a model knows; its size is V. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Sparse vector.</strong> A long vector, as long as the vocabulary, in which almost every entry is zero. (Source: SLP3, Embeddings)</p>
+<p><strong>Language model.</strong> A model that assigns a probability to each possible next word, or to a whole sentence, using the chain rule. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>n-gram.</strong> A sequence of n words; an n-gram language model predicts each word from the previous n − 1 words. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Markov assumption.</strong> The assumption that the probability of a word depends only on a short, fixed window of previous words, not the whole history. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Maximum likelihood estimate.</strong> For a bigram, the relative frequency C(wᵢ₋₁ wᵢ) / C(wᵢ₋₁); the estimate that makes the training corpus most likely. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Smoothing.</strong> Moving some probability mass from seen n-grams to unseen ones so that no n-gram gets probability 0; add-one (Laplace) smoothing is the simplest. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Perplexity.</strong> The inverse probability of a test set normalised by the number of tokens, P(w₁ … w_N)^(−1/N); lower is better. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Out-of-vocabulary word.</strong> A word in the test text that is not in the model’s vocabulary. (Source: SLP3, N-gram Language Models)</p>
+<h3 id="formulas">Formulas</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Chain rule</td>
+<td>P(w₁ … wₙ) = ∏ P(wᵢ | w₁ … wᵢ₋₁)</td>
+<td>wᵢ: the i-th word</td>
+</tr>
+<tr class="even">
+<td>Bigram (Markov)</td>
+<td>P(wᵢ | w₁ … wᵢ₋₁) ≈ P(wᵢ | wᵢ₋₁)</td>
+<td>one word of history</td>
+</tr>
+<tr class="odd">
+<td>MLE bigram</td>
+<td>P(wᵢ | wᵢ₋₁) = C(wᵢ₋₁ wᵢ) / C(wᵢ₋₁)</td>
+<td>C: count in the corpus</td>
+</tr>
+<tr class="even">
+<td>Add-one</td>
+<td>(C(wᵢ₋₁ wᵢ) + 1) / (C(wᵢ₋₁) + V)</td>
+<td>V: number of word types</td>
+</tr>
+<tr class="odd">
+<td>Perplexity</td>
+<td>PP(W) = P(w₁ … w_N)^(−1/N)</td>
+<td>N: predicted tokens, &lt;/s&gt; included</td>
+</tr>
+<tr class="even">
+<td>Possible n-grams</td>
+<td>Vⁿ</td>
+<td>10,000³ = 10¹² trigrams</td>
+</tr>
+<tr class="odd">
+<td>Cosine similarity</td>
+<td>(A · B) / (|A| × |B|)</td>
+<td>1: same direction, 0: no shared word</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-examples">Worked examples</h3>
+<h4 id="example-1-count-vectors-and-cosine">Example 1 · Count vectors and cosine</h4>
+<p>“good saree good price” and “price good”.</p>
+<ol type="1">
+<li>Vocabulary in order of first use: [good, saree, price].</li>
+<li>A = [2, 1, 1], B = [1, 0, 1].</li>
+<li>A · B = 2×1 + 1×0 + 1×1 = 3.</li>
+<li>|A| = √6, |B| = √2.</li>
+<li>Cosine = 3 / √12 ≈ <strong>0.866</strong>. The order of the words plays no part.</li>
+</ol>
+<p>For Riya’s reviews, A = “not good not at all” = [2, 1, 1, 1] and B = “good” = [0, 1, 0, 0]: dot product 1, |A| = √7, cosine = 1/√7 ≈ <strong>0.378</strong>.</p>
+<h4 id="example-2-bigram-probabilities">Example 2 · Bigram probabilities</h4>
+<p>Corpus: “I like tea”, “I like coffee”, “you like tea”.</p>
+<ol type="1">
+<li>Add markers: &lt;s&gt; I like tea &lt;/s&gt;, and so on.</li>
+<li>Counts of the previous words: C(&lt;s&gt;) = 3, C(I) = 2, C(you) = 1, C(like) = 3, C(tea) = 2, C(coffee) = 1.</li>
+<li>P(like | I) = 2/2 = <strong>1</strong>.</li>
+<li>P(tea | like) = 2/3 ≈ <strong>0.667</strong>.</li>
+<li>P(&lt;s&gt; I like tea &lt;/s&gt;) = P(I | &lt;s&gt;) × P(like | I) × P(tea | like) × P(&lt;/s&gt; | tea) = 2/3 × 1 × 2/3 × 1 = <strong>4/9 ≈ 0.444</strong>.</li>
+<li>Check: the four sentences the model can make get 4/9, 2/9, 2/9 and 1/9, which add to 1.</li>
+</ol>
+<h4 id="example-3-add-one-smoothing">Example 3 · Add-one smoothing</h4>
+<p>Find P(&lt;s&gt; I like you &lt;/s&gt;) with add-one, V = 6.</p>
+<ol type="1">
+<li>P(I | &lt;s&gt;) = (2 + 1) / (3 + 6) = 3/9.</li>
+<li>P(like | I) = (2 + 1) / (2 + 6) = 3/8.</li>
+<li>P(you | like) = (0 + 1) / (3 + 6) = 1/9 (it was 0 before).</li>
+<li>P(&lt;/s&gt; | you) = (0 + 1) / (1 + 6) = 1/7.</li>
+<li>Product = 9/4536 = <strong>1/504 ≈ 0.00198</strong>.</li>
+</ol>
+<h4 id="example-4-perplexity">Example 4 · Perplexity</h4>
+<p>“I like tea” under the plain bigram model, P = 4/9.</p>
+<ol type="1">
+<li>N = 4 (I, like, tea, &lt;/s&gt;).</li>
+<li>PP = (4/9)^(−1/4) = (9/4)^(1/4) = 2.25^(1/4).</li>
+<li>√2.25 = 1.5 and √1.5 ≈ 1.2247, so PP ≈ <strong>1.22</strong>.</li>
+<li>With add-one, P = 3/9 × 3/8 × 3/9 × 3/8 = 1/64 and PP = 64^(1/4) ≈ <strong>2.83</strong>.</li>
+</ol>
+<h4 id="example-5-counting-possible-n-grams">Example 5 · Counting possible n-grams</h4>
+<ol type="1">
+<li>V = 10,000: bigrams 10⁸, trigrams 10,000³ = <strong>10¹²</strong>.</li>
+<li>V = 5,000: bigrams 5,000² = <strong>25,000,000</strong>.</li>
+<li>V = 20,000, a review with 25 different words: 20,000 − 25 = <strong>19,975</strong> zeros, which is <strong>99.88%</strong> of the vector.</li>
+</ol>
+<h3 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h3>
+<ul>
+<li><strong>Document-term matrix.</strong> Rows labelled Review A and Review B, columns labelled with the vocabulary words. Fill in counts. Show two reviews with the same words in a different order giving identical rows, and circle the zeros.</li>
+<li><strong>Bigram table.</strong> Rows = previous word (&lt;s&gt;, I, you, like, tea, coffee), columns = next word (I, you, like, tea, coffee, &lt;/s&gt;). Write counts in the cells, shade the zero cells, and write the row totals on the left.</li>
+<li><strong>Markov window.</strong> A sentence in boxes with an arrow from the next word back to only the previous word (bigram) or two words (trigram). Draw a crossed-out long arc back to a far word to show what the model cannot see.</li>
+</ul>
+<h3 id="exam-points">Exam points</h3>
+<ul>
+<li><strong>Markov assumption (1 mark):</strong> the next word depends only on the previous n − 1 words; write the bigram approximation.</li>
+<li><strong>Two limits of bag-of-words (2 marks):</strong> no word order (give the “not bad” example), sparse vocabulary-length vectors with no meaning (saree vs sari). Fixed vocabulary is also accepted.</li>
+<li><strong>Bigram numerical (3 marks):</strong> add &lt;s&gt; and &lt;/s&gt;, divide by the count of the previous word, multiply along the sentence. Show every factor.</li>
+<li><strong>Smoothing (2 or 3 marks):</strong> why zeros are a problem, the add-one formula, V = number of types.</li>
+<li><strong>Perplexity (1 to 3 marks):</strong> formula with the negative exponent, N counts &lt;/s&gt;, lower is better.</li>
+<li><strong>Long-range meaning (5 marks):</strong> chain rule, Markov assumption, a long-distance example, the sparsity numbers (10¹² trigrams), why smoothing cannot create missing evidence, and what replaces n-grams (RNNs, attention).</li>
+<li><strong>Compare bag-of-words and n-grams (6 marks):</strong> what each keeps, their shared limits, and the later idea that fixes each.</li>
+</ul>
+<h3 id="read-more">Read more</h3>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft (SLP3): the chapter “N-gram Language Models” (ch 3 in the draft the course plan uses): MLE, smoothing, perplexity.</li>
+<li>SLP3, the chapter on Naive Bayes and text classification, for the bag-of-words representation.</li>
+<li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1, for how the field moved from counts to Transformers.</li>
+<li>Hugging Face LLM Course, chapter 2, the section on tokenizers: word-based vocabularies and the unknown token.</li>
+<li>Shannon, “A Mathematical Theory of Communication” (1948), which builds n-gram approximations of English.</li>
+<li>Practical 1.2, Tokenization and encoding in practice (Colab notebook 1.2-tokenization).</li>
+</ul>
+<h2 id="l2-words-as-points-in-space-embeddings">L2 · Words as points in space: embeddings</h2>
+<p><em>Unit 1 · Syllabus: Word embeddings overview</em></p>
+<h3 id="in-one-minute-1">In one minute</h3>
+<p>Riya’s search box fails because “sari” and “saree” are different columns to a counter, and “lehenga for wedding” matches the invoice page because both contain “for”. She needs a map where words with similar meanings sit close together. Word embeddings give each word a short, dense vector of real numbers, learned from plain text using the distributional hypothesis: words used in similar contexts get similar vectors. word2vec (skip-gram and CBOW) and GloVe learn one static vector per word. We compare vectors with cosine similarity, and some relations appear as directions (king − man + woman ≈ queen). One vector per word cannot hold two meanings, such as “bank” of money and “bank” of a river, which is why Transformers produce contextual embeddings.</p>
+<h3 id="key-ideas-1">Key ideas</h3>
+<h4 id="one-hot-vectors-and-their-problem">One-hot vectors and their problem</h4>
+<ul>
+<li>A <strong>one-hot vector</strong> for word number i of a vocabulary of size V has length V, with a 1 in position i and 0 everywhere else.</li>
+<li>Any two different one-hot vectors have dot product 0, so their cosine similarity is 0. “saree” is as far from “sari” as from “invoice”. One-hot vectors are also very long and almost all zeros. This is the bag-of-words column idea from Lecture 1, with the same “no meaning” limit.</li>
+</ul>
+<h4 id="the-distributional-hypothesis">The distributional hypothesis</h4>
+<ul>
+<li>Words that occur in similar contexts tend to have similar meanings. The linguist J. R. Firth (1957) wrote “You shall know a word by the company it keeps”.</li>
+<li>In Meera’s messages, “silk saree for wedding” and “silk sari for wedding” have the same neighbours inside a <strong>context window</strong> of 2 words on each side.</li>
+<li>So we can describe a word by counting its neighbours. Build a <strong>co-occurrence table</strong>: one row per word, one column per context word, each cell counting how often the column word appears within the window of the row word. Each row is a vector.</li>
+<li>Example over contexts (silk, wedding, wear, GST, payment): saree = [4, 3, 3, 0, 0], sari = [3, 2, 2, 0, 0], lehenga = [1, 4, 2, 0, 0], invoice = [0, 0, 0, 3, 4]. Cosine with saree: sari 0.998, lehenga 0.823, invoice 0. The meaning came only from counting neighbours.</li>
+<li>SLP3 also weights such tables with tf-idf or PPMI (positive pointwise mutual information) so that very common words like “for” do not dominate.</li>
+</ul>
+<h4 id="cosine-similarity">Cosine similarity</h4>
+<ul>
+<li>cos(A, B) = (A · B) / (|A| × |B|), where A · B is the dot product and |A| = √(A · A) is the length.</li>
+<li>It is the cosine of the angle between the vectors: 1 for the same direction, 0 for right angles, −1 for opposite directions.</li>
+<li>It ignores length. Frequent words have bigger counts and longer vectors; cosine divides that out and compares only the pattern.</li>
+<li>On the web page’s word map (toy 2-D vectors), cos(saree, sari) = 0.997. Drag “sari” onto “invoice” and it falls to 0.217, the same as cos(saree, invoice): only the direction counts, not where along that direction the point sits.</li>
+</ul>
+<h4 id="dense-embeddings">Dense embeddings</h4>
+<ul>
+<li>Count rows are as long as the number of context words (10,000 or more) and mostly zero. A <strong>word embedding</strong> is a short, dense vector, typically 50 to 300 numbers for word2vec and GloVe, with almost no zeros.</li>
+<li>Single dimensions usually have no nameable meaning. The information is in the pattern of numbers and in directions in the space.</li>
+<li>All embeddings sit in one <strong>embedding table</strong> E with V rows and d columns. Multiplying a one-hot vector by E picks out one row, so in practice we simply look the row up. With V = 50,000 and d = 300, E holds 50,000 × 300 = 15,000,000 numbers. Every Transformer starts with such a table.</li>
+</ul>
+<h4 id="word2vec-learning-by-a-fake-task">word2vec: learning by a fake task</h4>
+<p>word2vec (Mikolov and colleagues, 2013) learns embeddings by solving a made-up prediction task on raw text. The text supplies its own labels, which is called <strong>self-supervision</strong>.</p>
+<ul>
+<li><strong>Skip-gram:</strong> the centre word predicts each word in its window. “red silk saree for wedding” with window 2 gives 2 + 3 + 4 + 3 + 2 = 14 (centre, context) positive pairs.</li>
+<li><strong>Scoring:</strong> each word has a target vector w and a context vector c. The model scores a pair by the dot product and turns it into a probability with the sigmoid: P(+ | w, c) = σ(w · c), where σ(x) = 1 / (1 + e⁻ˣ). For w = [1, 2] and c = [2, 0.5], w · c = 3 and σ(3) ≈ 0.953.</li>
+<li><strong>Negative sampling:</strong> if training only pushed scores up, all vectors would become the same. So for each true pair we draw a few random words (for example “invoice”, “GST”) as negative samples and push their scores down. Loss for one true pair: L = −log σ(w · c₊) − Σ log σ(−w · c₋).</li>
+<li>Gradient descent moves “saree” towards the context vectors of “silk” and “wedding” and away from “invoice”. Words that share contexts get the same nudges, so “saree” and “sari” end up close.</li>
+<li><strong>CBOW (continuous bag-of-words)</strong> is the mirror task: average the vectors of the window words and predict the centre word. Order inside the window is ignored, hence “bag”.</li>
+<li>At the end people usually keep the target vectors w (or add w and c).</li>
+</ul>
+<h4 id="glove-counting-first">GloVe: counting first</h4>
+<p>GloVe (global vectors; Pennington, Socher and Manning, 2014) first builds the whole co-occurrence matrix X from the corpus, then fits vectors so that wᵢ · cⱼ + bᵢ + bⱼ ≈ log Xᵢⱼ, giving more weight to frequent pairs. word2vec learns from local windows one at a time (prediction-based); GloVe learns from global counts (count-based). Both give static vectors and behave similarly in practice.</p>
+<h4 id="fasttext">fastText</h4>
+<p>fastText, a later word2vec variant, also learns vectors for character pieces of words (character n-grams). A new spelling such as “sareeee” can then get a vector from its pieces. Lecture 8 returns to pieces with subword tokenizers.</p>
+<h4 id="analogies">Analogies</h4>
+<p>Directions in the space often carry relations. With toy vectors man = [1, 1], woman = [1, 3], king = [4, 1], queen = [4, 3]: king − man + woman = [4, 3], exactly queen. The arrow man → woman equals the arrow king → queen. When searching for the answer, leave out the three input words. Real analogies work for some relations (capitals, plurals, gender) and fail for many others. Embeddings also copy biases present in the training text, such as gender stereotypes, which has been measured with analogies.</p>
+<h4 id="static-and-contextual-embeddings">Static and contextual embeddings</h4>
+<ul>
+<li>A <strong>static embedding</strong> (word2vec, GloVe, fastText) gives one vector per word type, used in every sentence.</li>
+<li>“I opened an account at the bank” and “we sat on the bank of the Sabarmati” need different meanings. A static “bank” vector is a blend halfway between money words and river words. In the toy lab its cosine is 0.857 with both “account” and “river”. Hindi “kal” (yesterday or tomorrow) has the same problem.</li>
+<li>A <strong>contextual embedding</strong> gives each occurrence of a word its own vector, computed from the whole sentence. ELMo (2018) and BERT (2018) produce them; the vector is the model’s hidden state at that position. In the toy lab, mixing the static vector with the context words’ vectors moves “bank” to cosine 0.989 with “account” in the first sentence and 0.986 with “river” in the third. Attention (Lecture 4) is the mechanism that does this mixing in real models.</li>
+</ul>
+<h3 id="definitions-1">Definitions</h3>
+<p><strong>One-hot vector.</strong> A vector of length V with 1 at the word’s index and 0 elsewhere. (Source: SLP3, Embeddings)</p>
+<p><strong>Word embedding.</strong> A short, dense, real-valued vector for a word, learned from text so that words used in similar contexts get similar vectors. (Source: SLP3, Embeddings)</p>
+<p><strong>Distributional hypothesis.</strong> Words that occur in similar contexts tend to have similar meanings. (Source: SLP3, Embeddings)</p>
+<p><strong>Context window.</strong> The words within a fixed distance on each side of a word, used as its context. (Source: SLP3, Embeddings)</p>
+<p><strong>Cosine similarity.</strong> The cosine of the angle between two vectors, (A · B) / (|A| × |B|), from −1 to 1. (Source: SLP3, Embeddings)</p>
+<p><strong>Skip-gram.</strong> A word2vec model that trains a classifier to predict whether a word appears in the context window of a centre word, P(+ | w, c) = σ(w · c). (Source: SLP3, Embeddings; Mikolov et al. 2013)</p>
+<p><strong>CBOW.</strong> A word2vec model that predicts the centre word from the average of its context word vectors. (Source: Mikolov et al. 2013)</p>
+<p><strong>Negative sampling.</strong> Training each true pair against a few random words whose scores are pushed down. (Source: SLP3, Embeddings)</p>
+<p><strong>GloVe.</strong> A count-based method that fits word vectors to the logarithm of global co-occurrence counts. (Source: SLP3, Embeddings; Pennington et al. 2014)</p>
+<p><strong>Static embedding.</strong> One fixed vector per word type, the same in every sentence. (Source: SLP3, Embeddings)</p>
+<p><strong>Contextual embedding.</strong> A vector for each occurrence of a word that depends on the whole sentence, such as a Transformer’s hidden state. (Source: SLP3, Transformers and pretraining)</p>
+<h3 id="formulas-1">Formulas</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Dot product</td>
+<td>A · B = Σ aᵢbᵢ</td>
+<td>aᵢ, bᵢ: entries</td>
+</tr>
+<tr class="even">
+<td>Length</td>
+<td>|A| = √(A · A)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Cosine similarity</td>
+<td>(A · B) / (|A| × |B|)</td>
+<td>1 same direction, 0 right angle, −1 opposite</td>
+</tr>
+<tr class="even">
+<td>Sigmoid</td>
+<td>σ(x) = 1 / (1 + e⁻ˣ)</td>
+<td>σ(0) = 0.5</td>
+</tr>
+<tr class="odd">
+<td>Skip-gram probability</td>
+<td>P(+ | w, c) = σ(w · c)</td>
+<td>w: target vector, c: context vector</td>
+</tr>
+<tr class="even">
+<td>Negative sampling loss</td>
+<td>L = −log σ(w · c₊) − Σ log σ(−w · c₋)</td>
+<td>c₊: true context, c₋: random words</td>
+</tr>
+<tr class="odd">
+<td>GloVe objective</td>
+<td>wᵢ · cⱼ + bᵢ + bⱼ ≈ log Xᵢⱼ</td>
+<td>X: co-occurrence counts, b: biases</td>
+</tr>
+<tr class="even">
+<td>Embedding table size</td>
+<td>V × d</td>
+<td>V: vocabulary, d: dimensions</td>
+</tr>
+<tr class="odd">
+<td>Skip-gram pairs (n words, window k)</td>
+<td>count every (i, j) with i ≠ j and |i − j| ≤ k</td>
+<td>5 words, k = 2: 14</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-examples-1">Worked examples</h3>
+<h4 id="example-1-cosine-similarity">Example 1 · Cosine similarity</h4>
+<p>A = [2, 1, 0], B = [1, 1, 1].</p>
+<ol type="1">
+<li>A · B = 2 + 1 + 0 = 3.</li>
+<li>|A| = √5 ≈ 2.236; |B| = √3 ≈ 1.732.</li>
+<li>cos = 3 / √15 ≈ <strong>0.775</strong>: the vectors point in a fairly similar direction.</li>
+</ol>
+<h4 id="example-2-co-occurrence-rows">Example 2 · Co-occurrence rows</h4>
+<p>saree = [4, 3, 3, 0, 0], lehenga = [1, 4, 2, 0, 0].</p>
+<ol type="1">
+<li>Dot product = 4 + 12 + 6 = 22.</li>
+<li>|saree| = √34 ≈ 5.831; |lehenga| = √21 ≈ 4.583.</li>
+<li>cos = 22 / 26.72 ≈ <strong>0.823</strong>. For comparison, cos([3, 4], [4, 3]) = 24/25 = <strong>0.96</strong>, and two different one-hot vectors give <strong>0</strong>.</li>
+</ol>
+<h4 id="example-3-analogy">Example 3 · Analogy</h4>
+<p>man = [1, 1], woman = [1, 3], king = [4, 1], queen = [4, 3], prince = [3.5, 1.2].</p>
+<ol type="1">
+<li>king − man = [3, 0].</li>
+<li>[3, 0] + woman = <strong>[4, 3]</strong>.</li>
+<li>cos([4, 3], queen) = 25 / 25 = 1; cos([4, 3], prince) = 17.6 / (5 × 3.7) ≈ 0.951.</li>
+<li>Nearest word (leaving out king, man, woman): <strong>queen</strong>.</li>
+</ol>
+<h4 id="example-4-sizes">Example 4 · Sizes</h4>
+<ol type="1">
+<li>Embedding table, V = 50,000, d = 300: 50,000 × 300 = <strong>15,000,000</strong> numbers.</li>
+<li>A one-hot vector is 50,000 / 300 ≈ <strong>166.67</strong> times longer than the embedding.</li>
+<li>“red silk saree for wedding”, window 2: 2 + 3 + 4 + 3 + 2 = <strong>14</strong> pairs; window 1: <strong>8</strong> pairs.</li>
+</ol>
+<h4 id="example-5-skip-gram-loss">Example 5 · Skip-gram loss</h4>
+<p>w = [1, 2], true context c₊ = [2, 0.5], negative c₋ = [1, −1].</p>
+<ol type="1">
+<li>w · c₊ = 3, σ(3) ≈ 0.953.</li>
+<li>w · c₋ = 1 − 2 = −1, so σ(−w · c₋) = σ(1) ≈ 0.731.</li>
+<li>L = −ln 0.953 − ln 0.731 ≈ 0.049 + 0.313 = <strong>0.362</strong>.</li>
+<li>Training lowers L by raising w · c₊ and lowering w · c₋.</li>
+</ol>
+<h3 id="diagrams-to-draw-in-the-exam-1">Diagrams to draw in the exam</h3>
+<ul>
+<li><strong>Skip-gram window.</strong> Five boxes “red silk saree for wedding”; the centre box shaded; arrows from the centre to the two words on each side, labelled “predict”.</li>
+<li><strong>CBOW.</strong> The same boxes with arrows from the four context words into a box labelled “average”, and one arrow from it to the centre word.</li>
+<li><strong>Word map.</strong> Two axes; a cluster of clothes words (saree, sari, lehenga) in one direction and money words (invoice, payment) in another; dashed lines from the origin to show that cosine compares directions.</li>
+<li><strong>Analogy parallelogram.</strong> Points man, woman, king, queen with two equal, parallel arrows man → woman and king → queen.</li>
+<li><strong>Static vs contextual.</strong> Money cluster and river cluster; one arrow for static “bank” between them; two arrows for contextual “bank”, one into each cluster, labelled with their sentences.</li>
+</ul>
+<h3 id="exam-points-1">Exam points</h3>
+<ul>
+<li><strong>Distributional hypothesis (1 mark):</strong> similar contexts, similar meanings.</li>
+<li><strong>Skip-gram vs CBOW (2 marks):</strong> direction of prediction, pairs per window, both static.</li>
+<li><strong>Why not one-hot (2 marks):</strong> all cosines 0, very long and sparse.</li>
+<li><strong>Cosine numerical (3 marks):</strong> dot product, both lengths, divide; give the answer to three decimals.</li>
+<li><strong>Analogy numerical (3 marks):</strong> vector arithmetic, then the nearest word by cosine, excluding the inputs.</li>
+<li><strong>GloVe vs word2vec (3 marks):</strong> count-based global matrix vs prediction-based local windows; the GloVe objective.</li>
+<li><strong>Compare one-hot, static and contextual (5 marks):</strong> a table with length, dense or sparse, learned or not, many meanings or not, examples; the “bank” example.</li>
+<li><strong>Skip-gram with negative sampling (6 marks):</strong> task, pairs, two vectors per word, sigmoid, loss, what training does, a small numerical.</li>
+</ul>
+<h3 id="read-more-1">Read more</h3>
+<ul>
+<li>Jurafsky and Martin, SLP3: the chapter “Embeddings” (ch 5 in the draft the course plan uses; earlier drafts call it “Vector Semantics and Embeddings”).</li>
+<li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1.</li>
+<li>Hugging Face LLM Course, chapter 1: the feature-extraction pipeline, which returns contextual vectors.</li>
+<li>Mikolov et al. (2013), “Efficient Estimation of Word Representations in Vector Space”; “Distributed Representations of Words and Phrases and their Compositionality”.</li>
+<li>Pennington, Socher and Manning (2014), “GloVe: Global Vectors for Word Representation”.</li>
+<li>Practical 1.7, Inspecting model outputs (Colab notebook 1.7-inspecting-outputs): hidden states as contextual embeddings.</li>
+</ul>
+<h2 id="l3-reading-in-order-rnns-lstms-grus-and-why-attention">L3 · Reading in order: RNNs, LSTMs, GRUs, and why attention</h2>
+<p><em>Unit 1 · Syllabus: RNN/LSTM/GRU limitations, attention mechanism motivation</em></p>
+<h3 id="in-one-minute-2">In one minute</h3>
+<p>A 75-word complaint starts with “Wrong”, and Riya’s model, which reads one word at a time, has forgotten it by the end. A recurrent neural network (RNN) carries a hidden state as memory, but the training signal for early words shrinks exponentially (vanishing gradient) or blows up (exploding gradient). LSTM and GRU gates slow the fading, yet three limits remain: sequential processing, long paths between distant words, and one fixed-size context vector in an encoder-decoder. Attention lets the model look straight back at every word, and that idea leads to the Transformer.</p>
+<h3 id="key-ideas-2">Key ideas</h3>
+<h4 id="the-recurrent-neural-network">The recurrent neural network</h4>
+<ul>
+<li>A <strong>recurrent neural network</strong> reads one input vector xₜ (a word embedding from Lecture 2) at a time.</li>
+<li>It keeps a <strong>hidden state</strong> hₜ, a vector that summarises everything read up to word t. At each step it combines the new word with the old memory: hₜ = g(U hₜ₋₁ + W xₜ), and the output is yₜ = softmax(V hₜ). U, W and V are weight matrices, and g is usually tanh, which squashes any number into the range −1 to 1. This is the notation of SLP3.</li>
+<li>The same U, W and V are used at every step, so one network reads messages of any length. The loop back into the network is the “recurrent” part.</li>
+<li>Drawing one copy per word turns the loop into a chain (<strong>unrolling</strong>). A classifier usually reads the last state hₙ.</li>
+<li>In the one-number toy of Example 1, each step keeps about half of “Wrong”: 0.762, 0.363, 0.180, 0.090, and 0.022 after six steps.</li>
+</ul>
+<h4 id="training-backpropagation-through-time">Training: backpropagation through time</h4>
+<ul>
+<li><strong>Backpropagation through time</strong> (BPTT) sends the error back through every step of the unrolled chain. By the chain rule, the gradient reaching step 1 is a product of one factor ∂hₜ / ∂hₜ₋₁ per step, each involving U and the slope of tanh (at most 1).</li>
+</ul>
+<h4 id="the-vanishing-gradient">The vanishing gradient</h4>
+<ul>
+<li>If each factor is about 0.9, then after k steps the gradient is multiplied by 0.9ᵏ. After 10 steps 0.349 is left, after 20 steps 0.122, after 50 steps 0.00515. It falls below 1% after 44 steps.</li>
+<li>The weights linking “Wrong” to “complaint” get almost no signal: a plain RNN cannot learn <strong>long-range dependencies</strong> (Bengio, Simard and Frasconi, 1994).</li>
+<li>The memory fade (forward pass) and the vanishing gradient (backward pass) are related, but the exam asks about the gradient: a training problem. A factor of 0.5 leaves 0.5¹⁰ ≈ 0.000977 after only 10 steps.</li>
+</ul>
+<h4 id="the-exploding-gradient">The exploding gradient</h4>
+<ul>
+<li>If each factor is above 1, the gradient grows exponentially: 1.1⁵⁰ ≈ 117.4. One update then throws the weights far away and the loss jumps.</li>
+<li>The standard fix is <strong>gradient clipping</strong> (Pascanu, Mikolov and Bengio, 2013): if the length of the gradient g is above a threshold, rescale it: g ← g × threshold / |g|. The direction stays the same. For g = [30, 40], |g| = 50, and clipping to 5 gives [3, 4].</li>
+</ul>
+<h4 id="sequential-processing">Sequential processing</h4>
+<ul>
+<li>h₂ needs h₁, h₃ needs h₂, and so on. A 75-word message needs 75 steps in a row, and the steps cannot run in parallel. This is <strong>sequential processing</strong>.</li>
+<li>A GPU sits mostly idle, so training is slow, and the first and last words are n − 1 steps apart.</li>
+</ul>
+<h4 id="lstm-a-cell-state-with-gates">LSTM: a cell state with gates</h4>
+<ul>
+<li>The <strong>LSTM</strong> (Hochreiter and Schmidhuber, 1997) adds a <strong>cell state</strong> cₜ, a memory belt with only a multiply and an add on it, no squashing.</li>
+<li>Three <strong>gates</strong> control the belt. Each gate is a sigmoid σ, so its value is between 0 and 1, like a valve:
+<ul>
+<li>forget gate fₜ = σ(U_f hₜ₋₁ + W_f xₜ): how much of the old cell to keep;</li>
+<li>input gate iₜ = σ(U_i hₜ₋₁ + W_i xₜ): how much of the new candidate to write;</li>
+<li>output gate oₜ = σ(U_o hₜ₋₁ + W_o xₜ): how much of the cell to show as the hidden state.</li>
+</ul></li>
+<li>The candidate is gₜ = tanh(U_g hₜ₋₁ + W_g xₜ). Then cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ and hₜ = oₜ ⊙ tanh(cₜ), where ⊙ means multiply slot by slot.</li>
+<li>Memory line: forget erases, input writes, output shows.</li>
+<li><strong>Why it helps:</strong> along the belt, going back one step multiplies the gradient by about fₜ, which the network can learn to hold near 1 when a word must be remembered. 0.99⁵⁰ ≈ 0.605, against 0.9⁵⁰ ≈ 0.005 for a plain RNN.</li>
+</ul>
+<h4 id="gru-two-gates">GRU: two gates</h4>
+<ul>
+<li>The <strong>gated recurrent unit</strong> (Cho and colleagues, 2014) merges cell and hidden state and uses two gates: the <strong>update gate</strong> zₜ and the <strong>reset gate</strong> rₜ.</li>
+<li>Candidate: h̃ₜ = tanh(W xₜ + U (rₜ ⊙ hₜ₋₁)); new state: hₜ = zₜ ⊙ hₜ₋₁ + (1 − zₜ) ⊙ h̃ₜ.</li>
+<li>With hₜ₋₁ = 0.8, zₜ = 0.9 and h̃ₜ = −0.5: hₜ = 0.72 − 0.05 = 0.67. A value of z near 1 keeps the old memory.</li>
+<li>Three weight blocks (z, r, candidate) against four for an LSTM, so it is lighter.</li>
+</ul>
+<h4 id="what-gates-did-not-fix">What gates did not fix</h4>
+<ol type="1">
+<li><strong>Sequential processing:</strong> word t still waits for word t − 1.</li>
+<li><strong>Long paths:</strong> the first and last words are still n − 1 steps apart. With a forget gate of 0.9 for 60 steps, 0.9⁶⁰ ≈ 0.0018: an LSTM can forget too.</li>
+<li><strong>One summary:</strong> everything must pass through one state vector.</li>
+</ol>
+<h4 id="encoder-decoder-and-the-context-vector-bottleneck">Encoder-decoder and the context vector bottleneck</h4>
+<ul>
+<li>An <strong>encoder-decoder</strong> uses two RNNs (Sutskever, Vinyals and Le, 2014; Cho and colleagues, 2014). The <strong>encoder</strong> reads the Gujarati “saadi phaati gayi” (the saree got torn); its last hidden state is the <strong>context vector</strong> c. The <strong>decoder</strong> starts from c and writes “your saree is torn”.</li>
+<li>The context vector has a fixed size, say 512 numbers, for 5 words or 500: 51.2 numbers per word for 10 words, only 5.12 for 100. Long inputs lose detail. This is the <strong>context vector bottleneck</strong>; translation quality fell as sentences got longer.</li>
+</ul>
+<h4 id="attention-the-motivation">Attention: the motivation</h4>
+<ul>
+<li>Bahdanau, Cho and Bengio (2014) proposed to keep <strong>every</strong> encoder state h₁, …, hₙ. At each decoder step:
+<ol type="1">
+<li>score each encoder state against the decoder’s current state;</li>
+<li>turn the scores into weights with softmax, so they are positive and add up to 1;</li>
+<li>take the weighted sum c = Σ αⱼ hⱼ as a fresh context for this step.</li>
+</ol></li>
+<li>Example: scores [2, 1, 0] give weights 0.665, 0.245, 0.090. If h₁ = [1, 0], h₂ = [0, 1], h₃ = [1, 1], the context is [0.755, 0.335].</li>
+<li>Every input word is now one step away, and no single box holds the whole input. Lecture 4 gives the modern form (scaled dot-product attention); Lecture 6 removes the RNN, and with it sequential processing.</li>
+</ul>
+<h3 id="definitions-2">Definitions</h3>
+<p><strong>Recurrent neural network (RNN).</strong> A network that processes a sequence one element at a time, combining the input xₜ with its previous hidden state hₜ₋₁ using the same weights at every step: hₜ = g(U hₜ₋₁ + W xₜ). (Source: SLP3, RNNs and LSTMs; Elman 1990)</p>
+<p><strong>Hidden state.</strong> The vector hₜ an RNN carries from step to step; a summary of the sequence read so far. (Source: SLP3, RNNs and LSTMs)</p>
+<p><strong>Backpropagation through time (BPTT).</strong> Ordinary backpropagation applied to the RNN unrolled over the sequence; the gradient reaching an early step is a product of one factor per step in between. (Source: SLP3, RNNs and LSTMs)</p>
+<p><strong>Vanishing gradient problem.</strong> When each step back multiplies the gradient by a factor below 1, the gradient shrinks exponentially with distance, so early inputs get almost no learning signal and long-range dependencies cannot be learned. (Source: SLP3; Bengio, Simard and Frasconi 1994)</p>
+<p><strong>Exploding gradient.</strong> The gradient grows exponentially when each step multiplies it by a factor above 1, giving huge unstable updates; handled by gradient clipping, g ← g × threshold / |g|. (Source: Pascanu, Mikolov and Bengio 2013)</p>
+<p><strong>LSTM.</strong> An RNN with a cell state cₜ and three sigmoid gates (forget, input, output): cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ, hₜ = oₜ ⊙ tanh(cₜ). (Source: SLP3; Hochreiter and Schmidhuber 1997. The forget gate was added later by Gers, Schmidhuber and Cummins, 2000.)</p>
+<p><strong>GRU.</strong> A gated recurrent unit with an update gate and a reset gate and no separate cell state: hₜ = zₜ ⊙ hₜ₋₁ + (1 − zₜ) ⊙ h̃ₜ. (Source: Cho et al. 2014)</p>
+<p><strong>Sequential processing.</strong> Computing step t only after step t − 1 is finished, which prevents parallel computation over the positions of a sequence. (Source: SLP3; Vaswani et al. 2017)</p>
+<p><strong>Encoder-decoder and context vector bottleneck.</strong> An encoder RNN reads the input and passes its final hidden state, the context vector, to a decoder RNN; the bottleneck is that this one fixed-size vector must hold the whole input. (Source: SLP3; Sutskever et al. 2014)</p>
+<p><strong>Attention mechanism.</strong> Keep all encoder states; at each decoder step, score them, normalise the scores with softmax, and use the weighted sum as the context for that step. (Source: SLP3; Bahdanau, Cho and Bengio 2014)</p>
+<h3 id="formulas-2">Formulas</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>RNN step</td>
+<td>hₜ = g(U hₜ₋₁ + W xₜ)</td>
+<td>g: tanh; U, W: weights</td>
+</tr>
+<tr class="even">
+<td>Gradient after k steps</td>
+<td>factorᵏ</td>
+<td>0.9⁵⁰ ≈ 0.00515, 1.1⁵⁰ ≈ 117.4</td>
+</tr>
+<tr class="odd">
+<td>Steps until below 1%</td>
+<td>smallest n with factorⁿ &lt; 0.01, n &gt; ln 0.01 / ln factor</td>
+<td>factor 0.9: n = 44</td>
+</tr>
+<tr class="even">
+<td>Gradient clipping</td>
+<td>g ← g × threshold / |g| when |g| &gt; threshold</td>
+<td>|g|: length of g</td>
+</tr>
+<tr class="odd">
+<td>LSTM gates</td>
+<td>fₜ, iₜ, oₜ = σ(U hₜ₋₁ + W xₜ), each with its own U, W</td>
+<td>σ: sigmoid, 0 to 1</td>
+</tr>
+<tr class="even">
+<td>LSTM cell</td>
+<td>cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ</td>
+<td>⊙: slot by slot product</td>
+</tr>
+<tr class="odd">
+<td>LSTM hidden</td>
+<td>hₜ = oₜ ⊙ tanh(cₜ)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>GRU state</td>
+<td>hₜ = zₜ ⊙ hₜ₋₁ + (1 − zₜ) ⊙ h̃ₜ</td>
+<td>zₜ: update gate</td>
+</tr>
+<tr class="odd">
+<td>One weight block</td>
+<td>h × (h + x) + h</td>
+<td>h: hidden size, x: input size</td>
+</tr>
+<tr class="even">
+<td>Attention context</td>
+<td>c = Σ αⱼ hⱼ, α = softmax(scores)</td>
+<td>αⱼ: weights, sum to 1</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-examples-2">Worked examples</h3>
+<h4 id="example-1-a-one-number-rnn">Example 1 · A one-number RNN</h4>
+<p>W = 1, U = 0.5, h₀ = 0, inputs x₁ = 1 (“Wrong”), x₂ = x₃ = x₄ = 0.</p>
+<ol type="1">
+<li>h₁ = tanh(1 × 1 + 0.5 × 0) = tanh(1) ≈ 0.762.</li>
+<li>h₂ = tanh(0.5 × 0.762) = tanh(0.381) ≈ 0.363.</li>
+<li>h₃ = tanh(0.182) ≈ 0.180.</li>
+<li>h₄ = tanh(0.090) ≈ <strong>0.090</strong>. Continuing, h₅ ≈ 0.045 and h₆ ≈ 0.022.</li>
+</ol>
+<h4 id="example-2-vanishing-and-exploding-gradients-plan-numerical">Example 2 · Vanishing and exploding gradients (plan numerical)</h4>
+<ol type="1">
+<li>Factor 0.9: 0.9¹⁰ ≈ 0.349, 0.9²⁰ ≈ 0.122, 0.9⁵⁰ ≈ <strong>0.00515</strong>, about 0.005.</li>
+<li>Below 1%: n &gt; ln 0.01 / ln 0.9 ≈ 43.7, so after <strong>44</strong> steps.</li>
+<li>Factor 1.1: 1.1¹⁰ ≈ 2.594 and 1.1⁵⁰ ≈ <strong>117.4</strong>.</li>
+<li>Clipping g = [30, 40] to length 5: |g| = √(900 + 1600) = 50, scale by 5/50 = 0.1, giving <strong>[3, 4]</strong>.</li>
+</ol>
+<h4 id="example-3-one-lstm-step">Example 3 · One LSTM step</h4>
+<p>cₜ₋₁ = 2, fₜ = 0.9, iₜ = 0.2, gₜ = 0.5, oₜ = 0.8.</p>
+<ol type="1">
+<li>cₜ = 0.9 × 2 + 0.2 × 0.5 = 1.8 + 0.1 = <strong>1.9</strong>.</li>
+<li>tanh(1.9) ≈ 0.956.</li>
+<li>hₜ = 0.8 × 0.956 ≈ <strong>0.765</strong>.</li>
+<li>With a forget gate of 0.99 for 50 steps, 0.99⁵⁰ ≈ <strong>0.605</strong> of the cell survives.</li>
+</ol>
+<h4 id="example-4-counting-weights">Example 4 · Counting weights</h4>
+<p>Input size x = 100, hidden size h = 128, one bias vector per block.</p>
+<ol type="1">
+<li>One block: 128 × (128 + 100) + 128 = 29,184 + 128 = 29,312.</li>
+<li>RNN: <strong>29,312</strong>. LSTM: 4 × 29,312 = <strong>117,248</strong>. GRU: 3 × 29,312 = <strong>87,936</strong>.</li>
+</ol>
+<h4 id="example-5-bottleneck-and-an-attention-preview">Example 5 · Bottleneck and an attention preview</h4>
+<ol type="1">
+<li>A 512-number context vector gives 512 / 10 = 51.2 numbers per word for 10 words and <strong>5.12</strong> for 100 words.</li>
+<li>With attention, 100 states of 512 numbers give 100 × 512 = <strong>51,200</strong> numbers to look at.</li>
+<li>Scores [2, 1, 0]: e² ≈ 7.389, e¹ ≈ 2.718, e⁰ = 1, total ≈ 11.107. Weights 0.665, 0.245, 0.090.</li>
+<li>Context for h₁ = [1, 0], h₂ = [0, 1], h₃ = [1, 1]: 0.665 × [1, 0] + 0.245 × [0, 1] + 0.090 × [1, 1] = <strong>[0.755, 0.335]</strong>.</li>
+</ol>
+<h3 id="diagrams-to-draw-in-the-exam-2">Diagrams to draw in the exam</h3>
+<ul>
+<li><strong>RNN, rolled and unrolled.</strong> One box labelled RNN with xₜ entering from below, yₜ leaving from the top and a loop arrow labelled hₜ₋₁ going back in. Beside it, four boxes in a row with arrows h₁, h₂, h₃ between them, the words below and the outputs above.</li>
+<li><strong>Vanishing gradient.</strong> The unrolled chain with dashed backward arrows labelled “× factor”.</li>
+<li><strong>LSTM cell.</strong> A horizontal line across the top for the cell state with a × (forget gate) and a + (input gate times candidate). Below it, three σ boxes (f, i, o) and one tanh box (g), all fed by hₜ₋₁ and xₜ. On the right, tanh(cₜ) multiplied by oₜ gives hₜ.</li>
+<li><strong>Encoder-decoder.</strong> Encoder boxes, the last state becoming the box c (mark it as the bottleneck), decoder boxes writing from c.</li>
+<li><strong>Attention.</strong> From one decoder step, lines back to every encoder state, labelled with softmax weights that add up to 1.</li>
+</ul>
+<h3 id="exam-points-2">Exam points</h3>
+<ul>
+<li>Vanishing gradient (1 mark): the definition above, in one sentence.</li>
+<li>Gates of an LSTM (2 marks): forget, input, output, each a sigmoid from 0 to 1, with their jobs.</li>
+<li>Bottleneck (3 marks): fixed-size context vector whatever the input length, numbers per word fall (51.2 against 5.12), quality drops for long inputs, attention fixes it.</li>
+<li>Limits that led to attention (5 marks): vanishing and exploding gradients; partial fix by gates; sequential processing and long paths; context vector bottleneck; attention keeps all states and gives a direct path. Draw the unrolled RNN and the attention lines.</li>
+<li>Traps: an LSTM has three gates and a GRU two; clipping fixes exploding, not vanishing, gradients; gates do not remove sequential processing.</li>
+</ul>
+<h3 id="read-more-2">Read more</h3>
+<ul>
+<li>Jurafsky and Martin, SLP3: the chapter “RNNs and LSTMs” (listed as ch 14 in the course plan; chapter numbers change between drafts): simple RNNs, training, LSTMs, encoder-decoder models and attention.</li>
+<li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1, on the encoder-decoder bottleneck and how attention led to Transformers.</li>
+<li>Hugging Face LLM Course, chapter 1 (Transformer models).</li>
+<li>Elman (1990), “Finding Structure in Time”; Bengio, Simard and Frasconi (1994), “Learning Long-Term Dependencies with Gradient Descent is Difficult”; Hochreiter and Schmidhuber (1997), “Long Short-Term Memory”.</li>
+<li>Cho et al. (2014), “Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation”; Sutskever, Vinyals and Le (2014), “Sequence to Sequence Learning with Neural Networks”; Bahdanau, Cho and Bengio (2014), “Neural Machine Translation by Jointly Learning to Align and Translate”.</li>
+<li>Practical 1.7, Inspecting model outputs and attention (Colab notebook 1.7-inspecting-outputs): no practical uses RNNs directly; 1.7 shows the attention weights that replaced them.</li>
+</ul>
+<h2 id="l4-scaled-dot-product-attention">L4 · Scaled dot-product attention</h2>
+<p><em>Unit 1 · Syllabus: Scaled dot-product attention</em></p>
+<h3 id="in-one-minute-3">In one minute</h3>
+<p>A review in Meera’s saree store says “The blouse that came with the saree was torn.” The nearest noun to “torn” is “saree”, but the torn thing is the blouse, six words back. Attention lets “torn” look at every word at once. Each word makes a <strong>query</strong> (what it looks for), a <strong>key</strong> (what it offers) and a <strong>value</strong> (what it hands over). The query of “torn” is compared with every key by a <strong>dot product</strong>, the <strong>scores</strong> are divided by <strong>√dₖ</strong>, a <strong>softmax</strong> turns them into <strong>attention weights</strong> that add up to 1, and the output is the <strong>weighted sum</strong> of the values. In one line: Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V. In the toy example “blouse” gets weight 0.388 and “saree” only 0.143.</p>
+<h3 id="key-ideas-3">Key ideas</h3>
+<h4 id="from-lecture-3-to-one-formula">From Lecture 3 to one formula</h4>
+<ul>
+<li>Lecture 3 ended with attention as a fix for the RNN: keep all states, score them, softmax, take a weighted sum.</li>
+<li>Scaled dot-product attention (Vaswani et al. 2017) is the form used inside every Transformer. It needs no recurrence: all words are handled at the same time, and every word is one step away from every other.</li>
+</ul>
+<h4 id="query-key-and-value">Query, key and value</h4>
+<ul>
+<li>Every word vector x (an embedding from Lecture 2, or the output of the layer below) is multiplied by three learned matrices: q = x W_Q, k = x W_K, v = x W_V.</li>
+<li>The <strong>query</strong> says what this word is looking for. The <strong>key</strong> says what this word offers to be found by. The <strong>value</strong> is the information it passes on.</li>
+<li>A shop analogy: you walk into a Lajpat Nagar saree shop with a request (query), every shelf has a label (key), and what you take home is the cloth on the shelves (values), more from the shelves whose labels best match your request.</li>
+<li>Keys and values are separate because what makes a word easy to find need not be what it should pass on.</li>
+<li>Query and key must have the same length, dₖ; values have length dᵥ.</li>
+</ul>
+<h4 id="the-score-a-dot-product">The score: a dot product</h4>
+<ul>
+<li>The score of query q against key k is q · k = Σ qₘ kₘ. A large positive score means the two point the same way: a good match.</li>
+<li>Toy features: [clothing item, does the action, small grammar word, action word]. The query of “torn” is q = [2, 2, 0, 0]: it looks for a clothing item that is the doer. The key of “blouse” is [1, 1, 0, 0], so the score is 2 + 2 = 4. “saree” has key [1, 0, 0, 0] and scores 2. “came”, “was” and “torn” score 1 and the four small words score 0.</li>
+<li>One query against n keys gives n scores. A word also scores itself.</li>
+</ul>
+<h4 id="scaling-by-dₖ">Scaling by √dₖ</h4>
+<ul>
+<li>For random q and k whose entries have mean 0 and variance 1, the dot product q · k has variance dₖ, so its typical size (standard deviation) is √dₖ: 2 for dₖ = 4, 8 for dₖ = 64 and about 22.6 for dₖ = 512.</li>
+<li>Large scores push softmax towards one-hot weights: one word gets almost 1 and the rest almost 0. There the slope of softmax is tiny, so the gradient almost vanishes and learning stalls.</li>
+<li>Dividing every score by √dₖ brings them back to a typical size of about 1. In the toy, dₖ = 4, so we divide by 2: blouse 2, saree 1, came, was and torn 0.5, the rest 0.</li>
+<li>Scaling never changes which word ranks first. It only keeps the weights soft.</li>
+</ul>
+<h4 id="softmax-and-attention-weights">Softmax and attention weights</h4>
+<ul>
+<li>weightᵢ = e^sᵢ / Σⱼ e^sⱼ. Every weight is between 0 and 1 and they add up to 1. Only differences between scores matter: adding 5 to every score changes nothing.</li>
+<li>Toy: e² ≈ 7.389, e¹ ≈ 2.718, e^0.5 ≈ 1.649, e⁰ = 1. The sum is 7.389 + 2.718 + 3 × 1.649 + 4 × 1 ≈ 19.054. Weights: blouse <strong>0.388</strong>, saree 0.143, came, was and torn 0.087 each, the other four 0.052 each.</li>
+<li>Without scaling (raw scores 4, 2, 1, 0) the blouse weight is already 0.736. If the same match came from vectors of length 64, the unscaled weight would be 1.000 and every other word would get nothing.</li>
+</ul>
+<h4 id="the-weighted-sum">The weighted sum</h4>
+<ul>
+<li>Each value here has three slots: [blouse information, saree information, everything else]. Blouse has value [1, 0, 0], saree [0, 1, 0] and every other word [0, 0, 1].</li>
+<li>Output of “torn” = Σ weightⱼ × vⱼ = [0.388, 0.143, 0.470]. The three parts add up to 1 (1.001 shown only because of rounding). “torn” now carries far more blouse than saree, which is what Meera needs: replace the ₹350 blouse piece, not refund the ₹4,500 saree.</li>
+</ul>
+<h4 id="the-matrix-form">The matrix form</h4>
+<ul>
+<li>Stack the queries of all n words as rows of Q (n × dₖ), the keys as K (n × dₖ) and the values as V (n × dᵥ).</li>
+<li>QKᵀ is n × n: entry (i, j) is query i · key j. Divide by √dₖ, apply softmax to <strong>each row</strong> (one query at a time), then multiply by V. The output is n × dᵥ: a new vector for every word, all computed together on a GPU.</li>
+<li>The five boxes of the original paper’s figure: MatMul, Scale, Mask (optional), SoftMax, MatMul. The mask puts −∞ on positions a word must not see, such as future words when generating text; e^−∞ = 0, so those weights become 0.</li>
+<li>Cost: n × n scores. A 100-token message gives 10,000 weights and a 512-token one 262,144.</li>
+</ul>
+<h3 id="definitions-3">Definitions</h3>
+<p><strong>Query.</strong> The vector qᵢ = xᵢ W_Q that word i uses to look for relevant words; it is compared with the keys of all words. (Source: SLP3, Transformer chapter; Vaswani et al. 2017)</p>
+<p><strong>Key.</strong> The vector kⱼ = xⱼ W_K that word j offers to be matched; it has the same length dₖ as the query. (Source: SLP3, Transformer chapter; Vaswani et al. 2017)</p>
+<p><strong>Value.</strong> The vector vⱼ = xⱼ W_V (length dᵥ) that word j contributes to the output, in proportion to its attention weight. (Source: SLP3, Transformer chapter; Vaswani et al. 2017)</p>
+<p><strong>Dot product and attention score.</strong> q · k = Σ qₘ kₘ; the score of query i for key j is qᵢ · kⱼ / √dₖ. Larger means a better match. (Source: SLP3, Transformer chapter)</p>
+<p><strong>Softmax.</strong> pᵢ = e^sᵢ / Σⱼ e^sⱼ: maps scores to positive numbers that add up to 1, larger scores getting larger shares. (Source: SLP3, Logistic regression and Transformer chapters)</p>
+<p><strong>Scaling by √dₖ.</strong> Dividing the scores by the square root of the key length, because q · k has variance dₖ for unit-variance entries; this keeps softmax out of its flat, nearly one-hot region. (Source: Vaswani et al. 2017, section 3.2.1)</p>
+<p><strong>Attention weights.</strong> αᵢⱼ = softmaxⱼ(qᵢ · kⱼ / √dₖ): the share of word i’s attention given to word j. They fill an n × n matrix whose rows each add up to 1. (Source: SLP3, Transformer chapter)</p>
+<p><strong>Weighted sum.</strong> The output for word i, oᵢ = Σⱼ αᵢⱼ vⱼ: a mix of all value vectors in proportion to the weights. (Source: SLP3, Transformer chapter)</p>
+<p><strong>Scaled dot-product attention.</strong> Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V. (Source: Vaswani et al. 2017; SLP3, Transformer chapter)</p>
+<h3 id="formulas-3">Formulas</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Projections</td>
+<td>q = x W_Q, k = x W_K, v = x W_V</td>
+<td>x: word vector</td>
+</tr>
+<tr class="even">
+<td>Dot product</td>
+<td>q · k = Σ qₘ kₘ</td>
+<td>m runs over dₖ slots</td>
+</tr>
+<tr class="odd">
+<td>Scaled score</td>
+<td>sᵢⱼ = qᵢ · kⱼ / √dₖ</td>
+<td>dₖ: key length</td>
+</tr>
+<tr class="even">
+<td>Softmax</td>
+<td>αᵢⱼ = e^sᵢⱼ / Σₗ e^sᵢₗ</td>
+<td>each row adds up to 1</td>
+</tr>
+<tr class="odd">
+<td>Output</td>
+<td>oᵢ = Σⱼ αᵢⱼ vⱼ</td>
+<td>vⱼ: value of word j</td>
+</tr>
+<tr class="even">
+<td>Matrix form</td>
+<td>softmax(QKᵀ / √dₖ) V</td>
+<td>Q, K: n × dₖ; V: n × dᵥ</td>
+</tr>
+<tr class="odd">
+<td>Shapes</td>
+<td>QKᵀ: n × n; output: n × dᵥ</td>
+<td>n: number of words</td>
+</tr>
+<tr class="even">
+<td>Two-word shortcut</td>
+<td>larger weight = 1 / (1 + e^−d)</td>
+<td>d: difference of scaled scores</td>
+</tr>
+<tr class="odd">
+<td>Softmax slope</td>
+<td>p(1 − p)</td>
+<td>near 0 when p is near 1</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-examples-3">Worked examples</h3>
+<h4 id="example-1-one-query-three-keys">Example 1 · One query, three keys</h4>
+<p>q = [1, 1]; k₁ = [2, 0], k₂ = [0, 1], k₃ = [1, 1]; v₁ = [1, 0], v₂ = [0, 1], v₃ = [1, 1]; dₖ = 2.</p>
+<ol type="1">
+<li>Scores: 2, 1, 2. Divide by √2 ≈ 1.414: [1.414, 0.707, 1.414].</li>
+<li>e^1.414 ≈ 4.113, e^0.707 ≈ 2.028; sum ≈ 10.255.</li>
+<li>Weights [0.401, 0.198, 0.401], adding up to 1.</li>
+<li>Output 0.401 × [1, 0] + 0.198 × [0, 1] + 0.401 × [1, 1] = <strong>[0.802, 0.599]</strong>.</li>
+</ol>
+<h4 id="example-2-two-keys-quick">Example 2 · Two keys, quick</h4>
+<p>q = [1, 2]; k₁ = [1, 0], k₂ = [1, 1]; dₖ = 2.</p>
+<ol type="1">
+<li>Scores 1 and 3; scaled 0.707 and 2.121; difference 1.414.</li>
+<li>Weight of k₂ = 1 / (1 + e^−1.414) = 4.113 / 5.113 ≈ <strong>0.804</strong>.</li>
+</ol>
+<h4 id="example-3-the-plans-numerical">Example 3 · The plan’s numerical</h4>
+<p>Q = K = [[1, 0], [0, 1]], V = [[1, 2], [3, 4]], dₖ = 2.</p>
+<ol type="1">
+<li>QKᵀ = [[1, 0], [0, 1]]. Divide by √2: [[0.707, 0], [0, 0.707]].</li>
+<li>Row 1: e^0.707 ≈ 2.028, e⁰ = 1, sum 3.028. Weights 2.028 / 3.028 ≈ 0.67 and 1 / 3.028 ≈ 0.33. Row 2 is the mirror image: weights <strong>[[0.67, 0.33], [0.33, 0.67]]</strong>.</li>
+<li>Output row 1: 0.67 × [1, 2] + 0.33 × [3, 4] = <strong>[1.66, 2.66]</strong>.</li>
+<li>Output row 2: 0.33 × [1, 2] + 0.67 × [3, 4] = <strong>[2.34, 3.34]</strong>.</li>
+<li>With V = [[2, 0], [0, 2]] the weights stay the same and row 1 becomes [1.34, 0.66]: values never change the weights.</li>
+</ol>
+<h4 id="example-4-scores-and-a-different-dₖ">Example 4 · Scores and a different dₖ</h4>
+<p>Scores [3, 1], dₖ = 4, v₁ = [10, 0], v₂ = [0, 10].</p>
+<ol type="1">
+<li>Divide by √4 = 2: [1.5, 0.5]. Difference 1.</li>
+<li>Weight of word 1 = 1 / (1 + e^−1) ≈ <strong>0.731</strong>; output [7.31, 2.69].</li>
+<li>A common mistake is to divide by dₖ = 4: [0.75, 0.25] gives 0.622, which is wrong.</li>
+</ol>
+<h4 id="example-5-why-scaling-matters">Example 5 · Why scaling matters</h4>
+<p>dₖ = 64, raw scores [16, 8, 0].</p>
+<ol type="1">
+<li>No scaling: p₁ = 1 / (1 + e⁻⁸ + e⁻¹⁶) ≈ 0.99966; the others are about 0.00034 and 0.0000001. Slope p₁(1 − p₁) ≈ <strong>0.00034</strong>: almost no learning signal.</li>
+<li>Divide by √64 = 8: [2, 1, 0], weights [0.665, 0.245, 0.090]. Slope 0.665 × 0.335 ≈ <strong>0.223</strong>, more than 600 times larger.</li>
+<li>The ranking is the same in both cases.</li>
+</ol>
+<h4 id="example-6-sizes">Example 6 · Sizes</h4>
+<ol type="1">
+<li>√512 ≈ 22.6, the typical size of an unscaled score when dₖ = 512.</li>
+<li>n = 100 tokens give 100 × 100 = 10,000 attention weights; n = 512 gives 262,144.</li>
+<li>Raw scores [6, 2] with dₖ = 16: scaled [1.5, 0.5], weight of word 1 ≈ 0.731.</li>
+<li>Homework from the toy: the query of “was”, q = [1, 2, 0, 0], scaled by √4. Blouse again gets the largest weight, <strong>0.305</strong>.</li>
+</ol>
+<h3 id="diagrams-to-draw-in-the-exam-3">Diagrams to draw in the exam</h3>
+<ul>
+<li><strong>The five boxes.</strong> From the bottom: Q and K enter MatMul, then Scale (÷ √dₖ), then a dashed Mask (optional), then SoftMax, then a second MatMul which V enters from the side. The output leaves from the top.</li>
+<li><strong>One query.</strong> The sentence in a row with lines from “torn” to every word; label the lines with weights (blouse 0.388, saree 0.143, the rest small) and note that they add up to 1.</li>
+<li><strong>Shapes.</strong> Q (n × dₖ) times Kᵀ (dₖ × n) gives an n × n grid; shade one row and write “softmax along this row”; times V (n × dᵥ) gives the output (n × dᵥ).</li>
+<li><strong>Scaling.</strong> Two bar charts of the same scores: unscaled nearly one-hot (mark it red), scaled soft (mark it green).</li>
+</ul>
+<h3 id="exam-points-3">Exam points</h3>
+<ul>
+<li>Formula (1 mark): Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V, with dₖ the key length.</li>
+<li>Why √dₖ (2 marks): q · k has variance dₖ; large scores make softmax nearly one-hot with tiny gradients; dividing by √dₖ brings the variance back to about 1.</li>
+<li>Query, key, value (2 marks): their roles and q = xW_Q, k = xW_K, v = xW_V.</li>
+<li>Numerical (3 marks): the plan’s example, weights [[0.67, 0.33], [0.33, 0.67]] and outputs [[1.66, 2.66], [2.34, 3.34]]. Show QKᵀ, the scaled matrix, softmax by rows and the product with V.</li>
+<li>Step by step (5 marks): projections, scores QKᵀ, scaling with the reason, optional mask, row softmax, weighted sum of values; formula, shapes and the five-box diagram.</li>
+<li>Traps: divide by √dₖ, not by dₖ or n; softmax runs over each row, not each column or the whole matrix; it is K transposed; values do not affect the weights; scaling does not change the ranking.</li>
+</ul>
+<h3 id="read-more-3">Read more</h3>
+<ul>
+<li>Jurafsky and Martin, SLP3: the Transformer chapter (listed as ch 7 in the course plan; chapter numbers change between drafts): attention with queries, keys and values, and the matrix form.</li>
+<li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 3, Transformer Anatomy, which codes scaled dot-product attention step by step.</li>
+<li>Raschka, Build a Large Language Model (From Scratch): chapter 3, on coding attention mechanisms.</li>
+<li>Hugging Face LLM Course, chapter 1 (Transformer models): what attention layers do.</li>
+<li>Vaswani et al. (2017), “Attention Is All You Need”, section 3.2.1; Bahdanau, Cho and Bengio (2014), “Neural Machine Translation by Jointly Learning to Align and Translate”; Luong, Pham and Manning (2015), “Effective Approaches to Attention-based Neural Machine Translation”.</li>
+<li>Practical 1.7, Inspecting model outputs and attention (Colab notebook 1.7-inspecting-outputs): print a real model’s attention weights for the blouse sentence and check that each row adds up to 1. Practical 1.5, Question answering systems (Colab notebook 1.5-question-answering), uses the same mechanism to point the answer back to the right words.</li>
+</ul>
+<h2 id="l5-self-attention-cross-attention-many-heads">L5 · Self-attention, cross-attention, many heads</h2>
+<p><em>Unit 1 · Syllabus: Self-attention and cross-attention, multi-head attention</em></p>
+<h3 id="in-one-minute-4">In one minute</h3>
+<p>A customer writes to Meera’s store in Gujarati: “saadi phaati gayi chhe” (the saree has torn). Riya’s helper must first understand the message, so each Gujarati word looks at the other words of the same message. That is self-attention. Then it writes an English reply, and each English word looks back at the Gujarati words. That is cross-attention. Both use the scaled dot-product attention of Lecture 4; they differ only in where the queries, keys and values come from. Real models run several attentions side by side, called heads, so that different heads can follow different relations at the same time. This is multi-head attention.</p>
+<h3 id="key-ideas-4">Key ideas</h3>
+<h4 id="from-one-attention-to-self-attention">From one attention to self-attention</h4>
+<p>In Lecture 4 we had one query and a list of keys and values: Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V. In a Transformer every token of a sequence becomes a query at the same time.</p>
+<p>Each token vector x (one row of the input matrix X, of size d_model) is multiplied by three learned matrices:</p>
+<ul>
+<li>q = x W^Q (what this word is looking for),</li>
+<li>k = x W^K (what this word offers to be matched on),</li>
+<li>v = x W^V (what this word passes on if it is chosen).</li>
+</ul>
+<p>For the whole sequence: Q = X W^Q, K = X W^K, V = X W^V. In <strong>self-attention</strong> all three come from the same X. Every position then gets a new vector that is a weighted sum of the values of all positions of the same sequence.</p>
+<ul>
+<li>For n tokens the weight matrix is n × n: one row per query, one column per key.</li>
+<li>Each row is a softmax, so each row adds up to 1.</li>
+<li>A token attends to itself too; its own key is one of the keys.</li>
+<li>All rows are computed together in one matrix multiply. This is why Transformers train fast on GPUs, unlike an RNN that must read one word after another (Lecture 3).</li>
+<li>The cost grows as n². A 10-token message needs 100 weights per head; a 1000-token document needs 1,000,000.</li>
+</ul>
+<h4 id="cross-attention">Cross-attention</h4>
+<p>When the helper writes the reply “sorry your saree is torn”, each reply word should look back at the message. In <strong>cross-attention</strong>:</p>
+<ul>
+<li>the queries come from the decoder (the reply written so far, Y): Q = Y W^Q;</li>
+<li>the keys and values come from the encoder output (the message, H): K = H W^K, V = H W^V.</li>
+</ul>
+<p>For m reply tokens and n message tokens the weight matrix is m × n. It need not be square. The output has m rows, one per query, each of size d_model. Keys and values always come in pairs from the same place.</p>
+<p>Cross-attention appears only in encoder-decoder models (for example the original Transformer for translation, and T5). Encoder-only models (BERT) and decoder-only models (GPT) use self-attention only.</p>
+<h4 id="three-attentions-in-an-encoder-decoder-transformer">Three attentions in an encoder-decoder Transformer</h4>
+<ol type="1">
+<li>Encoder self-attention: the message looks at itself.</li>
+<li>Decoder self-attention: the reply so far looks at itself, with a mask so a word cannot see words that come after it (Lecture 6).</li>
+<li>Decoder cross-attention: the reply looks at the encoder’s output.</li>
+</ol>
+<h4 id="multi-head-attention">Multi-head attention</h4>
+<p>One attention gives each word one set of weights, one “view” of the sentence. But in “the blouse that came with the saree was torn”, the word “torn” needs several things at once: which word comes before it, what was torn (the blouse), what the sentence is about.</p>
+<p>So the model runs h attention heads in parallel. Head i has its own matrices W_i^Q, W_i^K, W_i^V, each of size d_model × dₖ, where usually dₖ = d_v = d_model / h. In the original Transformer d_model = 512 and h = 8, so dₖ = 64. In BERT-base d_model = 768 and h = 12, so again dₖ = 64.</p>
+<p>Each head computes head_i = softmax((Q W_i^Q)(K W_i^K)ᵀ / √dₖ)(V W_i^V). The h outputs, each of dₖ numbers per token, are concatenated (h × dₖ = d_model numbers) and multiplied by an output matrix W^O of size d_model × d_model:</p>
+<p>MultiHead(Q, K, V) = Concat(head₁, …, head_h) W^O.</p>
+<ul>
+<li>The size of a token vector does not change: d_model in, d_model out. This is what lets layers be stacked and lets the residual connection of Lecture 7 add input and output.</li>
+<li>Scaling uses √dₖ of one head, not √d_model.</li>
+<li>Studies of trained BERT models (Clark et al. 2019) found heads that look at the previous or next word, heads that link verbs to their objects or subjects, and heads that link a word to what it refers to. Many other heads spread attention broadly, and some heads can be removed with little loss.</li>
+</ul>
+<h4 id="why-many-heads-cost-no-more">Why many heads cost no more</h4>
+<p>Eight heads with 512 × 64 query matrices hold 8 × 512 × 64 = 512 × 512 weights: exactly one 512 × 512 matrix cut into eight slices. So the total number of weights in multi-head attention is</p>
+<p>4 × d_model² (W^Q, W^K, W^V for all heads, plus W^O),</p>
+<p>whatever h is. With a bias vector on each of the four, add 4 × d_model. Changing from 8 heads to 16 only makes each head thinner (dₖ from 64 to 32). d_model must divide evenly by h.</p>
+<h3 id="definitions-4">Definitions</h3>
+<p><strong>Self-attention.</strong> Attention in which the queries, keys and values are all computed from the same sequence, so each position attends to every position of that sequence. (Source: SLP3, Transformers chapter; Vaswani et al. 2017)</p>
+<p><strong>Cross-attention.</strong> Attention in which the queries come from the decoder and the keys and values come from the encoder output, so each output position can look at the whole input. Also called encoder-decoder attention. (Source: Vaswani et al. 2017)</p>
+<p><strong>Projection matrices W^Q, W^K, W^V.</strong> Learned matrices that turn a token vector x into its query xW^Q, key xW^K and value xW^V. (Source: SLP3, Transformers chapter)</p>
+<p><strong>Attention head.</strong> One scaled dot-product attention with its own projection matrices. (Source: Vaswani et al. 2017; Tunstall et al., ch 3 Transformer Anatomy)</p>
+<p><strong>Multi-head attention.</strong> h heads run in parallel on the same input; their outputs are concatenated and multiplied by W^O. It lets the model attend to different kinds of information at different positions at the same time. (Source: Vaswani et al. 2017)</p>
+<p><strong>Output projection W^O.</strong> A learned matrix of size (h·d_v) × d_model that mixes the joined head outputs back into one d_model vector. (Source: Vaswani et al. 2017)</p>
+<p><strong>d_model.</strong> The width of every token vector as it flows between layers: 512 in the original Transformer, 768 in BERT-base. (Source: Vaswani et al. 2017)</p>
+<p><strong>dₖ (head dimension).</strong> The size of each head’s query and key vectors, usually d_model / h; it is also the dₖ in the scaling factor √dₖ. (Source: SLP3, Transformers chapter)</p>
+<h3 id="formulas-4">Formulas</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Projections</td>
+<td>Q = XW^Q, K = XW^K, V = XW^V</td>
+<td>X: input rows, one per token</td>
+</tr>
+<tr class="even">
+<td>Attention</td>
+<td>softmax(QKᵀ / √dₖ) V</td>
+<td>dₖ: size of queries and keys</td>
+</tr>
+<tr class="odd">
+<td>Cross-attention</td>
+<td>Q = YW^Q, K = HW^K, V = HW^V</td>
+<td>Y: decoder side, H: encoder output</td>
+</tr>
+<tr class="even">
+<td>Head size</td>
+<td>dₖ = d_model / h</td>
+<td>h: number of heads</td>
+</tr>
+<tr class="odd">
+<td>Multi-head</td>
+<td>Concat(head₁, …, head_h) W^O</td>
+<td>head_i uses W_i^Q, W_i^K, W_i^V</td>
+</tr>
+<tr class="even">
+<td>Weights</td>
+<td>4 × d_model² (+ 4 × d_model biases)</td>
+<td>same for any h</td>
+</tr>
+<tr class="odd">
+<td>Self-attention grid</td>
+<td>h × n² weights per layer</td>
+<td>n: tokens</td>
+</tr>
+<tr class="even">
+<td>Cross-attention grid</td>
+<td>h × m × n weights per layer</td>
+<td>m: decoder tokens, n: encoder tokens</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-examples-4">Worked examples</h3>
+<h4 id="example-1-size-of-multi-head-attention">Example 1 · Size of multi-head attention</h4>
+<p>d_model = 512, h = 8.</p>
+<ol type="1">
+<li>dₖ = 512 / 8 = 64.</li>
+<li>All 8 heads’ W^Q together: 8 × 512 × 64 = 262,144 = 512 × 512. The same for W^K and W^V.</li>
+<li>W^O: 512 × 512 = 262,144.</li>
+<li>Total <strong>4 × 512² = 1,048,576</strong> weights; with biases 1,048,576 + 2,048 = <strong>1,050,624</strong>.</li>
+</ol>
+<h4 id="example-2-bert-base">Example 2 · BERT-base</h4>
+<p>d_model = 768, h = 12, an input of 128 tokens.</p>
+<ol type="1">
+<li>dₖ = 768 / 12 = <strong>64</strong>.</li>
+<li>Weights: 4 × 768² = <strong>2,359,296</strong>.</li>
+<li>Attention weights in one layer: 12 × 128² = <strong>196,608</strong>.</li>
+</ol>
+<h4 id="example-3-a-larger-model">Example 3 · A larger model</h4>
+<p>d_model = 1024, h = 16, 128 tokens: dₖ = <strong>64</strong>; weights 4 × 1024² = <strong>4,194,304</strong>; attention weights 16 × 128² = <strong>262,144</strong>.</p>
+<h4 id="example-4-one-self-attention-head-by-hand">Example 4 · One self-attention head by hand</h4>
+<p>Tokens “saree was torn” with X = [[1, 0], [0, 1], [1, 1]], W^Q = [[1, 1], [0, 1]], W^K = [[1, 0], [1, 1]], W^V = [[1, 0], [0, 2]], dₖ = 2.</p>
+<ol type="1">
+<li>Q = XW^Q = [[1, 1], [0, 1], [1, 2]]; K = XW^K = [[1, 0], [1, 1], [2, 1]]; V = XW^V = [[1, 0], [0, 2], [1, 2]].</li>
+<li>Query of “torn”: q₃ = [1, 2]. Scores: q₃·k₁ = 1, q₃·k₂ = 3, q₃·k₃ = 4.</li>
+<li>Divide by √2 ≈ 1.414: [0.707, 2.121, 2.828].</li>
+<li>Softmax: 2.028, 8.342, 16.92, sum 27.29, weights [0.074, 0.306, 0.620].</li>
+<li>Output = 0.074 × [1, 0] + 0.306 × [0, 2] + 0.620 × [1, 2] = <strong>[0.694, 1.851]</strong>.</li>
+</ol>
+<h4 id="example-5-softmax-and-weighted-sum">Example 5 · Softmax and weighted sum</h4>
+<p>Scaled scores [2, 1, 0], values [1, 0], [0, 1], [1, 1].</p>
+<ol type="1">
+<li>e² = 7.389, e¹ = 2.718, e⁰ = 1; sum 11.107.</li>
+<li>Weights [0.665, 0.245, 0.090].</li>
+<li>Output [0.665 + 0.090, 0.245 + 0.090] = <strong>[0.755, 0.335]</strong>.</li>
+</ol>
+<h4 id="example-6-cross-attention-shapes">Example 6 · Cross-attention shapes</h4>
+<p>Message n = 4 tokens, reply m = 5 tokens, h = 8.</p>
+<ol type="1">
+<li>One head: m × n = 5 × 4 = <strong>20</strong> weights.</li>
+<li>All heads: 8 × 20 = <strong>160</strong>.</li>
+<li>The output has <strong>m = 5</strong> rows (one per query), each of d_model numbers.</li>
+</ol>
+<h3 id="diagrams-to-draw-in-the-exam-4">Diagrams to draw in the exam</h3>
+<ul>
+<li><strong>Self-attention as two rows.</strong> Draw the tokens of one sentence twice, as a top row (queries) and a bottom row (keys). Draw lines from one top token to every bottom token, thicker for larger weights. Label “Q, K, V from the same sequence”.</li>
+<li><strong>Cross-attention.</strong> Top row: decoder tokens (English reply). Bottom row: encoder tokens (Gujarati message). Lines from one top token down to the bottom row. Label the top “Q from decoder” and the bottom “K, V from encoder”.</li>
+<li><strong>Multi-head attention block.</strong> At the bottom, three inputs V, K, Q. Above them, h stacked boxes “Linear” for each input, feeding h boxes “Scaled dot-product attention”. Above, one box “Concat”, then one box “Linear (W^O)”, then the output arrow. Write h = 8, dₖ = 64, d_model = 512 beside it.</li>
+<li><strong>Split bar.</strong> A long bar of 512 cells cut into 8 coloured pieces of 64, labelled head 1 to head 8.</li>
+</ul>
+<h3 id="exam-points-4">Exam points</h3>
+<ul>
+<li>Define self-attention: Q, K, V from the same sequence (1 mark). Do not write “a word attends only to itself”.</li>
+<li>Cross-attention: Q from the decoder, K and V from the encoder output (1 mark). Name where it appears: only in the decoder of encoder-decoder models.</li>
+<li>Self vs cross (2 marks): source of Q, K, V; shape n × n vs m × n; where used.</li>
+<li>Why many heads (2 marks): different relations at different positions in parallel; about the same cost as one big head.</li>
+<li>Numericals (3 marks): dₖ = d_model / h; 4 × d_model² weights (state “biases ignored” or add 4 × d_model); h × n² attention weights; one head by hand (projection, scores, scale, softmax, weighted sum).</li>
+<li>Formula (3 marks): MultiHead = Concat(head₁ … head_h) W^O, head_i = Attention(QW_i^Q, KW_i^K, VW_i^V), with each symbol explained.</li>
+<li>Long answer (5 to 7 marks): the multi-head diagram, the three attentions of an encoder-decoder Transformer with shapes, and the Gujarati to English example.</li>
+</ul>
+<h3 id="read-more-4">Read more</h3>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Transformers chapter (attention and multi-head attention).</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: ch 3 Transformer Anatomy.</li>
+<li>Rothman, Transformers for NLP, 2nd ed.: the chapter on the Transformer architecture.</li>
+<li>Vaswani et al. (2017), “Attention Is All You Need”: the section on multi-head attention.</li>
+<li>Clark et al. (2019), “What Does BERT Look At? An Analysis of BERT’s Attention”.</li>
+<li>Hugging Face LLM Course, chapter 1 Transformer models.</li>
+<li>Practical 1.7 Inspecting model outputs and attention (notebook 1.7-inspecting-outputs.ipynb): draw the weight grid of each head of a pretrained model.</li>
+</ul>
+<h2 id="l6-the-transformer-and-where-each-word-sits">L6 · The Transformer, and where each word sits</h2>
+<p><em>Unit 1 · Syllabus: Transformer encoder-decoder architecture, positional encoding (sinusoidal and learned)</em></p>
+<h3 id="in-one-minute-5">In one minute</h3>
+<p>Riya joins her attention layers into one model and tests it on “Meera paid the tailor” and “the tailor paid Meera”. The two messages mean opposite things, yet her model gives “Meera” exactly the same vector in both. The textbook pair “dog bites man” and “man bites dog” fails the same way. Today has two halves. First we assemble the full Transformer of Vaswani et al. (2017): an encoder that reads the whole input and a decoder that writes the output one token at a time. Then we fix its blind spot: attention has no idea of word order, so we add a position vector to every token, either from a sine and cosine formula or from a learned table.</p>
+<h3 id="key-ideas-5">Key ideas</h3>
+<h4 id="the-two-halves">The two halves</h4>
+<p>The Transformer was built for translation. For Riya, the input is a Gujarati message (“saadi phaati gayi chhe”) and the output is an English reply (“sorry your saree is torn”).</p>
+<ul>
+<li>The <strong>encoder</strong> reads the whole input at once and turns each input token into a contextual vector.</li>
+<li>The <strong>decoder</strong> writes the output one token at a time. At each step it looks at what it has written so far and at the encoder’s vectors.</li>
+</ul>
+<h4 id="into-vectors">Into vectors</h4>
+<p>Each token is turned into a vector of d_model numbers by an embedding table (Lecture 2). A positional encoding of the same size is then <strong>added</strong> to it, so the vector also says where the token sits. In the original model d_model = 512.</p>
+<h4 id="one-encoder-layer">One encoder layer</h4>
+<p>An encoder layer has two sub-layers:</p>
+<ol type="1">
+<li>multi-head self-attention (Lecture 5), in which every input token may look at every input token;</li>
+<li>a position-wise feed-forward network (Lecture 7).</li>
+</ol>
+<p>Each sub-layer is followed by <strong>add and norm</strong>: a residual connection and layer normalization (Lecture 7). Every layer keeps the shape of its input: n tokens of d_model numbers go in, n tokens of d_model numbers come out. That is why layers can be stacked. The original model stacks <strong>N = 6</strong> encoder layers. The output of the last layer (often called the memory) is sent to every decoder layer.</p>
+<h4 id="one-decoder-layer">One decoder layer</h4>
+<p>A decoder layer has three sub-layers, each followed by add and norm:</p>
+<ol type="1">
+<li><strong>masked</strong> multi-head self-attention over the output written so far;</li>
+<li>multi-head <strong>cross-attention</strong>: queries from the decoder, keys and values from the encoder output;</li>
+<li>a position-wise feed-forward network.</li>
+</ol>
+<p>The decoder also has N = 6 layers. On top sits a <strong>linear</strong> layer with one output per word of the vocabulary, then a <strong>softmax</strong>, which gives a probability for every possible next token.</p>
+<h4 id="shifted-right-teacher-forcing-and-the-mask">Shifted right, teacher forcing and the mask</h4>
+<p>To produce the target “sorry your saree is torn”, the decoder is fed “<code>&lt;s&gt;</code> sorry your saree is”: the target shifted one place to the right, started by a special start token. At each position it must predict the next word.</p>
+<p>During training we feed the true target in this way, so all positions are trained in one pass. This is <strong>teacher forcing</strong>. But then position 2 (“sorry”) could simply look at position 3 (“your”) and copy the answer. The <strong>mask</strong> stops this: in the decoder’s self-attention, the scores of all later positions are set to −∞ before the softmax. Since e^(−∞) = 0, those weights become exactly 0. Position i may look only at positions 1 to i.</p>
+<ul>
+<li>For n tokens, the mask allows n(n + 1)/2 cells and blocks n(n − 1)/2 cells. For n = 5: 15 allowed, 10 blocked.</li>
+<li>The encoder needs no such mask: the whole message is known. (Padding tokens are masked, but that is a different mask.)</li>
+<li>Cross-attention needs no such mask either: every reply word may look at the whole message, an m × n rectangle.</li>
+</ul>
+<h4 id="writing-the-reply-auto-regressive-decoding">Writing the reply (auto-regressive decoding)</h4>
+<p>At test time there is no true target. The decoder runs again and again: start with “<code>&lt;s&gt;</code>”, predict a token, append it, predict the next, until it writes the end token “<code>&lt;/s&gt;</code>”. This is <strong>auto-regressive</strong> decoding. The encoder runs only once; its output is reused at every step.</p>
+<h4 id="counting-the-attention-blocks">Counting the attention blocks</h4>
+<p>Each encoder layer has 1 attention block; each decoder layer has 2. In the original model: 6 × 1 + 6 × 2 = 18 multi-head attention blocks, 18 × 8 = 144 heads, and 18 × 4 × 512² = 18,874,368 attention weights (biases ignored).</p>
+<h4 id="families-preview-of-unit-2">Families (preview of Unit 2)</h4>
+<p>BERT keeps only the encoder. GPT keeps only the decoder, without cross-attention. T5 keeps both.</p>
+<h4 id="attention-alone-ignores-word-order">Attention alone ignores word order</h4>
+<p>Give the words tiny 2-number embeddings: dog = [1, 0], bites = [0, 1], man = [1, 1]. Run one self-attention head with W^Q = W^K = W^V = identity and dₖ = 2.</p>
+<p>For “dog” in “dog bites man”, the scaled scores with dog, bites, man are [0.707, 0, 0.707], the weights are [0.401, 0.198, 0.401] and the output is [0.802, 0.599]. In “man bites dog” the keys and values are the same three vectors in another order, so “dog” gets exactly the same weights and the same output, [0.802, 0.599]. The model cannot tell the biter from the bitten.</p>
+<p>In maths language, self-attention is <strong>permutation equivariant</strong>: shuffle the input rows and the output rows are shuffled in the same way, nothing more. An RNN does not have this problem, because it reads tokens one after another (Lecture 3).</p>
+<h4 id="the-fix-add-a-position-vector">The fix: add a position vector</h4>
+<p>Add a vector p_pos that depends only on the position: input = embedding + p_pos. With p_pos = [sin pos, cos pos]:</p>
+<ul>
+<li>“dog” at position 0 becomes [1, 0] + [0, 1] = [1, 1];</li>
+<li>“dog” at position 2 becomes [1 + 0.909, 0 − 0.416] = [1.909, −0.416].</li>
+</ul>
+<p>Now the output of “dog” is [1.290, 1.032] in “dog bites man” and [1.696, 0.060] in “man bites dog”. Order is kept.</p>
+<p>Why not simply add the position number 0, 1, 2, …? Position 500 would add 500 to every number and drown the word’s meaning, which is about ±1. Dividing by the length keeps values small, but then position 3 means 0.3 in a 10-word message and 0.03 in a 100-word one. We want small, bounded values that mean the same in every sentence.</p>
+<h4 id="sinusoidal-positional-encoding">Sinusoidal positional encoding</h4>
+<p>The original Transformer uses waves:</p>
+<ul>
+<li>PE(pos, 2i) = sin(pos / 10000^(2i/d))</li>
+<li>PE(pos, 2i + 1) = cos(pos / 10000^(2i/d))</li>
+</ul>
+<p>Here pos is the position (0, 1, 2, …), d = d_model, and i counts the <strong>pairs</strong> of dimensions (i = 0, 1, …, d/2 − 1). Even dimensions hold sines, odd dimensions hold cosines.</p>
+<ul>
+<li>Values always stay between −1 and 1.</li>
+<li>Each pair has its own speed. The first pair (divisor 1, wavelength 2π) changes fast, like the seconds hand of a clock; later pairs change slowly, like the minutes and hours hands. The wavelengths grow geometrically from 2π to 10000 × 2π. Together the hands give every position its own pattern.</li>
+<li>No weights are learned; the formula gives a vector for any position.</li>
+<li>For a fixed offset k, PE(pos + k) is a linear function of PE(pos). The paper suggests this helps the model attend by relative position.</li>
+<li>The dot product of two positions depends only on their distance: sin a sin b + cos a cos b = cos(a − b), so PE(pos)·PE(pos + k) = Σᵢ cos(k / 10000^(2i/d)), the same for every pos. A vector with itself gives d/2, because sin² + cos² = 1 for every pair.</li>
+</ul>
+<h4 id="learned-position-embeddings">Learned position embeddings</h4>
+<p>The other way is a table with one learned vector per position, trained with the rest of the model like the word embeddings. BERT and GPT-2 use learned positions. BERT-base learns 512 positions × 768 numbers = 393,216 weights; GPT-2 small learns 1024 × 768 = 786,432.</p>
+<ul>
+<li>Simple and flexible.</li>
+<li>It has no row for positions beyond the table: a 700-token message must be truncated or split for a model with 512 positions.</li>
+<li>Late positions appear less often in training, so they are learned less well.</li>
+</ul>
+<p>Vaswani et al. tried both and found nearly identical results. They chose sinusoids because they may let the model extrapolate to sequences longer than those seen in training. Many newer models use <strong>relative</strong> position methods or <strong>rotary</strong> position embeddings (RoPE) instead; these are beyond the syllabus.</p>
+<h3 id="definitions-5">Definitions</h3>
+<p><strong>Transformer encoder-decoder architecture.</strong> A sequence-to-sequence model built only from attention and feed-forward layers: a stack of N encoder layers maps input tokens to contextual vectors, and a stack of N decoder layers generates the output token by token, using masked self-attention on its own output and cross-attention to the encoder; a linear layer and softmax give next-token probabilities. (Source: Vaswani et al. 2017; SLP3, Transformers chapter)</p>
+<p><strong>Encoder.</strong> A stack of identical layers, each with multi-head self-attention and a feed-forward network, each followed by a residual connection and layer normalization. (Source: Vaswani et al. 2017)</p>
+<p><strong>Decoder.</strong> A stack of identical layers, each with masked self-attention, cross-attention over the encoder output and a feed-forward network, each followed by add and norm; it generates output auto-regressively. (Source: Vaswani et al. 2017)</p>
+<p><strong>Masked (causal) self-attention.</strong> Self-attention in which the scores of positions after the query are set to −∞ before the softmax, so a position attends only to itself and earlier positions. (Source: SLP3, Transformers chapter)</p>
+<p><strong>Positional encoding.</strong> A vector of size d_model that depends on a token’s position and is added to its embedding at the bottom of the encoder and decoder stacks. (Source: Vaswani et al. 2017)</p>
+<p><strong>Sinusoidal positional encoding.</strong> PE(pos, 2i) = sin(pos / 10000^(2i/d)), PE(pos, 2i + 1) = cos(pos / 10000^(2i/d)); fixed, no learned weights. (Source: Vaswani et al. 2017)</p>
+<p><strong>Learned position embedding.</strong> A trained table of size (maximum length × d_model) whose row pos is added to the token at position pos. (Source: SLP3, Transformers chapter; Devlin et al. 2019)</p>
+<p><strong>Maximum sequence length.</strong> The largest number of tokens a model accepts, set by its position table and training; 512 for BERT. (Source: SLP3, Transformers chapter)</p>
+<p><strong>Auto-regressive decoding and teacher forcing.</strong> Generating one token at a time, feeding each chosen token back in; in training, feeding the true output shifted right so all positions are predicted in parallel. (Source: SLP3, Transformers chapter)</p>
+<h3 id="formulas-5">Formulas</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Input to layer 1</td>
+<td>x = embedding(token) + PE(pos)</td>
+<td>both of size d_model</td>
+</tr>
+<tr class="even">
+<td>Sine dimensions</td>
+<td>PE(pos, 2i) = sin(pos / 10000^(2i/d))</td>
+<td>pos: position, i: pair number, d: d_model</td>
+</tr>
+<tr class="odd">
+<td>Cosine dimensions</td>
+<td>PE(pos, 2i + 1) = cos(pos / 10000^(2i/d))</td>
+<td>same divisor as its sine partner</td>
+</tr>
+<tr class="even">
+<td>Divisor of pair i</td>
+<td>10000^(2i/d)</td>
+<td>1 for i = 0</td>
+</tr>
+<tr class="odd">
+<td>Dot product of two positions</td>
+<td>Σᵢ cos(k / 10000^(2i/d))</td>
+<td>k: gap between positions</td>
+</tr>
+<tr class="even">
+<td>Learned table</td>
+<td>max length × d_model weights</td>
+<td>e.g. 512 × 768</td>
+</tr>
+<tr class="odd">
+<td>Causal mask, n tokens</td>
+<td>n(n + 1)/2 allowed, n(n − 1)/2 blocked</td>
+<td>blocked scores set to −∞</td>
+</tr>
+<tr class="even">
+<td>Attention blocks</td>
+<td>N × 1 (encoder) + N × 2 (decoder)</td>
+<td>N layers per stack</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-examples-5">Worked examples</h3>
+<h4 id="example-1-pe-of-position-1-when-d-4">Example 1 · PE of position 1 when d = 4</h4>
+<ol type="1">
+<li>Two pairs: i = 0 (dimensions 0, 1) and i = 1 (dimensions 2, 3).</li>
+<li>Divisors: 10000^(0/4) = 1 and 10000^(2/4) = 100.</li>
+<li>i = 0: sin(1) = 0.8415, cos(1) = 0.5403.</li>
+<li>i = 1: sin(0.01) = 0.0100, cos(0.01) = 1.0000 (0.99995).</li>
+<li><strong>PE(1) = [0.8415, 0.5403, 0.0100, 1.0000]</strong>. Position 0 is [0, 1, 0, 1].</li>
+</ol>
+<h4 id="example-2-pe-of-position-2-when-d-4">Example 2 · PE of position 2 when d = 4</h4>
+<ol type="1">
+<li>PE(2, 0) = sin 2 = <strong>0.9093</strong> (radians).</li>
+<li>PE(2, 1) = cos 2 = <strong>−0.4161</strong>: negative, because 2 radians is past π/2.</li>
+<li>PE(2, 2) = sin(2/100) = <strong>0.0200</strong>.</li>
+</ol>
+<h4 id="example-3-a-slow-pair-in-a-wide-model">Example 3 · A slow pair in a wide model</h4>
+<p>d = 512, i = 1, position 10.</p>
+<ol type="1">
+<li>Divisor 10000^(2/512) = e^(9.2103 / 256) = e^0.0360 = <strong>1.0366</strong>.</li>
+<li>10 / 1.03663 = 9.6466 radians.</li>
+<li>PE(10, 2) = sin 9.6466 = <strong>−0.2200</strong>. With the rounded divisor 1.0366 you get 9.6469 and −0.2203; both round to −0.22.</li>
+</ol>
+<h4 id="example-4-learned-position-tables">Example 4 · Learned position tables</h4>
+<ol type="1">
+<li>BERT-base: 512 × 768 = <strong>393,216</strong> weights.</li>
+<li>GPT-2 small: 1024 × 768 = <strong>786,432</strong> weights.</li>
+<li>Sinusoidal: <strong>0</strong> learned weights.</li>
+</ol>
+<h4 id="example-5-the-causal-mask-on-6-tokens">Example 5 · The causal mask on 6 tokens</h4>
+<ol type="1">
+<li>Allowed cells: 1 + 2 + … + 6 = 6 × 7 / 2 = <strong>21</strong>.</li>
+<li>Blocked cells: 36 − 21 = <strong>15</strong> = 6 × 5 / 2.</li>
+</ol>
+<h4 id="example-6-counting-the-original-transformer">Example 6 · Counting the original Transformer</h4>
+<p>N = 6, d_model = 512, h = 8.</p>
+<ol type="1">
+<li>Attention blocks: 6 × 1 + 6 × 2 = <strong>18</strong>.</li>
+<li>Heads: 18 × 8 = <strong>144</strong>.</li>
+<li>Attention weights: 18 × 1,048,576 = <strong>18,874,368</strong> (biases ignored).</li>
+</ol>
+<h4 id="example-7-order-lost-order-found">Example 7 · Order lost, order found</h4>
+<p>Embeddings dog = [1, 0], bites = [0, 1], man = [1, 1]; identity projections; dₖ = 2.</p>
+<ol type="1">
+<li>Without positions, “dog” gives <strong>[0.802, 0.599]</strong> in both sentences.</li>
+<li>With p_pos = [sin pos, cos pos], “dog” gives <strong>[1.290, 1.032]</strong> in “dog bites man” and <strong>[1.696, 0.060]</strong> in “man bites dog”.</li>
+</ol>
+<h3 id="diagrams-to-draw-in-the-exam-5">Diagrams to draw in the exam</h3>
+<ul>
+<li><strong>The Transformer (7 marks).</strong> Left column, bottom to top: “Inputs”, “Input embedding”, a circle with + and “Positional encoding” beside it, then a tall box marked “N×” holding “Multi-head attention”, “Add and norm”, “Feed-forward”, “Add and norm”. Right column, bottom to top: “Outputs (shifted right)”, “Output embedding”, + positional encoding, then a tall box marked “N×” holding “Masked multi-head attention”, “Add and norm”, “Multi-head attention”, “Add and norm”, “Feed-forward”, “Add and norm”; above it “Linear”, “Softmax”, “Output probabilities”. Draw an arrow from the top of the encoder into the middle (cross) attention of the decoder, labelled “K, V”. Write N = 6, d_model = 512, h = 8.</li>
+<li><strong>Causal mask.</strong> A 5 × 5 grid, rows and columns labelled “<code>&lt;s&gt;</code> sorry your saree is”. Shade the diagonal and below as allowed; cross out the cells above the diagonal and write −∞.</li>
+<li><strong>Position waves.</strong> Two axes, position across, value from −1 to +1 up. Draw a fast sine wave (i = 0) and a slow one (a larger i). Mark position 1 on the fast wave at 0.8415.</li>
+</ul>
+<h3 id="exam-points-5">Exam points</h3>
+<ul>
+<li>Why positional encoding (1 mark): self-attention ignores order (permutation equivariant), so position information must be added.</li>
+<li>Masked self-attention (1 mark): later positions get −∞ before softmax, so zero weight.</li>
+<li>Sinusoidal vs learned (2 marks): formula, no weights, any length, relative offsets linear; versus a trained table, flexible, limited to its maximum length. Results were nearly identical in the paper.</li>
+<li>Encoder vs decoder roles (2 marks): reads the whole input; writes one token at a time with masked self-attention and cross-attention.</li>
+<li>Numericals (3 marks): PE values (always radians, the exponent uses the pair number i); learned table size; mask counts n(n + 1)/2; counting attention blocks.</li>
+<li>Shifted right (3 marks): input “<code>&lt;s&gt;</code> y₁ … y_(n−1)”, targets “y₁ … y_n”, with the mask, all positions are trained in parallel.</li>
+<li>Long answer (5 marks): positional encoding with the formula, example and comparison.</li>
+<li>Long answer (7 marks): the full diagram and the explanation of each block, N, d_model, h, mask, cross-attention, teacher forcing, auto-regressive decoding.</li>
+</ul>
+<h3 id="read-more-5">Read more</h3>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Transformers chapter (the transformer block, positional embeddings, the language-modelling head).</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: ch 3 Transformer Anatomy.</li>
+<li>Koenigstein, Transformers in Action, and Rothman, Transformers for NLP, 2nd ed.: the chapters on the original Transformer architecture.</li>
+<li>Vaswani et al. (2017), “Attention Is All You Need”: the sections on the model architecture and positional encoding.</li>
+<li>Hugging Face LLM Course, chapter 1 Transformer models (encoder, decoder and sequence-to-sequence models).</li>
+<li>Practical 1.1 Hugging Face ecosystem and loading pretrained models (notebook 1.1-hf-ecosystem.ipynb): print a model’s config and find num_hidden_layers, hidden_size, num_attention_heads and max_position_embeddings.</li>
+</ul>
+<h2 id="l7-inside-each-block-feed-forward-residuals-layer-norm">L7 · Inside each block: feed-forward, residuals, layer norm</h2>
+<p><em>Unit 1 · Syllabus: Feed-forward networks in transformers, residual connections and layer normalization</em></p>
+<h3 id="in-one-minute-6">In one minute</h3>
+<p>Riya’s two-layer model sorts Meera’s customer messages well, so she stacks 12 attention layers to read more deeply. Training stalls: the lowest layers do not learn, and some numbers in the top layers grow into the hundreds. A real Transformer block has more than attention. After attention comes a position-wise feed-forward network (FFN), which processes each token on its own. Around each of the two sub-layers sits “add and norm”: a residual connection, which adds the sub-layer’s input back to its output so that the gradient has a straight road down the stack, and layer normalization, which rescales each token’s vector so that the numbers stay in a steady range. Together these make stacks of 6, 12 or many more blocks trainable.</p>
+<h3 id="key-ideas-6">Key ideas</h3>
+<h4 id="what-is-inside-one-block">What is inside one block</h4>
+<p>An encoder block (Lecture 6) has two sub-layers, each followed by add and norm:</p>
+<ol type="1">
+<li>multi-head self-attention, where tokens exchange information;</li>
+<li>a position-wise feed-forward network, where each token is processed on its own.</li>
+</ol>
+<p>In the original (post-norm) Transformer the output of each sub-layer is LayerNorm(x + Sublayer(x)). A decoder block has the same pattern with three sub-layers (masked self-attention, cross-attention, FFN).</p>
+<p>A useful picture from SLP3 is the <strong>residual stream</strong>: each token has a stream of d_model numbers flowing up through the stack. Every sub-layer reads the stream and adds its result back into it.</p>
+<h4 id="one-vector-through-one-block-the-lectures-numbers">One vector through one block (the lecture’s numbers)</h4>
+<p>The real model uses 512 numbers per token. Here the token “torn” has 4, and the FFN has made-up weights with d_ff = 8.</p>
+<ul>
+<li>Input x = [1, 3, 2, 2]. Attention returns a = [1, 1, 4, 6].</li>
+<li>Add (residual): x + a = [2, 4, 6, 8].</li>
+<li>Norm: mean 5, variance 5, σ = √5 ≈ 2.236, giving [2, 4, 6, 8] → [−1.342, −0.447, 0.447, 1.342].</li>
+<li>FFN, expand: 4 → 8 hidden numbers [0.500, 0.894, −0.394, −0.894, −0.894, 1.789, 2.683, −0.500].</li>
+<li>FFN, ReLU: the four negative numbers become 0.</li>
+<li>FFN, shrink: 8 → 4 numbers, FFN output [1.144, 0.447, 0.000, 1.342].</li>
+<li>Add (residual): [−1.342, −0.447, 0.447, 1.342] + [1.144, 0.447, 0.000, 1.342] = [−0.197, 0.000, 0.447, 2.683].</li>
+<li>Norm: block output [−0.809, −0.638, −0.249, 1.696], with mean 0 and spread 1.</li>
+</ul>
+<p>Four numbers go in and four come out. Because every block keeps the shape (n tokens × d_model), blocks can be stacked.</p>
+<h4 id="the-position-wise-feed-forward-network">The position-wise feed-forward network</h4>
+<p>FFN(x) = max(0, xW₁ + b₁)W₂ + b₂.</p>
+<ul>
+<li>W₁ (d_model × d_ff) expands each token vector to d_ff numbers; b₁ is a bias.</li>
+<li>An activation bends the result. The original Transformer uses ReLU; BERT and GPT use GELU.</li>
+<li>W₂ (d_ff × d_model) shrinks it back to d_model numbers; b₂ is a bias.</li>
+<li>In the original model d_model = 512 and d_ff = 2048 (4 × d_model). BERT-base uses 768 and 3072.</li>
+<li><strong>Position-wise</strong> means that the same W₁, b₁, W₂, b₂ are applied to every token position separately. No information passes between tokens inside the FFN; that is attention’s job. Each layer has its own FFN weights.</li>
+<li>Without the activation, xW₁W₂ would be a single linear map, and the second layer would add nothing. The activation makes the FFN non-linear.</li>
+<li>The FFN holds about two thirds of the parameters of each layer. Many researchers read it as a memory that stores facts learned in training.</li>
+</ul>
+<h4 id="relu-and-gelu">ReLU and GELU</h4>
+<ul>
+<li>ReLU(x) = max(0, x). Positive values pass, negative values become 0, and their gradient is 0.</li>
+<li>GELU(x) = x · Φ(x), where Φ is the standard normal cumulative distribution function. It is close to ReLU for large |x| but smooth near 0, and small negative inputs give small negative outputs. With Φ(−1) = 0.1587 and Φ(2) = 0.9772: GELU(−1) = −0.1587 (ReLU gives 0) and GELU(2) = 2 × 0.9772 = 1.9544 (ReLU gives 2). A tanh formula is a close approximation and is often used in code.</li>
+</ul>
+<h4 id="why-deep-stacks-break">Why deep stacks break</h4>
+<p>To learn, the gradient must flow back from the top block to the bottom one. In a plain stack each block multiplies it by its own factor. If every factor is 0.5, block 1 of a 12-block stack receives 0.5¹² ≈ 0.000244 of it. This is the vanishing gradient of Lecture 3 (0.9⁵⁰ ≈ 0.005), now in depth instead of time. If the factors are above 1 the gradient explodes instead (1.5¹² ≈ 130).</p>
+<h4 id="residual-connections">Residual connections</h4>
+<p>A residual (skip, shortcut) connection adds a sub-layer’s input to its output: y = x + F(x).</p>
+<ul>
+<li>The gradient through the block is dy/dx = 1 + F′(x). The “1” is a straight road: part of the gradient from the top reaches every block unchanged.</li>
+<li>At every block the signal can go through it or round it, so L blocks give 2ᴸ paths. With 12 blocks, 2¹² = 4,096 paths, including one that skips every block. Short paths keep training alive.</li>
+<li>The sub-layer only has to learn a change to x. If F(x) = 0 the block passes x on unchanged, so an extra block does no harm.</li>
+<li>Because it adds, F(x) must have the same size as x, so every sub-layer outputs d_model numbers.</li>
+<li>The idea comes from ResNet (He et al. 2016), which trained image networks with over 100 layers.</li>
+</ul>
+<p>Example: x = [1, 0, 2] and F(x) = [0.5, −0.5, 0] give [1.5, −0.5, 2].</p>
+<h4 id="layer-normalization">Layer normalization</h4>
+<p>Residuals bring a forward problem: every block adds. If each block adds something as large as its input and unrelated to it, the spread of the numbers grows by √2 per block, so after 12 blocks it is (√2)¹² = 2⁶ = 64 times larger. Layer normalization fixes this.</p>
+<p>For one token’s vector x of d numbers:</p>
+<ol type="1">
+<li>mean μ = (sum of the d numbers) / d;</li>
+<li>variance σ² = (sum of (x − μ)²) / d (divide by d, not d − 1);</li>
+<li>normalize: (x − μ)/√(σ² + ε), where ε is tiny (such as 10⁻⁵) to avoid dividing by zero;</li>
+<li>scale and shift: multiply by a learned vector γ and add a learned vector β.</li>
+</ol>
+<p>The result has mean 0 and spread 1 before γ and β. γ and β let the model undo the norm if that helps. A layer norm has 2 × d_model parameters (1,024 for d_model = 512). It ignores scale: [20, 40, 60, 80] gives the same output as [2, 4, 6, 8].</p>
+<h4 id="layer-norm-versus-batch-norm">Layer norm versus batch norm</h4>
+<p>Picture a grid with tokens as rows and features as columns.</p>
+<ul>
+<li><strong>Batch normalization</strong> averages one feature (a column) over all examples in the batch. Its result depends on the batch and its size, it needs stored averages at test time, and padding and very different sentence lengths make it noisy. It is common in image networks.</li>
+<li><strong>Layer normalization</strong> averages over the features of one token (a row). It does not depend on other sentences, works for a batch of one, and behaves the same in training and in use. Transformers use layer norm.</li>
+</ul>
+<h4 id="post-norm-and-pre-norm">Post-norm and pre-norm</h4>
+<ul>
+<li><strong>Post-norm</strong> (the 2017 Transformer, BERT): LN(x + F(x)). The norm sits on the main road between blocks. Deep post-norm stacks often need a slow learning-rate warm-up.</li>
+<li><strong>Pre-norm</strong> (GPT-2 and most later models): x + F(LN(x)), with one more layer norm after the last block. The residual road from bottom to top passes no norm, which makes deep stacks train more stably, often without warm-up (Xiong et al. 2020).</li>
+</ul>
+<h3 id="definitions-6">Definitions</h3>
+<p><strong>Position-wise feed-forward network.</strong> FFN(x) = max(0, xW₁ + b₁)W₂ + b₂: two linear layers with an activation between them, applied to each token position separately with the same weights. (Source: Vaswani et al. 2017; SLP3, Transformers chapter)</p>
+<p><strong>Inner dimension d_ff.</strong> The number of hidden units of the FFN; 2048 = 4 × 512 in the original Transformer, 3072 in BERT-base. (Source: Vaswani et al. 2017)</p>
+<p><strong>ReLU.</strong> The activation ReLU(x) = max(0, x). (Source: SLP3, Neural Networks chapter)</p>
+<p><strong>GELU.</strong> The activation GELU(x) = x · Φ(x), where Φ is the standard normal cumulative distribution function; a smooth version of ReLU used in BERT and GPT. (Source: Hendrycks and Gimpel 2016)</p>
+<p><strong>Residual connection.</strong> Adding a sub-layer’s input to its output, y = x + F(x), so that the gradient has an identity path and the sub-layer learns only a change. (Source: He et al. 2016; Vaswani et al. 2017)</p>
+<p><strong>Layer normalization.</strong> LN(x) = γ ⊙ (x − μ)/√(σ² + ε) + β, with μ and σ² computed over the features of one token. (Source: Ba, Kiros and Hinton 2016; SLP3, Transformers chapter)</p>
+<p><strong>Batch normalization.</strong> Normalizing each feature with the mean and variance of that feature over the examples in a batch. (Source: Ioffe and Szegedy 2015)</p>
+<p><strong>Post-norm.</strong> Sub-layer output LayerNorm(x + Sublayer(x)); the “add and norm” of the original Transformer. (Source: Vaswani et al. 2017)</p>
+<p><strong>Pre-norm.</strong> Sub-layer output x + Sublayer(LayerNorm(x)), with a final layer norm after the last block. (Source: Xiong et al. 2020)</p>
+<h3 id="formulas-6">Formulas</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Feed-forward network</td>
+<td>FFN(x) = max(0, xW₁ + b₁)W₂ + b₂</td>
+<td>W₁: d_model × d_ff, W₂: d_ff × d_model</td>
+</tr>
+<tr class="even">
+<td>FFN parameters</td>
+<td>2 × d_model × d_ff + d_ff + d_model</td>
+<td>weights plus both biases</td>
+</tr>
+<tr class="odd">
+<td>ReLU</td>
+<td>max(0, x)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>GELU</td>
+<td>x · Φ(x)</td>
+<td>Φ: standard normal CDF</td>
+</tr>
+<tr class="odd">
+<td>Residual connection</td>
+<td>y = x + F(x)</td>
+<td>F: the sub-layer</td>
+</tr>
+<tr class="even">
+<td>Gradient through a residual block</td>
+<td>dy/dx = 1 + F′(x)</td>
+<td>the 1 is the skip road</td>
+</tr>
+<tr class="odd">
+<td>Plain stack gradient</td>
+<td>gᴸ</td>
+<td>g: factor per block, L blocks</td>
+</tr>
+<tr class="even">
+<td>Paths in a residual stack</td>
+<td>2ᴸ</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Mean, variance (layer norm)</td>
+<td>μ = Σx/d, σ² = Σ(x − μ)²/d</td>
+<td>d: features of one token</td>
+</tr>
+<tr class="even">
+<td>Layer norm</td>
+<td>γ ⊙ (x − μ)/√(σ² + ε) + β</td>
+<td>γ, β learned; ε ≈ 10⁻⁵</td>
+</tr>
+<tr class="odd">
+<td>Layer norm parameters</td>
+<td>2 × d_model</td>
+<td>γ and β</td>
+</tr>
+<tr class="even">
+<td>Post-norm</td>
+<td>LN(x + F(x))</td>
+<td>original Transformer</td>
+</tr>
+<tr class="odd">
+<td>Pre-norm</td>
+<td>x + F(LN(x))</td>
+<td>GPT-2 and later</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-examples-6">Worked examples</h3>
+<h4 id="example-1-ffn-parameters-of-the-original-transformer">Example 1 · FFN parameters of the original Transformer</h4>
+<p>d_model = 512, d_ff = 2048.</p>
+<ol type="1">
+<li>W₁: 512 × 2048 = 1,048,576 weights.</li>
+<li>b₁: 2,048 biases.</li>
+<li>W₂: 2048 × 512 = 1,048,576 weights.</li>
+<li>b₂: 512 biases.</li>
+<li>Total: 512 × 2048 + 2048 + 2048 × 512 + 512 = <strong>2,099,712</strong>.</li>
+</ol>
+<h4 id="example-2-ffn-parameters-of-bert-base">Example 2 · FFN parameters of BERT-base</h4>
+<p>d_model = 768, d_ff = 3072.</p>
+<ol type="1">
+<li>W₁: 768 × 3072 = 2,359,296.</li>
+<li>Total: 2 × 2,359,296 + 3,072 + 768 = <strong>4,722,432</strong>.</li>
+</ol>
+<h4 id="example-3-one-encoder-layer-of-the-original-transformer">Example 3 · One encoder layer of the original Transformer</h4>
+<ol type="1">
+<li>Attention with biases (Lecture 5): 1,050,624.</li>
+<li>FFN: 2,099,712.</li>
+<li>Two layer norms: 2 × (512 + 512) = 2,048.</li>
+<li>Total: 1,050,624 + 2,099,712 + 2,048 = <strong>3,152,384</strong>.</li>
+<li>FFN share: 2,099,712 / 3,152,384 = 0.666, about <strong>67%</strong>.</li>
+</ol>
+<h4 id="example-4-layer-norm-of-2-4-6-8">Example 4 · Layer norm of [2, 4, 6, 8]</h4>
+<ol type="1">
+<li>μ = 20 / 4 = 5.</li>
+<li>Deviations −3, −1, 1, 3; squares 9, 1, 1, 9; σ² = 20 / 4 = 5; σ = √5 = 2.236.</li>
+<li>Output (γ = 1, β = 0): <strong>[−1.342, −0.447, 0.447, 1.342]</strong>. Mean 0, variance 1.</li>
+</ol>
+<h4 id="example-5-layer-norm-of-1-2-3-6">Example 5 · Layer norm of [1, 2, 3, 6]</h4>
+<ol type="1">
+<li>μ = 12 / 4 = 3.</li>
+<li>Deviations −2, −1, 0, 3; squares 4, 1, 0, 9; σ² = 14 / 4 = 3.5; σ = √3.5 = 1.871.</li>
+<li>Output: <strong>[−1.069, −0.535, 0.000, 1.604]</strong>.</li>
+</ol>
+<h4 id="example-6-layer-norm-with-γ-and-β">Example 6 · Layer norm with γ and β</h4>
+<p>x = [3, 3, 5, 5], γ = 2, β = 1.</p>
+<ol type="1">
+<li>μ = 4, σ² = 1, σ = 1, so (x − μ)/σ = [−1, −1, 1, 1].</li>
+<li>γ · (x − μ)/σ + β = <strong>[−1, −1, 3, 3]</strong>.</li>
+</ol>
+<h4 id="example-7-relu-and-gelu">Example 7 · ReLU and GELU</h4>
+<p>With Φ(−1) = 0.1587 and Φ(2) = 0.9772:</p>
+<ol type="1">
+<li>ReLU(−1) = 0; GELU(−1) = −1 × 0.1587 = <strong>−0.1587</strong>.</li>
+<li>ReLU(2) = 2; GELU(2) = 2 × 0.9772 = <strong>1.9544</strong>.</li>
+</ol>
+<h4 id="example-8-deep-stacks">Example 8 · Deep stacks</h4>
+<ol type="1">
+<li>Plain stack, 12 blocks, factor 0.5 each: 0.5¹² ≈ <strong>0.000244</strong> reaches block 1.</li>
+<li>Residual stack, 12 blocks: 2¹² = <strong>4,096</strong> paths, one of which skips every block.</li>
+<li>Spread with residuals and no norm: (√2)¹² = 2⁶ = <strong>64</strong> times larger after 12 blocks.</li>
+</ol>
+<h3 id="diagrams-to-draw-in-the-exam-6">Diagrams to draw in the exam</h3>
+<ul>
+<li><strong>One encoder block (5 marks).</strong> Bottom to top: “x” → box “Multi-head attention” → circle “+” with a skip arrow from x around the attention box into it → box “Layer norm” → box “Feed-forward (Linear d_model → d_ff, ReLU, Linear d_ff → d_model)” → circle “+” with a skip arrow from the first layer norm’s output around the FFN into it → box “Layer norm” → “output to next block”. Write LN(x + Sublayer(x)) beside each pair, and “× N”.</li>
+<li><strong>Batch norm versus layer norm.</strong> A grid with rows “sentence 1 … 4” and columns “feature 1 … 6”. Shade one column and label it “batch norm”; shade one row and label it “layer norm”.</li>
+<li><strong>Post-norm versus pre-norm.</strong> Two small towers. Post: x → F → + → LN. Pre: x → LN → F → +, with the skip arrow from x going round both LN and F.</li>
+<li><strong>Skip road.</strong> A row of blocks with an arc over each; label “dy/dx = 1 + F′”.</li>
+</ul>
+<h3 id="exam-points-6">Exam points</h3>
+<ul>
+<li>Residual connection (1 mark): adds the sub-layer’s input to its output, y = x + F(x).</li>
+<li>d_ff (1 mark): 2048 = 4 × d_model in the original model.</li>
+<li>Batch norm versus layer norm (2 marks): over the batch for each feature versus over the features of each token; layer norm is independent of the batch and the same in training and use.</li>
+<li>Position-wise (2 marks): the same FFN weights at every position, applied separately, no mixing between tokens.</li>
+<li>Pre-norm versus post-norm (2 marks): LN(x + F(x)) versus x + F(LN(x)) with a final LN; pre-norm trains deep stacks more stably.</li>
+<li>Numericals (3 marks): FFN parameters (four terms, 2,099,712 or 4,722,432); a layer norm by hand (divide by d; [2, 4, 6, 8] → [−1.342, −0.447, 0.447, 1.342]).</li>
+<li>Why residuals help (3 marks): gradient 1 + F′; identity path; 2ᴸ paths; a block can learn to do nothing.</li>
+<li>Long answer (5 marks): one Transformer block with add and norm, with the diagram, the FFN formula, the residual and the layer norm formula, and a numeric example.</li>
+</ul>
+<h3 id="read-more-6">Read more</h3>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Transformers chapter (the transformer block, the residual stream, layer norm, the feed-forward layer).</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: ch 3 Transformer Anatomy (the feed-forward layer, adding layer normalization).</li>
+<li>Raschka, Build a Large Language Model (From Scratch): the chapter on implementing a GPT model (layer normalization, GELU, the feed-forward module, shortcut connections).</li>
+<li>Vaswani et al. (2017), “Attention Is All You Need”; He et al. (2016), “Deep Residual Learning for Image Recognition”; Ba, Kiros and Hinton (2016), “Layer Normalization”; Hendrycks and Gimpel (2016), “Gaussian Error Linear Units (GELUs)”; Xiong et al. (2020), “On Layer Normalization in the Transformer Architecture”.</li>
+<li>Hugging Face LLM Course, chapter 1 Transformer models; model configs list intermediate_size (d_ff), hidden_act and layer_norm_eps.</li>
+<li>Practical 1.7 Inspecting model outputs and attention (notebook 1.7-inspecting-outputs.ipynb): print each layer’s hidden state for one token and check that every layer keeps the size d_model.</li>
+</ul>
+<h2 id="l8-tokens-and-pretraining-bpe-wordpiece-sentencepiece-mlm-clm">L8 · Tokens and pretraining: BPE, WordPiece, SentencePiece, MLM, CLM</h2>
+<p><em>Unit 1 · Syllabus: Tokenization strategies (BPE, WordPiece, SentencePiece); Pre-training objectives (MLM, CLM)</em></p>
+<h3 id="in-one-minute-7">In one minute</h3>
+<p>Meera’s customers write “sareeeee”, “saari” and Gujarati words. A word-level model knows none of these and turns them all into one useless token, [UNK]. Single characters never fail, but they make sequences about 5 times longer, and attention costs n². Subword tokenizers take the middle way: frequent words stay whole and rare words are built from frequent pieces. BPE grows a vocabulary by merging the most frequent pair again and again; WordPiece (BERT) merges the pair with the best likelihood score and marks inner pieces with ##; SentencePiece works on raw text with the space written as ▁, and can use BPE or the unigram method. With text cut into tokens, a model is pretrained on plain text in one of two ways: masked language modeling (BERT fills blanks using both sides) or causal language modeling (GPT predicts the next token from the left side only).</p>
+<h3 id="key-ideas-7">Key ideas</h3>
+<h4 id="why-words-are-the-wrong-unit">Why words are the wrong unit</h4>
+<ul>
+<li>A word-level vocabulary has one entry per word. Any word outside it is <strong>out-of-vocabulary</strong> (OOV) and becomes [UNK]. “sareeeee”, “saari” and “સાડી” all become the same [UNK], so the model cannot tell them apart.</li>
+<li>A bigger word list does not help: new names and spellings keep appearing, and each word adds a row to the embedding table.</li>
+<li>Characters never fail, but a 40-word message is about 200 characters. Attention compares every pair: 200² = 40,000 cells against 40² = 1,600, which is 25 times more. Single letters also carry little meaning.</li>
+<li><strong>Subword</strong> tokenization: frequent words stay as one token, rare words are split into pieces. A vocabulary of a few tens of thousands of pieces covers any text, with no OOV.</li>
+</ul>
+<h4 id="byte-pair-encoding-bpe">Byte-pair encoding (BPE)</h4>
+<p>BPE (Sennrich, Haddow and Birch 2016) learns the pieces from data.</p>
+<ol type="1">
+<li>Split every word of the training corpus into characters, with an end-of-word mark _.</li>
+<li>Count every adjacent pair of symbols, weighted by how often the word occurs.</li>
+<li>Merge the most frequent pair into one new symbol everywhere, and save it as a <strong>merge rule</strong>.</li>
+<li>Recount and repeat until the vocabulary reaches the chosen size.</li>
+</ol>
+<p>The lecture corpus is saree ×5, sari ×4, sarees ×2, share ×3. It has 7 starting symbols (s, a, r, e, i, h, _).</p>
+<ul>
+<li>First counts: a+r 14, s+a 11, r+e 10, e+_ 8, e+e 7.</li>
+<li>Merge 1: a + r → ar (14). Merge 2: s + ar → sar (11).</li>
+<li>Merge 3: e + _ → e_ (8). Merge 4: sar + e → sare (7).</li>
+<li>Corpus after 4 merges: sare e_ (×5), sar i _ (×4), sare e s _ (×2), s h ar e_ (×3). Vocabulary 7 + 4 = 11.</li>
+</ul>
+<p>Each merge adds exactly one symbol, so after k merges the vocabulary has c + k symbols (c starting characters). After 5 merges the lecture corpus has 12.</p>
+<p>To cut a new word, apply the saved rules <strong>in the order they were learned</strong>. With the four rules, “sareeee” becomes sare e e e_ (4 tokens) and “saari” becomes s a ar i _ (5 tokens). Nothing becomes [UNK]: in the worst case a word falls back to single characters. GPT-2 runs BPE on bytes (256 starting symbols), so any text in any script can be encoded.</p>
+<h4 id="wordpiece">WordPiece</h4>
+<p>WordPiece (Schuster and Nakajima 2012) is used by BERT. It builds a vocabulary like BPE but chooses the pair that most increases the likelihood of the training data. The Hugging Face course writes this as the score</p>
+<p>score(a, b) = count(ab) / (count(a) × count(b)).</p>
+<ul>
+<li>In the lecture corpus, ##r ##e is seen 10 times with count(##r) = 14 and count(##e) = 17: score 10 / 238 = 0.042.</li>
+<li>##e ##s is seen only 2 times, with count(##s) = 2: score 2 / 34 = 0.059.</li>
+<li>WordPiece prefers ##e ##s, the rarer pair, because its parts seldom appear apart. BPE would prefer the more frequent pair.</li>
+<li>Pieces that continue a word carry the prefix <strong>##</strong>: “sarees” → saree ##s. A piece without ## starts a word.</li>
+<li>When BERT tokenizes a word it takes the longest matching piece from the start, then the longest after it, and so on. BERT-base has about 30,000 pieces.</li>
+</ul>
+<h4 id="sentencepiece-and-the-unigram-method">SentencePiece and the unigram method</h4>
+<ul>
+<li><strong>SentencePiece</strong> (Kudo and Richardson 2018) trains on raw sentences. The space is an ordinary symbol written <strong>▁</strong> at the start of a word, so no language-specific word splitting is needed, and the text can be recovered exactly by joining the pieces and turning ▁ back into spaces. This suits Gujarati, Hindi and languages written without spaces. “mari saadi phaati” might become ▁mari ▁saa di ▁phaa ti (illustrative).</li>
+<li>SentencePiece can learn pieces with BPE or with the <strong>unigram</strong> method (Kudo 2018).</li>
+<li>Unigram gives each piece a probability and treats a split as independent pieces, so the probability of a split is the product. It starts from a large set of candidate pieces and repeatedly removes the pieces whose removal lowers the corpus likelihood least. BPE grows; unigram shrinks.</li>
+<li>To tokenize, unigram picks the most probable split. With P(sare) = 0.1, P(e) = 0.2 and P(saree) = 0.01, the split sare + e has 0.1 × 0.2 = 0.02, which beats 0.01.</li>
+<li>T5 and ALBERT use SentencePiece.</li>
+</ul>
+<h4 id="pretraining-text-is-its-own-teacher">Pretraining: text is its own teacher</h4>
+<p>Nobody labels billions of sentences. Instead part of the text is hidden and the model predicts it; the hidden part is the answer. This is <strong>self-supervised</strong> learning, and it is how a model is pretrained before fine-tuning (Unit 2).</p>
+<h4 id="causal-language-modeling-clm">Causal language modeling (CLM)</h4>
+<ul>
+<li>Read left to right and predict the <strong>next token</strong>: P(wₜ | w₁ … wₜ₋₁). This is <strong>next-token prediction</strong>.</li>
+<li>The model may use only the tokens on the left, which is the decoder’s causal mask from Lecture 6.</li>
+<li>One pass over n tokens gives n − 1 predictions at once. The 9-token sentence “the blouse that came with the saree was torn” gives 8.</li>
+<li>Loss at one position: −ln P(true token). If “torn” gets 0.62, the loss is 0.478; if it gets 0.05, the loss is 2.996. Training lowers the average.</li>
+<li>GPT models are trained this way and generate text one token at a time.</li>
+</ul>
+<h4 id="masked-language-modeling-mlm">Masked language modeling (MLM)</h4>
+<ul>
+<li>Choose some tokens, hide them, and predict them from <strong>both sides</strong>. The loss is computed only at the chosen positions.</li>
+<li>BERT (Devlin et al. 2019) chooses <strong>15%</strong> of the tokens. Of these, <strong>80%</strong> become [MASK], <strong>10%</strong> a random token and <strong>10%</strong> stay unchanged.</li>
+<li>In 200 tokens: 0.15 × 200 = 30 chosen; 24 [MASK], 3 random, 3 unchanged; the other 170 give no loss.</li>
+<li>Why not all [MASK]? [MASK] never appears in real use. The random and unchanged tokens force the model to check every token against its context, because it cannot tell which ones were changed.</li>
+<li>Encoder models (BERT, RoBERTa) are trained with MLM.</li>
+</ul>
+<h4 id="mlm-versus-clm">MLM versus CLM</h4>
+<table>
+<thead>
+<tr class="header">
+<th></th>
+<th>MLM (BERT)</th>
+<th>CLM (GPT)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Model</td>
+<td>encoder, no causal mask</td>
+<td>decoder, causal mask</td>
+</tr>
+<tr class="even">
+<td>Context</td>
+<td>both sides</td>
+<td>left side only</td>
+</tr>
+<tr class="odd">
+<td>Predictions per n tokens</td>
+<td>about 0.15n</td>
+<td>n − 1</td>
+</tr>
+<tr class="even">
+<td>128-token sentence</td>
+<td>about 19</td>
+<td>127</td>
+</tr>
+<tr class="odd">
+<td>Strong at</td>
+<td>understanding: classify, tag</td>
+<td>generating text</td>
+</tr>
+<tr class="even">
+<td>Special token</td>
+<td>[MASK]</td>
+<td>none needed</td>
+</tr>
+</tbody>
+</table>
+<p>Rule of thumb: understand with MLM, generate with CLM. T5, an encoder-decoder, hides whole spans and writes them back (Unit 2).</p>
+<h3 id="definitions-7">Definitions</h3>
+<p><strong>Out-of-vocabulary (OOV) word.</strong> A word that is not in the model’s fixed vocabulary; a word-level model replaces it with [UNK]. (Source: SLP3, Words and Tokens chapter)</p>
+<p><strong>Subword tokenization.</strong> Splitting text into units between characters and words, so that frequent words stay whole and rare words are built from frequent pieces, with a fixed vocabulary and no OOV. (Source: SLP3, Words and Tokens chapter; Hugging Face LLM Course, ch 6)</p>
+<p><strong>Byte-pair encoding (BPE).</strong> Start from characters and repeatedly merge the most frequent adjacent pair into a new symbol, saving each merge as a merge rule; tokenize new text by applying the rules in order. (Source: Sennrich, Haddow and Birch 2016)</p>
+<p><strong>WordPiece.</strong> A BPE-like method that merges the pair with the best likelihood score, count(ab) / (count(a) × count(b)), and marks word-internal pieces with ##; used by BERT. (Source: Schuster and Nakajima 2012; Hugging Face LLM Course, ch 6)</p>
+<p><strong>SentencePiece.</strong> A language-independent tokenizer that trains on raw text, treats the space as the symbol ▁, and learns pieces with BPE or unigram. (Source: Kudo and Richardson 2018)</p>
+<p><strong>Unigram tokenization.</strong> Give every piece a probability, start from a large vocabulary and prune the pieces that lower the likelihood least; tokenize with the most probable split. (Source: Kudo 2018)</p>
+<p><strong>Masked language modeling (MLM).</strong> Predict hidden tokens from both sides; BERT chooses 15% of tokens and replaces 80% with [MASK], 10% with a random token and leaves 10% unchanged. (Source: Devlin et al. 2019; SLP3, Masked Language Models chapter)</p>
+<p><strong>Causal language modeling (CLM).</strong> Predict each token from the tokens before it, with loss −ln P(true next token) averaged over all n − 1 positions. (Source: SLP3, Large Language Models chapter; Radford et al. 2019)</p>
+<p><strong>Pretraining.</strong> Training on large plain text with a self-supervised objective such as MLM or CLM, before fine-tuning on a task. (Source: SLP3, Masked Language Models chapter)</p>
+<h3 id="formulas-7">Formulas</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Vocabulary after BPE</td>
+<td>c + k</td>
+<td>c: starting symbols, k: merges</td>
+</tr>
+<tr class="even">
+<td>WordPiece score</td>
+<td>count(ab) / (count(a) × count(b))</td>
+<td>counts in the corpus</td>
+</tr>
+<tr class="odd">
+<td>Unigram split probability</td>
+<td>P(t₁) × P(t₂) × …</td>
+<td>pieces of one split</td>
+</tr>
+<tr class="even">
+<td>MLM chosen</td>
+<td>0.15 × n</td>
+<td>n: tokens in the passage</td>
+</tr>
+<tr class="odd">
+<td>[MASK] / random / same</td>
+<td>0.8, 0.1, 0.1 of the chosen</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>CLM predictions</td>
+<td>n − 1</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>CLM probability</td>
+<td>P(wₜ ∣ w₁ … wₜ₋₁)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Loss at one position</td>
+<td>−ln P(true token)</td>
+<td>natural log</td>
+</tr>
+</tbody>
+</table>
+<h3 id="worked-examples-7">Worked examples</h3>
+<h4 id="example-1-two-bpe-merges">Example 1 · Two BPE merges</h4>
+<p>Corpus saree ×5, sari ×4, sarees ×2, share ×3.</p>
+<ol type="1">
+<li>Characters with end mark: s a r e e _ (×5), s a r i _ (×4), s a r e e s _ (×2), s h a r e _ (×3).</li>
+<li>a+r = 5 + 4 + 2 + 3 = 14; s+a = 5 + 4 + 2 = 11; r+e = 5 + 2 + 3 = 10; e+_ = 5 + 3 = 8; e+e = 5 + 2 = 7.</li>
+<li>Merge 1: a + r → <strong>ar</strong> (14).</li>
+<li>Recount: s+ar = 11, ar+e = 10, e+_ = 8. Merge 2: s + ar → <strong>sar</strong> (11).</li>
+<li>Corpus now: sar e e _ (×5), sar i _ (×4), sar e e s _ (×2), s h ar e _ (×3).</li>
+<li>Vocabulary: 7 + 2 = <strong>9</strong> symbols.</li>
+</ol>
+<h4 id="example-2-merges-3-and-4">Example 2 · Merges 3 and 4</h4>
+<ol type="1">
+<li>Recount after merge 2: e+_ = 8, sar+e = 7, e+e = 7, sar+i = 4, i+_ = 4.</li>
+<li>Merge 3: e + _ → <strong>e_</strong> (8).</li>
+<li>Now sar+e = 5 + 2 = <strong>7</strong> (ar+e is left with only 3, from share). Merge 4: sar + e → <strong>sare</strong>.</li>
+<li>Vocabulary 7 + 4 = <strong>11</strong>.</li>
+</ol>
+<h4 id="example-3-cutting-new-words">Example 3 · Cutting new words</h4>
+<p>Rules: 1. a + r, 2. s + ar, 3. e + _, 4. sar + e.</p>
+<ol type="1">
+<li>“sareeee”: s a r e e e e _ → s ar e e e e _ → sar e e e e _ → sar e e e e_ → sare e e e_: <strong>4</strong> tokens.</li>
+<li>“saari”: s a a r i _ → s a ar i _; rule 2 needs s next to ar, which never happens: <strong>5</strong> tokens.</li>
+</ol>
+<h4 id="example-4-wordpiece-scores">Example 4 · WordPiece scores</h4>
+<p>count(##r) = 14, count(##e) = 17, count(##s) = 2.</p>
+<ol type="1">
+<li>##r ##e, seen 10 times: 10 / (14 × 17) = 10 / 238 = <strong>0.042</strong>.</li>
+<li>##e ##s, seen 2 times: 2 / (17 × 2) = 2 / 34 = <strong>0.059</strong>.</li>
+<li>WordPiece picks ##e ##s; BPE would pick the more frequent ##r ##e.</li>
+</ol>
+<h4 id="example-5-bert-masking-on-200-tokens">Example 5 · BERT masking on 200 tokens</h4>
+<ol type="1">
+<li>Chosen: 0.15 × 200 = <strong>30</strong>.</li>
+<li>[MASK]: 0.8 × 30 = <strong>24</strong>. Random: 0.1 × 30 = <strong>3</strong>. Unchanged: <strong>3</strong>.</li>
+<li>Loss at all 30 chosen positions; the other 170 give none.</li>
+</ol>
+<h4 id="example-6-bert-masking-on-1000-tokens">Example 6 · BERT masking on 1,000 tokens</h4>
+<ol type="1">
+<li>Chosen: 0.15 × 1000 = <strong>150</strong>.</li>
+<li>[MASK]: 0.8 × 150 = <strong>120</strong>. Random: <strong>15</strong>. Unchanged: <strong>15</strong>.</li>
+</ol>
+<h4 id="example-7-clm-and-mlm-on-128-tokens-and-the-loss">Example 7 · CLM and MLM on 128 tokens, and the loss</h4>
+<ol type="1">
+<li>CLM predictions: 128 − 1 = <strong>127</strong>.</li>
+<li>MLM predictions: 0.15 × 128 = 19.2, about <strong>19</strong>.</li>
+<li>Loss when the true next token gets 0.62: −ln 0.62 = <strong>0.478</strong>. With 0.05: −ln 0.05 = <strong>2.996</strong>.</li>
+</ol>
+<h4 id="example-8-unigram-split">Example 8 · Unigram split</h4>
+<p>P(sare) = 0.1, P(e) = 0.2, P(saree) = 0.01.</p>
+<ol type="1">
+<li>Split sare + e: 0.1 × 0.2 = <strong>0.02</strong>.</li>
+<li>Single piece saree: <strong>0.01</strong>.</li>
+<li>Unigram picks sare + e.</li>
+</ol>
+<h3 id="diagrams-to-draw-in-the-exam-7">Diagrams to draw in the exam</h3>
+<ul>
+<li><strong>BPE merge table.</strong> Columns “step, pair, count, new symbol”; rows 1 a + r 14 ar, 2 s + ar 11 sar. Under it, the corpus rewritten after each merge, with merged symbols boxed.</li>
+<li><strong>MLM versus CLM.</strong> Write “the blouse that came with the saree was torn” twice. Top (MLM): replace “saree” with [MASK] and draw arrows into it from every other word, left and right. Bottom (CLM): put “?” after “was” and draw arrows only from the words on its left. Label “BERT, encoder” and “GPT, decoder”.</li>
+<li><strong>80/10/10 tree.</strong> “n tokens” → “15% chosen” → three branches “80% [MASK]”, “10% random”, “10% same”.</li>
+<li><strong>Causal mask triangle.</strong> A grid with rows “predict token 2 … 9” and columns “token 1 … 9”; shade the lower-left triangle as readable.</li>
+</ul>
+<h3 id="exam-points-7">Exam points</h3>
+<ul>
+<li>OOV (1 mark): a word not in the vocabulary, replaced by [UNK]; subwords avoid it.</li>
+<li>What ## and ▁ mean (1 mark): ## continues a word (WordPiece); ▁ starts a word (SentencePiece).</li>
+<li>BPE versus WordPiece (2 marks): same build-up from characters; BPE merges the most frequent pair, WordPiece the pair with the best score count(ab) / (count(a) × count(b)); WordPiece marks inner pieces with ##.</li>
+<li>Why subwords and not characters (2 marks): sequences 5 times longer, n² attention, letters carry little meaning.</li>
+<li>Numericals (3 marks): two BPE merges with recounting (a+r 14, s+ar 11; vocabulary 7 + 2 = 9); MLM counts (200 → 30 → 24, 3, 3).</li>
+<li>SentencePiece (3 marks): raw text, space as ▁, no pre-tokenization, BPE or unigram, good for many scripts.</li>
+<li>Compare MLM and CLM (7 marks): objectives, context direction, the 15% and 80/10/10 rule, n − 1 predictions, the loss −ln p, model families, uses, the diagram and a numeric example.</li>
+</ul>
+<h3 id="read-more-7">Read more</h3>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Words and Tokens chapter (BPE, subwords), the Masked Language Models chapter (MLM, BERT) and the Large Language Models chapter (causal LM).</li>
+<li>Hugging Face LLM Course: ch 6 The Tokenizers library (BPE, WordPiece and Unigram tokenization) and ch 7 (training a causal language model, fine-tuning a masked language model).</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: the chapters on tokenization and on training a model from scratch.</li>
+<li>Sennrich, Haddow and Birch (2016), “Neural Machine Translation of Rare Words with Subword Units”; Kudo (2018), “Subword Regularization”; Kudo and Richardson (2018), “SentencePiece”; Devlin et al. (2019), “BERT”; Radford et al. (2019), “Language Models are Unsupervised Multitask Learners”.</li>
+<li>Practical 1.2 Tokenization (notebook 1.2-tokenization.ipynb): tokenize the same messages with a WordPiece, a BPE and a SentencePiece tokenizer and count the pieces.</li>
+<li>Practical 1.6 Text generation (notebook 1.6-text-generation.ipynb): watch a causal model choose the next token.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

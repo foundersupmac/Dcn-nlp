@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L3 · Reading in order: RNNs, LSTMs, GRUs, and why attention · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L3&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · Notes for lecture 3</div>
+  <div class="dl"><a class="pdf" href="L03.pdf">PDF</a><a class="word" href="L03.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-1/lecture-03.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l3-reading-in-order-rnns-lstms-grus-and-why-attention">L3 · Reading in order: RNNs, LSTMs, GRUs, and why attention</h1>
+<p><em>Unit 1 · Syllabus: RNN/LSTM/GRU limitations, attention mechanism motivation</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>A 75-word complaint starts with “Wrong”, and Riya’s model, which reads one word at a time, has forgotten it by the end. A recurrent neural network (RNN) carries a hidden state as memory, but the training signal for early words shrinks exponentially (vanishing gradient) or blows up (exploding gradient). LSTM and GRU gates slow the fading, yet three limits remain: sequential processing, long paths between distant words, and one fixed-size context vector in an encoder-decoder. Attention lets the model look straight back at every word, and that idea leads to the Transformer.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="the-recurrent-neural-network">The recurrent neural network</h3>
+<ul>
+<li>A <strong>recurrent neural network</strong> reads one input vector xₜ (a word embedding from Lecture 2) at a time.</li>
+<li>It keeps a <strong>hidden state</strong> hₜ, a vector that summarises everything read up to word t. At each step it combines the new word with the old memory: hₜ = g(U hₜ₋₁ + W xₜ), and the output is yₜ = softmax(V hₜ). U, W and V are weight matrices, and g is usually tanh, which squashes any number into the range −1 to 1. This is the notation of SLP3.</li>
+<li>The same U, W and V are used at every step, so one network reads messages of any length. The loop back into the network is the “recurrent” part.</li>
+<li>Drawing one copy per word turns the loop into a chain (<strong>unrolling</strong>). A classifier usually reads the last state hₙ.</li>
+<li>In the one-number toy of Example 1, each step keeps about half of “Wrong”: 0.762, 0.363, 0.180, 0.090, and 0.022 after six steps.</li>
+</ul>
+<h3 id="training-backpropagation-through-time">Training: backpropagation through time</h3>
+<ul>
+<li><strong>Backpropagation through time</strong> (BPTT) sends the error back through every step of the unrolled chain. By the chain rule, the gradient reaching step 1 is a product of one factor ∂hₜ / ∂hₜ₋₁ per step, each involving U and the slope of tanh (at most 1).</li>
+</ul>
+<h3 id="the-vanishing-gradient">The vanishing gradient</h3>
+<ul>
+<li>If each factor is about 0.9, then after k steps the gradient is multiplied by 0.9ᵏ. After 10 steps 0.349 is left, after 20 steps 0.122, after 50 steps 0.00515. It falls below 1% after 44 steps.</li>
+<li>The weights linking “Wrong” to “complaint” get almost no signal: a plain RNN cannot learn <strong>long-range dependencies</strong> (Bengio, Simard and Frasconi, 1994).</li>
+<li>The memory fade (forward pass) and the vanishing gradient (backward pass) are related, but the exam asks about the gradient: a training problem. A factor of 0.5 leaves 0.5¹⁰ ≈ 0.000977 after only 10 steps.</li>
+</ul>
+<h3 id="the-exploding-gradient">The exploding gradient</h3>
+<ul>
+<li>If each factor is above 1, the gradient grows exponentially: 1.1⁵⁰ ≈ 117.4. One update then throws the weights far away and the loss jumps.</li>
+<li>The standard fix is <strong>gradient clipping</strong> (Pascanu, Mikolov and Bengio, 2013): if the length of the gradient g is above a threshold, rescale it: g ← g × threshold / |g|. The direction stays the same. For g = [30, 40], |g| = 50, and clipping to 5 gives [3, 4].</li>
+</ul>
+<h3 id="sequential-processing">Sequential processing</h3>
+<ul>
+<li>h₂ needs h₁, h₃ needs h₂, and so on. A 75-word message needs 75 steps in a row, and the steps cannot run in parallel. This is <strong>sequential processing</strong>.</li>
+<li>A GPU sits mostly idle, so training is slow, and the first and last words are n − 1 steps apart.</li>
+</ul>
+<h3 id="lstm-a-cell-state-with-gates">LSTM: a cell state with gates</h3>
+<ul>
+<li>The <strong>LSTM</strong> (Hochreiter and Schmidhuber, 1997) adds a <strong>cell state</strong> cₜ, a memory belt with only a multiply and an add on it, no squashing.</li>
+<li>Three <strong>gates</strong> control the belt. Each gate is a sigmoid σ, so its value is between 0 and 1, like a valve:
+<ul>
+<li>forget gate fₜ = σ(U_f hₜ₋₁ + W_f xₜ): how much of the old cell to keep;</li>
+<li>input gate iₜ = σ(U_i hₜ₋₁ + W_i xₜ): how much of the new candidate to write;</li>
+<li>output gate oₜ = σ(U_o hₜ₋₁ + W_o xₜ): how much of the cell to show as the hidden state.</li>
+</ul></li>
+<li>The candidate is gₜ = tanh(U_g hₜ₋₁ + W_g xₜ). Then cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ and hₜ = oₜ ⊙ tanh(cₜ), where ⊙ means multiply slot by slot.</li>
+<li>Memory line: forget erases, input writes, output shows.</li>
+<li><strong>Why it helps:</strong> along the belt, going back one step multiplies the gradient by about fₜ, which the network can learn to hold near 1 when a word must be remembered. 0.99⁵⁰ ≈ 0.605, against 0.9⁵⁰ ≈ 0.005 for a plain RNN.</li>
+</ul>
+<h3 id="gru-two-gates">GRU: two gates</h3>
+<ul>
+<li>The <strong>gated recurrent unit</strong> (Cho and colleagues, 2014) merges cell and hidden state and uses two gates: the <strong>update gate</strong> zₜ and the <strong>reset gate</strong> rₜ.</li>
+<li>Candidate: h̃ₜ = tanh(W xₜ + U (rₜ ⊙ hₜ₋₁)); new state: hₜ = zₜ ⊙ hₜ₋₁ + (1 − zₜ) ⊙ h̃ₜ.</li>
+<li>With hₜ₋₁ = 0.8, zₜ = 0.9 and h̃ₜ = −0.5: hₜ = 0.72 − 0.05 = 0.67. A value of z near 1 keeps the old memory.</li>
+<li>Three weight blocks (z, r, candidate) against four for an LSTM, so it is lighter.</li>
+</ul>
+<h3 id="what-gates-did-not-fix">What gates did not fix</h3>
+<ol type="1">
+<li><strong>Sequential processing:</strong> word t still waits for word t − 1.</li>
+<li><strong>Long paths:</strong> the first and last words are still n − 1 steps apart. With a forget gate of 0.9 for 60 steps, 0.9⁶⁰ ≈ 0.0018: an LSTM can forget too.</li>
+<li><strong>One summary:</strong> everything must pass through one state vector.</li>
+</ol>
+<h3 id="encoder-decoder-and-the-context-vector-bottleneck">Encoder-decoder and the context vector bottleneck</h3>
+<ul>
+<li>An <strong>encoder-decoder</strong> uses two RNNs (Sutskever, Vinyals and Le, 2014; Cho and colleagues, 2014). The <strong>encoder</strong> reads the Gujarati “saadi phaati gayi” (the saree got torn); its last hidden state is the <strong>context vector</strong> c. The <strong>decoder</strong> starts from c and writes “your saree is torn”.</li>
+<li>The context vector has a fixed size, say 512 numbers, for 5 words or 500: 51.2 numbers per word for 10 words, only 5.12 for 100. Long inputs lose detail. This is the <strong>context vector bottleneck</strong>; translation quality fell as sentences got longer.</li>
+</ul>
+<h3 id="attention-the-motivation">Attention: the motivation</h3>
+<ul>
+<li>Bahdanau, Cho and Bengio (2014) proposed to keep <strong>every</strong> encoder state h₁, …, hₙ. At each decoder step:
+<ol type="1">
+<li>score each encoder state against the decoder’s current state;</li>
+<li>turn the scores into weights with softmax, so they are positive and add up to 1;</li>
+<li>take the weighted sum c = Σ αⱼ hⱼ as a fresh context for this step.</li>
+</ol></li>
+<li>Example: scores [2, 1, 0] give weights 0.665, 0.245, 0.090. If h₁ = [1, 0], h₂ = [0, 1], h₃ = [1, 1], the context is [0.755, 0.335].</li>
+<li>Every input word is now one step away, and no single box holds the whole input. Lecture 4 gives the modern form (scaled dot-product attention); Lecture 6 removes the RNN, and with it sequential processing.</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Recurrent neural network (RNN).</strong> A network that processes a sequence one element at a time, combining the input xₜ with its previous hidden state hₜ₋₁ using the same weights at every step: hₜ = g(U hₜ₋₁ + W xₜ). (Source: SLP3, RNNs and LSTMs; Elman 1990)</p>
+<p><strong>Hidden state.</strong> The vector hₜ an RNN carries from step to step; a summary of the sequence read so far. (Source: SLP3, RNNs and LSTMs)</p>
+<p><strong>Backpropagation through time (BPTT).</strong> Ordinary backpropagation applied to the RNN unrolled over the sequence; the gradient reaching an early step is a product of one factor per step in between. (Source: SLP3, RNNs and LSTMs)</p>
+<p><strong>Vanishing gradient problem.</strong> When each step back multiplies the gradient by a factor below 1, the gradient shrinks exponentially with distance, so early inputs get almost no learning signal and long-range dependencies cannot be learned. (Source: SLP3; Bengio, Simard and Frasconi 1994)</p>
+<p><strong>Exploding gradient.</strong> The gradient grows exponentially when each step multiplies it by a factor above 1, giving huge unstable updates; handled by gradient clipping, g ← g × threshold / |g|. (Source: Pascanu, Mikolov and Bengio 2013)</p>
+<p><strong>LSTM.</strong> An RNN with a cell state cₜ and three sigmoid gates (forget, input, output): cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ, hₜ = oₜ ⊙ tanh(cₜ). (Source: SLP3; Hochreiter and Schmidhuber 1997. The forget gate was added later by Gers, Schmidhuber and Cummins, 2000.)</p>
+<p><strong>GRU.</strong> A gated recurrent unit with an update gate and a reset gate and no separate cell state: hₜ = zₜ ⊙ hₜ₋₁ + (1 − zₜ) ⊙ h̃ₜ. (Source: Cho et al. 2014)</p>
+<p><strong>Sequential processing.</strong> Computing step t only after step t − 1 is finished, which prevents parallel computation over the positions of a sequence. (Source: SLP3; Vaswani et al. 2017)</p>
+<p><strong>Encoder-decoder and context vector bottleneck.</strong> An encoder RNN reads the input and passes its final hidden state, the context vector, to a decoder RNN; the bottleneck is that this one fixed-size vector must hold the whole input. (Source: SLP3; Sutskever et al. 2014)</p>
+<p><strong>Attention mechanism.</strong> Keep all encoder states; at each decoder step, score them, normalise the scores with softmax, and use the weighted sum as the context for that step. (Source: SLP3; Bahdanau, Cho and Bengio 2014)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>RNN step</td>
+<td>hₜ = g(U hₜ₋₁ + W xₜ)</td>
+<td>g: tanh; U, W: weights</td>
+</tr>
+<tr class="even">
+<td>Gradient after k steps</td>
+<td>factorᵏ</td>
+<td>0.9⁵⁰ ≈ 0.00515, 1.1⁵⁰ ≈ 117.4</td>
+</tr>
+<tr class="odd">
+<td>Steps until below 1%</td>
+<td>smallest n with factorⁿ &lt; 0.01, n &gt; ln 0.01 / ln factor</td>
+<td>factor 0.9: n = 44</td>
+</tr>
+<tr class="even">
+<td>Gradient clipping</td>
+<td>g ← g × threshold / |g| when |g| &gt; threshold</td>
+<td>|g|: length of g</td>
+</tr>
+<tr class="odd">
+<td>LSTM gates</td>
+<td>fₜ, iₜ, oₜ = σ(U hₜ₋₁ + W xₜ), each with its own U, W</td>
+<td>σ: sigmoid, 0 to 1</td>
+</tr>
+<tr class="even">
+<td>LSTM cell</td>
+<td>cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ gₜ</td>
+<td>⊙: slot by slot product</td>
+</tr>
+<tr class="odd">
+<td>LSTM hidden</td>
+<td>hₜ = oₜ ⊙ tanh(cₜ)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>GRU state</td>
+<td>hₜ = zₜ ⊙ hₜ₋₁ + (1 − zₜ) ⊙ h̃ₜ</td>
+<td>zₜ: update gate</td>
+</tr>
+<tr class="odd">
+<td>One weight block</td>
+<td>h × (h + x) + h</td>
+<td>h: hidden size, x: input size</td>
+</tr>
+<tr class="even">
+<td>Attention context</td>
+<td>c = Σ αⱼ hⱼ, α = softmax(scores)</td>
+<td>αⱼ: weights, sum to 1</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-a-one-number-rnn">Example 1 · A one-number RNN</h3>
+<p>W = 1, U = 0.5, h₀ = 0, inputs x₁ = 1 (“Wrong”), x₂ = x₃ = x₄ = 0.</p>
+<ol type="1">
+<li>h₁ = tanh(1 × 1 + 0.5 × 0) = tanh(1) ≈ 0.762.</li>
+<li>h₂ = tanh(0.5 × 0.762) = tanh(0.381) ≈ 0.363.</li>
+<li>h₃ = tanh(0.182) ≈ 0.180.</li>
+<li>h₄ = tanh(0.090) ≈ <strong>0.090</strong>. Continuing, h₅ ≈ 0.045 and h₆ ≈ 0.022.</li>
+</ol>
+<h3 id="example-2-vanishing-and-exploding-gradients-plan-numerical">Example 2 · Vanishing and exploding gradients (plan numerical)</h3>
+<ol type="1">
+<li>Factor 0.9: 0.9¹⁰ ≈ 0.349, 0.9²⁰ ≈ 0.122, 0.9⁵⁰ ≈ <strong>0.00515</strong>, about 0.005.</li>
+<li>Below 1%: n &gt; ln 0.01 / ln 0.9 ≈ 43.7, so after <strong>44</strong> steps.</li>
+<li>Factor 1.1: 1.1¹⁰ ≈ 2.594 and 1.1⁵⁰ ≈ <strong>117.4</strong>.</li>
+<li>Clipping g = [30, 40] to length 5: |g| = √(900 + 1600) = 50, scale by 5/50 = 0.1, giving <strong>[3, 4]</strong>.</li>
+</ol>
+<h3 id="example-3-one-lstm-step">Example 3 · One LSTM step</h3>
+<p>cₜ₋₁ = 2, fₜ = 0.9, iₜ = 0.2, gₜ = 0.5, oₜ = 0.8.</p>
+<ol type="1">
+<li>cₜ = 0.9 × 2 + 0.2 × 0.5 = 1.8 + 0.1 = <strong>1.9</strong>.</li>
+<li>tanh(1.9) ≈ 0.956.</li>
+<li>hₜ = 0.8 × 0.956 ≈ <strong>0.765</strong>.</li>
+<li>With a forget gate of 0.99 for 50 steps, 0.99⁵⁰ ≈ <strong>0.605</strong> of the cell survives.</li>
+</ol>
+<h3 id="example-4-counting-weights">Example 4 · Counting weights</h3>
+<p>Input size x = 100, hidden size h = 128, one bias vector per block.</p>
+<ol type="1">
+<li>One block: 128 × (128 + 100) + 128 = 29,184 + 128 = 29,312.</li>
+<li>RNN: <strong>29,312</strong>. LSTM: 4 × 29,312 = <strong>117,248</strong>. GRU: 3 × 29,312 = <strong>87,936</strong>.</li>
+</ol>
+<h3 id="example-5-bottleneck-and-an-attention-preview">Example 5 · Bottleneck and an attention preview</h3>
+<ol type="1">
+<li>A 512-number context vector gives 512 / 10 = 51.2 numbers per word for 10 words and <strong>5.12</strong> for 100 words.</li>
+<li>With attention, 100 states of 512 numbers give 100 × 512 = <strong>51,200</strong> numbers to look at.</li>
+<li>Scores [2, 1, 0]: e² ≈ 7.389, e¹ ≈ 2.718, e⁰ = 1, total ≈ 11.107. Weights 0.665, 0.245, 0.090.</li>
+<li>Context for h₁ = [1, 0], h₂ = [0, 1], h₃ = [1, 1]: 0.665 × [1, 0] + 0.245 × [0, 1] + 0.090 × [1, 1] = <strong>[0.755, 0.335]</strong>.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>RNN, rolled and unrolled.</strong> One box labelled RNN with xₜ entering from below, yₜ leaving from the top and a loop arrow labelled hₜ₋₁ going back in. Beside it, four boxes in a row with arrows h₁, h₂, h₃ between them, the words below and the outputs above.</li>
+<li><strong>Vanishing gradient.</strong> The unrolled chain with dashed backward arrows labelled “× factor”.</li>
+<li><strong>LSTM cell.</strong> A horizontal line across the top for the cell state with a × (forget gate) and a + (input gate times candidate). Below it, three σ boxes (f, i, o) and one tanh box (g), all fed by hₜ₋₁ and xₜ. On the right, tanh(cₜ) multiplied by oₜ gives hₜ.</li>
+<li><strong>Encoder-decoder.</strong> Encoder boxes, the last state becoming the box c (mark it as the bottleneck), decoder boxes writing from c.</li>
+<li><strong>Attention.</strong> From one decoder step, lines back to every encoder state, labelled with softmax weights that add up to 1.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Vanishing gradient (1 mark): the definition above, in one sentence.</li>
+<li>Gates of an LSTM (2 marks): forget, input, output, each a sigmoid from 0 to 1, with their jobs.</li>
+<li>Bottleneck (3 marks): fixed-size context vector whatever the input length, numbers per word fall (51.2 against 5.12), quality drops for long inputs, attention fixes it.</li>
+<li>Limits that led to attention (5 marks): vanishing and exploding gradients; partial fix by gates; sequential processing and long paths; context vector bottleneck; attention keeps all states and gives a direct path. Draw the unrolled RNN and the attention lines.</li>
+<li>Traps: an LSTM has three gates and a GRU two; clipping fixes exploding, not vanishing, gradients; gates do not remove sequential processing.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, SLP3: the chapter “RNNs and LSTMs” (listed as ch 14 in the course plan; chapter numbers change between drafts): simple RNNs, training, LSTMs, encoder-decoder models and attention.</li>
+<li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1, on the encoder-decoder bottleneck and how attention led to Transformers.</li>
+<li>Hugging Face LLM Course, chapter 1 (Transformer models).</li>
+<li>Elman (1990), “Finding Structure in Time”; Bengio, Simard and Frasconi (1994), “Learning Long-Term Dependencies with Gradient Descent is Difficult”; Hochreiter and Schmidhuber (1997), “Long Short-Term Memory”.</li>
+<li>Cho et al. (2014), “Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation”; Sutskever, Vinyals and Le (2014), “Sequence to Sequence Learning with Neural Networks”; Bahdanau, Cho and Bengio (2014), “Neural Machine Translation by Jointly Learning to Align and Translate”.</li>
+<li>Practical 1.7, Inspecting model outputs and attention (Colab notebook 1.7-inspecting-outputs): no practical uses RNNs directly; 1.7 shows the attention weights that replaced them.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

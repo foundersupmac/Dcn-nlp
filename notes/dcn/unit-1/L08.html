@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L8 · Catching and fixing errors; data link protocols · DCN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../dcn/index.html&#x27;&gt;DCN&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L8&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 1 · Notes for lecture 8</div>
+  <div class="dl"><a class="pdf" href="L08.pdf">PDF</a><a class="word" href="L08.docx">Word (DOCX)</a><a class="alt" href="../../../dcn/unit-1/lecture-08.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l8-catching-and-fixing-errors-data-link-protocols">L8 · Catching and fixing errors; data link protocols</h1>
+<p><em>Unit 1 · Syllabus: Error detection and correction; data link layer protocols</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Meera’s billing PC sends ₹1,250 to the printer, and three flipped bits turn it into ₹9,250. To stop this, the sender adds a few redundant check bits computed from the data. Simple parity catches any odd number of errors; two-dimensional parity can also correct one error; CRC divides by a generator polynomial and catches every burst no longer than its number of check bits; the checksum adds words in one’s complement; the Hamming code points to the position of a single error so the receiver can correct it. Detection alone is not enough: the data link protocols resend what was lost or damaged. Stop-and-Wait sends one frame and waits; Go-Back-N and Selective Repeat keep a window of frames in flight. HDLC and PPP are the two real protocols that put all of this together.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="types-of-error">Types of error</h3>
+<ul>
+<li><strong>Single-bit error</strong>: only one bit of a data unit changes. Rare in serial transmission, because noise usually lasts longer than one bit time (1 µs at 1 Mbps).</li>
+<li><strong>Burst error</strong>: two or more bits change. The <strong>length</strong> of the burst runs from the first corrupted bit to the last; bits in between need not all be wrong. At 1 Mbps, noise lasting 1 ms can damage up to 1000 bits.</li>
+<li>The bill: 1250 = 0000 0100 1110 0010 became 9250 = 0010 0100 0010 0010. Three bits changed, at positions 2, 8 and 9 (counting from 0 at the left), so it is a burst of length 8.</li>
+</ul>
+<h3 id="redundancy-and-block-coding">Redundancy and block coding</h3>
+<ul>
+<li>Errors are found by sending <strong>redundant</strong> bits with the data.</li>
+<li><strong>Detection</strong> only asks whether an error happened. <strong>Correction</strong> must find which bits are wrong, which needs more redundancy. <strong>Forward error correction</strong> fixes errors at the receiver; <strong>retransmission</strong> (ARQ) asks for the data again.</li>
+<li>In <strong>block coding</strong>, each k-bit <strong>dataword</strong> becomes an n-bit <strong>codeword</strong>, with r = n − k redundant bits. Only 2ᵏ of the 2ⁿ possible words are valid; receiving an invalid word shows an error.</li>
+<li>Example (k = 2, n = 3, even parity): 00 → 000, 01 → 011, 10 → 101, 11 → 110. One flip of 011 gives an invalid word (detected); two flips can give another valid codeword (missed).</li>
+</ul>
+<h3 id="hamming-distance">Hamming distance</h3>
+<ul>
+<li><strong>Hamming distance</strong> d(x, y): the number of positions in which two equal-length words differ. XOR them and count the 1s. d(000, 011) = 2; d(10101, 11110) = 3.</li>
+<li><strong>Minimum Hamming distance</strong> dmin: the smallest distance between any two valid codewords of a code.</li>
+<li>To <strong>detect</strong> up to s errors: <strong>dmin ≥ s + 1</strong>.</li>
+<li>To <strong>correct</strong> up to t errors: <strong>dmin ≥ 2t + 1</strong> (spheres of radius t around codewords must not overlap).</li>
+<li>To correct t errors and also detect up to s errors (s ≥ t) at the same time: dmin ≥ t + s + 1.</li>
+</ul>
+<h3 id="simple-parity-check">Simple parity check</h3>
+<ul>
+<li>Add one bit so the total number of 1s is even (even parity) or odd (odd parity). dmin = 2.</li>
+<li>Detects any <strong>odd</strong> number of errors; misses any even number.</li>
+<li>Data 1011 → codeword 10111 (even parity).</li>
+</ul>
+<h3 id="two-dimensional-parity-check">Two-dimensional parity check</h3>
+<ul>
+<li>Arrange the data as a table; add a parity bit to every row and every column (and a corner bit).</li>
+<li>A single error makes one row and one column fail; they cross at the bad bit, which can be <strong>corrected</strong>.</li>
+<li>Detects all 1-, 2- and 3-bit errors and most bursts, but misses errors at the four corners of a rectangle.</li>
+</ul>
+<h3 id="cyclic-redundancy-check-crc">Cyclic redundancy check (CRC)</h3>
+<ul>
+<li>Sender and receiver agree on a <strong>generator</strong> G(x) of degree r (r + 1 bits).</li>
+<li>Sender: append r zeros to the data, divide by G in <strong>modulo-2</strong> arithmetic (subtraction is XOR, no borrows), and replace the zeros by the r-bit <strong>remainder</strong>. The transmitted word T(x) is exactly divisible by G(x).</li>
+<li>Receiver: divide the received word by G. Remainder (<strong>syndrome</strong>) zero: accept. Non-zero: reject.</li>
+<li>Polynomial view: received = T(x) + E(x); the remainder depends on E(x) alone. An error is missed only if <strong>G(x) divides E(x)</strong>.</li>
+<li>What a good generator catches:
+<ul>
+<li>all single-bit errors (G has more than one term);</li>
+<li>all double-bit errors, for frames shorter than the order of G;</li>
+<li>all odd numbers of errors when (x + 1) is a factor of G;</li>
+<li><strong>all bursts of length ≤ r</strong>; most longer bursts (a burst of length r + 1 slips through with probability 1/2ʳ⁻¹, longer ones with 1/2ʳ).</li>
+</ul></li>
+<li>Standard generators: CRC-8, CRC-16, CRC-32 (used in Ethernet).</li>
+</ul>
+<h3 id="checksum">Checksum</h3>
+<ul>
+<li>Divide the data into m-bit words (16 in the Internet checksum, 8 in our examples).</li>
+<li>Add them in <strong>one’s complement</strong>: a carry out of the top bit is wrapped round and added at the bottom.</li>
+<li>The checksum is the <strong>complement</strong> of the sum.</li>
+<li>Receiver: add all words and the checksum; the wrapped sum should be all 1s, so its complement is 0: accept.</li>
+<li>Easy in software, but weaker than CRC: it misses errors where one word goes up by what another goes down, and reordered words.</li>
+</ul>
+<h3 id="hamming-code-single-error-correction">Hamming code (single-error correction)</h3>
+<ul>
+<li>With m data bits, choose r check bits such that <strong>2ʳ ≥ m + r + 1</strong> (r = 3 for m = 4; r = 4 for m = 7).</li>
+<li>Tanenbaum’s layout: bits at positions 1, 2, 4, 8, … are check bits; the others are data. Check bit p covers every position whose binary number has bit p set: p1 covers 1, 3, 5, 7; p2 covers 2, 3, 6, 7; p4 covers 4, 5, 6, 7.</li>
+<li>At the receiver, recompute each check; the failing checks, read as a binary number p4 p2 p1, give the <strong>position</strong> of the error. Flip it.</li>
+<li>Hamming (7, 4) has dmin = 3: it corrects one error, but two errors give a syndrome that points to a third, innocent bit.</li>
+<li>Forouzan presents the same idea as the C(7, 4) code with the parity bits after the data; the positions differ but the method is the same.</li>
+</ul>
+<h3 id="data-link-protocols">Data link protocols</h3>
+<ul>
+<li><strong>Simplest protocol</strong> (Forouzan): perfect, noiseless channel; receiver always ready; no flow or error control.</li>
+<li><strong>Stop-and-Wait</strong>: sender sends one frame, keeps a copy, starts a timer, and waits for an acknowledgement before the next.
+<ul>
+<li>Lost or damaged frame: no ACK, timeout, resend.</li>
+<li>Lost ACK: timeout, resend; the receiver sees a duplicate, discards it and resends the ACK.</li>
+<li><strong>Sequence numbers</strong> are needed to recognise duplicates; with one frame outstanding, 0 and 1 suffice (mod 2). The ACK number names the frame expected <strong>next</strong>.</li>
+<li>Utilisation is low on long or fast links: U = Tf / (Tf + RTT), approximately frame size ÷ bandwidth-delay product.</li>
+</ul></li>
+<li><strong>Sliding window</strong> protocols keep several frames in flight. With m-bit sequence numbers:
+<ul>
+<li><strong>Go-Back-N</strong>: send window W ≤ 2ᵐ − 1; receiver window 1, accepts only the next in-order frame and discards others; <strong>cumulative</strong> ACKs. On a timeout the sender resends the lost frame and every frame after it.</li>
+<li><strong>Selective Repeat</strong>: send and receive windows W ≤ 2ᵐ⁻¹; the receiver <strong>buffers</strong> out-of-order frames and acknowledges each one (or sends a NAK); only lost frames are resent. Fewer resends but a more complex receiver.</li>
+<li>Why the limits: with too large a window, after all ACKs are lost the resent old frames carry numbers the receiver now expects for new frames, so it would accept duplicates as new data.</li>
+</ul></li>
+<li><strong>Piggybacking</strong>: when data flows both ways, the ACK travels inside the next data frame going the other way. Each frame carries a sequence number for its data and an acknowledgement number for the other direction.</li>
+<li>Forouzan 5e describes Stop-and-Wait in the data link chapter and Go-Back-N and Selective Repeat in the transport layer chapter; Tanenbaum 4e puts all of them in the data link layer chapter. The mechanisms are the same.</li>
+</ul>
+<h3 id="hdlc">HDLC</h3>
+<ul>
+<li><strong>High-level Data Link Control</strong>: bit-oriented, for point-to-point and multipoint links.</li>
+<li>Frame: <strong>Flag (01111110) | Address | Control | Information | FCS | Flag</strong>. Bit stuffing keeps the flag unique. FCS is a CRC (16 or 32 bits).</li>
+<li>Frame types (from the control field):
+<ul>
+<li><strong>I-frames</strong> (information): user data, with sequence number and piggybacked acknowledgement.</li>
+<li><strong>S-frames</strong> (supervisory): flow and error control: RR (receive ready), RNR (receive not ready), REJ (reject, Go-Back-N), SREJ (selective reject).</li>
+<li><strong>U-frames</strong> (unnumbered): link management, such as setting the mode and disconnecting.</li>
+</ul></li>
+<li>Transfer modes: <strong>NRM</strong> (normal response mode: a primary station sends commands, secondaries only respond) and <strong>ABM</strong> (asynchronous balanced mode: combined stations, either can start).</li>
+</ul>
+<h3 id="ppp">PPP</h3>
+<ul>
+<li><strong>Point-to-Point Protocol</strong>: byte-oriented, used on point-to-point links such as dial-up and DSL.</li>
+<li>Frame: <strong>Flag 0x7E | Address 0xFF | Control 0x03 | Protocol | Payload | FCS | Flag 0x7E</strong>. Byte stuffing with escape byte 0x7D.</li>
+<li>Provides framing and error detection, but <strong>no</strong> flow control and no retransmission: damaged frames are dropped.</li>
+<li>Phases: dead → establish (<strong>LCP</strong>, Link Control Protocol) → authenticate (<strong>PAP</strong>, password; or <strong>CHAP</strong>, challenge-response) → network (<strong>NCP</strong>, such as <strong>IPCP</strong> for IP) → open (data) → terminate (LCP).</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<ul>
+<li><strong>Single-bit error</strong>: only one bit of a given data unit is changed. <em>(Forouzan ch 10)</em></li>
+<li><strong>Burst error</strong>: two or more bits in the data unit have changed; the length is measured from the first corrupted bit to the last. <em>(Forouzan ch 10)</em></li>
+<li><strong>Redundancy</strong>: extra bits sent with the data so that errors can be detected or corrected. <em>(Forouzan ch 10)</em></li>
+<li><strong>Block coding</strong>: dividing the message into k-bit datawords and adding r redundant bits to make n-bit codewords. <em>(Forouzan ch 10)</em></li>
+<li><strong>Hamming distance</strong>: the number of differences between corresponding bits of two words of the same size. <em>(Forouzan ch 10)</em></li>
+<li><strong>Minimum Hamming distance</strong>: the smallest Hamming distance between all possible pairs of codewords in a code. <em>(Forouzan ch 10)</em></li>
+<li><strong>Parity check</strong>: a code that adds one bit to make the number of 1s even (or odd). <em>(Forouzan ch 10)</em></li>
+<li><strong>Cyclic redundancy check</strong>: a cyclic code in which the redundant bits are the remainder of dividing the data, with r zeros appended, by a generator polynomial in modulo-2 arithmetic. <em>(Forouzan ch 10; Tanenbaum ch 3)</em></li>
+<li><strong>Syndrome</strong>: the remainder (or set of failing checks) computed by the receiver; zero means no error detected. <em>(Forouzan ch 10)</em></li>
+<li><strong>Checksum</strong>: the complement of the one’s complement sum of the data words, sent with the data. <em>(Forouzan ch 10)</em></li>
+<li><strong>Hamming code</strong>: a single-error-correcting code in which check bits at power-of-2 positions each cover a set of positions, so the failing checks give the error’s position. <em>(Tanenbaum ch 3)</em></li>
+<li><strong>Automatic repeat request (ARQ)</strong>: error control by retransmitting frames that are lost or damaged. <em>(Forouzan ch 11)</em></li>
+<li><strong>Stop-and-Wait</strong>: a protocol in which the sender sends one frame and waits for its acknowledgement before sending the next. <em>(Forouzan ch 11)</em></li>
+<li><strong>Go-Back-N</strong>: a sliding window protocol in which the sender resends the lost frame and all frames after it. <em>(Forouzan ch 23; Tanenbaum ch 3)</em></li>
+<li><strong>Selective Repeat</strong>: a sliding window protocol in which only lost or damaged frames are resent and the receiver buffers out-of-order frames. <em>(Forouzan ch 23; Tanenbaum ch 3)</em></li>
+<li><strong>Piggybacking</strong>: carrying an acknowledgement inside a data frame travelling in the opposite direction. <em>(Forouzan ch 11)</em></li>
+<li><strong>HDLC</strong>: a bit-oriented protocol for point-to-point and multipoint links. <em>(Forouzan ch 11)</em></li>
+<li><strong>PPP</strong>: a byte-oriented protocol for point-to-point links. <em>(Forouzan ch 11)</em></li>
+</ul>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Codeword length</td>
+<td>n = k + r</td>
+<td>k data bits, r redundant bits</td>
+</tr>
+<tr class="even">
+<td>Valid codewords</td>
+<td>2ᵏ out of 2ⁿ</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Hamming distance</td>
+<td>number of 1s in x ⊕ y</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Detect s errors</td>
+<td>dmin ≥ s + 1</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Correct t errors</td>
+<td>dmin ≥ 2t + 1</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Correct t and detect s (s ≥ t)</td>
+<td>dmin ≥ t + s + 1</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Hamming check bits</td>
+<td>2ʳ ≥ m + r + 1</td>
+<td>m data bits</td>
+</tr>
+<tr class="even">
+<td>CRC</td>
+<td>remainder of (data · xʳ) ÷ G(x), modulo 2</td>
+<td>r = degree of G</td>
+</tr>
+<tr class="odd">
+<td>Checksum</td>
+<td>complement of one’s complement sum</td>
+<td>receiver’s sum = all 1s</td>
+</tr>
+<tr class="even">
+<td>Bandwidth-delay product</td>
+<td>bandwidth × RTT</td>
+<td>bits that fill the pipe</td>
+</tr>
+<tr class="odd">
+<td>Stop-and-Wait utilisation</td>
+<td>Tf / (Tf + RTT) ≈ frame ÷ BDP</td>
+<td>Tf = frame / bandwidth</td>
+</tr>
+<tr class="even">
+<td>Sliding window utilisation</td>
+<td>min(1, W · Tf / (Tf + RTT))</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Go-Back-N window</td>
+<td>W ≤ 2ᵐ − 1</td>
+<td>m sequence bits</td>
+</tr>
+<tr class="even">
+<td>Selective Repeat window</td>
+<td>W ≤ 2ᵐ⁻¹</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-crc-tanenbaum">Example 1 · CRC (Tanenbaum)</h3>
+<p>Data 1101011011, generator 10011 (x⁴ + x + 1). - Append four zeros: 11010110110000. - Divide by 10011 with XOR, bringing down one bit at a time: - 11010 ⊕ 10011 = 01001 → 10011 ⊕ 10011 = 00000 → 00001 → 00010 → 00101 → 01011 → 10110 ⊕ 10011 = 00101 → 01010 → 10100 ⊕ 10011 = 00111 → 01110. - Remainder <strong>1110</strong>. Transmit <strong>11010110111110</strong>. The receiver’s division of this word gives 0000.</p>
+<h3 id="example-2-crc-forouzan">Example 2 · CRC (Forouzan)</h3>
+<p>Data 1001, divisor 1011. Divide 1001000 by 1011: remainder <strong>110</strong>. Codeword <strong>1001110</strong>.</p>
+<h3 id="example-3-checksum">Example 3 · Checksum</h3>
+<ul>
+<li>Words 10110011, 10101011, 01011010. Sum = 440 = 1 10111000. Wrap the carry: 10111001. Checksum = complement = <strong>01000110</strong>. Receiver: 10111001 + 01000110 = 11111111 → complement 0 → accept.</li>
+<li>Words 11001100, 10101010. Sum = 1 01110110; wrap: 01110111. Checksum <strong>10001000</strong>.</li>
+</ul>
+<h3 id="example-4-hamming-7-4">Example 4 · Hamming (7, 4)</h3>
+<p>Data 1011 in positions 3, 5, 6, 7. - p1 (1, 3, 5, 7): 1, 0, 1 → p1 = 0. p2 (2, 3, 6, 7): 1, 1, 1 → p2 = 1. p4 (4, 5, 6, 7): 0, 1, 1 → p4 = 0. - Codeword <strong>0110011</strong>. - Received 0110001 (bit 6 flipped): p1 group even (0), p2 group odd (1), p4 group odd (1). Syndrome 110 = <strong>6</strong>. Flip bit 6 → 0110011, data 1011.</p>
+<h3 id="example-5-dmin">Example 5 · dmin</h3>
+<ul>
+<li>Detect up to 3 errors: dmin = 4. Correct up to 2 errors: dmin = 5. Both at once: 6.</li>
+<li>A code with dmin = 7 corrects up to 3 errors.</li>
+</ul>
+<h3 id="example-6-stop-and-wait-utilisation">Example 6 · Stop-and-Wait utilisation</h3>
+<p>1 Mbps, RTT 20 ms, 1000-bit frames. - BDP = 10⁶ × 0.02 = 20,000 bits. - U ≈ 1000 / 20,000 = <strong>5%</strong> (exactly Tf / (Tf + RTT) = 1 / 21 = 4.76%). - About 20 frames must be in flight to fill the link (21 counting the frame time).</p>
+<h3 id="example-7-windows-and-resends">Example 7 · Windows and resends</h3>
+<ul>
+<li>m = 3: Go-Back-N window 7, Selective Repeat window 4.</li>
+<li>Frames 0 to 3 in flight, frame 1 lost: Go-Back-N resends 1, 2, 3 (three frames); Selective Repeat resends only 1.</li>
+</ul>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li>Single-bit and burst errors, with the burst length marked.</li>
+<li>Datawords and codewords of a small block code, with valid words marked.</li>
+<li>2D parity table with a single error located by its row and column.</li>
+<li>CRC encoder and decoder (dividend, divisor, remainder), with the full long division.</li>
+<li>Checksum addition with the wrapped carry.</li>
+<li>Hamming (7, 4) position table: positions 1 to 7, binary numbers, which check covers which.</li>
+<li>Stop-and-Wait timelines: normal, lost frame, lost ACK.</li>
+<li>Go-Back-N and Selective Repeat timelines with one lost frame.</li>
+<li>HDLC frame format and the three frame types; PPP frame format and phase diagram.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Burst length is counted from the first to the last corrupted bit, not by the number of changed bits.</li>
+<li>Do not swap the dmin rules: detect s → s + 1; correct t → 2t + 1.</li>
+<li>CRC: append r zeros, where r is one less than the number of generator bits. Show every XOR line.</li>
+<li>Checksum: wrap the carry, then complement. Show the receiver’s check.</li>
+<li>Hamming code: state which positions each check covers before computing.</li>
+<li>Stop-and-Wait needs sequence numbers because of lost ACKs.</li>
+<li>GBN window 2ᵐ − 1, SR window 2ᵐ⁻¹; be ready to explain why.</li>
+<li>HDLC: bit-oriented, bit stuffing, I/S/U frames, NRM/ABM. PPP: byte-oriented, byte stuffing, LCP/PAP/CHAP/NCP, no retransmission.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Forouzan 5e, ch 10 Error Detection and Correction.</li>
+<li>Forouzan 5e, ch 11 Data Link Control (data-link layer protocols, HDLC, Point-to-Point Protocol).</li>
+<li>Forouzan 5e, ch 23 Introduction to the Transport Layer (Go-Back-N and Selective-Repeat protocols).</li>
+<li>Tanenbaum 4e, ch 3 The Data Link Layer (error detection and correction, elementary data link protocols, sliding window protocols, example data link protocols).</li>
+<li>Practicals 3.3 Parity, 3.4 CRC and 3.5 Checksum.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

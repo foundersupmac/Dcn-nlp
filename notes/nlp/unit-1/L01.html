@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L1 · Why counting words is not enough · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L1&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · Notes for lecture 1</div>
+  <div class="dl"><a class="pdf" href="L01.pdf">PDF</a><a class="word" href="L01.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-1/lecture-01.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l1-why-counting-words-is-not-enough">L1 · Why counting words is not enough</h1>
+<p><em>Unit 1 · Syllabus: Limitations of bag-of-words and n-gram models</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Meera’s online saree store gets hundreds of customer messages a day. Riya, a data science student, first sorts reviews by counting words: +1 for “good”, −1 for “bad”. The review “Not good, not at all” and the review “good” both score +1. This lecture explains what counting keeps and what it throws away. A bag-of-words keeps word counts and loses word order. An n-gram language model keeps a little order (the last n − 1 words), but it meets zero counts, needs smoothing, and cannot see clues far back in the sentence. These limits are the reason for embeddings, recurrent networks, attention and subword tokens in the rest of the unit.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="bag-of-words">Bag-of-words</h3>
+<ul>
+<li>First list every different word once. This list is the <strong>vocabulary</strong>, and its size is written V.</li>
+<li>A text becomes a <strong>count vector</strong> of length V: the number in each position is how many times that word occurs in the text.</li>
+<li>A collection of documents becomes a document-term matrix: one row per document, one column per vocabulary word.</li>
+<li>A classifier (Naive Bayes, logistic regression) learns one weight per column. For topic labels and spam filtering this works well, because those tasks depend mainly on which words occur.</li>
+</ul>
+<h3 id="four-limits-of-bag-of-words">Four limits of bag-of-words</h3>
+<ol type="1">
+<li><strong>Word order is lost.</strong> “the saree is good not bad” and “the saree is bad not good” use the same six words once each. Both give [1, 1, 1, 1, 1, 1], and their cosine similarity is 1. The model must give them the same label, although one is mild praise and the other is a complaint. “Meera paid the tailor” and “the tailor paid Meera” behave the same way.</li>
+<li><strong>Sparse and huge vectors.</strong> A store vocabulary of 10,000 words and a review of 20 different words give a vector with 9,980 zeros: 99.8% of it is empty. Long sparse vectors waste memory, and the model needs a lot of data to learn a weight for every rare column.</li>
+<li><strong>No meaning.</strong> Each word has its own column, so “saree” and “sari” share nothing. “good saree” = [1, 1, 0, 0] and “nice sari” = [0, 0, 1, 1] over the vocabulary (good, saree, nice, sari) have cosine 0. To a counter, “saree” is as far from “sari” as from “invoice”.</li>
+<li><strong>Fixed vocabulary.</strong> A new spelling such as “sareeee”, or a word typed in Gujarati script after training, has no column at all. It is an <strong>out-of-vocabulary (OOV)</strong> word.</li>
+</ol>
+<p>A natural fix for limit 1 is to count pairs of words as extra columns (“not good” becomes a feature). This helps a little, but the number of possible pair columns grows from V = 10⁴ to V² = 10⁸, and almost all of them are never seen. The fix for order makes the sparsity limit worse.</p>
+<h3 id="language-models-and-the-chain-rule">Language models and the chain rule</h3>
+<p>A <strong>language model</strong> gives a probability to a sentence, or to the next word. A phone keyboard that suggests the next word uses one. The chain rule writes the probability of a sentence as a product of next-word probabilities:</p>
+<p>P(w₁ … wₙ) = P(w₁) × P(w₂ | w₁) × P(w₃ | w₁ w₂) × … × P(wₙ | w₁ … wₙ₋₁).</p>
+<p>The last factors depend on long histories, and most long histories never occur in any corpus, so we cannot count them.</p>
+<h3 id="the-markov-assumption-and-n-grams">The Markov assumption and n-grams</h3>
+<p>The <strong>Markov assumption</strong> says that the next word depends only on the last few words. A <strong>bigram</strong> model keeps one previous word: P(wᵢ | w₁ … wᵢ₋₁) ≈ P(wᵢ | wᵢ₋₁). A trigram model keeps two, and an n-gram model keeps n − 1. Each sentence gets a start marker &lt;s&gt; and an end marker &lt;/s&gt;. The end marker is predicted like a word, so the probabilities of all sentences of all lengths add up to 1.</p>
+<h3 id="estimating-bigram-probabilities">Estimating bigram probabilities</h3>
+<p>The <strong>maximum likelihood estimate (MLE)</strong> is a relative count:</p>
+<p>P(wᵢ | wᵢ₋₁) = C(wᵢ₋₁ wᵢ) / C(wᵢ₋₁).</p>
+<p>Divide the count of the pair by the count of the previous word. Each row of the bigram table then adds up to 1.</p>
+<p>For the corpus “I like tea”, “I like coffee”, “you like tea”: P(like | I) = 2/2 = 1, P(tea | like) = 2/3, P(coffee | like) = 1/3, and P(&lt;s&gt; I like tea &lt;/s&gt;) = 2/3 × 1 × 2/3 × 1 = 4/9 ≈ 0.444. In practice we add log probabilities instead of multiplying, so long sentences do not underflow to 0.</p>
+<h3 id="limits-of-n-gram-models">Limits of n-gram models</h3>
+<ol type="1">
+<li><strong>Sparsity and zeros.</strong> In the tiny corpus, 28 of the 36 cells of the bigram table are zero. With V = 10,000 there are 10⁸ possible bigrams and 10,000³ = 10¹² possible trigrams; no corpus can show most of them. Under MLE an unseen pair gets probability 0. One zero factor makes the whole sentence probability 0: “I like you” uses only known words, but “like you” was never seen, so the model calls it impossible.</li>
+<li><strong>Smoothing is a patch.</strong> <strong>Add-one (Laplace) smoothing</strong> adds 1 to every pair count: P(wᵢ | wᵢ₋₁) = (C(wᵢ₋₁ wᵢ) + 1) / (C(wᵢ₋₁) + V), where V is the number of word types that can come next. For our corpus V = 6 (I, you, like, tea, coffee, &lt;/s&gt;). Now P(you | like) = 1/9 and “I like you” gets 1/504 ≈ 0.00198. Seen pairs pay for it: P(tea | like) falls from 2/3 to 3/9. Better methods exist (add-k, interpolation, backoff, Kneser-Ney), but every one of them still guesses from short windows.</li>
+<li><strong>Short memory.</strong> “The saree that my aunt bought from the Surat shop last Diwali was ___“. The right word (”torn”, “lovely”) depends on “saree”, with 11 words in between. A trigram model sees only “Diwali was”. Making n bigger makes sparsity worse, so n-gram models cannot hold long-range meaning, agreement or negation.</li>
+<li><strong>No similarity between words.</strong> Seeing “saree is lovely” many times tells the model nothing about “sari is lovely”, because each word is a separate symbol.</li>
+<li><strong>Fixed vocabulary.</strong> An unknown word has no row and no column. Count models map it to a special &lt;UNK&gt; token. Add-one smoothing cannot help, because it only spreads probability over known words.</li>
+</ol>
+<h3 id="measuring-a-language-model-perplexity">Measuring a language model: perplexity</h3>
+<p><strong>Perplexity</strong> is the inverse probability of a test text, normalised by the number of predicted tokens N (words plus &lt;/s&gt;, not &lt;s&gt;):</p>
+<p>PP(W) = P(w₁ … w_N)^(−1/N).</p>
+<p>Lower is better. It can be read as the average number of choices the model is unsure between: a model that picks uniformly among 6 words has perplexity 6. “I like tea” has N = 4. Under MLE, PP = (4/9)^(−1/4) ≈ 1.22. Under add-one, P = 1/64 and PP = 64^(1/4) ≈ 2.83. If any test factor is 0, perplexity is infinite, which is one more reason to smooth. Perplexity must be measured on test text the model did not see in training.</p>
+<h3 id="what-fixes-what">What fixes what</h3>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Limit</th>
+<th>Fixed by</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>No meaning, sparse vectors</td>
+<td>Dense word embeddings (Lecture 2)</td>
+</tr>
+<tr class="even">
+<td>No order, short memory</td>
+<td>Recurrent networks (Lecture 3), then attention (Lecture 4)</td>
+</tr>
+<tr class="odd">
+<td>Fixed vocabulary, OOV words</td>
+<td>Subword tokenizers: BPE, WordPiece, SentencePiece (Lecture 8)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Bag-of-words.</strong> A representation of a text as an unordered collection of its words, keeping only how often each word occurs; over a vocabulary of V words a document becomes a count vector of length V. (Source: SLP3, chapter on Naive Bayes and text classification)</p>
+<p><strong>Vocabulary.</strong> The fixed set of word types a model knows; its size is V. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Sparse vector.</strong> A long vector, as long as the vocabulary, in which almost every entry is zero. (Source: SLP3, Embeddings)</p>
+<p><strong>Language model.</strong> A model that assigns a probability to each possible next word, or to a whole sentence, using the chain rule. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>n-gram.</strong> A sequence of n words; an n-gram language model predicts each word from the previous n − 1 words. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Markov assumption.</strong> The assumption that the probability of a word depends only on a short, fixed window of previous words, not the whole history. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Maximum likelihood estimate.</strong> For a bigram, the relative frequency C(wᵢ₋₁ wᵢ) / C(wᵢ₋₁); the estimate that makes the training corpus most likely. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Smoothing.</strong> Moving some probability mass from seen n-grams to unseen ones so that no n-gram gets probability 0; add-one (Laplace) smoothing is the simplest. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Perplexity.</strong> The inverse probability of a test set normalised by the number of tokens, P(w₁ … w_N)^(−1/N); lower is better. (Source: SLP3, N-gram Language Models)</p>
+<p><strong>Out-of-vocabulary word.</strong> A word in the test text that is not in the model’s vocabulary. (Source: SLP3, N-gram Language Models)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Chain rule</td>
+<td>P(w₁ … wₙ) = ∏ P(wᵢ | w₁ … wᵢ₋₁)</td>
+<td>wᵢ: the i-th word</td>
+</tr>
+<tr class="even">
+<td>Bigram (Markov)</td>
+<td>P(wᵢ | w₁ … wᵢ₋₁) ≈ P(wᵢ | wᵢ₋₁)</td>
+<td>one word of history</td>
+</tr>
+<tr class="odd">
+<td>MLE bigram</td>
+<td>P(wᵢ | wᵢ₋₁) = C(wᵢ₋₁ wᵢ) / C(wᵢ₋₁)</td>
+<td>C: count in the corpus</td>
+</tr>
+<tr class="even">
+<td>Add-one</td>
+<td>(C(wᵢ₋₁ wᵢ) + 1) / (C(wᵢ₋₁) + V)</td>
+<td>V: number of word types</td>
+</tr>
+<tr class="odd">
+<td>Perplexity</td>
+<td>PP(W) = P(w₁ … w_N)^(−1/N)</td>
+<td>N: predicted tokens, &lt;/s&gt; included</td>
+</tr>
+<tr class="even">
+<td>Possible n-grams</td>
+<td>Vⁿ</td>
+<td>10,000³ = 10¹² trigrams</td>
+</tr>
+<tr class="odd">
+<td>Cosine similarity</td>
+<td>(A · B) / (|A| × |B|)</td>
+<td>1: same direction, 0: no shared word</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-count-vectors-and-cosine">Example 1 · Count vectors and cosine</h3>
+<p>“good saree good price” and “price good”.</p>
+<ol type="1">
+<li>Vocabulary in order of first use: [good, saree, price].</li>
+<li>A = [2, 1, 1], B = [1, 0, 1].</li>
+<li>A · B = 2×1 + 1×0 + 1×1 = 3.</li>
+<li>|A| = √6, |B| = √2.</li>
+<li>Cosine = 3 / √12 ≈ <strong>0.866</strong>. The order of the words plays no part.</li>
+</ol>
+<p>For Riya’s reviews, A = “not good not at all” = [2, 1, 1, 1] and B = “good” = [0, 1, 0, 0]: dot product 1, |A| = √7, cosine = 1/√7 ≈ <strong>0.378</strong>.</p>
+<h3 id="example-2-bigram-probabilities">Example 2 · Bigram probabilities</h3>
+<p>Corpus: “I like tea”, “I like coffee”, “you like tea”.</p>
+<ol type="1">
+<li>Add markers: &lt;s&gt; I like tea &lt;/s&gt;, and so on.</li>
+<li>Counts of the previous words: C(&lt;s&gt;) = 3, C(I) = 2, C(you) = 1, C(like) = 3, C(tea) = 2, C(coffee) = 1.</li>
+<li>P(like | I) = 2/2 = <strong>1</strong>.</li>
+<li>P(tea | like) = 2/3 ≈ <strong>0.667</strong>.</li>
+<li>P(&lt;s&gt; I like tea &lt;/s&gt;) = P(I | &lt;s&gt;) × P(like | I) × P(tea | like) × P(&lt;/s&gt; | tea) = 2/3 × 1 × 2/3 × 1 = <strong>4/9 ≈ 0.444</strong>.</li>
+<li>Check: the four sentences the model can make get 4/9, 2/9, 2/9 and 1/9, which add to 1.</li>
+</ol>
+<h3 id="example-3-add-one-smoothing">Example 3 · Add-one smoothing</h3>
+<p>Find P(&lt;s&gt; I like you &lt;/s&gt;) with add-one, V = 6.</p>
+<ol type="1">
+<li>P(I | &lt;s&gt;) = (2 + 1) / (3 + 6) = 3/9.</li>
+<li>P(like | I) = (2 + 1) / (2 + 6) = 3/8.</li>
+<li>P(you | like) = (0 + 1) / (3 + 6) = 1/9 (it was 0 before).</li>
+<li>P(&lt;/s&gt; | you) = (0 + 1) / (1 + 6) = 1/7.</li>
+<li>Product = 9/4536 = <strong>1/504 ≈ 0.00198</strong>.</li>
+</ol>
+<h3 id="example-4-perplexity">Example 4 · Perplexity</h3>
+<p>“I like tea” under the plain bigram model, P = 4/9.</p>
+<ol type="1">
+<li>N = 4 (I, like, tea, &lt;/s&gt;).</li>
+<li>PP = (4/9)^(−1/4) = (9/4)^(1/4) = 2.25^(1/4).</li>
+<li>√2.25 = 1.5 and √1.5 ≈ 1.2247, so PP ≈ <strong>1.22</strong>.</li>
+<li>With add-one, P = 3/9 × 3/8 × 3/9 × 3/8 = 1/64 and PP = 64^(1/4) ≈ <strong>2.83</strong>.</li>
+</ol>
+<h3 id="example-5-counting-possible-n-grams">Example 5 · Counting possible n-grams</h3>
+<ol type="1">
+<li>V = 10,000: bigrams 10⁸, trigrams 10,000³ = <strong>10¹²</strong>.</li>
+<li>V = 5,000: bigrams 5,000² = <strong>25,000,000</strong>.</li>
+<li>V = 20,000, a review with 25 different words: 20,000 − 25 = <strong>19,975</strong> zeros, which is <strong>99.88%</strong> of the vector.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Document-term matrix.</strong> Rows labelled Review A and Review B, columns labelled with the vocabulary words. Fill in counts. Show two reviews with the same words in a different order giving identical rows, and circle the zeros.</li>
+<li><strong>Bigram table.</strong> Rows = previous word (&lt;s&gt;, I, you, like, tea, coffee), columns = next word (I, you, like, tea, coffee, &lt;/s&gt;). Write counts in the cells, shade the zero cells, and write the row totals on the left.</li>
+<li><strong>Markov window.</strong> A sentence in boxes with an arrow from the next word back to only the previous word (bigram) or two words (trigram). Draw a crossed-out long arc back to a far word to show what the model cannot see.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li><strong>Markov assumption (1 mark):</strong> the next word depends only on the previous n − 1 words; write the bigram approximation.</li>
+<li><strong>Two limits of bag-of-words (2 marks):</strong> no word order (give the “not bad” example), sparse vocabulary-length vectors with no meaning (saree vs sari). Fixed vocabulary is also accepted.</li>
+<li><strong>Bigram numerical (3 marks):</strong> add &lt;s&gt; and &lt;/s&gt;, divide by the count of the previous word, multiply along the sentence. Show every factor.</li>
+<li><strong>Smoothing (2 or 3 marks):</strong> why zeros are a problem, the add-one formula, V = number of types.</li>
+<li><strong>Perplexity (1 to 3 marks):</strong> formula with the negative exponent, N counts &lt;/s&gt;, lower is better.</li>
+<li><strong>Long-range meaning (5 marks):</strong> chain rule, Markov assumption, a long-distance example, the sparsity numbers (10¹² trigrams), why smoothing cannot create missing evidence, and what replaces n-grams (RNNs, attention).</li>
+<li><strong>Compare bag-of-words and n-grams (6 marks):</strong> what each keeps, their shared limits, and the later idea that fixes each.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft (SLP3): the chapter “N-gram Language Models” (ch 3 in the draft the course plan uses): MLE, smoothing, perplexity.</li>
+<li>SLP3, the chapter on Naive Bayes and text classification, for the bag-of-words representation.</li>
+<li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1, for how the field moved from counts to Transformers.</li>
+<li>Hugging Face LLM Course, chapter 2, the section on tokenizers: word-based vocabularies and the unknown token.</li>
+<li>Shannon, “A Mathematical Theory of Communication” (1948), which builds n-gram approximations of English.</li>
+<li>Practical 1.2, Tokenization and encoding in practice (Colab notebook 1.2-tokenization).</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

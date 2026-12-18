@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L9 · Three families: BERT, GPT and T5 · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L9&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 2 · Notes for lecture 9</div>
+  <div class="dl"><a class="pdf" href="L09.pdf">PDF</a><a class="word" href="L09.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-2/lecture-09.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l9-three-families-bert-gpt-and-t5">L9 · Three families: BERT, GPT and T5</h1>
+<p><em>Unit 2 · Syllabus: Evolution of transformer-based models (BERT, GPT, T5 families), encoder vs decoder vs encoder-decoder architectures</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Riya now understands one Transformer block. Meera gives her three jobs for the store helper: sort every WhatsApp message (order, return or payment), write a short polite reply, and translate Gujarati and Hindi messages into English for the packing staff. On the Hugging Face Hub she finds bert-base, gpt2 and t5-small. These are not three versions of one model. They are three shapes cut from the 2017 Transformer: the encoder alone (BERT), the decoder alone (GPT) and both stacks together (T5). Each shape has its own attention mask, its own pre-training task and its own best jobs.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="one-transformer-three-shapes">One Transformer, three shapes</h3>
+<p>The Transformer of Lecture 6 has two stacks. The encoder reads the whole input. The decoder writes the output one token at a time and looks back at the encoder through cross-attention. Since 2018 models keep one stack or both.</p>
+<p><strong>Encoder-only (BERT family).</strong></p>
+<ul>
+<li>Only the encoder stack. Self-attention is bidirectional: every token attends to every token, left and right. For n tokens all n × n pairs are open.</li>
+<li>Output: one contextual vector per input token. It does not write new text.</li>
+<li>Pre-training: masked language modelling (Lecture 8). About 15% of tokens are hidden and the model fills them, for example “my saree [MASK] torn” → “is”. It cannot be trained by next-word prediction, because it can already see the next word.</li>
+<li>Use: add a small task head on top for classification (sort messages, sentiment), token tagging (names of products and cities) and extractive question answering.</li>
+</ul>
+<p><strong>Decoder-only (GPT family).</strong></p>
+<ul>
+<li>Only the decoder stack. With no encoder there is nothing to cross-attend to, so cross-attention is removed. What is left: masked (causal) self-attention and feed-forward, stacked.</li>
+<li>The causal mask lets each token attend only to itself and earlier tokens: n(n + 1)/2 open pairs. For 6 tokens: 1 + 2 + 3 + 4 + 5 + 6 = 21.</li>
+<li>Pre-training: causal language modelling, i.e. predict the next token. Every position of every sentence is a training example, so no labels are needed.</li>
+<li>Use: writing, chat, autocomplete. It reads the prompt with the same causal attention and then generates: predict a token, append it, predict again.</li>
+</ul>
+<p><strong>Encoder-decoder (T5 family).</strong></p>
+<ul>
+<li>Both stacks. The encoder reads the input with a full mask; the decoder writes the output with a causal mask and cross-attention to the encoder output.</li>
+<li>T5’s idea is text-to-text: every task is “text in, text out”, and a prefix names the task: “translate English to German: thank you” → “danke”; “summarize: …” → a short summary; even a label is written as a word.</li>
+<li>Pre-training of T5: span corruption. Spans of the input are replaced by sentinel tokens and the decoder writes the missing spans. BART, another encoder-decoder, is pre-trained by repairing damaged text.</li>
+<li>Use: jobs that turn one sequence into another, such as translation and summarisation.</li>
+</ul>
+<p><strong>Best fit is not the only fit.</strong> A large decoder-only model can also sort or translate when prompted. The best-fit table is about cost and design. To sort 300 messages a day into three labels, a small encoder such as DistilBERT is cheaper and faster than a large generator.</p>
+<h3 id="how-the-families-grew">How the families grew</h3>
+<ul>
+<li><strong>2017 · Transformer</strong> (Vaswani et al.): encoder-decoder for English to German and English to French translation, trained for one task from scratch.</li>
+<li><strong>2018 · GPT-1</strong> (OpenAI): a decoder pre-trained on books by next-token prediction, then fine-tuned per task; about 117 M parameters.</li>
+<li><strong>2018 · BERT</strong> (Google, Devlin et al.): an encoder pre-trained by masked LM and next sentence prediction. BERT-base: 12 layers, width 768, 12 heads, about 110 M parameters. BERT-large: 24 layers, width 1024, 16 heads, about 340 M.</li>
+<li><strong>2019 · GPT-2</strong>: the same decoder idea at up to 1.5 B parameters, trained on web text; fluent paragraphs.</li>
+<li><strong>2019 · RoBERTa</strong> (Liu et al.): BERT’s shape with a better training recipe: more data, longer training, bigger batches, dynamic masking, no next sentence prediction.</li>
+<li><strong>2019 · DistilBERT</strong> (Sanh et al.): 6 layers instead of 12, trained by knowledge distillation from BERT; about 40% smaller, keeping most of the accuracy (Lecture 15).</li>
+<li><strong>2019 · T5</strong> (Raffel et al.): text-to-text encoder-decoder, sizes from about 60 M to 11 B; <strong>BART</strong> (Lewis et al.): an encoder-decoder for repair-style pre-training.</li>
+<li><strong>2020 · GPT-3</strong> (Brown et al.): 96 layers, width 12,288, 175 B parameters. “Language Models are Few-Shot Learners”: a new task can be done from a few examples written in the prompt, with no fine-tuning. GPT-3 is about 175 / 1.5 ≈ 117 times bigger than GPT-2.</li>
+<li><strong>2021 to 2022 · instruction tuning</strong>: FLAN, T0, Flan-T5 and InstructGPT learn to follow instructions (Lecture 12).</li>
+<li><strong>2023 onwards · open families</strong> such as Llama in many sizes (7 B and up). For Indian languages, encoders such as IndicBERT and MuRIL handle Gujarati and Hindi better than English-only BERT.</li>
+</ul>
+<h3 id="a-family-is-shape-plus-training-idea">A family is shape plus training idea</h3>
+<p>A model family shares an architecture and a pre-training objective but differs in size, data or details: BERT-base and BERT-large; GPT-1, GPT-2 and GPT-3. Families branch: RoBERTa and DistilBERT grew from BERT; Flan-T5 grew from T5.</p>
+<h3 id="how-big-is-it-a-quick-estimate">How big is it? A quick estimate</h3>
+<p>From Lectures 5 and 7, with width d:</p>
+<ul>
+<li>attention in one block: W^Q, W^K, W^V, W^O, each d × d, so 4d²;</li>
+<li>feed-forward d → 4d → d: 2 × d × 4d = 8d²;</li>
+<li>so one encoder block or one decoder-only block holds about 12d²;</li>
+<li>a decoder block of an encoder-decoder model also has cross-attention: 16d²;</li>
+<li>token embeddings: V × d, for a vocabulary of V tokens.</li>
+</ul>
+<p>The estimate leaves out biases, position embeddings, layer norms and task heads, so it sits a little below the reported size. In a big model the blocks are almost everything: in GPT-3 the embeddings are about 0.4% of the estimate.</p>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Encoder-only model.</strong> A Transformer made of the encoder stack alone, with bidirectional self-attention; it outputs one contextual vector per input token and is used with a task head for classification, tagging and extractive QA. Examples: BERT, RoBERTa, DistilBERT. (Source: SLP3, Masked Language Models chapter; Hugging Face LLM Course, ch 1)</p>
+<p><strong>Decoder-only model.</strong> A stack of decoder blocks with causal self-attention and no cross-attention, pre-trained by next-token prediction and used to generate text. Examples: GPT family, Llama. (Source: SLP3, Transformers and pretraining chapter)</p>
+<p><strong>Encoder-decoder model.</strong> An encoder reads the input with full attention; a decoder writes the output with causal self-attention and cross-attention to the encoder output. Examples: original Transformer, T5, BART. (Source: Vaswani et al. 2017; Hugging Face LLM Course, ch 1)</p>
+<p><strong>BERT.</strong> Bidirectional Encoder Representations from Transformers: an encoder-only model pre-trained by masked language modelling (and next sentence prediction), then fine-tuned with a small head. (Source: Devlin et al. 2018)</p>
+<p><strong>RoBERTa.</strong> BERT’s architecture trained with a more robust recipe: more data, longer training, larger batches, dynamic masking, no next sentence prediction. (Source: Liu et al. 2019)</p>
+<p><strong>DistilBERT.</strong> A 6-layer encoder trained by knowledge distillation to copy BERT; about 40% smaller and faster with most of BERT’s accuracy. (Source: Sanh et al. 2019)</p>
+<p><strong>GPT family.</strong> Generative Pre-trained Transformer: decoder-only models pre-trained by causal language modelling: GPT-1 (2018), GPT-2 (2019), GPT-3 (2020). (Source: Radford et al. 2018, 2019; Brown et al. 2020)</p>
+<p><strong>T5 and text-to-text.</strong> Text-To-Text Transfer Transformer: an encoder-decoder in which every task is text in, text out, with a task prefix; pre-trained by span corruption. (Source: Raffel et al. 2019)</p>
+<p><strong>Attention mask.</strong> A grid that says which keys each query may attend to; blocked scores are set to −∞ before the softmax. Bidirectional (full): n² pairs. Causal: n(n + 1)/2 pairs. (Source: SLP3, Transformers and pretraining chapter)</p>
+<p><strong>Model family.</strong> Models that share an architecture and pre-training objective but differ in size, data or training details. (Source: Tunstall et al., ch 3 Transformer Anatomy)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Full mask pairs</td>
+<td>n × n</td>
+<td>n: tokens</td>
+</tr>
+<tr class="even">
+<td>Causal mask pairs</td>
+<td>n(n + 1)/2</td>
+<td>lower triangle with the diagonal</td>
+</tr>
+<tr class="odd">
+<td>Encoder or decoder-only block</td>
+<td>4d² + 8d² = 12d²</td>
+<td>d: width (d_model)</td>
+</tr>
+<tr class="even">
+<td>Decoder block with cross-attention</td>
+<td>16d²</td>
+<td>extra 4d² for cross-attention</td>
+</tr>
+<tr class="odd">
+<td>Encoder-only or decoder-only model</td>
+<td>12 × L × d² + V × d</td>
+<td>L: layers, V: vocabulary</td>
+</tr>
+<tr class="even">
+<td>Encoder-decoder model</td>
+<td>12 × L × d² + 16 × L × d² + V × d</td>
+<td>L layers in each stack, shared embeddings</td>
+</tr>
+<tr class="odd">
+<td>Size ratio</td>
+<td>big ÷ small</td>
+<td>GPT-3 ÷ GPT-2 = 175 ÷ 1.5 ≈ 116.7</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-bert-base">Example 1 · BERT-base</h3>
+<p>12 layers, d = 768, V = 30,522.</p>
+<ol type="1">
+<li>One block: 4d² + 8d² = 12d². d² = 768² = 589,824.</li>
+<li>Blocks: 12 × 12 × 589,824 = 84,934,656 ≈ 84.9 M.</li>
+<li>Embeddings: 30,522 × 768 = 23,440,896 ≈ 23.4 M.</li>
+<li>Total 84,934,656 + 23,440,896 = <strong>108,375,552 ≈ 108 M</strong>. Reported: 110 M. Counted exactly with biases, position and segment embeddings, layer norms and the pooler it is 109,482,240.</li>
+</ol>
+<h3 id="example-2-gpt-2-small">Example 2 · GPT-2 small</h3>
+<p>12 layers, d = 768, V = 50,257.</p>
+<ol type="1">
+<li>Blocks: 84,934,656 (as above).</li>
+<li>Embeddings: 50,257 × 768 = 38,597,376.</li>
+<li>Total <strong>123,532,032 ≈ 123.5 M</strong>. Reported: 124 M.</li>
+</ol>
+<h3 id="example-3-bert-large">Example 3 · BERT-large</h3>
+<p>24 layers, d = 1024, V = 30,522.</p>
+<ol type="1">
+<li>1024² = 1,048,576. Blocks: 12 × 24 × 1,048,576 = 301,989,888.</li>
+<li>Embeddings: 30,522 × 1024 = 31,254,528.</li>
+<li>Total <strong>333,244,416 ≈ 333.2 M</strong>. Reported: 340 M.</li>
+</ol>
+<h3 id="example-4-t5-base">Example 4 · T5-base</h3>
+<p>12 encoder and 12 decoder layers, d = 768, shared vocabulary 32,128.</p>
+<ol type="1">
+<li>Encoder: 12 × 12 × 589,824 = 84,934,656.</li>
+<li>Decoder (with cross-attention): 12 × 16 × 589,824 = 113,246,208.</li>
+<li>Embeddings: 32,128 × 768 = 24,674,304.</li>
+<li>Total <strong>222,855,168 ≈ 222.9 M</strong>. Reported: about 220 M.</li>
+</ol>
+<h3 id="example-5-masks">Example 5 · Masks</h3>
+<p>8 tokens. Encoder: 8 × 8 = <strong>64</strong> pairs. Decoder with a causal mask: 8 × 9 / 2 = <strong>36</strong> pairs. Blocked: 28 of 64 = 0.4375 ≈ <strong>44%</strong>.</p>
+<h3 id="example-6-gpt-3">Example 6 · GPT-3</h3>
+<p>96 layers, d = 12,288, V = 50,257.</p>
+<ol type="1">
+<li>Blocks: 12 × 96 × 12,288² = 173,946,175,488.</li>
+<li>Embeddings: 50,257 × 12,288 = 617,558,016.</li>
+<li>Total <strong>174,563,733,504 ≈ 174.6 B</strong>. Reported: 175 B.</li>
+</ol>
+<h3 id="example-7-which-family">Example 7 · Which family?</h3>
+<p>Label reviews positive or negative: <strong>encoder-only</strong>. Continue a half-written product description: <strong>decoder-only</strong>. Turn a Hindi message into English: <strong>encoder-decoder</strong>.</p>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Three shapes.</strong> Draw the Lecture 6 Transformer: an encoder stack on the left (boxes “self-attention + FFN”), a decoder stack on the right (boxes “masked self-attention + cross-attention + FFN”), arrows from the top of the encoder into every decoder block. Then draw it twice more: once with only the left stack (label “encoder-only, BERT”), once with only the right stack and no cross-attention (label “decoder-only, GPT”). Label the full one “encoder-decoder, T5”.</li>
+<li><strong>Mask grids.</strong> Two 4 × 4 grids with tokens as row and column labels. In the encoder grid shade every cell. In the decoder grid shade only the lower triangle with the diagonal. Write “16 pairs” and “10 pairs” under them.</li>
+<li><strong>Timeline.</strong> A horizontal line from 2017 to 2023 with dots in three rows (encoder-only, decoder-only, encoder-decoder): Transformer 2017; GPT-1 and BERT 2018; GPT-2, RoBERTa, DistilBERT, T5, BART 2019; GPT-3 2020; instruction-tuned models 2021 to 2022; Llama 2023.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>T5’s text-to-text (1 mark): every task is input text with a task prefix and output text, even labels.</li>
+<li>Pre-training objectives (1 mark): BERT, masked LM (plus NSP originally); GPT, next-token prediction; T5, span corruption.</li>
+<li>Encoder-only vs decoder-only (2 marks): mask (full vs causal), training task, output (vector per token vs next token), jobs, examples.</li>
+<li>RoBERTa and DistilBERT (2 marks): RoBERTa changed the training recipe, not the shape; DistilBERT has 6 layers and is trained by distillation.</li>
+<li>Numericals (3 marks): 12d² per block (16d² for a decoder block with cross-attention), V × d embeddings, add, round, and state what the estimate leaves out. Mask pairs n² and n(n + 1)/2.</li>
+<li>Long answers (5 to 7 marks): the comparison table (stacks, mask, pre-training task, output, jobs, examples) plus the timeline with sizes (BERT-base 110 M, BERT-large 340 M, GPT-2 1.5 B, GPT-3 175 B, T5 up to 11 B).</li>
+<li>Traps: BERT is not a decoder; T5 is not an encoder-only model; decoder-only models still read their input, through causal self-attention.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Transformers and pretraining chapter (decoder-only language models) and the Masked Language Models chapter.</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: ch 3 Transformer Anatomy, the section on the Transformer tree.</li>
+<li>Hugging Face LLM Course, chapter 1 Transformer models: encoder models, decoder models, sequence-to-sequence models.</li>
+<li>Devlin et al. (2018), “BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding”.</li>
+<li>Raffel et al. (2019), “Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer”.</li>
+<li>Brown et al. (2020), “Language Models are Few-Shot Learners”.</li>
+<li>Liu et al. (2019), “RoBERTa: A Robustly Optimized BERT Pretraining Approach”; Sanh et al. (2019), “DistilBERT, a distilled version of BERT”.</li>
+<li>Practical 1.1 Hugging Face ecosystem (notebook 1.1-hf-ecosystem.ipynb): load bert-base-uncased, gpt2 and t5-small, print their configs and count their parameters.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

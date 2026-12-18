@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L11 · Where LLMs go wrong: bias and hallucination · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L11&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 2 · Notes for lecture 11</div>
+  <div class="dl"><a class="pdf" href="L11.pdf">PDF</a><a class="word" href="L11.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-2/lecture-11.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l11-where-llms-go-wrong-bias-and-hallucination">L11 · Where LLMs go wrong: bias and hallucination</h1>
+<p><em>Unit 2 · Syllabus: Limitations of LLMs (bias, hallucination)</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Riya lets the store helper answer customers for a day. It tells a customer in Pune that returns are accepted within 30 days with a free pickup; Meera’s policy says 7 days and free pickup only inside Gujarat. It also writes “our tailor will call you; he will fix the fall”, although the tailor is Hansaben. These are the two limits of large language models that matter most in practice. A <strong>hallucination</strong> is fluent, confident text that is false or not supported by the source. <strong>Bias</strong> is a systematic difference in how the model treats people, groups or languages, learned mainly from its training text and sometimes made worse by decoding. Neither can be removed completely, but both can be measured and reduced: ground answers in a trusted source and check each claim; balance the data, instruct the model not to assume, and audit it with swapped inputs.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="why-a-language-model-can-state-false-things">Why a language model can state false things</h3>
+<ul>
+<li>A language model is trained to predict <strong>likely</strong> next tokens. After “we accept returns within”, web text often continues with a common number of days; nothing in next-token prediction checks that number against Meera’s policy.</li>
+<li>Facts are stored only <strong>approximately</strong> in the weights. Common facts are stored well; rare ones (one small shop’s policy) badly or not at all.</li>
+<li><strong>Training text</strong> contains errors, old information and contradictions.</li>
+<li><strong>Decoding</strong> by sampling can pick an unlikely, wrong token.</li>
+<li>Training and tests usually reward an answer and give nothing for “I don’t know”, so a confident guess scores better than an honest refusal.</li>
+<li>The <strong>knowledge cut-off</strong>: pre-training text ends at a date. The model has no information about prices, policies or news after it. Meera changed her return window from 10 days to 7 days after the cut-off; even a perfect memory of the training text would give the old answer.</li>
+</ul>
+<h3 id="two-kinds-of-hallucination">Two kinds of hallucination</h3>
+<p>The terms come from work on summarisation (Maynez et al. 2020), where the source is the document being summarised. They apply to any task with a source.</p>
+<ul>
+<li><strong>Intrinsic</strong>: the output <strong>contradicts</strong> the source. Policy: 7 days; answer: 30 days.</li>
+<li><strong>Extrinsic</strong>: the output adds something the source <strong>neither supports nor contradicts</strong>. “You also get a ₹200 voucher” when the policy never mentions vouchers. It might be true somewhere, but it is not grounded, and a customer will treat it as a promise.</li>
+</ul>
+<p>Some writers also separate <strong>faithfulness</strong> (does the output agree with the given source?) from <strong>factuality</strong> (is it true about the world?). A summary can be faithful to a wrong document.</p>
+<h3 id="checking-an-answer-claim-by-claim">Checking an answer claim by claim</h3>
+<p>Split the answer into single claims. For each claim, find the line of the source it is about and decide: supported, contradicts (intrinsic) or not in the source (extrinsic). In the lab, the plain answer had 5 claims: 2 supported, 2 contradicting the policy, 1 not in it. With the policy pasted into the prompt, 4 were supported and 1 (an exchange offer) was still made up.</p>
+<p>Two rates are used: - <strong>Answer level</strong>: answers with at least one unsupported claim ÷ answers checked. - <strong>Claim level</strong>: unsupported claims ÷ all claims.</p>
+<h3 id="reducing-hallucination">Reducing hallucination</h3>
+<ul>
+<li><strong>Grounding</strong>: put the trusted source (the policy page) into the prompt and tell the model to answer only from it. <strong>Retrieval-augmented generation (RAG)</strong> (Lewis et al. 2020) does the look-up automatically: a search step finds the relevant passages, which are added to the prompt.</li>
+<li>Allow <strong>“I don’t know”</strong> in the instructions.</li>
+<li><strong>Lower temperature</strong> for factual answers.</li>
+<li>Ask for <strong>citations</strong> to the source lines.</li>
+<li><strong>Check claims</strong> against the source, with a second model or a person, before sending.</li>
+<li>Keep a <strong>human</strong> in the loop for refunds and money. None of these brings the rate to zero; they lower it.</li>
+</ul>
+<h3 id="where-bias-comes-from">Where bias comes from</h3>
+<ul>
+<li><strong>Training data bias</strong>: web text over-represents some groups, regions, languages and views, and describes others in stereotyped ways. If “the tailor said he” appears more often than “the tailor said she”, the model learns that association.</li>
+<li><strong>Stereotype</strong>: a fixed, over-simple belief about a group (an occupation tied to a gender, a trade tied to a community). Lecture 2 showed the same thing in static word embeddings (Bolukbasi et al. 2016).</li>
+<li><strong>Representation and language bias</strong>: English dominates web text; Hindi is much smaller and Gujarati smaller still. A model therefore handles Gujarati or Hinglish messages worse than English ones. Models trained with more Indian-language text (MuRIL, IndicBERT; Lecture 9) narrow the gap.</li>
+<li><strong>Selection bias</strong>: data collected from one kind of source, such as English websites, misses how other people write.</li>
+<li><strong>Design choices</strong>: decoding and post-training. Human feedback (Lecture 12) can carry the raters’ own views.</li>
+</ul>
+<h3 id="bias-amplification-by-decoding">Bias amplification by decoding</h3>
+<p>Suppose the data share of “he” after “the tailor said” is p = 0.7 (an illustrative figure), and the model copies it exactly. - <strong>Greedy decoding</strong> always picks the more likely token: “he” every time, 100%. A 70 to 30 lean becomes 100 to 0. - <strong>Sampling at temperature T</strong> gives a share of p^(1/T) ÷ (p^(1/T) + (1 − p)^(1/T)). At T = 1 it is 70%, a copy of the data. At T = 0.5 it is 0.49 ÷ 0.58 = 84.5%. At T = 2 it is about 60.4%, flatter but every answer is also more random. The output can therefore be <strong>more</strong> biased than the data (Zhao et al. 2017 showed amplification in image labelling models).</p>
+<h3 id="measuring-bias-the-counterfactual-test">Measuring bias: the counterfactual test</h3>
+<p>Make pairs of inputs that differ in one detail only (a name, a pronoun, a language), run the model on both and compare the outputs over many pairs. Example: 50 positive reviews in English and the same 50 rewritten in Hinglish; 46 and 34 labelled positive, 92% and 68%, a gap of 24 percentage points caused only by the language.</p>
+<h3 id="reducing-bias">Reducing bias</h3>
+<ul>
+<li>More balanced data and more Indian-language text; counterfactual data augmentation (add swapped copies of sentences).</li>
+<li>Instructions: “do not assume gender; use the name or ‘they’”; for the store, use the tailor’s name from the shop’s own records.</li>
+<li>Post-training with human feedback (Lecture 12).</li>
+<li>Audits with swapped inputs before launch and while live (Lecture 16).</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Hallucination.</strong> Generated content that is fluent and plausible but not faithful to the given source, or not true about the world. (Source: Ji et al. 2023; SLP3, Transformers and pretraining chapter)</p>
+<p><strong>Intrinsic hallucination.</strong> Output that contradicts the source. (Source: Maynez et al. 2020; Ji et al. 2023)</p>
+<p><strong>Extrinsic hallucination.</strong> Output that adds content the source can neither support nor contradict. (Source: Maynez et al. 2020; Ji et al. 2023)</p>
+<p><strong>Grounding and RAG.</strong> Tying an answer to a trusted source put in the prompt; in retrieval-augmented generation a search step finds that source automatically. (Source: Lewis et al. 2020; SLP3, Transformers and pretraining chapter)</p>
+<p><strong>Knowledge cut-off.</strong> The date at which a model’s pre-training data ends; it has no information after it. (Source: SLP3, Transformers and pretraining chapter)</p>
+<p><strong>Bias in language models.</strong> A systematic difference in outputs for different people, groups, languages or views that the task does not justify; it comes mainly from training data, and also from design and decoding. (Source: SLP3, Transformers and pretraining chapter; Bender et al. 2021)</p>
+<p><strong>Stereotype.</strong> A fixed, over-simple belief about a group, learned by models as a statistical association in text. (Source: Bolukbasi et al. 2016)</p>
+<p><strong>Training data bias.</strong> Skew in the pre-training text: some groups, regions, languages or views over-represented, others under-represented or stereotyped. (Source: Bender et al. 2021; Chakraborthy, Introduction to LLMs)</p>
+<p><strong>Bias amplification.</strong> Outputs that are more skewed than the training data, for example because greedy decoding always takes the majority token. (Source: Zhao et al. 2017)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Answer-level hallucination rate</td>
+<td>answers with an unsupported claim ÷ answers checked</td>
+<td>7 ÷ 50 = 14%</td>
+</tr>
+<tr class="even">
+<td>Claim-level hallucination rate</td>
+<td>unsupported claims ÷ all claims</td>
+<td>12 ÷ 80 = 15%</td>
+</tr>
+<tr class="odd">
+<td>Extrinsic claims</td>
+<td>unsupported − intrinsic</td>
+<td>12 − 5 = 7</td>
+</tr>
+<tr class="even">
+<td>Change in percentage points</td>
+<td>old % − new %</td>
+<td>14 − 4 = 10 points</td>
+</tr>
+<tr class="odd">
+<td>Relative change</td>
+<td>(old − new) ÷ old</td>
+<td>10 ÷ 14 = 71.4%</td>
+</tr>
+<tr class="even">
+<td>Greedy output share</td>
+<td>1 if p &gt; 0.5, 0 if p &lt; 0.5</td>
+<td>p = 0.7 gives 100%</td>
+</tr>
+<tr class="odd">
+<td>Sampled share at temperature T</td>
+<td>p^(1/T) ÷ (p^(1/T) + (1 − p)^(1/T))</td>
+<td>p = 0.7, T = 0.5: 84.5%</td>
+</tr>
+<tr class="even">
+<td>Counterfactual gap</td>
+<td>accuracy on group A − accuracy on group B</td>
+<td>92 − 68 = 24 points</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-hallucination-rate-before-and-after-grounding">Example 1 · Hallucination rate before and after grounding</h3>
+<p>Riya checks 50 answers; 7 contain at least one unsupported claim. With the policy in the prompt, 2 of 50 do. - Plain: 7 ÷ 50 = 0.14 = 14%. - Grounded: 2 ÷ 50 = 0.04 = 4%. - Change: 14 − 4 = 10 percentage points; relative fall 10 ÷ 14 = 0.714 = 71.4%.</p>
+<h3 id="example-2-claim-level">Example 2 · Claim level</h3>
+<p>20 answers contain 80 claims; 12 are unsupported, of which 5 contradict the policy. - Claim-level rate: 12 ÷ 80 = 0.15 = 15%. - Extrinsic: 12 − 5 = 7.</p>
+<h3 id="example-3-larger-sample">Example 3 · Larger sample</h3>
+<p>On 200 answers, 18 hallucinate with a plain prompt and 6 with a grounded prompt. - 18 ÷ 200 = 9%; 6 ÷ 200 = 3%. - Fall of 6 percentage points; relative fall (9 − 3) ÷ 9 = 6 ÷ 9 = 66.7%.</p>
+<h3 id="example-4-decoding-and-bias">Example 4 · Decoding and bias</h3>
+<p>Data share p = 0.7. - Greedy: 0.7 &gt; 0.3, so 100%. - T = 1: 70%. - T = 0.5: 1/T = 2; 0.7² = 0.49, 0.3² = 0.09; 0.49 ÷ (0.49 + 0.09) = 0.49 ÷ 0.58 = 0.845 = 84.5%.</p>
+<h3 id="example-5-counterfactual-audit">Example 5 · Counterfactual audit</h3>
+<p>50 positive reviews in English and the same 50 in Hinglish; 46 and 34 labelled positive. - English: 46 ÷ 50 = 92%. Hinglish: 34 ÷ 50 = 68%. - Gap: 92 − 68 = 24 percentage points.</p>
+<h3 id="example-6-a-weaker-lean">Example 6 · A weaker lean</h3>
+<p>Data share p = 0.6. - Greedy: 100%. - T = 0.5: 0.6² = 0.36, 0.4² = 0.16; 0.36 ÷ 0.52 = 0.692 = 69.2%.</p>
+<h3 id="example-7-the-fact-checker-answers">Example 7 · The fact-checker answers</h3>
+<p>Plain answer: 5 claims, 2 supported, 2 intrinsic, 1 extrinsic; unsupported 3 ÷ 5 = 60% of claims. Grounded answer: 4 supported, 1 extrinsic; 1 ÷ 5 = 20% of claims. At answer level both still count as hallucinated, because each has at least one unsupported claim.</p>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Claim check.</strong> A box “source (policy page)” with numbered lines and a box “answer” split into claims. Draw an arrow from each claim to its policy line: tick for supported, cross for contradicts (intrinsic), question mark for not in the source (extrinsic).</li>
+<li><strong>Causes of hallucination.</strong> Four boxes (errors in training text, rare facts stored badly, sampling, guessing rewarded) with arrows to one box “hallucination”.</li>
+<li><strong>Knowledge cut-off.</strong> A time line with a shaded bar “training text” ending at a dashed line “cut-off”, and a later point “policy changed”.</li>
+<li><strong>RAG pipeline.</strong> question → retrieve passages → prompt with passages → model → claim check → reply.</li>
+<li><strong>Bias amplification.</strong> Two stacked bars: “data: he 70%, she 30%” and “greedy output: he 100%”.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Hallucination (1 mark): fluent, confident output that is false or not supported by the source.</li>
+<li>Knowledge cut-off (1 mark): the date the training data ends.</li>
+<li>Two sources of bias (2 marks): training data (stereotypes, under-represented groups and languages) and design or decoding (greedy amplification, raters’ views in feedback).</li>
+<li>Intrinsic vs extrinsic (2 marks): contradicts vs not in the source, with an example each.</li>
+<li>Two ways to reduce hallucination (3 marks): grounding or RAG, claim checking, “I don’t know”, lower temperature, citations, human review; explain how each helps.</li>
+<li>Numericals (3 marks): answer-level and claim-level rates; percentage points vs relative change; greedy and temperature shares; counterfactual gaps.</li>
+<li>Long answer (5 marks): limitations of LLMs with examples: hallucination (kinds, causes), knowledge cut-off, bias (sources, amplification), other limits (no live or private data unless given, sensitivity to wording, cost), and remedies.</li>
+<li>Traps: do not swap intrinsic and extrinsic; a bigger model does not end hallucination; percentage points are not percent; bias is not only about gender.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Transformers and pretraining chapter (hallucination, retrieval-augmented generation, harms) and the Post-training chapter.</li>
+<li>Chakraborthy, Introduction to Large Language Models: the chapter on limitations and risks.</li>
+<li>Ji et al. (2023), “Survey of Hallucination in Natural Language Generation”.</li>
+<li>Maynez et al. (2020), “On Faithfulness and Factuality in Abstractive Summarization”.</li>
+<li>Lewis et al. (2020), “Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks”.</li>
+<li>Bender et al. (2021), “On the Dangers of Stochastic Parrots: Can Language Models Be Too Big?”.</li>
+<li>Bolukbasi et al. (2016), “Man is to Computer Programmer as Woman is to Homemaker? Debiasing Word Embeddings”.</li>
+<li>Zhao et al. (2017), “Men Also Like Shopping: Reducing Gender Bias Amplification using Corpus-level Constraints”.</li>
+<li>Hugging Face LLM Course, chapter 1 Transformer models: bias and limitations.</li>
+<li>Practical 2.6: notebook 2.6-prompting-and-apis.ipynb, plain vs grounded prompts on a hosted model; count unsupported claims in ten answers of each.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

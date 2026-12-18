@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L8 · Tokens and pretraining: BPE, WordPiece, SentencePiece, MLM, CLM · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L8&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · Notes for lecture 8</div>
+  <div class="dl"><a class="pdf" href="L08.pdf">PDF</a><a class="word" href="L08.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-1/lecture-08.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l8-tokens-and-pretraining-bpe-wordpiece-sentencepiece-mlm-clm">L8 · Tokens and pretraining: BPE, WordPiece, SentencePiece, MLM, CLM</h1>
+<p><em>Unit 1 · Syllabus: Tokenization strategies (BPE, WordPiece, SentencePiece); Pre-training objectives (MLM, CLM)</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Meera’s customers write “sareeeee”, “saari” and Gujarati words. A word-level model knows none of these and turns them all into one useless token, [UNK]. Single characters never fail, but they make sequences about 5 times longer, and attention costs n². Subword tokenizers take the middle way: frequent words stay whole and rare words are built from frequent pieces. BPE grows a vocabulary by merging the most frequent pair again and again; WordPiece (BERT) merges the pair with the best likelihood score and marks inner pieces with ##; SentencePiece works on raw text with the space written as ▁, and can use BPE or the unigram method. With text cut into tokens, a model is pretrained on plain text in one of two ways: masked language modeling (BERT fills blanks using both sides) or causal language modeling (GPT predicts the next token from the left side only).</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="why-words-are-the-wrong-unit">Why words are the wrong unit</h3>
+<ul>
+<li>A word-level vocabulary has one entry per word. Any word outside it is <strong>out-of-vocabulary</strong> (OOV) and becomes [UNK]. “sareeeee”, “saari” and “સાડી” all become the same [UNK], so the model cannot tell them apart.</li>
+<li>A bigger word list does not help: new names and spellings keep appearing, and each word adds a row to the embedding table.</li>
+<li>Characters never fail, but a 40-word message is about 200 characters. Attention compares every pair: 200² = 40,000 cells against 40² = 1,600, which is 25 times more. Single letters also carry little meaning.</li>
+<li><strong>Subword</strong> tokenization: frequent words stay as one token, rare words are split into pieces. A vocabulary of a few tens of thousands of pieces covers any text, with no OOV.</li>
+</ul>
+<h3 id="byte-pair-encoding-bpe">Byte-pair encoding (BPE)</h3>
+<p>BPE (Sennrich, Haddow and Birch 2016) learns the pieces from data.</p>
+<ol type="1">
+<li>Split every word of the training corpus into characters, with an end-of-word mark _.</li>
+<li>Count every adjacent pair of symbols, weighted by how often the word occurs.</li>
+<li>Merge the most frequent pair into one new symbol everywhere, and save it as a <strong>merge rule</strong>.</li>
+<li>Recount and repeat until the vocabulary reaches the chosen size.</li>
+</ol>
+<p>The lecture corpus is saree ×5, sari ×4, sarees ×2, share ×3. It has 7 starting symbols (s, a, r, e, i, h, _).</p>
+<ul>
+<li>First counts: a+r 14, s+a 11, r+e 10, e+_ 8, e+e 7.</li>
+<li>Merge 1: a + r → ar (14). Merge 2: s + ar → sar (11).</li>
+<li>Merge 3: e + _ → e_ (8). Merge 4: sar + e → sare (7).</li>
+<li>Corpus after 4 merges: sare e_ (×5), sar i _ (×4), sare e s _ (×2), s h ar e_ (×3). Vocabulary 7 + 4 = 11.</li>
+</ul>
+<p>Each merge adds exactly one symbol, so after k merges the vocabulary has c + k symbols (c starting characters). After 5 merges the lecture corpus has 12.</p>
+<p>To cut a new word, apply the saved rules <strong>in the order they were learned</strong>. With the four rules, “sareeee” becomes sare e e e_ (4 tokens) and “saari” becomes s a ar i _ (5 tokens). Nothing becomes [UNK]: in the worst case a word falls back to single characters. GPT-2 runs BPE on bytes (256 starting symbols), so any text in any script can be encoded.</p>
+<h3 id="wordpiece">WordPiece</h3>
+<p>WordPiece (Schuster and Nakajima 2012) is used by BERT. It builds a vocabulary like BPE but chooses the pair that most increases the likelihood of the training data. The Hugging Face course writes this as the score</p>
+<p>score(a, b) = count(ab) / (count(a) × count(b)).</p>
+<ul>
+<li>In the lecture corpus, ##r ##e is seen 10 times with count(##r) = 14 and count(##e) = 17: score 10 / 238 = 0.042.</li>
+<li>##e ##s is seen only 2 times, with count(##s) = 2: score 2 / 34 = 0.059.</li>
+<li>WordPiece prefers ##e ##s, the rarer pair, because its parts seldom appear apart. BPE would prefer the more frequent pair.</li>
+<li>Pieces that continue a word carry the prefix <strong>##</strong>: “sarees” → saree ##s. A piece without ## starts a word.</li>
+<li>When BERT tokenizes a word it takes the longest matching piece from the start, then the longest after it, and so on. BERT-base has about 30,000 pieces.</li>
+</ul>
+<h3 id="sentencepiece-and-the-unigram-method">SentencePiece and the unigram method</h3>
+<ul>
+<li><strong>SentencePiece</strong> (Kudo and Richardson 2018) trains on raw sentences. The space is an ordinary symbol written <strong>▁</strong> at the start of a word, so no language-specific word splitting is needed, and the text can be recovered exactly by joining the pieces and turning ▁ back into spaces. This suits Gujarati, Hindi and languages written without spaces. “mari saadi phaati” might become ▁mari ▁saa di ▁phaa ti (illustrative).</li>
+<li>SentencePiece can learn pieces with BPE or with the <strong>unigram</strong> method (Kudo 2018).</li>
+<li>Unigram gives each piece a probability and treats a split as independent pieces, so the probability of a split is the product. It starts from a large set of candidate pieces and repeatedly removes the pieces whose removal lowers the corpus likelihood least. BPE grows; unigram shrinks.</li>
+<li>To tokenize, unigram picks the most probable split. With P(sare) = 0.1, P(e) = 0.2 and P(saree) = 0.01, the split sare + e has 0.1 × 0.2 = 0.02, which beats 0.01.</li>
+<li>T5 and ALBERT use SentencePiece.</li>
+</ul>
+<h3 id="pretraining-text-is-its-own-teacher">Pretraining: text is its own teacher</h3>
+<p>Nobody labels billions of sentences. Instead part of the text is hidden and the model predicts it; the hidden part is the answer. This is <strong>self-supervised</strong> learning, and it is how a model is pretrained before fine-tuning (Unit 2).</p>
+<h3 id="causal-language-modeling-clm">Causal language modeling (CLM)</h3>
+<ul>
+<li>Read left to right and predict the <strong>next token</strong>: P(wₜ | w₁ … wₜ₋₁). This is <strong>next-token prediction</strong>.</li>
+<li>The model may use only the tokens on the left, which is the decoder’s causal mask from Lecture 6.</li>
+<li>One pass over n tokens gives n − 1 predictions at once. The 9-token sentence “the blouse that came with the saree was torn” gives 8.</li>
+<li>Loss at one position: −ln P(true token). If “torn” gets 0.62, the loss is 0.478; if it gets 0.05, the loss is 2.996. Training lowers the average.</li>
+<li>GPT models are trained this way and generate text one token at a time.</li>
+</ul>
+<h3 id="masked-language-modeling-mlm">Masked language modeling (MLM)</h3>
+<ul>
+<li>Choose some tokens, hide them, and predict them from <strong>both sides</strong>. The loss is computed only at the chosen positions.</li>
+<li>BERT (Devlin et al. 2019) chooses <strong>15%</strong> of the tokens. Of these, <strong>80%</strong> become [MASK], <strong>10%</strong> a random token and <strong>10%</strong> stay unchanged.</li>
+<li>In 200 tokens: 0.15 × 200 = 30 chosen; 24 [MASK], 3 random, 3 unchanged; the other 170 give no loss.</li>
+<li>Why not all [MASK]? [MASK] never appears in real use. The random and unchanged tokens force the model to check every token against its context, because it cannot tell which ones were changed.</li>
+<li>Encoder models (BERT, RoBERTa) are trained with MLM.</li>
+</ul>
+<h3 id="mlm-versus-clm">MLM versus CLM</h3>
+<table>
+<thead>
+<tr class="header">
+<th></th>
+<th>MLM (BERT)</th>
+<th>CLM (GPT)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Model</td>
+<td>encoder, no causal mask</td>
+<td>decoder, causal mask</td>
+</tr>
+<tr class="even">
+<td>Context</td>
+<td>both sides</td>
+<td>left side only</td>
+</tr>
+<tr class="odd">
+<td>Predictions per n tokens</td>
+<td>about 0.15n</td>
+<td>n − 1</td>
+</tr>
+<tr class="even">
+<td>128-token sentence</td>
+<td>about 19</td>
+<td>127</td>
+</tr>
+<tr class="odd">
+<td>Strong at</td>
+<td>understanding: classify, tag</td>
+<td>generating text</td>
+</tr>
+<tr class="even">
+<td>Special token</td>
+<td>[MASK]</td>
+<td>none needed</td>
+</tr>
+</tbody>
+</table>
+<p>Rule of thumb: understand with MLM, generate with CLM. T5, an encoder-decoder, hides whole spans and writes them back (Unit 2).</p>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Out-of-vocabulary (OOV) word.</strong> A word that is not in the model’s fixed vocabulary; a word-level model replaces it with [UNK]. (Source: SLP3, Words and Tokens chapter)</p>
+<p><strong>Subword tokenization.</strong> Splitting text into units between characters and words, so that frequent words stay whole and rare words are built from frequent pieces, with a fixed vocabulary and no OOV. (Source: SLP3, Words and Tokens chapter; Hugging Face LLM Course, ch 6)</p>
+<p><strong>Byte-pair encoding (BPE).</strong> Start from characters and repeatedly merge the most frequent adjacent pair into a new symbol, saving each merge as a merge rule; tokenize new text by applying the rules in order. (Source: Sennrich, Haddow and Birch 2016)</p>
+<p><strong>WordPiece.</strong> A BPE-like method that merges the pair with the best likelihood score, count(ab) / (count(a) × count(b)), and marks word-internal pieces with ##; used by BERT. (Source: Schuster and Nakajima 2012; Hugging Face LLM Course, ch 6)</p>
+<p><strong>SentencePiece.</strong> A language-independent tokenizer that trains on raw text, treats the space as the symbol ▁, and learns pieces with BPE or unigram. (Source: Kudo and Richardson 2018)</p>
+<p><strong>Unigram tokenization.</strong> Give every piece a probability, start from a large vocabulary and prune the pieces that lower the likelihood least; tokenize with the most probable split. (Source: Kudo 2018)</p>
+<p><strong>Masked language modeling (MLM).</strong> Predict hidden tokens from both sides; BERT chooses 15% of tokens and replaces 80% with [MASK], 10% with a random token and leaves 10% unchanged. (Source: Devlin et al. 2019; SLP3, Masked Language Models chapter)</p>
+<p><strong>Causal language modeling (CLM).</strong> Predict each token from the tokens before it, with loss −ln P(true next token) averaged over all n − 1 positions. (Source: SLP3, Large Language Models chapter; Radford et al. 2019)</p>
+<p><strong>Pretraining.</strong> Training on large plain text with a self-supervised objective such as MLM or CLM, before fine-tuning on a task. (Source: SLP3, Masked Language Models chapter)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Vocabulary after BPE</td>
+<td>c + k</td>
+<td>c: starting symbols, k: merges</td>
+</tr>
+<tr class="even">
+<td>WordPiece score</td>
+<td>count(ab) / (count(a) × count(b))</td>
+<td>counts in the corpus</td>
+</tr>
+<tr class="odd">
+<td>Unigram split probability</td>
+<td>P(t₁) × P(t₂) × …</td>
+<td>pieces of one split</td>
+</tr>
+<tr class="even">
+<td>MLM chosen</td>
+<td>0.15 × n</td>
+<td>n: tokens in the passage</td>
+</tr>
+<tr class="odd">
+<td>[MASK] / random / same</td>
+<td>0.8, 0.1, 0.1 of the chosen</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>CLM predictions</td>
+<td>n − 1</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>CLM probability</td>
+<td>P(wₜ ∣ w₁ … wₜ₋₁)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Loss at one position</td>
+<td>−ln P(true token)</td>
+<td>natural log</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-two-bpe-merges">Example 1 · Two BPE merges</h3>
+<p>Corpus saree ×5, sari ×4, sarees ×2, share ×3.</p>
+<ol type="1">
+<li>Characters with end mark: s a r e e _ (×5), s a r i _ (×4), s a r e e s _ (×2), s h a r e _ (×3).</li>
+<li>a+r = 5 + 4 + 2 + 3 = 14; s+a = 5 + 4 + 2 = 11; r+e = 5 + 2 + 3 = 10; e+_ = 5 + 3 = 8; e+e = 5 + 2 = 7.</li>
+<li>Merge 1: a + r → <strong>ar</strong> (14).</li>
+<li>Recount: s+ar = 11, ar+e = 10, e+_ = 8. Merge 2: s + ar → <strong>sar</strong> (11).</li>
+<li>Corpus now: sar e e _ (×5), sar i _ (×4), sar e e s _ (×2), s h ar e _ (×3).</li>
+<li>Vocabulary: 7 + 2 = <strong>9</strong> symbols.</li>
+</ol>
+<h3 id="example-2-merges-3-and-4">Example 2 · Merges 3 and 4</h3>
+<ol type="1">
+<li>Recount after merge 2: e+_ = 8, sar+e = 7, e+e = 7, sar+i = 4, i+_ = 4.</li>
+<li>Merge 3: e + _ → <strong>e_</strong> (8).</li>
+<li>Now sar+e = 5 + 2 = <strong>7</strong> (ar+e is left with only 3, from share). Merge 4: sar + e → <strong>sare</strong>.</li>
+<li>Vocabulary 7 + 4 = <strong>11</strong>.</li>
+</ol>
+<h3 id="example-3-cutting-new-words">Example 3 · Cutting new words</h3>
+<p>Rules: 1. a + r, 2. s + ar, 3. e + _, 4. sar + e.</p>
+<ol type="1">
+<li>“sareeee”: s a r e e e e _ → s ar e e e e _ → sar e e e e _ → sar e e e e_ → sare e e e_: <strong>4</strong> tokens.</li>
+<li>“saari”: s a a r i _ → s a ar i _; rule 2 needs s next to ar, which never happens: <strong>5</strong> tokens.</li>
+</ol>
+<h3 id="example-4-wordpiece-scores">Example 4 · WordPiece scores</h3>
+<p>count(##r) = 14, count(##e) = 17, count(##s) = 2.</p>
+<ol type="1">
+<li>##r ##e, seen 10 times: 10 / (14 × 17) = 10 / 238 = <strong>0.042</strong>.</li>
+<li>##e ##s, seen 2 times: 2 / (17 × 2) = 2 / 34 = <strong>0.059</strong>.</li>
+<li>WordPiece picks ##e ##s; BPE would pick the more frequent ##r ##e.</li>
+</ol>
+<h3 id="example-5-bert-masking-on-200-tokens">Example 5 · BERT masking on 200 tokens</h3>
+<ol type="1">
+<li>Chosen: 0.15 × 200 = <strong>30</strong>.</li>
+<li>[MASK]: 0.8 × 30 = <strong>24</strong>. Random: 0.1 × 30 = <strong>3</strong>. Unchanged: <strong>3</strong>.</li>
+<li>Loss at all 30 chosen positions; the other 170 give none.</li>
+</ol>
+<h3 id="example-6-bert-masking-on-1000-tokens">Example 6 · BERT masking on 1,000 tokens</h3>
+<ol type="1">
+<li>Chosen: 0.15 × 1000 = <strong>150</strong>.</li>
+<li>[MASK]: 0.8 × 150 = <strong>120</strong>. Random: <strong>15</strong>. Unchanged: <strong>15</strong>.</li>
+</ol>
+<h3 id="example-7-clm-and-mlm-on-128-tokens-and-the-loss">Example 7 · CLM and MLM on 128 tokens, and the loss</h3>
+<ol type="1">
+<li>CLM predictions: 128 − 1 = <strong>127</strong>.</li>
+<li>MLM predictions: 0.15 × 128 = 19.2, about <strong>19</strong>.</li>
+<li>Loss when the true next token gets 0.62: −ln 0.62 = <strong>0.478</strong>. With 0.05: −ln 0.05 = <strong>2.996</strong>.</li>
+</ol>
+<h3 id="example-8-unigram-split">Example 8 · Unigram split</h3>
+<p>P(sare) = 0.1, P(e) = 0.2, P(saree) = 0.01.</p>
+<ol type="1">
+<li>Split sare + e: 0.1 × 0.2 = <strong>0.02</strong>.</li>
+<li>Single piece saree: <strong>0.01</strong>.</li>
+<li>Unigram picks sare + e.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>BPE merge table.</strong> Columns “step, pair, count, new symbol”; rows 1 a + r 14 ar, 2 s + ar 11 sar. Under it, the corpus rewritten after each merge, with merged symbols boxed.</li>
+<li><strong>MLM versus CLM.</strong> Write “the blouse that came with the saree was torn” twice. Top (MLM): replace “saree” with [MASK] and draw arrows into it from every other word, left and right. Bottom (CLM): put “?” after “was” and draw arrows only from the words on its left. Label “BERT, encoder” and “GPT, decoder”.</li>
+<li><strong>80/10/10 tree.</strong> “n tokens” → “15% chosen” → three branches “80% [MASK]”, “10% random”, “10% same”.</li>
+<li><strong>Causal mask triangle.</strong> A grid with rows “predict token 2 … 9” and columns “token 1 … 9”; shade the lower-left triangle as readable.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>OOV (1 mark): a word not in the vocabulary, replaced by [UNK]; subwords avoid it.</li>
+<li>What ## and ▁ mean (1 mark): ## continues a word (WordPiece); ▁ starts a word (SentencePiece).</li>
+<li>BPE versus WordPiece (2 marks): same build-up from characters; BPE merges the most frequent pair, WordPiece the pair with the best score count(ab) / (count(a) × count(b)); WordPiece marks inner pieces with ##.</li>
+<li>Why subwords and not characters (2 marks): sequences 5 times longer, n² attention, letters carry little meaning.</li>
+<li>Numericals (3 marks): two BPE merges with recounting (a+r 14, s+ar 11; vocabulary 7 + 2 = 9); MLM counts (200 → 30 → 24, 3, 3).</li>
+<li>SentencePiece (3 marks): raw text, space as ▁, no pre-tokenization, BPE or unigram, good for many scripts.</li>
+<li>Compare MLM and CLM (7 marks): objectives, context direction, the 15% and 80/10/10 rule, n − 1 predictions, the loss −ln p, model families, uses, the diagram and a numeric example.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Words and Tokens chapter (BPE, subwords), the Masked Language Models chapter (MLM, BERT) and the Large Language Models chapter (causal LM).</li>
+<li>Hugging Face LLM Course: ch 6 The Tokenizers library (BPE, WordPiece and Unigram tokenization) and ch 7 (training a causal language model, fine-tuning a masked language model).</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: the chapters on tokenization and on training a model from scratch.</li>
+<li>Sennrich, Haddow and Birch (2016), “Neural Machine Translation of Rare Words with Subword Units”; Kudo (2018), “Subword Regularization”; Kudo and Richardson (2018), “SentencePiece”; Devlin et al. (2019), “BERT”; Radford et al. (2019), “Language Models are Unsupervised Multitask Learners”.</li>
+<li>Practical 1.2 Tokenization (notebook 1.2-tokenization.ipynb): tokenize the same messages with a WordPiece, a BPE and a SentencePiece tokenizer and count the pieces.</li>
+<li>Practical 1.6 Text generation (notebook 1.6-text-generation.ipynb): watch a causal model choose the next token.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

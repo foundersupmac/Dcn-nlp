@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L2 · Words as points in space: embeddings · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L2&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · Notes for lecture 2</div>
+  <div class="dl"><a class="pdf" href="L02.pdf">PDF</a><a class="word" href="L02.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-1/lecture-02.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l2-words-as-points-in-space-embeddings">L2 · Words as points in space: embeddings</h1>
+<p><em>Unit 1 · Syllabus: Word embeddings overview</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Riya’s search box fails because “sari” and “saree” are different columns to a counter, and “lehenga for wedding” matches the invoice page because both contain “for”. She needs a map where words with similar meanings sit close together. Word embeddings give each word a short, dense vector of real numbers, learned from plain text using the distributional hypothesis: words used in similar contexts get similar vectors. word2vec (skip-gram and CBOW) and GloVe learn one static vector per word. We compare vectors with cosine similarity, and some relations appear as directions (king − man + woman ≈ queen). One vector per word cannot hold two meanings, such as “bank” of money and “bank” of a river, which is why Transformers produce contextual embeddings.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="one-hot-vectors-and-their-problem">One-hot vectors and their problem</h3>
+<ul>
+<li>A <strong>one-hot vector</strong> for word number i of a vocabulary of size V has length V, with a 1 in position i and 0 everywhere else.</li>
+<li>Any two different one-hot vectors have dot product 0, so their cosine similarity is 0. “saree” is as far from “sari” as from “invoice”. One-hot vectors are also very long and almost all zeros. This is the bag-of-words column idea from Lecture 1, with the same “no meaning” limit.</li>
+</ul>
+<h3 id="the-distributional-hypothesis">The distributional hypothesis</h3>
+<ul>
+<li>Words that occur in similar contexts tend to have similar meanings. The linguist J. R. Firth (1957) wrote “You shall know a word by the company it keeps”.</li>
+<li>In Meera’s messages, “silk saree for wedding” and “silk sari for wedding” have the same neighbours inside a <strong>context window</strong> of 2 words on each side.</li>
+<li>So we can describe a word by counting its neighbours. Build a <strong>co-occurrence table</strong>: one row per word, one column per context word, each cell counting how often the column word appears within the window of the row word. Each row is a vector.</li>
+<li>Example over contexts (silk, wedding, wear, GST, payment): saree = [4, 3, 3, 0, 0], sari = [3, 2, 2, 0, 0], lehenga = [1, 4, 2, 0, 0], invoice = [0, 0, 0, 3, 4]. Cosine with saree: sari 0.998, lehenga 0.823, invoice 0. The meaning came only from counting neighbours.</li>
+<li>SLP3 also weights such tables with tf-idf or PPMI (positive pointwise mutual information) so that very common words like “for” do not dominate.</li>
+</ul>
+<h3 id="cosine-similarity">Cosine similarity</h3>
+<ul>
+<li>cos(A, B) = (A · B) / (|A| × |B|), where A · B is the dot product and |A| = √(A · A) is the length.</li>
+<li>It is the cosine of the angle between the vectors: 1 for the same direction, 0 for right angles, −1 for opposite directions.</li>
+<li>It ignores length. Frequent words have bigger counts and longer vectors; cosine divides that out and compares only the pattern.</li>
+<li>On the web page’s word map (toy 2-D vectors), cos(saree, sari) = 0.997. Drag “sari” onto “invoice” and it falls to 0.217, the same as cos(saree, invoice): only the direction counts, not where along that direction the point sits.</li>
+</ul>
+<h3 id="dense-embeddings">Dense embeddings</h3>
+<ul>
+<li>Count rows are as long as the number of context words (10,000 or more) and mostly zero. A <strong>word embedding</strong> is a short, dense vector, typically 50 to 300 numbers for word2vec and GloVe, with almost no zeros.</li>
+<li>Single dimensions usually have no nameable meaning. The information is in the pattern of numbers and in directions in the space.</li>
+<li>All embeddings sit in one <strong>embedding table</strong> E with V rows and d columns. Multiplying a one-hot vector by E picks out one row, so in practice we simply look the row up. With V = 50,000 and d = 300, E holds 50,000 × 300 = 15,000,000 numbers. Every Transformer starts with such a table.</li>
+</ul>
+<h3 id="word2vec-learning-by-a-fake-task">word2vec: learning by a fake task</h3>
+<p>word2vec (Mikolov and colleagues, 2013) learns embeddings by solving a made-up prediction task on raw text. The text supplies its own labels, which is called <strong>self-supervision</strong>.</p>
+<ul>
+<li><strong>Skip-gram:</strong> the centre word predicts each word in its window. “red silk saree for wedding” with window 2 gives 2 + 3 + 4 + 3 + 2 = 14 (centre, context) positive pairs.</li>
+<li><strong>Scoring:</strong> each word has a target vector w and a context vector c. The model scores a pair by the dot product and turns it into a probability with the sigmoid: P(+ | w, c) = σ(w · c), where σ(x) = 1 / (1 + e⁻ˣ). For w = [1, 2] and c = [2, 0.5], w · c = 3 and σ(3) ≈ 0.953.</li>
+<li><strong>Negative sampling:</strong> if training only pushed scores up, all vectors would become the same. So for each true pair we draw a few random words (for example “invoice”, “GST”) as negative samples and push their scores down. Loss for one true pair: L = −log σ(w · c₊) − Σ log σ(−w · c₋).</li>
+<li>Gradient descent moves “saree” towards the context vectors of “silk” and “wedding” and away from “invoice”. Words that share contexts get the same nudges, so “saree” and “sari” end up close.</li>
+<li><strong>CBOW (continuous bag-of-words)</strong> is the mirror task: average the vectors of the window words and predict the centre word. Order inside the window is ignored, hence “bag”.</li>
+<li>At the end people usually keep the target vectors w (or add w and c).</li>
+</ul>
+<h3 id="glove-counting-first">GloVe: counting first</h3>
+<p>GloVe (global vectors; Pennington, Socher and Manning, 2014) first builds the whole co-occurrence matrix X from the corpus, then fits vectors so that wᵢ · cⱼ + bᵢ + bⱼ ≈ log Xᵢⱼ, giving more weight to frequent pairs. word2vec learns from local windows one at a time (prediction-based); GloVe learns from global counts (count-based). Both give static vectors and behave similarly in practice.</p>
+<h3 id="fasttext">fastText</h3>
+<p>fastText, a later word2vec variant, also learns vectors for character pieces of words (character n-grams). A new spelling such as “sareeee” can then get a vector from its pieces. Lecture 8 returns to pieces with subword tokenizers.</p>
+<h3 id="analogies">Analogies</h3>
+<p>Directions in the space often carry relations. With toy vectors man = [1, 1], woman = [1, 3], king = [4, 1], queen = [4, 3]: king − man + woman = [4, 3], exactly queen. The arrow man → woman equals the arrow king → queen. When searching for the answer, leave out the three input words. Real analogies work for some relations (capitals, plurals, gender) and fail for many others. Embeddings also copy biases present in the training text, such as gender stereotypes, which has been measured with analogies.</p>
+<h3 id="static-and-contextual-embeddings">Static and contextual embeddings</h3>
+<ul>
+<li>A <strong>static embedding</strong> (word2vec, GloVe, fastText) gives one vector per word type, used in every sentence.</li>
+<li>“I opened an account at the bank” and “we sat on the bank of the Sabarmati” need different meanings. A static “bank” vector is a blend halfway between money words and river words. In the toy lab its cosine is 0.857 with both “account” and “river”. Hindi “kal” (yesterday or tomorrow) has the same problem.</li>
+<li>A <strong>contextual embedding</strong> gives each occurrence of a word its own vector, computed from the whole sentence. ELMo (2018) and BERT (2018) produce them; the vector is the model’s hidden state at that position. In the toy lab, mixing the static vector with the context words’ vectors moves “bank” to cosine 0.989 with “account” in the first sentence and 0.986 with “river” in the third. Attention (Lecture 4) is the mechanism that does this mixing in real models.</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<p><strong>One-hot vector.</strong> A vector of length V with 1 at the word’s index and 0 elsewhere. (Source: SLP3, Embeddings)</p>
+<p><strong>Word embedding.</strong> A short, dense, real-valued vector for a word, learned from text so that words used in similar contexts get similar vectors. (Source: SLP3, Embeddings)</p>
+<p><strong>Distributional hypothesis.</strong> Words that occur in similar contexts tend to have similar meanings. (Source: SLP3, Embeddings)</p>
+<p><strong>Context window.</strong> The words within a fixed distance on each side of a word, used as its context. (Source: SLP3, Embeddings)</p>
+<p><strong>Cosine similarity.</strong> The cosine of the angle between two vectors, (A · B) / (|A| × |B|), from −1 to 1. (Source: SLP3, Embeddings)</p>
+<p><strong>Skip-gram.</strong> A word2vec model that trains a classifier to predict whether a word appears in the context window of a centre word, P(+ | w, c) = σ(w · c). (Source: SLP3, Embeddings; Mikolov et al. 2013)</p>
+<p><strong>CBOW.</strong> A word2vec model that predicts the centre word from the average of its context word vectors. (Source: Mikolov et al. 2013)</p>
+<p><strong>Negative sampling.</strong> Training each true pair against a few random words whose scores are pushed down. (Source: SLP3, Embeddings)</p>
+<p><strong>GloVe.</strong> A count-based method that fits word vectors to the logarithm of global co-occurrence counts. (Source: SLP3, Embeddings; Pennington et al. 2014)</p>
+<p><strong>Static embedding.</strong> One fixed vector per word type, the same in every sentence. (Source: SLP3, Embeddings)</p>
+<p><strong>Contextual embedding.</strong> A vector for each occurrence of a word that depends on the whole sentence, such as a Transformer’s hidden state. (Source: SLP3, Transformers and pretraining)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Dot product</td>
+<td>A · B = Σ aᵢbᵢ</td>
+<td>aᵢ, bᵢ: entries</td>
+</tr>
+<tr class="even">
+<td>Length</td>
+<td>|A| = √(A · A)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Cosine similarity</td>
+<td>(A · B) / (|A| × |B|)</td>
+<td>1 same direction, 0 right angle, −1 opposite</td>
+</tr>
+<tr class="even">
+<td>Sigmoid</td>
+<td>σ(x) = 1 / (1 + e⁻ˣ)</td>
+<td>σ(0) = 0.5</td>
+</tr>
+<tr class="odd">
+<td>Skip-gram probability</td>
+<td>P(+ | w, c) = σ(w · c)</td>
+<td>w: target vector, c: context vector</td>
+</tr>
+<tr class="even">
+<td>Negative sampling loss</td>
+<td>L = −log σ(w · c₊) − Σ log σ(−w · c₋)</td>
+<td>c₊: true context, c₋: random words</td>
+</tr>
+<tr class="odd">
+<td>GloVe objective</td>
+<td>wᵢ · cⱼ + bᵢ + bⱼ ≈ log Xᵢⱼ</td>
+<td>X: co-occurrence counts, b: biases</td>
+</tr>
+<tr class="even">
+<td>Embedding table size</td>
+<td>V × d</td>
+<td>V: vocabulary, d: dimensions</td>
+</tr>
+<tr class="odd">
+<td>Skip-gram pairs (n words, window k)</td>
+<td>count every (i, j) with i ≠ j and |i − j| ≤ k</td>
+<td>5 words, k = 2: 14</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-cosine-similarity">Example 1 · Cosine similarity</h3>
+<p>A = [2, 1, 0], B = [1, 1, 1].</p>
+<ol type="1">
+<li>A · B = 2 + 1 + 0 = 3.</li>
+<li>|A| = √5 ≈ 2.236; |B| = √3 ≈ 1.732.</li>
+<li>cos = 3 / √15 ≈ <strong>0.775</strong>: the vectors point in a fairly similar direction.</li>
+</ol>
+<h3 id="example-2-co-occurrence-rows">Example 2 · Co-occurrence rows</h3>
+<p>saree = [4, 3, 3, 0, 0], lehenga = [1, 4, 2, 0, 0].</p>
+<ol type="1">
+<li>Dot product = 4 + 12 + 6 = 22.</li>
+<li>|saree| = √34 ≈ 5.831; |lehenga| = √21 ≈ 4.583.</li>
+<li>cos = 22 / 26.72 ≈ <strong>0.823</strong>. For comparison, cos([3, 4], [4, 3]) = 24/25 = <strong>0.96</strong>, and two different one-hot vectors give <strong>0</strong>.</li>
+</ol>
+<h3 id="example-3-analogy">Example 3 · Analogy</h3>
+<p>man = [1, 1], woman = [1, 3], king = [4, 1], queen = [4, 3], prince = [3.5, 1.2].</p>
+<ol type="1">
+<li>king − man = [3, 0].</li>
+<li>[3, 0] + woman = <strong>[4, 3]</strong>.</li>
+<li>cos([4, 3], queen) = 25 / 25 = 1; cos([4, 3], prince) = 17.6 / (5 × 3.7) ≈ 0.951.</li>
+<li>Nearest word (leaving out king, man, woman): <strong>queen</strong>.</li>
+</ol>
+<h3 id="example-4-sizes">Example 4 · Sizes</h3>
+<ol type="1">
+<li>Embedding table, V = 50,000, d = 300: 50,000 × 300 = <strong>15,000,000</strong> numbers.</li>
+<li>A one-hot vector is 50,000 / 300 ≈ <strong>166.67</strong> times longer than the embedding.</li>
+<li>“red silk saree for wedding”, window 2: 2 + 3 + 4 + 3 + 2 = <strong>14</strong> pairs; window 1: <strong>8</strong> pairs.</li>
+</ol>
+<h3 id="example-5-skip-gram-loss">Example 5 · Skip-gram loss</h3>
+<p>w = [1, 2], true context c₊ = [2, 0.5], negative c₋ = [1, −1].</p>
+<ol type="1">
+<li>w · c₊ = 3, σ(3) ≈ 0.953.</li>
+<li>w · c₋ = 1 − 2 = −1, so σ(−w · c₋) = σ(1) ≈ 0.731.</li>
+<li>L = −ln 0.953 − ln 0.731 ≈ 0.049 + 0.313 = <strong>0.362</strong>.</li>
+<li>Training lowers L by raising w · c₊ and lowering w · c₋.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Skip-gram window.</strong> Five boxes “red silk saree for wedding”; the centre box shaded; arrows from the centre to the two words on each side, labelled “predict”.</li>
+<li><strong>CBOW.</strong> The same boxes with arrows from the four context words into a box labelled “average”, and one arrow from it to the centre word.</li>
+<li><strong>Word map.</strong> Two axes; a cluster of clothes words (saree, sari, lehenga) in one direction and money words (invoice, payment) in another; dashed lines from the origin to show that cosine compares directions.</li>
+<li><strong>Analogy parallelogram.</strong> Points man, woman, king, queen with two equal, parallel arrows man → woman and king → queen.</li>
+<li><strong>Static vs contextual.</strong> Money cluster and river cluster; one arrow for static “bank” between them; two arrows for contextual “bank”, one into each cluster, labelled with their sentences.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li><strong>Distributional hypothesis (1 mark):</strong> similar contexts, similar meanings.</li>
+<li><strong>Skip-gram vs CBOW (2 marks):</strong> direction of prediction, pairs per window, both static.</li>
+<li><strong>Why not one-hot (2 marks):</strong> all cosines 0, very long and sparse.</li>
+<li><strong>Cosine numerical (3 marks):</strong> dot product, both lengths, divide; give the answer to three decimals.</li>
+<li><strong>Analogy numerical (3 marks):</strong> vector arithmetic, then the nearest word by cosine, excluding the inputs.</li>
+<li><strong>GloVe vs word2vec (3 marks):</strong> count-based global matrix vs prediction-based local windows; the GloVe objective.</li>
+<li><strong>Compare one-hot, static and contextual (5 marks):</strong> a table with length, dense or sparse, learned or not, many meanings or not, examples; the “bank” example.</li>
+<li><strong>Skip-gram with negative sampling (6 marks):</strong> task, pairs, two vectors per word, sigmoid, loss, what training does, a small numerical.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, SLP3: the chapter “Embeddings” (ch 5 in the draft the course plan uses; earlier drafts call it “Vector Semantics and Embeddings”).</li>
+<li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1.</li>
+<li>Hugging Face LLM Course, chapter 1: the feature-extraction pipeline, which returns contextual vectors.</li>
+<li>Mikolov et al. (2013), “Efficient Estimation of Word Representations in Vector Space”; “Distributed Representations of Words and Phrases and their Compositionality”.</li>
+<li>Pennington, Socher and Manning (2014), “GloVe: Global Vectors for Word Representation”.</li>
+<li>Practical 1.7, Inspecting model outputs (Colab notebook 1.7-inspecting-outputs): hidden states as contextual embeddings.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

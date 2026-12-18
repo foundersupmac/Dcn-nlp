@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L7 · Inside each block: feed-forward, residuals, layer norm · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L7&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · Notes for lecture 7</div>
+  <div class="dl"><a class="pdf" href="L07.pdf">PDF</a><a class="word" href="L07.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-1/lecture-07.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l7-inside-each-block-feed-forward-residuals-layer-norm">L7 · Inside each block: feed-forward, residuals, layer norm</h1>
+<p><em>Unit 1 · Syllabus: Feed-forward networks in transformers, residual connections and layer normalization</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Riya’s two-layer model sorts Meera’s customer messages well, so she stacks 12 attention layers to read more deeply. Training stalls: the lowest layers do not learn, and some numbers in the top layers grow into the hundreds. A real Transformer block has more than attention. After attention comes a position-wise feed-forward network (FFN), which processes each token on its own. Around each of the two sub-layers sits “add and norm”: a residual connection, which adds the sub-layer’s input back to its output so that the gradient has a straight road down the stack, and layer normalization, which rescales each token’s vector so that the numbers stay in a steady range. Together these make stacks of 6, 12 or many more blocks trainable.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="what-is-inside-one-block">What is inside one block</h3>
+<p>An encoder block (Lecture 6) has two sub-layers, each followed by add and norm:</p>
+<ol type="1">
+<li>multi-head self-attention, where tokens exchange information;</li>
+<li>a position-wise feed-forward network, where each token is processed on its own.</li>
+</ol>
+<p>In the original (post-norm) Transformer the output of each sub-layer is LayerNorm(x + Sublayer(x)). A decoder block has the same pattern with three sub-layers (masked self-attention, cross-attention, FFN).</p>
+<p>A useful picture from SLP3 is the <strong>residual stream</strong>: each token has a stream of d_model numbers flowing up through the stack. Every sub-layer reads the stream and adds its result back into it.</p>
+<h3 id="one-vector-through-one-block-the-lectures-numbers">One vector through one block (the lecture’s numbers)</h3>
+<p>The real model uses 512 numbers per token. Here the token “torn” has 4, and the FFN has made-up weights with d_ff = 8.</p>
+<ul>
+<li>Input x = [1, 3, 2, 2]. Attention returns a = [1, 1, 4, 6].</li>
+<li>Add (residual): x + a = [2, 4, 6, 8].</li>
+<li>Norm: mean 5, variance 5, σ = √5 ≈ 2.236, giving [2, 4, 6, 8] → [−1.342, −0.447, 0.447, 1.342].</li>
+<li>FFN, expand: 4 → 8 hidden numbers [0.500, 0.894, −0.394, −0.894, −0.894, 1.789, 2.683, −0.500].</li>
+<li>FFN, ReLU: the four negative numbers become 0.</li>
+<li>FFN, shrink: 8 → 4 numbers, FFN output [1.144, 0.447, 0.000, 1.342].</li>
+<li>Add (residual): [−1.342, −0.447, 0.447, 1.342] + [1.144, 0.447, 0.000, 1.342] = [−0.197, 0.000, 0.447, 2.683].</li>
+<li>Norm: block output [−0.809, −0.638, −0.249, 1.696], with mean 0 and spread 1.</li>
+</ul>
+<p>Four numbers go in and four come out. Because every block keeps the shape (n tokens × d_model), blocks can be stacked.</p>
+<h3 id="the-position-wise-feed-forward-network">The position-wise feed-forward network</h3>
+<p>FFN(x) = max(0, xW₁ + b₁)W₂ + b₂.</p>
+<ul>
+<li>W₁ (d_model × d_ff) expands each token vector to d_ff numbers; b₁ is a bias.</li>
+<li>An activation bends the result. The original Transformer uses ReLU; BERT and GPT use GELU.</li>
+<li>W₂ (d_ff × d_model) shrinks it back to d_model numbers; b₂ is a bias.</li>
+<li>In the original model d_model = 512 and d_ff = 2048 (4 × d_model). BERT-base uses 768 and 3072.</li>
+<li><strong>Position-wise</strong> means that the same W₁, b₁, W₂, b₂ are applied to every token position separately. No information passes between tokens inside the FFN; that is attention’s job. Each layer has its own FFN weights.</li>
+<li>Without the activation, xW₁W₂ would be a single linear map, and the second layer would add nothing. The activation makes the FFN non-linear.</li>
+<li>The FFN holds about two thirds of the parameters of each layer. Many researchers read it as a memory that stores facts learned in training.</li>
+</ul>
+<h3 id="relu-and-gelu">ReLU and GELU</h3>
+<ul>
+<li>ReLU(x) = max(0, x). Positive values pass, negative values become 0, and their gradient is 0.</li>
+<li>GELU(x) = x · Φ(x), where Φ is the standard normal cumulative distribution function. It is close to ReLU for large |x| but smooth near 0, and small negative inputs give small negative outputs. With Φ(−1) = 0.1587 and Φ(2) = 0.9772: GELU(−1) = −0.1587 (ReLU gives 0) and GELU(2) = 2 × 0.9772 = 1.9544 (ReLU gives 2). A tanh formula is a close approximation and is often used in code.</li>
+</ul>
+<h3 id="why-deep-stacks-break">Why deep stacks break</h3>
+<p>To learn, the gradient must flow back from the top block to the bottom one. In a plain stack each block multiplies it by its own factor. If every factor is 0.5, block 1 of a 12-block stack receives 0.5¹² ≈ 0.000244 of it. This is the vanishing gradient of Lecture 3 (0.9⁵⁰ ≈ 0.005), now in depth instead of time. If the factors are above 1 the gradient explodes instead (1.5¹² ≈ 130).</p>
+<h3 id="residual-connections">Residual connections</h3>
+<p>A residual (skip, shortcut) connection adds a sub-layer’s input to its output: y = x + F(x).</p>
+<ul>
+<li>The gradient through the block is dy/dx = 1 + F′(x). The “1” is a straight road: part of the gradient from the top reaches every block unchanged.</li>
+<li>At every block the signal can go through it or round it, so L blocks give 2ᴸ paths. With 12 blocks, 2¹² = 4,096 paths, including one that skips every block. Short paths keep training alive.</li>
+<li>The sub-layer only has to learn a change to x. If F(x) = 0 the block passes x on unchanged, so an extra block does no harm.</li>
+<li>Because it adds, F(x) must have the same size as x, so every sub-layer outputs d_model numbers.</li>
+<li>The idea comes from ResNet (He et al. 2016), which trained image networks with over 100 layers.</li>
+</ul>
+<p>Example: x = [1, 0, 2] and F(x) = [0.5, −0.5, 0] give [1.5, −0.5, 2].</p>
+<h3 id="layer-normalization">Layer normalization</h3>
+<p>Residuals bring a forward problem: every block adds. If each block adds something as large as its input and unrelated to it, the spread of the numbers grows by √2 per block, so after 12 blocks it is (√2)¹² = 2⁶ = 64 times larger. Layer normalization fixes this.</p>
+<p>For one token’s vector x of d numbers:</p>
+<ol type="1">
+<li>mean μ = (sum of the d numbers) / d;</li>
+<li>variance σ² = (sum of (x − μ)²) / d (divide by d, not d − 1);</li>
+<li>normalize: (x − μ)/√(σ² + ε), where ε is tiny (such as 10⁻⁵) to avoid dividing by zero;</li>
+<li>scale and shift: multiply by a learned vector γ and add a learned vector β.</li>
+</ol>
+<p>The result has mean 0 and spread 1 before γ and β. γ and β let the model undo the norm if that helps. A layer norm has 2 × d_model parameters (1,024 for d_model = 512). It ignores scale: [20, 40, 60, 80] gives the same output as [2, 4, 6, 8].</p>
+<h3 id="layer-norm-versus-batch-norm">Layer norm versus batch norm</h3>
+<p>Picture a grid with tokens as rows and features as columns.</p>
+<ul>
+<li><strong>Batch normalization</strong> averages one feature (a column) over all examples in the batch. Its result depends on the batch and its size, it needs stored averages at test time, and padding and very different sentence lengths make it noisy. It is common in image networks.</li>
+<li><strong>Layer normalization</strong> averages over the features of one token (a row). It does not depend on other sentences, works for a batch of one, and behaves the same in training and in use. Transformers use layer norm.</li>
+</ul>
+<h3 id="post-norm-and-pre-norm">Post-norm and pre-norm</h3>
+<ul>
+<li><strong>Post-norm</strong> (the 2017 Transformer, BERT): LN(x + F(x)). The norm sits on the main road between blocks. Deep post-norm stacks often need a slow learning-rate warm-up.</li>
+<li><strong>Pre-norm</strong> (GPT-2 and most later models): x + F(LN(x)), with one more layer norm after the last block. The residual road from bottom to top passes no norm, which makes deep stacks train more stably, often without warm-up (Xiong et al. 2020).</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Position-wise feed-forward network.</strong> FFN(x) = max(0, xW₁ + b₁)W₂ + b₂: two linear layers with an activation between them, applied to each token position separately with the same weights. (Source: Vaswani et al. 2017; SLP3, Transformers chapter)</p>
+<p><strong>Inner dimension d_ff.</strong> The number of hidden units of the FFN; 2048 = 4 × 512 in the original Transformer, 3072 in BERT-base. (Source: Vaswani et al. 2017)</p>
+<p><strong>ReLU.</strong> The activation ReLU(x) = max(0, x). (Source: SLP3, Neural Networks chapter)</p>
+<p><strong>GELU.</strong> The activation GELU(x) = x · Φ(x), where Φ is the standard normal cumulative distribution function; a smooth version of ReLU used in BERT and GPT. (Source: Hendrycks and Gimpel 2016)</p>
+<p><strong>Residual connection.</strong> Adding a sub-layer’s input to its output, y = x + F(x), so that the gradient has an identity path and the sub-layer learns only a change. (Source: He et al. 2016; Vaswani et al. 2017)</p>
+<p><strong>Layer normalization.</strong> LN(x) = γ ⊙ (x − μ)/√(σ² + ε) + β, with μ and σ² computed over the features of one token. (Source: Ba, Kiros and Hinton 2016; SLP3, Transformers chapter)</p>
+<p><strong>Batch normalization.</strong> Normalizing each feature with the mean and variance of that feature over the examples in a batch. (Source: Ioffe and Szegedy 2015)</p>
+<p><strong>Post-norm.</strong> Sub-layer output LayerNorm(x + Sublayer(x)); the “add and norm” of the original Transformer. (Source: Vaswani et al. 2017)</p>
+<p><strong>Pre-norm.</strong> Sub-layer output x + Sublayer(LayerNorm(x)), with a final layer norm after the last block. (Source: Xiong et al. 2020)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Feed-forward network</td>
+<td>FFN(x) = max(0, xW₁ + b₁)W₂ + b₂</td>
+<td>W₁: d_model × d_ff, W₂: d_ff × d_model</td>
+</tr>
+<tr class="even">
+<td>FFN parameters</td>
+<td>2 × d_model × d_ff + d_ff + d_model</td>
+<td>weights plus both biases</td>
+</tr>
+<tr class="odd">
+<td>ReLU</td>
+<td>max(0, x)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>GELU</td>
+<td>x · Φ(x)</td>
+<td>Φ: standard normal CDF</td>
+</tr>
+<tr class="odd">
+<td>Residual connection</td>
+<td>y = x + F(x)</td>
+<td>F: the sub-layer</td>
+</tr>
+<tr class="even">
+<td>Gradient through a residual block</td>
+<td>dy/dx = 1 + F′(x)</td>
+<td>the 1 is the skip road</td>
+</tr>
+<tr class="odd">
+<td>Plain stack gradient</td>
+<td>gᴸ</td>
+<td>g: factor per block, L blocks</td>
+</tr>
+<tr class="even">
+<td>Paths in a residual stack</td>
+<td>2ᴸ</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Mean, variance (layer norm)</td>
+<td>μ = Σx/d, σ² = Σ(x − μ)²/d</td>
+<td>d: features of one token</td>
+</tr>
+<tr class="even">
+<td>Layer norm</td>
+<td>γ ⊙ (x − μ)/√(σ² + ε) + β</td>
+<td>γ, β learned; ε ≈ 10⁻⁵</td>
+</tr>
+<tr class="odd">
+<td>Layer norm parameters</td>
+<td>2 × d_model</td>
+<td>γ and β</td>
+</tr>
+<tr class="even">
+<td>Post-norm</td>
+<td>LN(x + F(x))</td>
+<td>original Transformer</td>
+</tr>
+<tr class="odd">
+<td>Pre-norm</td>
+<td>x + F(LN(x))</td>
+<td>GPT-2 and later</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-ffn-parameters-of-the-original-transformer">Example 1 · FFN parameters of the original Transformer</h3>
+<p>d_model = 512, d_ff = 2048.</p>
+<ol type="1">
+<li>W₁: 512 × 2048 = 1,048,576 weights.</li>
+<li>b₁: 2,048 biases.</li>
+<li>W₂: 2048 × 512 = 1,048,576 weights.</li>
+<li>b₂: 512 biases.</li>
+<li>Total: 512 × 2048 + 2048 + 2048 × 512 + 512 = <strong>2,099,712</strong>.</li>
+</ol>
+<h3 id="example-2-ffn-parameters-of-bert-base">Example 2 · FFN parameters of BERT-base</h3>
+<p>d_model = 768, d_ff = 3072.</p>
+<ol type="1">
+<li>W₁: 768 × 3072 = 2,359,296.</li>
+<li>Total: 2 × 2,359,296 + 3,072 + 768 = <strong>4,722,432</strong>.</li>
+</ol>
+<h3 id="example-3-one-encoder-layer-of-the-original-transformer">Example 3 · One encoder layer of the original Transformer</h3>
+<ol type="1">
+<li>Attention with biases (Lecture 5): 1,050,624.</li>
+<li>FFN: 2,099,712.</li>
+<li>Two layer norms: 2 × (512 + 512) = 2,048.</li>
+<li>Total: 1,050,624 + 2,099,712 + 2,048 = <strong>3,152,384</strong>.</li>
+<li>FFN share: 2,099,712 / 3,152,384 = 0.666, about <strong>67%</strong>.</li>
+</ol>
+<h3 id="example-4-layer-norm-of-2-4-6-8">Example 4 · Layer norm of [2, 4, 6, 8]</h3>
+<ol type="1">
+<li>μ = 20 / 4 = 5.</li>
+<li>Deviations −3, −1, 1, 3; squares 9, 1, 1, 9; σ² = 20 / 4 = 5; σ = √5 = 2.236.</li>
+<li>Output (γ = 1, β = 0): <strong>[−1.342, −0.447, 0.447, 1.342]</strong>. Mean 0, variance 1.</li>
+</ol>
+<h3 id="example-5-layer-norm-of-1-2-3-6">Example 5 · Layer norm of [1, 2, 3, 6]</h3>
+<ol type="1">
+<li>μ = 12 / 4 = 3.</li>
+<li>Deviations −2, −1, 0, 3; squares 4, 1, 0, 9; σ² = 14 / 4 = 3.5; σ = √3.5 = 1.871.</li>
+<li>Output: <strong>[−1.069, −0.535, 0.000, 1.604]</strong>.</li>
+</ol>
+<h3 id="example-6-layer-norm-with-γ-and-β">Example 6 · Layer norm with γ and β</h3>
+<p>x = [3, 3, 5, 5], γ = 2, β = 1.</p>
+<ol type="1">
+<li>μ = 4, σ² = 1, σ = 1, so (x − μ)/σ = [−1, −1, 1, 1].</li>
+<li>γ · (x − μ)/σ + β = <strong>[−1, −1, 3, 3]</strong>.</li>
+</ol>
+<h3 id="example-7-relu-and-gelu">Example 7 · ReLU and GELU</h3>
+<p>With Φ(−1) = 0.1587 and Φ(2) = 0.9772:</p>
+<ol type="1">
+<li>ReLU(−1) = 0; GELU(−1) = −1 × 0.1587 = <strong>−0.1587</strong>.</li>
+<li>ReLU(2) = 2; GELU(2) = 2 × 0.9772 = <strong>1.9544</strong>.</li>
+</ol>
+<h3 id="example-8-deep-stacks">Example 8 · Deep stacks</h3>
+<ol type="1">
+<li>Plain stack, 12 blocks, factor 0.5 each: 0.5¹² ≈ <strong>0.000244</strong> reaches block 1.</li>
+<li>Residual stack, 12 blocks: 2¹² = <strong>4,096</strong> paths, one of which skips every block.</li>
+<li>Spread with residuals and no norm: (√2)¹² = 2⁶ = <strong>64</strong> times larger after 12 blocks.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>One encoder block (5 marks).</strong> Bottom to top: “x” → box “Multi-head attention” → circle “+” with a skip arrow from x around the attention box into it → box “Layer norm” → box “Feed-forward (Linear d_model → d_ff, ReLU, Linear d_ff → d_model)” → circle “+” with a skip arrow from the first layer norm’s output around the FFN into it → box “Layer norm” → “output to next block”. Write LN(x + Sublayer(x)) beside each pair, and “× N”.</li>
+<li><strong>Batch norm versus layer norm.</strong> A grid with rows “sentence 1 … 4” and columns “feature 1 … 6”. Shade one column and label it “batch norm”; shade one row and label it “layer norm”.</li>
+<li><strong>Post-norm versus pre-norm.</strong> Two small towers. Post: x → F → + → LN. Pre: x → LN → F → +, with the skip arrow from x going round both LN and F.</li>
+<li><strong>Skip road.</strong> A row of blocks with an arc over each; label “dy/dx = 1 + F′”.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Residual connection (1 mark): adds the sub-layer’s input to its output, y = x + F(x).</li>
+<li>d_ff (1 mark): 2048 = 4 × d_model in the original model.</li>
+<li>Batch norm versus layer norm (2 marks): over the batch for each feature versus over the features of each token; layer norm is independent of the batch and the same in training and use.</li>
+<li>Position-wise (2 marks): the same FFN weights at every position, applied separately, no mixing between tokens.</li>
+<li>Pre-norm versus post-norm (2 marks): LN(x + F(x)) versus x + F(LN(x)) with a final LN; pre-norm trains deep stacks more stably.</li>
+<li>Numericals (3 marks): FFN parameters (four terms, 2,099,712 or 4,722,432); a layer norm by hand (divide by d; [2, 4, 6, 8] → [−1.342, −0.447, 0.447, 1.342]).</li>
+<li>Why residuals help (3 marks): gradient 1 + F′; identity path; 2ᴸ paths; a block can learn to do nothing.</li>
+<li>Long answer (5 marks): one Transformer block with add and norm, with the diagram, the FFN formula, the residual and the layer norm formula, and a numeric example.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Transformers chapter (the transformer block, the residual stream, layer norm, the feed-forward layer).</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: ch 3 Transformer Anatomy (the feed-forward layer, adding layer normalization).</li>
+<li>Raschka, Build a Large Language Model (From Scratch): the chapter on implementing a GPT model (layer normalization, GELU, the feed-forward module, shortcut connections).</li>
+<li>Vaswani et al. (2017), “Attention Is All You Need”; He et al. (2016), “Deep Residual Learning for Image Recognition”; Ba, Kiros and Hinton (2016), “Layer Normalization”; Hendrycks and Gimpel (2016), “Gaussian Error Linear Units (GELUs)”; Xiong et al. (2020), “On Layer Normalization in the Transformer Architecture”.</li>
+<li>Hugging Face LLM Course, chapter 1 Transformer models; model configs list intermediate_size (d_ff), hidden_act and layer_norm_eps.</li>
+<li>Practical 1.7 Inspecting model outputs and attention (notebook 1.7-inspecting-outputs.ipynb): print each layer’s hidden state for one token and check that every layer keeps the size d_model.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

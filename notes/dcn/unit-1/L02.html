@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L2 · How do machines agree? Network software · DCN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../dcn/index.html&#x27;&gt;DCN&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L2&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 1 · Notes for lecture 2</div>
+  <div class="dl"><a class="pdf" href="L02.pdf">PDF</a><a class="word" href="L02.docx">Word (DOCX)</a><a class="alt" href="../../../dcn/unit-1/lecture-02.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l2-how-do-machines-agree-network-software">L2 · How do machines agree? Network software</h1>
+<p><em>Unit 1 · Syllabus: Network software: protocol hierarchies, design issues for the layers, connection-oriented and connectionless services</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Meera writes her silk orders in Gujarati; the supplier in Varanasi reads Hindi. A translator and a courier office sit on each side. Meera never talks to the couriers, the couriers never read the order, and each pair only talks to its own partner on the other side. Computer networks are built exactly like this: as a stack of layers, where each layer talks to its peer on the other machine using a protocol and uses the services of the layer below. Every layer must solve some common problems (addressing, errors, flow, order, size, multiplexing, routing), and each layer offers the layer above either a connection-oriented service (like a phone call) or a connectionless one (like a letter).</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="why-layers">Why layers?</h3>
+<p>Hardware alone does not make two machines understand each other. Network software is very complex, so it is organised as a <strong>stack of layers</strong> (levels), each built on the one below. Each layer:</p>
+<ul>
+<li>offers certain <strong>services</strong> to the layer above;</li>
+<li>hides from the layer above the details of how those services are done;</li>
+<li>uses the services of the layer below.</li>
+</ul>
+<p>Layering breaks one huge problem into small, manageable ones, and lets one layer change without changing the others.</p>
+<h3 id="protocol-hierarchies">Protocol hierarchies</h3>
+<ul>
+<li>Layer n on one machine carries on a conversation with layer n on another machine. The rules and conventions used in this conversation are the <strong>layer n protocol</strong>.</li>
+<li>The entities (processes or hardware) in matching layers on different machines are <strong>peers</strong>. Peers communicate using the protocol.</li>
+<li>No data is really passed directly from layer n on one machine to layer n on another. Each layer passes data and control information to the layer just below it, down to the lowest layer. Below layer 1 is the <strong>physical medium</strong>, where the real communication happens. Peer communication is <strong>virtual</strong> (drawn dashed); the real path is down, across and up (drawn solid).</li>
+<li>Between each pair of adjacent layers is an <strong>interface</strong>. It defines which primitive operations and services the lower layer makes available to the upper one. Clean interfaces let one implementation of a layer be replaced with a completely different one.</li>
+<li>A set of layers and protocols is a <strong>network architecture</strong>. It must contain enough detail for someone to write the software or build the hardware for each layer. Interfaces and implementation details are not part of the architecture; they are hidden inside each machine.</li>
+<li>The list of protocols used by a system, one protocol per layer, is a <strong>protocol stack</strong> (for example HTTP over TCP over IP over Ethernet).</li>
+</ul>
+<p><strong>The translator and courier analogy (Tanenbaum uses two philosophers, two translators and two secretaries).</strong> Meera (layer 3) hands her Gujarati order to her translator (layer 2). The translators have agreed to use English between them and to clip on a note saying which language is used: that agreement is their protocol, and the note is a <strong>header</strong> meant only for the other translator. The courier office (layer 1) puts the letter in an envelope addressed to Varanasi: a second header. Only the courier really moves anything. In Varanasi the courier removes the envelope, the translator reads the note, removes it and writes the order in Hindi, and the supplier reads it. If the translators switch from English to Marathi, neither Meera nor the couriers change anything: layers are independent.</p>
+<h3 id="information-flow-in-a-five-layer-network">Information flow in a five-layer network</h3>
+<p>Tanenbaum’s figure, step by step:</p>
+<ol type="1">
+<li>A process at layer 5 produces a message <strong>M</strong> and passes it to layer 4.</li>
+<li>Layer 4 puts a header <strong>H4</strong> in front of M (it may hold a sequence number so pieces can be put back in order) and passes it to layer 3.</li>
+<li>Layer 3 can carry only a limited size, so it breaks the data into smaller units, <strong>M1</strong> and <strong>M2</strong>, and adds its own header <strong>H3</strong> to each. H3 helps choose the outgoing line.</li>
+<li>Layer 2 adds a header <strong>H2</strong> and a trailer <strong>T2</strong> to each piece. The trailer usually carries an error check.</li>
+<li>Layer 1 sends the bits on the medium.</li>
+<li>At the receiving machine, each layer removes its own header and passes the rest up. Headers of lower layers are never passed up to higher layers.</li>
+</ol>
+<p>Adding a header on the way down is <strong>encapsulation</strong>; removing it on the way up is <strong>decapsulation</strong>.</p>
+<h3 id="design-issues-for-the-layers">Design issues for the layers</h3>
+<p>Some problems come up in several layers. Tanenbaum lists them:</p>
+<ol type="1">
+<li><strong>Addressing.</strong> A network has many machines and each runs many processes. Every layer needs a way to identify senders and receivers: a machine address and a process (port) address. Like a PIN code and a house number.</li>
+<li><strong>Rules for data transfer.</strong> Can data flow one way only (<strong>simplex</strong>), both ways but one at a time (<strong>half-duplex</strong>), or both ways at once (<strong>full-duplex</strong>)? How many logical channels does a connection have, and with what priority?</li>
+<li><strong>Error control.</strong> Physical circuits are not perfect. Both ends must agree on an error-detecting or error-correcting code, and the receiver must tell the sender which messages arrived correctly.</li>
+<li><strong>Flow control.</strong> A fast sender must not swamp a slow receiver. The receiver can tell the sender how much more it can take. Like a tea stall telling the dairy “only 20 litres of milk today”.</li>
+<li><strong>Preserving order (sequencing).</strong> Pieces may arrive out of order on different paths. The protocol numbers them so the receiver can put them back.</li>
+<li><strong>Message size.</strong> Some processes cannot accept very long messages, and some networks cannot carry them. Messages are split, sent and reassembled. Very small messages may be joined to save cost.</li>
+<li><strong>Multiplexing and demultiplexing.</strong> Setting up a separate connection for every pair of processes is costly, so one connection carries many unrelated conversations, and the far end separates them.</li>
+<li><strong>Routing.</strong> When there are several paths, one must be chosen. The choice may change when a line fails or gets busy.</li>
+</ol>
+<p>Newer books group the same issues as reliability, evolution (growth), resource allocation and security.</p>
+<h3 id="connection-oriented-and-connectionless-services">Connection-oriented and connectionless services</h3>
+<p>A layer can offer the layer above two kinds of service.</p>
+<ul>
+<li><strong>Connection-oriented service</strong> is modelled on the <strong>telephone system</strong>. The user first <strong>establishes</strong> a connection, then <strong>uses</strong> it, then <strong>releases</strong> it. The connection acts like a tube: the sender pushes bits in at one end and the receiver takes them out at the other <strong>in the same order</strong>. While setting up, the two sides may <strong>negotiate</strong> parameters such as the largest message size. Example: TCP.</li>
+<li><strong>Connectionless service</strong> is modelled on the <strong>postal system</strong>. Each message (letter) carries the <strong>full destination address</strong> and is routed through the system <strong>independently</strong> of the others. Two messages sent to the same place may arrive in a different order. Examples: IP, UDP; the ping command sends single test packets with no connection.</li>
+</ul>
+<p><strong>Reliability</strong> is separate from the kind of connection. A reliable service never loses data: usually the receiver sends an <strong>acknowledgement</strong>. Acknowledgements add delay and overhead, so voice and video often accept an unreliable service and lose a bit now and then rather than wait.</p>
+<p><strong>The six types of service (Tanenbaum):</strong></p>
+<table>
+<thead>
+<tr class="header">
+<th>Kind</th>
+<th>Service</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Connection-oriented</td>
+<td>Reliable message stream</td>
+<td>Sequence of pages</td>
+</tr>
+<tr class="even">
+<td>Connection-oriented</td>
+<td>Reliable byte stream</td>
+<td>Remote login</td>
+</tr>
+<tr class="odd">
+<td>Connection-oriented</td>
+<td>Unreliable connection</td>
+<td>Digitised voice</td>
+</tr>
+<tr class="even">
+<td>Connectionless</td>
+<td>Unreliable datagram</td>
+<td>Electronic junk mail</td>
+</tr>
+<tr class="odd">
+<td>Connectionless</td>
+<td>Acknowledged datagram</td>
+<td>Registered mail</td>
+</tr>
+<tr class="even">
+<td>Connectionless</td>
+<td>Request-reply</td>
+<td>Database query</td>
+</tr>
+</tbody>
+</table>
+<p>In a <strong>message stream</strong>, message boundaries are kept: two 1024-byte messages arrive as two 1024-byte messages. In a <strong>byte stream</strong> there are no boundaries: the same 2048 bytes may arrive as one block or as single bytes. An unreliable connectionless service is often called a <strong>datagram</strong> service, after the telegram.</p>
+<h3 id="service-primitives">Service primitives</h3>
+<p>A service is formally specified by a set of <strong>primitives</strong> (operations) a user process calls. A simple connection-oriented service has five:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Primitive</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>LISTEN</td>
+<td>Block, waiting for an incoming connection</td>
+</tr>
+<tr class="even">
+<td>CONNECT</td>
+<td>Set up a connection with a waiting peer</td>
+</tr>
+<tr class="odd">
+<td>RECEIVE</td>
+<td>Block, waiting for an incoming message</td>
+</tr>
+<tr class="even">
+<td>SEND</td>
+<td>Send a message to the peer</td>
+</tr>
+<tr class="odd">
+<td>DISCONNECT</td>
+<td>End the connection</td>
+</tr>
+</tbody>
+</table>
+<p>One request and one reply between a client and a server use <strong>six packets</strong>: (1) connect request, (2) accept response, (3) request for data, (4) reply, (5) disconnect, (6) disconnect. A connectionless request-reply needs only two, but a lost or late packet can then confuse the exchange.</p>
+<h3 id="services-and-protocols-are-different-things">Services and protocols are different things</h3>
+<p>A <strong>service</strong> is a set of primitives that a layer offers the layer above: it says what the layer does, not how. It is <strong>vertical</strong>, between layer n and layer n + 1 on one machine. A <strong>protocol</strong> is a set of rules about the format and meaning of the packets exchanged by peers in a layer. It is <strong>horizontal</strong>, between layer n on two machines. A layer uses its protocol to implement its service and may change the protocol freely as long as the service stays the same. In programming terms, the service is like an abstract data type or object; the protocol is its implementation.</p>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Protocol.</strong> An agreement between communicating parties on how communication is to proceed: rules for the format, meaning and order of messages exchanged by peer entities. (Source: Tanenbaum 4e, ch 1; Forouzan 5e, ch 2)</p>
+<p><strong>Layer.</strong> One level of a network’s software, offering services to the layer above and hiding how they are done. (Source: Tanenbaum 4e, ch 1)</p>
+<p><strong>Peers.</strong> The entities in matching layers on different machines; they communicate using the layer’s protocol. (Source: Tanenbaum 4e, ch 1)</p>
+<p><strong>Interface.</strong> The boundary between two adjacent layers on one machine, defining the operations and services the lower layer offers the upper one. (Source: Tanenbaum 4e, ch 1)</p>
+<p><strong>Network architecture.</strong> A set of layers and protocols, described well enough to implement each layer. (Source: Tanenbaum 4e, ch 1)</p>
+<p><strong>Protocol stack.</strong> The list of protocols used by a system, one per layer. (Source: Tanenbaum 4e, ch 1)</p>
+<p><strong>Encapsulation.</strong> Adding a layer’s header (and sometimes a trailer) to the data received from the layer above; the peer removes it. (Source: Forouzan 5e, ch 2)</p>
+<p><strong>Connection-oriented service.</strong> A service in which a connection is established, used and released; data arrives in order. (Source: Tanenbaum 4e, ch 1)</p>
+<p><strong>Connectionless service.</strong> A service in which each message carries the full destination address and is routed independently. (Source: Tanenbaum 4e, ch 1)</p>
+<p><strong>Service primitive.</strong> An operation a user process calls to use a service, such as LISTEN, CONNECT, SEND, RECEIVE, DISCONNECT. (Source: Tanenbaum 4e, ch 1)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Header bytes</td>
+<td>n × h</td>
+<td>n layers that add a header, h bytes each</td>
+</tr>
+<tr class="even">
+<td>Bytes sent</td>
+<td>M + n × h</td>
+<td>M message bytes</td>
+</tr>
+<tr class="odd">
+<td>Efficiency</td>
+<td>M / (M + n × h)</td>
+<td>useful bytes over bytes sent</td>
+</tr>
+<tr class="even">
+<td>Header share</td>
+<td>n × h / (M + n × h)</td>
+<td>efficiency + header share = 100%</td>
+</tr>
+<tr class="odd">
+<td>Packets, connection-oriented</td>
+<td>2q + 4</td>
+<td>q request-reply pairs, 2 to set up, 2 to release</td>
+</tr>
+<tr class="even">
+<td>Packets, connectionless</td>
+<td>2q</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-four-layers-of-20-byte-headers">Example 1 · Four layers of 20-byte headers</h3>
+<p>A 1000-byte message passes 4 layers that each add a 20-byte header.</p>
+<ol type="1">
+<li>Headers = 4 × 20 = 80 bytes.</li>
+<li>Bytes sent = 1000 + 80 = <strong>1080 bytes</strong>.</li>
+<li>Efficiency = 1000 / 1080 = 0.9259 ≈ <strong>92.6%</strong>. About 7.4% of the line carries headers.</li>
+</ol>
+<h3 id="example-2-tanenbaums-exercise-in-numbers">Example 2 · Tanenbaum’s exercise in numbers</h3>
+<p>n = 5 layers, h = 20 bytes each, M = 500 bytes.</p>
+<ol type="1">
+<li>Headers = 5 × 20 = 100 bytes.</li>
+<li>Bytes sent = 500 + 100 = <strong>600 bytes</strong>.</li>
+<li>Header fraction = 100 / 600 = <strong>16.7%</strong>.</li>
+</ol>
+<h3 id="example-3-headers-of-different-sizes-and-a-trailer">Example 3 · Headers of different sizes and a trailer</h3>
+<p>A 2000-byte message gets headers of 30, 20 and 10 bytes and a 4-byte trailer.</p>
+<ol type="1">
+<li>Overhead = 30 + 20 + 10 + 4 = 64 bytes.</li>
+<li>Bytes sent = <strong>2064 bytes</strong>.</li>
+<li>Efficiency = 2000 / 2064 = <strong>96.9%</strong>.</li>
+</ol>
+<h3 id="example-4-exam-numerical">Example 4 · Exam numerical</h3>
+<p>A 1500-byte message passes 5 layers of 20-byte headers. Headers = 100 bytes; bytes sent = <strong>1600</strong>; efficiency = 1500 / 1600 = <strong>93.75%</strong>; header share = 100 / 1600 = <strong>6.25%</strong>.</p>
+<h3 id="example-5-counting-packets">Example 5 · Counting packets</h3>
+<p>Meera’s client asks the stock server 10 questions.</p>
+<ol type="1">
+<li>With a connection: set-up 2 + questions 10 × 2 = 20 + release 2 = <strong>24 packets</strong>.</li>
+<li>Without a connection: <strong>20 packets</strong>.</li>
+<li>For 3 requests over one connection: 2 + 6 + 2 = <strong>10 packets</strong>; connectionless: <strong>6</strong>.</li>
+</ol>
+<h3 id="example-6-small-messages-pay-most">Example 6 · Small messages pay most</h3>
+<p>A 100-byte message through 4 layers of 20-byte headers: 100 / 180 = 55.6%, so nearly half of the line is headers. Chat and UPI messages are short, so their traffic is header heavy.</p>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Layers, protocols and interfaces:</strong> two columns of boxes labelled layer 1 to layer 5 (host 1 and host 2). Horizontal dashed arrows between matching layers labelled “layer n protocol”. Short vertical marks between layers labelled “interface”. A solid line at the bottom labelled “physical medium”. Show the real path: down the left, across the bottom, up the right.</li>
+<li><strong>Five-layer information flow:</strong> on the left, M at layer 5; H4 M at layer 4; H3 H4 M1 and H3 M2 at layer 3; H2 H3 H4 M1 T2 and H2 H3 M2 T2 at layer 2; bits at layer 1. Mirror it on the right with headers removed going up.</li>
+<li><strong>Service primitives:</strong> two vertical time lines, client and server; six slanted arrows numbered 1 to 6: connect request, accept response, request for data, reply, disconnect, disconnect.</li>
+<li><strong>Services and protocols:</strong> layer n and layer n + 1 on two machines; a vertical arrow labelled service, a horizontal arrow labelled protocol.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>What is a protocol (1 mark): an agreement on the format, meaning and order of messages between peers.</li>
+<li>Define peer entities (2 marks): matching layers on different machines; they talk virtually using the layer’s protocol.</li>
+<li>Compare connection-oriented and connectionless services (3 marks): telephone versus post; set-up, use, release versus independent messages with full address; order kept versus possibly out of order; one example each (TCP, IP or UDP).</li>
+<li>Design issues (5 marks): the eight issues with one line and one example each.</li>
+<li>Protocol hierarchy (7 marks): why layers, the definitions, the five-layer diagram, virtual versus real communication.</li>
+<li>Traps: connection-oriented does not always mean reliable (unreliable connection for voice); a service is vertical, a protocol is horizontal; lower-layer headers are never passed up; interfaces are not part of the architecture.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Tanenbaum, Computer Networks 4e, ch 1 Introduction: network software (protocol hierarchies, design issues for the layers, connection-oriented and connectionless services, service primitives, the relationship of services to protocols).</li>
+<li>Forouzan, Data Communications and Networking 5e, ch 2 Network Models: protocol layering.</li>
+<li>RFC 3439, Some Internet Architectural Guidelines and Philosophy, on the good and bad sides of layering.</li>
+<li>Practical: 3.13 Network commands (ping shows a connectionless service at work).</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

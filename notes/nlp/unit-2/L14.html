@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L14 · Smaller and lighter: SLMs and quantization · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=8">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--bad);border-color:var(--bad)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L14&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 2 · Notes for lecture 14</div>
+  <div class="dl"><a class="pdf" href="L14.pdf">PDF</a><a class="word" href="L14.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-2/lecture-14.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l14-smaller-and-lighter-slms-and-quantization">L14 · Smaller and lighter: SLMs and quantization</h1>
+<p><em>Unit 2 · Syllabus: Small language models (SLMs) vs LLMs, quantization and model compression concepts</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Meera wants the helper on the shop’s 8 GB laptop, which has no AI graphics card. A model’s weights need <strong>number of weights × bytes per weight</strong>: a 7 B model needs 28 GB in fp32, 14 GB in fp16, 7 GB in int8 and 3.5 GB in 4-bit. Riya can choose a <strong>small language model (SLM)</strong> of one to a few billion weights, or <strong>quantize</strong> a bigger one: store each weight as a small integer with a shared <strong>scale</strong> (and <strong>zero point</strong>), accepting a rounding error of at most half a step. Quantization, <strong>pruning</strong>, <strong>distillation</strong> and <strong>low-rank factorisation</strong> together make up <strong>model compression</strong>.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="memory-footprint">Memory footprint</h3>
+<ul>
+<li>Every weight is one number. Memory for the weights = N × bytes per weight, with 1 GB = 10⁹ bytes.</li>
+<li>Bytes per weight: fp32 4, fp16 or bf16 2, int8 1, 4-bit 0.5.</li>
+<li>A 7 B model: 28 GB (fp32), 14 GB (fp16), 7 GB (int8), 3.5 GB (4-bit).</li>
+<li>These are the weights only. Running a model also needs working memory: activations for the current input and, for chat models, the <strong>KV cache</strong> (the stored keys and values of earlier tokens), which grows with the conversation. In the lecture we say a model “fits” a device when its weights take at most three quarters of its memory (our teaching rule).</li>
+<li>Devices used in the lecture: phone 6 GB (budget 4.5 GB), shop laptop 8 GB (budget 6 GB), Colab T4 GPU 16 GB (budget 12 GB). A 7 B model fits the laptop only in 4-bit; a 13 B model in 4-bit (6.5 GB) fits only the T4; a 70 B model in 4-bit (35 GB) fits none.</li>
+</ul>
+<h3 id="floating-point-formats">Floating-point formats</h3>
+<ul>
+<li>A float has a sign bit, exponent bits (range) and mantissa bits (precision).</li>
+<li><strong>fp32</strong>: 1 + 8 + 23 = 32 bits. <strong>fp16</strong>: 1 + 5 + 10 = 16 bits, largest value about 65,504. <strong>bf16</strong> (brain float 16): 1 + 8 + 7 = 16 bits, with fp32’s range and less precision; popular for training because values rarely overflow.</li>
+<li>Most open models are shared in 16-bit today, so “7 B in fp16 = 14 GB” is the usual starting point.</li>
+</ul>
+<h3 id="small-language-models-vs-large-language-models">Small language models vs large language models</h3>
+<ul>
+<li>There is no official boundary. Roughly: an <strong>SLM</strong> has from about a hundred million to a few billion weights and runs on a laptop, a phone or one small GPU; an <strong>LLM</strong> has tens to hundreds of billions of weights and needs data-centre GPUs or a hosted API.</li>
+<li>SLM strengths: low cost, fast answers, can run locally (customer data stays in the shop), easy to fine-tune (Lecture 13), works offline.</li>
+<li>SLM weaknesses: less general knowledge, weaker multi-step reasoning, more likely to make things up on open questions, often weaker in Indian languages unless trained for them.</li>
+<li>For a narrow, repetitive job (order status, sizes, returns) a small model fine-tuned on the store’s own messages is a sensible first try. Test it on messages it has not seen and move up in size only if it fails.</li>
+<li>Examples (check the model card for the exact size, licence and languages): DistilBERT (about 66 M, a classifier), TinyLlama (1.1 B), Llama 3.2 (1 B and 3 B), Gemma 2 (2 B), Phi-3-mini (3.8 B).</li>
+</ul>
+<h3 id="quantization">Quantization</h3>
+<p><strong>Quantization</strong> stores weights (and sometimes activations) with fewer bits by mapping each real value to the nearest of a small set of evenly spaced levels.</p>
+<p><em>Symmetric (absmax) quantization</em> with b bits uses integers from −(2^(b−1) − 1) to 2^(b−1) − 1 (−127 to 127 for int8, −7 to 7 for 4-bit): - scale s = max |w| ÷ (2^(b−1) − 1) - q = round(w ÷ s), and back: ŵ = q × s</p>
+<p><em>Asymmetric quantization</em> uses all 2^b levels, 0 to 2^b − 1, with a <strong>zero point</strong> z (the integer that stands for 0.0): - s = (max − min) ÷ (2^b − 1), z = round(−min ÷ s) - q = round(w ÷ s) + z, kept inside 0 to 2^b − 1; back: ŵ = (q − z) × s - Better when values are not centred on zero (for example all positive).</p>
+<p>Properties: - The <strong>scale</strong> is the step between levels. For values inside the range the error |w − ŵ| is at most <strong>s ÷ 2</strong>. - Fewer bits means bigger steps and bigger errors: going from 8 to 4 bits makes the step about 16 times larger. - <strong>Outliers</strong>: the scale is set by the largest value, so one very large weight stretches the step and small weights round to zero. Large language models do have a few very large values in some features. Remedies: a separate scale for each small <strong>block</strong> of weights (for example 64), clipping, or keeping outlier features in 16-bit while the rest are 8-bit (LLM.int8(), Dettmers et al. 2022). - Block scales cost a little: one 16-bit scale per 64 weights adds 16 ÷ 64 = 0.25 bits, so “4-bit” is really about 4.25 bits per weight.</p>
+<p><em>When to quantize:</em> - <strong>Post-training quantization (PTQ)</strong>: quantize a finished model, sometimes with a little sample data to choose scales. Fast, no training. GPTQ (Frantar et al. 2022) and the 4-bit NormalFloat (NF4) format from QLoRA (Dettmers et al. 2023) keep quality well at 4 bits. Loading a model “in 4-bit” with bitsandbytes in Practical 2.7 is PTQ. - <strong>Quantization-aware training (QAT)</strong>: simulate the rounding during training so the model learns to cope. Costs training, holds quality better at very low bits.</p>
+<h3 id="pruning">Pruning</h3>
+<ul>
+<li><strong>Pruning</strong> removes the parts of a network that matter least, usually followed by a little fine-tuning.</li>
+<li><strong>Unstructured (magnitude) pruning</strong> sets the individual weights with the smallest |w| to zero. Half the numbers become zero, but a normal dense matrix still stores and multiplies them; savings need sparse storage and special kernels.</li>
+<li><strong>Structured pruning</strong> removes whole attention heads, neurons or layers, so the matrices really shrink and run faster. Michel et al. (2019) found that many attention heads can be removed at test time with little loss.</li>
+</ul>
+<h3 id="the-model-compression-family">The model compression family</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Method</th>
+<th>What it reduces</th>
+<th>Where in this course</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Quantization</td>
+<td>bits per weight</td>
+<td>this lecture</td>
+</tr>
+<tr class="even">
+<td>Pruning</td>
+<td>number of weights or structures</td>
+<td>this lecture</td>
+</tr>
+<tr class="odd">
+<td>Knowledge distillation</td>
+<td>model size, by training a small student from a big teacher</td>
+<td>Lecture 15</td>
+</tr>
+<tr class="even">
+<td>Low-rank factorisation</td>
+<td>a big matrix replaced by two thin ones</td>
+<td>the LoRA idea, Lecture 13</td>
+</tr>
+</tbody>
+</table>
+<p>They combine: a distilled, pruned, 4-bit model is common on phones. Always measure accuracy on a held-out test set after compressing.</p>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Small language model (SLM).</strong> A language model with roughly a hundred million to a few billion weights, small enough to run on a laptop, phone or one small GPU; there is no fixed cut-off. (Source: Alammar and Grootendorst, Hands-On Large Language Models; model cards)</p>
+<p><strong>Memory footprint.</strong> The memory a model needs to run; for the weights alone, N × bytes per weight. (Source: Raschka, Build a Large Language Model (From Scratch))</p>
+<p><strong>fp32, fp16, bf16.</strong> Floating-point formats with 1 sign bit plus 8 + 23, 5 + 10 or 8 + 7 exponent and mantissa bits. (Source: IEEE 754; Raschka)</p>
+<p><strong>Quantization.</strong> Representing weights or activations with fewer bits by mapping each value to the nearest of a small set of levels defined by a scale and zero point. (Source: Dettmers et al. 2022; Hugging Face Transformers documentation)</p>
+<p><strong>Scale and zero point.</strong> The scale s is the real-valued step between integer levels; the zero point z is the integer that represents 0.0; q = round(w ÷ s) + z and ŵ = (q − z) × s. (Source: Jacob et al. 2018)</p>
+<p><strong>Post-training quantization (PTQ) and quantization-aware training (QAT).</strong> PTQ quantizes a trained model; QAT simulates quantization during training so the model adapts. (Source: Jacob et al. 2018; Frantar et al. 2022)</p>
+<p><strong>Pruning.</strong> Removing the least important weights (unstructured) or whole heads, neurons or layers (structured). (Source: Han et al. 2015; Michel et al. 2019)</p>
+<p><strong>Model compression.</strong> Methods that reduce a model’s memory, compute or latency while keeping most of its accuracy: quantization, pruning, distillation, low-rank factorisation. (Source: Han et al. 2015; Hinton et al. 2015)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Weights memory</td>
+<td>N × bytes per weight</td>
+<td>fp32 4, fp16 2, int8 1, 4-bit 0.5</td>
+</tr>
+<tr class="even">
+<td>Symmetric scale</td>
+<td>s = max abs(w) ÷ (2^(b−1) − 1)</td>
+<td>int8: divide by 127</td>
+</tr>
+<tr class="odd">
+<td>Symmetric quantize</td>
+<td>q = round(w ÷ s); ŵ = q × s</td>
+<td>ŵ: value we get back</td>
+</tr>
+<tr class="even">
+<td>Asymmetric scale</td>
+<td>s = (max − min) ÷ (2^b − 1)</td>
+<td>b bits, 2^b levels</td>
+</tr>
+<tr class="odd">
+<td>Zero point</td>
+<td>z = round(−min ÷ s)</td>
+<td>integer for 0.0</td>
+</tr>
+<tr class="even">
+<td>Asymmetric quantize</td>
+<td>q = round(w ÷ s) + z; ŵ = (q − z) × s</td>
+<td>q kept in 0 to 2^b − 1</td>
+</tr>
+<tr class="odd">
+<td>Largest error</td>
+<td>s ÷ 2</td>
+<td>for values inside the range</td>
+</tr>
+<tr class="even">
+<td>Bits with block scales</td>
+<td>b + scale bits ÷ block size</td>
+<td>4 + 16 ÷ 64 = 4.25</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-a-7-b-model-at-four-precisions">Example 1 · A 7 B model at four precisions</h3>
+<ol type="1">
+<li>fp32: 7 × 10⁹ × 4 = <strong>28 GB</strong>.</li>
+<li>fp16: 7 × 10⁹ × 2 = <strong>14 GB</strong>.</li>
+<li>int8: 7 × 10⁹ × 1 = <strong>7 GB</strong>.</li>
+<li>4-bit: 7 × 10⁹ × 0.5 = <strong>3.5 GB</strong>. Only this fits the laptop’s 6 GB budget.</li>
+</ol>
+<h3 id="example-2-two-more-models">Example 2 · Two more models</h3>
+<ol type="1">
+<li>3.8 B in 4-bit: 3.8 × 10⁹ × 0.5 = <strong>1.9 GB</strong>.</li>
+<li>13 B in fp16: 13 × 10⁹ × 2 = <strong>26 GB</strong>, too big even for a 16 GB T4.</li>
+</ol>
+<h3 id="example-3-block-scales">Example 3 · Block scales</h3>
+<ol type="1">
+<li>One 16-bit scale per 64 weights: 4 + 16 ÷ 64 = <strong>4.25 bits</strong> per weight.</li>
+<li>7 B model: 7 × 10⁹ × 4.25 ÷ 8 = 3.71875 × 10⁹ bytes, about <strong>3.72 GB</strong>.</li>
+</ol>
+<h3 id="example-4-int8-absmax-by-hand">Example 4 · int8 absmax by hand</h3>
+<p>w = [0.5, −1.2, 0.031, 2.54]. 1. s = 2.54 ÷ 127 = 0.02. 2. q = round(w ÷ s) = [25, −60, 2, 127] (0.031 ÷ 0.02 = 1.55 rounds to 2). 3. ŵ = q × s = [0.50, −1.20, 0.04, 2.54]. 4. Largest error 0.009, below s ÷ 2 = 0.01. Storage: 4 bytes plus one scale instead of 16 bytes.</p>
+<h3 id="example-5-the-same-row-in-4-bit">Example 5 · The same row in 4-bit</h3>
+<ol type="1">
+<li>s = 2.54 ÷ 7 = 0.3629, about <strong>0.363</strong>.</li>
+<li>q = [1, −3, 0, 7]; ŵ = [0.36, −1.09, 0, 2.54].</li>
+<li>For w = −1.2: ŵ = −3 × 0.3629 = −1.0886, error <strong>0.111</strong>. The largest error is 0.137 (for 0.5), and 0.031 becomes 0.</li>
+</ol>
+<h3 id="example-6-asymmetric-3-bit">Example 6 · Asymmetric 3-bit</h3>
+<p>Range −1.0 to 2.5. 1. s = 3.5 ÷ 7 = <strong>0.5</strong>. 2. z = round(1.0 ÷ 0.5) = <strong>2</strong>. 3. For w = 0.8: q = round(1.6) + 2 = <strong>4</strong>; ŵ = (4 − 2) × 0.5 = 1.0, an error of 0.2 (below s ÷ 2 = 0.25).</p>
+<h3 id="example-7-an-outlier">Example 7 · An outlier</h3>
+<p>Add 20.0 to the row of Example 4 and quantize to int8: s = 20 ÷ 127 = 0.157. Then q = [3, −8, 0, 16, 127]: 0.031 becomes 0 and is lost, and −1.2 comes back as −1.26.</p>
+<h3 id="example-8-exam-numericals">Example 8 · Exam numericals</h3>
+<ol type="1">
+<li>13 B: fp16 26 GB, int8 13 GB, 4-bit 6.5 GB.</li>
+<li>[0.3, −0.9, 1.27] to int8: s = 1.27 ÷ 127 = 0.01, q = [30, −90, 127].</li>
+<li>Magnitude pruning at 50% of [0.5, −1.2, 0.031, 2.54, −0.08, 0.9, 0.2, −0.6] zeroes 0.5, 0.031, −0.08 and 0.2.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Memory bars.</strong> Four horizontal bars for one model (fp32, fp16, int8, 4-bit) with their GB values, and a dashed vertical line for the device budget.</li>
+<li><strong>Float formats.</strong> Three strips divided into sign, exponent and mantissa, labelled 1 + 8 + 23, 1 + 5 + 10, 1 + 8 + 7.</li>
+<li><strong>Quantization on a number line.</strong> A line with evenly spaced ticks (the levels, step s). Original weights as dots above the line, rounded values as dots below, with short lines between them showing the error. Mark z at the tick for 0.0 in the asymmetric case.</li>
+<li><strong>Outlier.</strong> The same line with one far-away dot; the ticks spread out and the small weights all land on 0.</li>
+<li><strong>Pruning.</strong> A row of bars for weight sizes, the smallest crossed out (unstructured), and a layer with whole heads removed (structured).</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Define quantization (1 mark): fewer bits per weight, mapping to levels with a scale (and zero point).</li>
+<li>SLM vs LLM (2 marks): size range, hardware, cost and privacy, knowledge and reasoning; give a memory example.</li>
+<li>PTQ vs QAT (2 marks): after training vs during training; speed vs quality at low bits.</li>
+<li>Memory numerical (3 marks): N × bytes; state “weights only”.</li>
+<li>Quantize by hand (3 marks): scale, rounding, dequantize, error.</li>
+<li>Outliers (3 marks): stretched scale, lost small weights, blocks or LLM.int8().</li>
+<li>Compression methods (5 marks): quantization with formulas and an example, pruning (structured vs unstructured), distillation and low rank in a line each, accuracy check.</li>
+<li>Traps: 4-bit is 0.5 bytes; int8 absmax divides by 127; error ≤ s ÷ 2; zeros from unstructured pruning still take space in a dense matrix.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Raschka, Build a Large Language Model (From Scratch).</li>
+<li>Alammar and Grootendorst, Hands-On Large Language Models.</li>
+<li>Dettmers et al. (2022), “LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale”.</li>
+<li>Frantar et al. (2022), “GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers”.</li>
+<li>Dettmers et al. (2023), “QLoRA: Efficient Finetuning of Quantized LLMs” (the NF4 format).</li>
+<li>Han et al. (2015), “Deep Compression”; Michel et al. (2019), “Are Sixteen Heads Really Better than One?”.</li>
+<li>Jacob et al. (2018), “Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference”.</li>
+<li>Hugging Face Transformers documentation, the quantization section.</li>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft, the Transformers and pretraining chapter.</li>
+<li>Practical 2.7: notebook 2.7-slm-quantization.ipynb, load a small model in 8-bit and 4-bit with bitsandbytes and compare memory, speed and output.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

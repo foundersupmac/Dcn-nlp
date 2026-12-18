@@ -3,18 +3,23 @@
 Interactive teaching material for two subjects:
 
 - **Data Communication and Networking** (PG-C-DSC-422): 16 theory lectures (Units 1–2) and 30 practicals (Units 3–4). The exam is theory only, so practical pages teach the theory too.
-- **Advanced NLP** (DSC-M-AIML-484): 16 theory lectures (484T) and 10+ Colab notebooks (484P).
+- **Advanced NLP** (DSC-M-AIML-484): 16 theory lectures (484T) and 16 notebooks for Colab and Codespaces (484P).
 
 Live site: https://foundersupmac.github.io/Dcn-nlp/
 
 ## What is ready
 
-| Page | Path |
-|------|------|
-| DCN Lecture 1: Why connect computers at all? | `dcn/unit-1/lecture-01.html` |
-| DCN Practical 3.4: Cyclic Redundancy Check | `dcn/practicals/unit-3/p04-crc/` |
-| DCN 16-lecture plan | `dcn/LECTURE-PLAN.md` |
-| DCN list of 30 practicals | `dcn/practicals/PRACTICALS.md` and `dcn/practicals/index.html` |
+Everything in the plan is built.
+
+| What | Where |
+|------|-------|
+| DCN: 16 lectures | `dcn/unit-1/`, `dcn/unit-2/` |
+| DCN: 30 practicals (simulators + C programs for Unit 3, lab guides for Unit 4) | `dcn/practicals/` and the list in `dcn/practicals/PRACTICALS.md` |
+| NLP: 16 lectures | `nlp/unit-1/`, `nlp/unit-2/` |
+| NLP: 16 notebooks with explainer pages | `nlp/notebooks/`, `nlp/practicals/` and the list in `nlp/practicals/PRACTICALS.md` |
+| Notes, unit-wise and topic-wise (web, PDF, Word) | `notes/` |
+| Question banks and viva banks, student and teacher copies (web, PDF, Word) | `question-banks/` |
+| Lecture and practical plans | `plans/` |
 
 ## Layout
 
@@ -28,7 +33,7 @@ dcn/                       Data Communication and Networking
 nlp/                       Advanced NLP (lectures and notebooks)
 notes/                     PDF and DOCX notes
 question-banks/            question banks
-tools/                     scripts that recheck every number on the pages
+tools/                     scripts that recheck every number, and build_docs.py / build_site.py that make the notes, banks and index pages
 .devcontainer/             GitHub Codespaces setup (Python, Node, gcc)
 ```
 
@@ -50,7 +55,14 @@ No build step. Open `index.html`, or serve the folder:
 python3 -m http.server 8000
 ```
 
-In Codespaces, the container installs Python, Node and gcc. Port 8000 opens the preview.
+In Codespaces, the container installs Python, Node, gcc, PyTorch (CPU) and the packages in `nlp/notebooks/requirements.txt`. Port 8000 opens the preview.
+
+To rebuild the notes and banks after editing a source file (needs pandoc and LibreOffice):
+
+```
+python3 tools/build_docs.py
+python3 tools/build_site.py
+```
 
 ## Sources
 
