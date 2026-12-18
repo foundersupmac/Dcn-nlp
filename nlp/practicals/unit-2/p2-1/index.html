@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 2.1 · Dataset preparation and preprocessing · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Unit 2, Practical 2.1: load the IMDb reviews with the Hugging Face datasets library, clean them, shuffle and split them with stratification, tokenize with datasets.map and pad batches with a data collator. Colab notebook and interactive split and padding toys.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* NLP practical pages 2.1 to 2.5 (own to these pages; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.92rem}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid var(--wbase)}
+.anno pre.code .al:hover,.anno pre.code .al.on{border-left-color:var(--signal);outline:1px solid var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:12px 0 12px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:12px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+ol.proc .task{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-left:6px}
+ol.proc .see{font-size:.9rem;background:var(--panel-2);border-radius:10px;padding:8px 11px;margin:8px 0 4px}
+li.ticked::before{background:var(--ok)!important}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.colab a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard);min-width:160px}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.mono{font-family:var(--mono)}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+svg .fn rect{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.4;transition:fill .3s,stroke .3s}
+svg .fn.on rect{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.4}
+svg .fn.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2.4}
+svg .fn.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+svg .fn.dim{opacity:.35}
+svg .fn text{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+svg .fn text.s{font-size:8.5px;fill:var(--muted)}
+svg .cap{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .capm{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .cell{stroke:var(--panel);stroke-width:1}
+.pmap .unode .dot{font-size:.74rem}
+svg .sq{stroke:var(--panel);stroke-width:1}
+svg .lbl{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .lblm{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+svg .lost{font-family:var(--mono);font-size:9px;fill:var(--bad);font-weight:700}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>2.1 · Dataset preparation</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 2 · Practical 2.1</div>
+  <h1>Getting Meera's reviews ready for a model</h1>
+  <p class="lede">A model cannot read a spreadsheet of messy reviews. In this practical Riya loads 50,000 film reviews and ten of Meera's own, cleans them, splits them into train, validation and test sets without bias, turns the words into token ids, and pads them into batches. The saved result feeds the fine-tuning in Practical 2.2.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>Load, clean, split and tokenize a labelled text dataset with <code>datasets.map</code>, and pad batches with a data collator</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-12.html">Lecture 12: fine-tuning</a> (why labelled data), <a href="../../../unit-1/lecture-08.html">Lecture 8: tokens</a> (WordPiece, ids)</dd></div><div><dt>Lab time</dt><dd>2 hours · Colab or Codespaces, no GPU needed</dd></div><div><dt>Submit</dt><dd>The record-book table of Stage 12, your quiz answers, and the printed split sizes and pad counts from your own run</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Aim and story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch it happen</a></li><li><a href="#s-play">Play with it</a></li><li><a href="#s-cells">Notebook walk-through</a></li><li><a href="#s-output">Expected output</a></li><li><a href="#s-errors">Errors and fixes</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: messy shop reviews; set the aim, the notebook and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Ten messy reviews and a model that needs numbers</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.1</span>
+    <span class="who">Meera's saree store, Surat</span>
+    <p>Meera forwards Riya a sheet of customer reviews. One has HTML tags from the website, one has a link, one is empty, one just says "ok", and one appears twice. Riya also wants far more examples than Meera has, so she borrows 50,000 public film reviews to practise on.</p>
+    <p class="ask">By the end of this practical you will have a clean, fairly split, tokenized dataset saved in a folder, and you will know why each step was needed.</p>
+  </div>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.1-dataset-prep.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.1-dataset-prep.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.1-dataset-prep.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Account:</b> a Google account for Colab, or a GitHub account for Codespaces. No Hugging Face token is needed: the model and dataset are public.</li>
+      <li><b>Runtime:</b> CPU is enough. Everything runs in about 5 minutes.</li>
+      <li><b>To submit:</b> the record-book table (Stage 12) filled from your own run, and the quiz at the end of the notebook.</li>
+    </ul>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Show Meera's ten reviews on the projector and ask: "Which of these would you throw away, and which would you keep as they are?" Collect answers on the board; check them against Task 3 later.</li><li>Make sure every student can open the Colab link before Stage 7. In a lab with slow internet, start the first two cells early: the IMDb download is about 80 MB.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 2.1 at the start of the Unit 2 practicals and link the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 2: nine notebooks</h3>
+    <p class="sub">Each practical uses what the one before it built. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 practicals">
+      <button class="unode here" data-n="2.1" data-story="Load, clean, split and tokenize reviews; data collators" data-topic="Practical 2.1" data-href="../p2-1/index.html"><span class="dot">2.1</span><span class="nm">Data prep</span></button>
+      <button class="unode" data-n="2.2" data-story="Fine-tune DistilBERT for review sentiment" data-topic="Practical 2.2" data-href="../p2-2/index.html"><span class="dot">2.2</span><span class="nm">Trainer</span></button>
+      <button class="unode" data-n="2.3" data-story="Accuracy, precision, recall, F1; seqeval; ROUGE, BLEU; perplexity" data-topic="Practical 2.3" data-href="../p2-3/index.html"><span class="dot">2.3</span><span class="nm">Metrics</span></button>
+      <button class="unode" data-n="2.4" data-story="Wrap a model with LoRA, count, train, merge" data-topic="Practical 2.4" data-href="../p2-4/index.html"><span class="dot">2.4</span><span class="nm">LoRA</span></button>
+      <button class="unode" data-n="2.5" data-story="Same task both ways, one comparison table" data-topic="Practical 2.5" data-href="../p2-5/index.html"><span class="dot">2.5</span><span class="nm">Full vs PEFT</span></button>
+      <button class="unode" data-n="2.6" data-story="Zero-shot, few-shot and grounded prompts; hosted APIs" data-topic="Practical 2.6" data-href="../p2-6/index.html"><span class="dot">2.6</span><span class="nm">Prompts, APIs</span></button>
+      <button class="unode" data-n="2.7" data-story="Small models locally in 8-bit and 4-bit" data-topic="Practical 2.7" data-href="../p2-7/index.html"><span class="dot">2.7</span><span class="nm">SLM, 4-bit</span></button>
+      <button class="unode" data-n="2.8" data-story="A Gradio app around the classifier" data-topic="Practical 2.8" data-href="../p2-8/index.html"><span class="dot">2.8</span><span class="nm">Deploy</span></button>
+      <button class="unode" data-n="2.9" data-story="Chatbot, classifier or domain model, with a model card" data-topic="Practical 2.9" data-href="../p2-9/index.html"><span class="dot">2.9</span><span class="nm">Mini project</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>This is the first practical of Unit 2. Every later notebook starts from data prepared like this: <a href="../p2-2/index.html">2.2</a> fine-tunes DistilBERT on it, <a href="../p2-3/index.html">2.3</a> measures the model, and <a href="../p2-4/index.html">2.4</a> and <a href="../p2-5/index.html">2.5</a> train with LoRA.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-12.html">Lecture 12</a> explains why fine-tuning needs labelled examples. <a href="../../../unit-1/lecture-08.html">Lecture 8</a> explains WordPiece tokens. Practical <a href="../../unit-1/p1-2/index.html">1.2</a> compared tokenizers; today we run one over a whole dataset.</p>
+
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul><li>Ask: "In Unit 1 we used models as they are. What do we need before we can change a model's weights?" (Labelled examples, in the form the model reads.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words needed before the notebook.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>DatasetDict</b><span>Tap to flip</span></span><span class="b">A dictionary of splits, such as <code>train</code>, <code>validation</code> and <code>test</code>, each a <code>Dataset</code> table.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Split</b><span>Tap to flip</span></span><span class="b">A part of the data with one job: learn (train), choose settings (validation) or report the score (test).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Stratified split</b><span>Tap to flip</span></span><span class="b">A split that keeps the same share of each label in every part, for example 50% positive.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Cleaning</b><span>Tap to flip</span></span><span class="b">Removing noise such as HTML tags, links, empty rows and duplicates, while keeping the words.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Tokenizer</b><span>Tap to flip</span></span><span class="b">Cuts text into sub-word tokens and maps each to an id from a fixed vocabulary.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Attention mask</b><span>Tap to flip</span></span><span class="b">1 for a real token, 0 for padding, so attention ignores the padding.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Truncation</b><span>Tap to flip</span></span><span class="b">Cutting a long text to <code>max_length</code> tokens. The cut part is lost.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Data collator</b><span>Tap to flip</span></span><span class="b">Joins rows into one batch tensor, padding each batch to its longest row.</span></span></button>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Pair the words: split and stratified split; truncation and padding (one cuts, one fills).</li><li>Ask for an everyday picture of a stratified split: picking a class team so that it has the same share of first-years as the whole class.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: splits and leakage, tokenizing with map, collators and dynamic padding; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Splits, tokens and batches</h2>
+  <div class="defn" id="d-split" data-term="Train, validation and test splits" data-short="Three parts of the data: learn from train, choose settings on validation, report once on test.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Train, validation and test splits</span><span class="defn-src">Hugging Face datasets docs, Process (train_test_split) · Tunstall, von Werra and Wolf, NLP with Transformers, ch Text Classification</span></div>
+    <p class="defn-body">The <b>train</b> split teaches the weights. The <b>validation</b> split is used to compare settings and to stop training at the right time. The <b>test</b> split is used once to report the final score. If a choice is made by looking at the test score, or if the same text sits in two splits, information <b>leaks</b> and the score is too high. A <b>stratified</b> split keeps the label shares equal across splits; <code>train_test_split(test_size=0.2, stratify_by_column="label", seed=42)</code> does this in <code>datasets</code> and puts <span class="math">⌈0.2 × N⌉</span> rows in its test part.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. IMDb train has 25,000 rows. Riya takes a shuffled 2,000 and splits 20% off. How many rows does each part get?</p><button class="reveal">Show answer</button><div class="ans">Validation <span class="math">⌈0.2 × 2000⌉ = 400</span>, train <span class="math">2000 − 400 = 1,600</span>.</div></div><div class="check"><p class="q">2. Why is the IMDb test split not used to choose the number of epochs?</p><button class="reveal">Show answer</button><div class="ans">Then the test score would have helped choose the model, so it would no longer be an honest estimate on unseen data. Choices use the validation split.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-map" data-term="Tokenizing with datasets.map" data-short="Applying the tokenizer to every row, in batches, and storing input_ids and attention_mask as new columns.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Tokenizing with datasets.map</span><span class="defn-src">Hugging Face datasets docs, Process (map) · Hugging Face LLM Course, ch 3 Fine-tuning a pretrained model</span></div>
+    <p class="defn-body"><code>ds.map(fn, batched=True)</code> calls <code>fn</code> on batches of rows (1,000 by default) and adds the columns it returns. With <code>fn = lambda b: tokenizer(b["text"], truncation=True, max_length=256)</code> every row gets <code>input_ids</code> (token ids, starting with <code>[CLS]</code> = 101 and ending with <code>[SEP]</code> = 102) and <code>attention_mask</code> (all 1s for now). Rows longer than 256 tokens are <b>truncated</b>. The result is cached, so running the cell again is fast.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A review has 300 tokens after tokenizing. With <code>max_length=256</code>, how many tokens does the model see, and how many are lost?</p><button class="reveal">Show answer</button><div class="ans">256 are kept (including <code>[CLS]</code> and <code>[SEP]</code>), so <span class="math">300 − 256 = 44</span> tokens are lost.</div></div><div class="check"><p class="q">2. Why add <code>remove_columns=["text"]</code> to <code>map</code>?</p><button class="reveal">Show answer</button><div class="ans">The model reads ids, not strings. A text column in the dataset would make the collator fail, because it cannot turn strings into a tensor.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-coll" data-term="Data collator and dynamic padding" data-short="A function that joins rows into one batch and pads them only to the longest row of that batch.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Data collator and dynamic padding</span><span class="defn-src">Hugging Face Transformers docs, Data Collator · Hugging Face LLM Course, ch 3 (dynamic padding)</span></div>
+    <p class="defn-body">A batch tensor must be a rectangle, so shorter rows are filled with <code>[PAD]</code> (id 0) and mask 0. <code>DataCollatorWithPadding</code> pads each batch to <b>its own</b> longest row: for lengths 12, 30, 7 and 19 the batch is <span class="math">4 × 30</span> with <span class="math">120 − 68 = 52</span> pads. Padding everything to 128 in <code>map</code> would give <span class="math">4 × 128</span> with <span class="math">512 − 68 = 444</span> pads: more memory and more work spent on nothing. The collator also renames <code>label</code> to <code>labels</code>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A batch has lengths 20, 25, 25 and 10. How many pads does dynamic padding add?</p><button class="reveal">Show answer</button><div class="ans">Longest is 25: <span class="math">4 × 25 − 80 = 20</span> pads.</div></div><div class="check"><p class="q">2. Does padding change the prediction for a review?</p><button class="reveal">Show answer</button><div class="ans">No. The mask is 0 at pad positions, so attention gives them no weight and the real tokens see the same context.</div></div><div class="check"><p class="q">3. Why is it better to keep batches of similar length together?</p><button class="reveal">Show answer</button><div class="ans">Then the longest row is close to the others and few pads are needed. The Trainer option <code>group_by_length</code> does this.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Traps</span><ol>
+    <li>Taking <code>select(range(2000))</code> before <code>shuffle</code>: IMDb is sorted by label, so you get 2,000 negative reviews.</li>
+    <li>Removing stop words or stemming "to clean": a transformer needs "not" and the word endings.</li>
+    <li>Cleaning or deduplicating <b>after</b> splitting: a duplicate can end up on both sides of the split.</li>
+    <li>Writing the test split into training "to have more data": the final score then means nothing.</li>
+  </ol></div>
+
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul><li>Draw three boxes on the board: Train (learn), Validation (choose), Test (report once). Ask where a duplicate review in two boxes causes trouble.</li><li>For the collator, draw four rows of different lengths and shade the pads both ways. The numbers 52 and 444 come back in the lab and in Solve it.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: the data pipeline from the Hub to the saved folder, with the sorted-subset trap as a guess.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>From the Hub to a saved, tokenized dataset</h2>
+  <p class="dim">Scroll slowly. Each box is one step of the notebook. The key under the picture says what each colour means at that step. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="pipe">
+    <figure class="sfig" aria-label="The data pipeline of Practical 2.1 drawn as eight boxes">
+      <svg id="pipe-svg" viewBox="0 0 360 230" role="img" aria-label="The data pipeline of Practical 2.1 drawn as eight boxes"></svg>
+      <div class="wkey" id="pipe-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="pipe-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Where the data lives</span><p>IMDb is on the Hugging Face Hub as <code>stanfordnlp/imdb</code>: 25,000 <b>train</b> and 25,000 <b>test</b> reviews, each labelled 0 (negative) or 1 (positive), plus 50,000 <b>unsupervised</b> reviews with no label (-1).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Load</span><p><code>load_dataset("stanfordnlp/imdb")</code> downloads the files once, keeps them in a cache as Arrow tables, and returns a <code>DatasetDict</code>. Arrow files are read from disk as needed, so even big datasets fit in a small RAM.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Look first</span><p>Count before you clean. The whole train split is balanced: 12,500 negative and 12,500 positive. Reviews average a little over 200 words, and many contain <code>&lt;br /&gt;</code> tags from the website they came from.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-sorted"><span class="k">Guess first</span><p>Riya takes the first 2,000 training reviews, without shuffling. How many of them are positive?</p><div class="gopts"><button>About 1,000</button><button data-right="1">None</button><button>All 2,000</button><button>Cannot tell</button></div><div class="gfb">The train split is stored sorted by label: all 12,500 negatives come first. <code>Counter</code> shows <code>{0: 2000}</code>. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Clean</span><p>Remove HTML tags, links and extra spaces; drop rows with fewer than 3 words; drop duplicates. Meera's 10 reviews become <b>7</b>: the empty row, "ok" and the repeated Banarasi review go. Stop words, case and word endings stay.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Split</span><p><code>shuffle(seed=42)</code>, then <code>select(range(2000))</code>, then <code>train_test_split(test_size=0.2, stratify_by_column="label")</code>: <b>1,600</b> train and <b>400</b> validation, both about half positive. 500 test reviews come from IMDb's own test split.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Tokenize</span><p><code>map(tokenize, batched=True, remove_columns=["text"])</code> adds <code>input_ids</code> and <code>attention_mask</code>. Reviews longer than 256 tokens are cut to 256. No padding yet: each row keeps its own length.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Collate</span><p>When the model asks for a batch, <code>DataCollatorWithPadding</code> pads the rows to the longest one in that batch, sets the mask to 0 on the pads, and renames <code>label</code> to <code>labels</code>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Save</span><p><code>save_to_disk("data/imdb_tok")</code> writes the three tokenized splits. Practical 2.2 starts with <code>load_from_disk</code> on this folder.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul><li>At the guess most students say "about 1,000". Ask: "Who decided the order of the rows in the file?" Nobody promised a random order.</li><li>At "Clean", ask which of Meera's rows each rule removes. Then ask why we keep "not".</li><li>At "Collate", point out that the model never sees a ragged batch: the collator always hands it a rectangle plus a mask.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Two labs: split 20 sorted reviews with and without shuffling and stratifying; pad a batch to the longest row or to max_length.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Split a sorted pile, then pad a batch</h2>
+  <div class="plain guess" id="g-val"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Twenty reviews are sorted: 10 negative, then 10 positive. You split 20% off for validation <b>without shuffling</b>. How many positive reviews are in validation?</p>
+    <div class="gopts"><button>2</button><button data-right="1">4</button><button>0</button><button>10</button></div>
+    <div class="gfb">Without shuffling, <code>datasets</code> keeps the last 20% for the test part: reviews 17 to 20, all positive. So validation has 4 positive and 0 negative. Set the lab below to check.</div>
+  </div>
+  <div class="lab" id="lab-split">
+    <div class="lab-title"><span class="pill">Explore</span> Split 20 sorted reviews</div>
+    <p class="lab-sub">The pile holds 10 negative reviews, then 10 positive ones, like IMDb in small. Choose the validation share, shuffling and stratifying. The toy follows <code>train_test_split</code>: validation gets ⌈share × 20⌉ reviews; without shuffling it gets the last ones; with stratifying each label gives its fair part (rounded half up for negatives, the rest from positives). Stratifying needs shuffling, so it switches shuffling on.</p>
+    <div class="field"><label for="sp-p">Validation share: <b id="sp-pv">20%</b></label><input type="range" id="sp-p" min="10" max="50" step="5" value="20"></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label>Shuffle (seed 42)</label><div class="seg" id="sp-shuf"><button data-v="0">No shuffle</button><button data-v="1">Shuffle</button></div></div>
+      <div class="field"><label>Stratify by label</label><div class="seg" id="sp-strat"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
+    </div>
+    <svg id="sp-svg" class="hsvg" viewBox="0 0 360 112" role="img" aria-label="Reviews placed in the train row and the validation row, coloured by label"></svg>
+    <div class="wkey" id="sp-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Train rows</dt><dd id="sp-nt"></dd></div>
+      <div><dt>Validation rows</dt><dd id="sp-nv"></dd></div>
+      <div><dt>Positive in train</dt><dd id="sp-pt"></dd></div>
+      <div><dt>Positive in validation</dt><dd id="sp-pvv"></dd></div>
+    </dl>
+    <div class="verdict" id="sp-verdict" aria-live="polite"></div>
+  </div>
+  <div class="lab" id="lab-pad">
+    <div class="lab-title"><span class="pill">Explore</span> Pad one batch of four reviews</div>
+    <p class="lab-sub">Four of Meera's reviews have 12, 30, 7 and 19 tokens (with <code>[CLS]</code> and <code>[SEP]</code>). Rows are truncated to <code>max_length</code> first. Then they are padded either to the longest row in the batch (the collator) or to <code>max_length</code> (padding in <code>map</code>).</p>
+    <div class="field"><label>Padding</label><div class="seg" id="pd-mode"><button data-v="dyn">To longest in batch (collator)</button><button data-v="max">To max_length</button></div></div>
+    <div class="field" style="margin-top:8px"><label for="pd-m">max_length: <b id="pd-mv">128</b></label><input type="range" id="pd-m" min="8" max="128" step="8" value="128"></div>
+    <svg id="pd-svg" class="hsvg" viewBox="0 0 360 120" role="img" aria-label="Four rows of tokens: real tokens, padding and cut-off tokens"></svg>
+    <div class="wkey" id="pd-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Tensor shape</dt><dd id="pd-shape"></dd></div>
+      <div><dt>Pad tokens</dt><dd id="pd-pads"></dd></div>
+      <div><dt>Tokens cut off</dt><dd id="pd-lost"></dd></div>
+      <div><dt>Real share</dt><dd id="pd-eff"></dd></div>
+    </dl>
+    <div class="verdict" id="pd-verdict" aria-live="polite"></div>
+  </div>
+  <p class="dim" style="font-size:.88rem">Try these: no shuffle at 50% (validation is all positive); stratify at 25% (why 3 negative and 2 positive?); max_length 16 with the collator (17 tokens lost); max_length 128 both ways (52 against 444 pads).</p>
+
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul><li>Give pairs two minutes with the split lab: "Find a setting where validation has only one label." Then: "Find the setting the notebook uses." (20%, shuffle, stratify.)</li><li>In the padding lab, ask why the real share drops from 56.7% to 13.3% when padding to 128. Link it to the time a GPU spends multiplying zeros.</li><li>Ask what you lose by lowering max_length to save memory: the lost-tokens readout turns red.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Notebook walk-through" data-goal="Run the notebook cell by cell in Colab or Codespaces; tick each cell; compare with the expected output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 35 min</span><span class="part-tag">Notebook walk-through</span></div>
+  <h2>Run the notebook, cell by cell</h2>
+  <p>Open the notebook, run each cell in order and tick it here. Every cell below is the same code as in the notebook, with what it does and what you should see. Outputs are described approximately, because they depend on library versions and on the rows read.</p>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.1-dataset-prep.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.1-dataset-prep.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.1-dataset-prep.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <ol class="proc" data-count="cw-count">
+    <li><b>Install the libraries</b><span class="task">Setup</span>
+      <p><code>%pip install -q</code> installs quietly into this notebook's Python. Colab already has <code>transformers</code> and <code>datasets</code>, so it only checks them. In Codespaces also remove the <code>#</code> on the PyTorch line.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-1">Copy</button></div>
+<pre class="code" id="cw-1"><code># Install the libraries (Colab already has most of them; this is quick)
+%pip install -q transformers datasets
+# Codespaces only (no PyTorch yet): remove the # from the next line to get the small CPU build
+# %pip install -q torch --index-url https://download.pytorch.org/whl/cpu</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a few lines of pip messages or nothing at all; no red ERROR lines.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>CONFIG cell</b><span class="task">Setup</span>
+      <p>All settings in one place. <code>SMALL</code> is <code>True</code> when no GPU is found, which also lowers <code>SUBSET</code> to 600. <code>SEED = 42</code> makes every shuffle and split repeatable.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-2">Copy</button></div>
+<pre class="code" id="cw-2"><code># ===================== CONFIG =====================
+import torch
+ON_GPU = torch.cuda.is_available()
+SMALL = not ON_GPU            # set to True by hand to force the quick settings
+
+MODEL_NAME = "distilbert-base-uncased"   # the tokenizer we prepare the data for
+DATASET_NAME = "stanfordnlp/imdb"        # 50,000 labelled film reviews (Maas et al. 2011)
+SEED = 42                                # same seed, same shuffle, same split
+SUBSET = 600 if SMALL else 2000          # reviews taken from the train split
+VAL_FRACTION = 0.2                       # 20% of the subset becomes validation
+TEST_SUBSET = 200 if SMALL else 500      # reviews taken from the test split
+MAX_LEN = 256                            # tokens kept per review (truncation)
+OUT_DIR = "data/imdb_tok"                # where the processed dataset is saved
+print("GPU:", ON_GPU, "| SMALL:", SMALL, "| SUBSET:", SUBSET, "| MAX_LEN:", MAX_LEN)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>GPU: False | SMALL: True | SUBSET: 600 | MAX_LEN: 256</code> on a CPU runtime, or <code>GPU: True | SMALL: False | SUBSET: 2000 ...</code> on a GPU runtime.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Load the dataset</b><span class="task">Task 1</span>
+      <p>Downloads IMDb from the Hugging Face Hub and prints its splits and columns. The <code>label</code> column is a <code>ClassLabel</code>, so it knows its names.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-3">Copy</button></div>
+<pre class="code" id="cw-3"><code>from datasets import load_dataset
+
+raw = load_dataset(DATASET_NAME)
+print(raw)
+print(raw["train"].features)
+label_names = raw["train"].features["label"].names
+print("Label names:", label_names)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> three splits: <code>train</code> 25,000 rows, <code>test</code> 25,000 rows, <code>unsupervised</code> 50,000 rows (label -1, no use to us); features <code>text</code> and <code>label</code>; label names <code>['neg', 'pos']</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Read one review</b><span class="task">Task 1</span>
+      <p>Indexing a split gives a plain Python dictionary for one row.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-4">Copy</button></div>
+<pre class="code" id="cw-4"><code>example = raw["train"][0]
+print("Label:", example["label"], "=", label_names[example["label"]])
+print(example["text"][:400])</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a negative review (label 0) that contains <code>&lt;br /&gt;&lt;br /&gt;</code> HTML line breaks.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Count labels and lengths</b><span class="task">Task 2</span>
+      <p><code>Counter</code> counts each label. The second line shows the trap: the first 2,000 rows are all negative, because the file is sorted by label.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-5">Copy</button></div>
+<pre class="code" id="cw-5"><code>from collections import Counter
+
+print("Whole train split:", Counter(raw["train"]["label"]))
+print("First 2,000 rows, no shuffle:", Counter(raw["train"].select(range(2000))["label"]))
+
+words = [len(t.split()) for t in raw["train"].select(range(1000))["text"]]
+print("Words per review (first 1,000): min", min(words), "| mean", round(sum(words) / len(words)), "| max", max(words))
+with_br = sum("&lt;br" in t for t in raw["train"]["text"])
+print("Reviews with HTML &lt;br /&gt; tags:", with_br)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Counter({0: 12500, 1: 12500})</code> for the whole split, but <code>Counter({0: 2000})</code> for the first 2,000 rows. A mean of a little over 200 words per review, and thousands of reviews with <code>&lt;br</code> tags (exact numbers vary with the rows read).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Meera's messy reviews</b><span class="task">Task 2</span>
+      <p><code>Dataset.from_dict</code> builds a small dataset from Python lists. Ten reviews, 1 = positive, 0 = negative.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-6">Copy</button></div>
+<pre class="code" id="cw-6"><code>from datasets import Dataset
+
+MEERA_REVIEWS = [
+    ("Beautiful Banarasi saree, colour exactly as shown.&lt;br /&gt;&lt;br /&gt;Fast delivery to Surat!", 1),
+    ("   Fabric is thin and the zari came off after one wash.  ", 0),
+    ("Paisa vasool! Kanjivaram look at half the price. Will order again.", 1),
+    ("Delivery took 12 days. Visit http://example.com/unboxing for my video", 0),
+    ("Beautiful Banarasi saree, colour exactly as shown.&lt;br /&gt;&lt;br /&gt;Fast delivery to Surat!", 1),
+    ("", 0),
+    ("ok", 1),
+    ("Blouse piece was missing and customer care did not reply.", 0),
+    ("Perfect for my sister's wedding in Ahmedabad. Everyone asked where I bought it.", 1),
+    ("Colour faded. Not worth Rs 2,499.", 0),
+]
+meera = Dataset.from_dict({"text": [t for t, _ in MEERA_REVIEWS],
+                           "label": [y for _, y in MEERA_REVIEWS]})
+print(meera)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Dataset({features: ['text', 'label'], num_rows: 10})</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Cleaning functions</b><span class="task">Task 3</span>
+      <p>Four small functions. <code>clean_text</code> uses regular expressions to replace tags and links with spaces and to squeeze spaces. <code>drop_duplicates</code> keeps the first copy of each text, compared without case.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-7">Copy</button></div>
+<pre class="code" id="cw-7"><code>import re
+
+def clean_text(text):
+    text = re.sub(r"&lt;br\s*/?&gt;", " ", text)          # HTML line breaks become spaces
+    text = re.sub(r"&lt;[^&gt;]+&gt;", " ", text)             # any other HTML tag
+    text = re.sub(r"https?://\S+|www\.\S+", " ", text)  # links
+    text = re.sub(r"\s+", " ", text)                 # many spaces become one
+    return text.strip()
+
+def clean_batch(batch):
+    return {"text": [clean_text(t) for t in batch["text"]]}
+
+def long_enough(example, min_words=3):
+    return len(example["text"].split()) &gt;= min_words
+
+def drop_duplicates(ds):
+    seen, keep = set(), []
+    for i, t in enumerate(ds["text"]):
+        key = t.lower()
+        if key not in seen:
+            seen.add(key)
+            keep.append(i)
+    return ds.select(keep)
+
+print(clean_text("Great!&lt;br /&gt;&lt;br /&gt;Fast   delivery. See http://example.com/x  "))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Great! Fast delivery. See</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Clean Meera's reviews</b><span class="task">Task 3</span>
+      <p><code>map</code> applies the cleaner, <code>filter</code> keeps rows with at least 3 words, and <code>drop_duplicates</code> removes the repeated Banarasi review.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-8">Copy</button></div>
+<pre class="code" id="cw-8"><code>meera_clean = meera.map(clean_batch, batched=True)
+meera_clean = meera_clean.filter(long_enough)
+meera_clean = drop_duplicates(meera_clean)
+print("Meera's reviews:", meera.num_rows, "-&gt;", meera_clean.num_rows)
+for row in meera_clean:
+    print(row["label"], "|", row["text"])</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Meera's reviews: 10 -> 7</code>: the empty row, <code>ok</code> and the duplicate are gone. 3 positive and 4 negative remain, with no <code>&lt;br /&gt;</code> and no link.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Clean IMDb</b><span class="task">Task 3</span>
+      <p>The same three steps on all 25,000 training reviews. <code>batched=True</code> sends 1,000 rows at a time to the function, which is much faster than one row at a time.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-9">Copy</button></div>
+<pre class="code" id="cw-9"><code>train_clean = raw["train"].map(clean_batch, batched=True)
+train_clean = drop_duplicates(train_clean.filter(long_enough))
+test_clean = raw["test"].map(clean_batch, batched=True).filter(long_enough)
+print("Train:", raw["train"].num_rows, "-&gt;", train_clean.num_rows)
+print("Test: ", raw["test"].num_rows, "-&gt;", test_clean.num_rows)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a progress bar for <code>map</code> and <code>filter</code>, then a train count a little under 25,000 (a few duplicate reviews are removed) and a test count of about 25,000.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Shuffle, subset, stratified split</b><span class="task">Task 4</span>
+      <p><code>shuffle(seed=SEED)</code> mixes the sorted rows, <code>select(range(SUBSET))</code> takes the first 2,000, and <code>train_test_split</code> puts 20% into validation. The split called <code>test</code> by that function is renamed <code>validation</code>.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-10">Copy</button></div>
+<pre class="code" id="cw-10"><code>from datasets import DatasetDict
+
+pool = train_clean.shuffle(seed=SEED).select(range(SUBSET))
+parts = pool.train_test_split(test_size=VAL_FRACTION, seed=SEED, stratify_by_column="label")
+data = DatasetDict({
+    "train": parts["train"],
+    "validation": parts["test"],
+    "test": test_clean.shuffle(seed=SEED).select(range(TEST_SUBSET)),
+})
+print(data)
+for name, split in data.items():
+    share = sum(split["label"]) / split.num_rows
+    print(f"{name:10s} rows={split.num_rows:5d}  positive share={share:.2f}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> train 1,600, validation 400, test 500 rows (480, 120 and 200 when <code>SMALL</code>), each with a positive share close to 0.50.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Look inside one encoding</b><span class="task">Task 5</span>
+      <p>The tokenizer returns <code>input_ids</code> (one id per token) and <code>attention_mask</code> (1 for every real token). <code>convert_ids_to_tokens</code> shows the WordPiece pieces; <code>##</code> marks a piece that continues a word.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-11">Copy</button></div>
+<pre class="code" id="cw-11"><code>from transformers import AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+enc = tokenizer(meera_clean[1]["text"])
+print("input_ids:     ", enc["input_ids"])
+print("attention_mask:", enc["attention_mask"])
+print("tokens:        ", tokenizer.convert_ids_to_tokens(enc["input_ids"]))
+print("[CLS], [SEP], [PAD] ids:", tokenizer.cls_token_id, tokenizer.sep_token_id, tokenizer.pad_token_id)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> ids that start with 101 and end with 102, a mask of all 1s of the same length, lowercase tokens such as <code>paisa</code> split into pieces like <code>pa</code>, <code>##isa</code> (the exact pieces depend on the vocabulary), and <code>101 102 0</code> on the last line.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Tokenize every split</b><span class="task">Task 5</span>
+      <p><code>map</code> runs <code>tokenize</code> on batches of rows and adds the new columns. <code>remove_columns=["text"]</code> drops the raw text, which the model cannot use. Reviews that hit <code>MAX_LEN</code> were truncated.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-12">Copy</button></div>
+<pre class="code" id="cw-12"><code>def tokenize(batch):
+    return tokenizer(batch["text"], truncation=True, max_length=MAX_LEN)
+
+tokenized = data.map(tokenize, batched=True, remove_columns=["text"])
+print(tokenized)
+
+lengths = [len(ids) for ids in tokenized["train"]["input_ids"]]
+cut = sum(n == MAX_LEN for n in lengths)
+print("Tokens per review: min", min(lengths), "| mean", round(sum(lengths) / len(lengths)), "| max", max(lengths))
+print(f"Reviews cut at {MAX_LEN} tokens: {cut} of {len(lengths)} ({100 * cut / len(lengths):.0f}%)")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> columns <code>label</code>, <code>input_ids</code>, <code>attention_mask</code> in every split; a maximum length of exactly 256; and a large share of reviews cut at 256 tokens (often around 40%; your number will differ).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Pad with the collator</b><span class="task">Task 6</span>
+      <p>The collator turns four rows into tensors of shape (4, longest length). Padding positions get id 0 and mask 0, so attention ignores them. The last lines count how many pad tokens each method adds.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-13">Copy</button></div>
+<pre class="code" id="cw-13"><code>from transformers import DataCollatorWithPadding
+
+collator = DataCollatorWithPadding(tokenizer=tokenizer)
+rows = [tokenized["train"][i] for i in range(4)]
+print("Lengths in this batch:", [len(r["input_ids"]) for r in rows])
+batch = collator(rows)
+print({k: tuple(v.shape) for k, v in batch.items()})
+
+real = sum(len(r["input_ids"]) for r in rows)
+dynamic_pads = batch["input_ids"].numel() - real
+fixed_pads = len(rows) * MAX_LEN - real
+print("Real tokens:", real)
+print("Pads with dynamic padding:", dynamic_pads)
+print("Pads with padding to MAX_LEN:", fixed_pads)
+print("Mask of the shortest row ends with:", batch["attention_mask"][min(range(4), key=lambda i: len(rows[i]["input_ids"]))][-5:].tolist())</code></pre>
+      <p class="see"><b>You should see (approximately):</b> keys <code>input_ids</code>, <code>attention_mask</code> and <code>labels</code>, all with shape <code>(4, L)</code> where L is the longest of the four lengths; far fewer pads with dynamic padding than with padding to 256 (unless one of the four was cut at 256); and a mask ending in 0s.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Save, reload and make batches</b><span class="task">Task 7</span>
+      <p><code>save_to_disk</code> writes Arrow files; <code>load_from_disk</code> reads them back. A PyTorch <code>DataLoader</code> with the collator gives padded batches, exactly what the Trainer will use in 2.2.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-14">Copy</button></div>
+<pre class="code" id="cw-14"><code>from datasets import load_from_disk
+from torch.utils.data import DataLoader
+
+tokenized.save_to_disk(OUT_DIR)
+again = load_from_disk(OUT_DIR)
+print(again)
+
+loader = DataLoader(again["train"], batch_size=8, shuffle=True, collate_fn=collator)
+first = next(iter(loader))
+print({k: tuple(v.shape) for k, v in first.items()})
+print("Labels in the first batch:", first["labels"].tolist())</code></pre>
+      <p class="see"><b>You should see (approximately):</b> the same three splits and sizes as before, and one batch with shape <code>(8, L)</code> for <code>input_ids</code> and <code>attention_mask</code>, shape <code>(8,)</code> for <code>labels</code>, with a mix of 0s and 1s.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+  </ol>
+  <p class="msg" id="cw-count" aria-live="polite">0 of 14 cells run</p>
+
+  <aside class="tnote"><span class="who">Talking points · 35 min</span><ul><li>Walk the room during Tasks 4 and 5. The commonest slip is running Task 5 before Task 4 after a restart: <code>data</code> is not defined.</li><li>Ask each student to say aloud the positive share of their validation split before moving on.</li><li>Students who finish early: Try it yourself 1 and 4 (truncation at 64, Hindi tokens).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the printed outputs line by line; values marked approximate depend on the run.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What a correct run prints</h2>
+  <p>These are the key lines of a correct run with the default (GPU) sizes. The layout of printed objects and exact counts can differ a little with library versions; values marked approximate will differ in your run.</p>
+  <div class="anno">
+<div class="codebar"><span>Key lines from Tasks 1 to 7</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The train split: 25,000 labelled reviews. The test split has another 25,000.">train: Dataset({features: ['text', 'label'], num_rows: 25000})</span><span class="al" tabindex="0" data-note="Reviews with no label (label -1). Not used in this course.">unsupervised: Dataset({features: ['text', 'label'], num_rows: 50000})</span><span class="al" tabindex="0" data-note="Label 0 is negative, label 1 is positive. The ClassLabel feature stores these names.">Label names: ['neg', 'pos']</span><span class="al" tabindex="0" data-note="The trap: the file is sorted by label, so the first 2,000 rows are all negative.">First 2,000 rows, no shuffle: Counter({0: 2000})</span><span class="al" tabindex="0" data-note="The empty row and &quot;ok&quot; fail the 3-word rule; the second Banarasi review is a duplicate.">Meera's reviews: 10 -&gt; 7</span><span class="al" tabindex="0" data-note="Exact count: 2,000 minus ⌈0.2 × 2,000⌉ = 400. The share is about 0.50 because the split is stratified (approximate).">train      rows= 1600  positive share=0.50</span><span class="al" tabindex="0" data-note="The same share as train: that is what stratify_by_column guarantees (approximate).">validation rows=  400  positive share=0.50</span><span class="al" tabindex="0" data-note="Taken from IMDb&#x27;s own test split; the share is near 0.5 but not forced (approximate).">test       rows=  500  positive share=0.50</span><span class="al" tabindex="0" data-note="The special token ids of the bert-base-uncased vocabulary that DistilBERT uses.">[CLS], [SEP], [PAD] ids: 101 102 0</span><span class="al" tabindex="0" data-note="Approximate: your count depends on the rows drawn. Every one of these reviews lost its end.">Reviews cut at 256 tokens: about 650 of 1600 (about 40%)</span><span class="al" tabindex="0" data-note="Approximate: the width is the longest of the four rows. It is 256 here only if one of them was cut at 256.">{'input_ids': (4, 256), 'attention_mask': (4, 256), 'labels': (4,)}</span></code></pre>
+<div class="anote" aria-live="polite">Tap a line of the output to see what it means.</div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Ask: "Why is the width of the collator batch sometimes 256 exactly?" (One of the four reviews hit max_length.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the cause and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>When a cell fails</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>What you see</th><th>Why it happens</th><th>Fix</th></tr></thead>
+    <tbody><tr><td><code>ValueError</code> saying the stratify column must be a <code>ClassLabel</code></td><td>The label column became plain integers, for example after going through pandas.</td><td>Cast it back: <code>ds = ds.cast_column("label", ClassLabel(names=["neg", "pos"]))</code> (import <code>ClassLabel</code> from <code>datasets</code>), or do the steps in <code>datasets</code> as the notebook does.</td></tr><tr><td><code>KeyError: 'text'</code> inside <code>tokenize</code></td><td>Your dataset names its text column differently. SST-2 uses <code>sentence</code>.</td><td>Print <code>ds.column_names</code> and use that name in <code>tokenize</code>.</td></tr><tr><td><code>ValueError: Unable to create tensor ... use padding=True, truncation=True</code></td><td>You asked the tokenizer for tensors (<code>return_tensors="pt"</code>) for rows of different lengths.</td><td>Keep <code>map</code> without padding and let <code>DataCollatorWithPadding</code> pad each batch.</td></tr><tr><td><code>map</code> takes minutes, one row at a time</td><td><code>batched=True</code> is missing, so the tokenizer is called once per row.</td><td>Add <code>batched=True</code>. The function must then take and return lists.</td></tr><tr><td><code>ArrowInvalid</code> or a column-length error after <code>map</code></td><td>A batched function returned lists of a different length from the batch it was given.</td><td>Return exactly one output per input row; drop rows with <code>filter</code>, not inside <code>map</code>.</td></tr><tr><td><code>ModuleNotFoundError: No module named 'torch'</code> (Codespaces)</td><td>Codespaces does not come with PyTorch.</td><td>Remove the <code>#</code> on the CPU PyTorch line in the first cell and run it, then restart the kernel.</td></tr><tr><td><code>ConnectionError</code> or <code>DatasetNotFoundError</code> in <code>load_dataset</code></td><td>No internet in the runtime, or the dataset name is typed wrong.</td><td>Check the name <code>stanfordnlp/imdb</code>, check that the runtime is connected, and run the cell again.</td></tr><tr><td>Validation accuracy later looks perfect, or all one class</td><td>A split has only one label, or duplicates leak between splits.</td><td>Shuffle before <code>select</code>, use <code>stratify_by_column</code>, and remove duplicates before splitting.</td></tr></tbody></table></div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Read the error from the bottom up: the last line names the problem; the lines above say where.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Padding counts and split sizes: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A batch has reviews of 12, 30, 7 and 19 tokens, with max_length 128. Compare dynamic padding with padding to max_length.</h3>
+    <ol>
+      <li>Real tokens: <span class="math">12 + 30 + 7 + 19 = 68</span>. None is longer than 128, so nothing is cut.</li>
+      <li>Dynamic padding pads to the longest, 30: shape <span class="math">4 × 30</span>, pads <span class="math">120 − 68 = 52</span>.</li>
+      <li>Padding to max_length: shape <span class="math">4 × 128</span>, pads <span class="math">512 − 68 = 444</span>.</li>
+      <li>Real share: <span class="math">68 / 120 = 56.7%</span> against <span class="math">68 / 512 = 13.3%</span>. The collator wastes far less.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Riya shuffles IMDb train, takes 2,000 reviews and calls <code>train_test_split(test_size=0.2)</code>. She trains with batch size 16.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>How many validation rows?
+        <div class="ans-in" data-ans="400" data-why="⌈0.2 × 2000⌉ = 400."><input inputmode="decimal" aria-label="Validation rows"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h21-1">Show a hint</button><div class="hint" id="h21-1">The test part gets ⌈test_size × N⌉ rows.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many training rows?
+        <div class="ans-in" data-ans="1600|1,600" data-why="2000 − 400 = 1,600."><input inputmode="decimal" aria-label="Training rows"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many training steps (batches) in one epoch?
+        <div class="ans-in" data-ans="100" data-why="1600 / 16 = 100 batches."><input inputmode="decimal" aria-label="Steps per epoch"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · your turn</span>
+    <h3>Meera collects 2,500 reviews, 60% positive. Riya splits 15% off with stratification and trains with batch size 16.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Validation rows?
+        <div class="ans-in" data-ans="375" data-why="⌈0.15 × 2500⌉ = 375."><input inputmode="decimal" aria-label="Validation rows, example 3"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Positive reviews in validation?
+        <div class="ans-in" data-ans="225" data-why="Stratified: 60% of 375 = 225 positive and 150 negative."><input inputmode="decimal" aria-label="Positive in validation"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h21-2">Show a hint</button><div class="hint" id="h21-2">Stratified means validation has the same 60% positive share as the whole set.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Steps per epoch (the last batch may be smaller)?
+        <div class="ans-in" data-ans="133" data-why="2500 − 375 = 2,125 training rows; 2125 / 16 = 132.8, so 133 batches, the last with 13 rows."><input inputmode="decimal" aria-label="Steps per epoch, example 3"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Example 1 is the numerical for the record book. Ask students to redo it with max_length 16 using the lab: 17 tokens are cut and only 13 pads are added.</li><li>In Example 3 many students write 132. Ask: "Do the last 13 reviews get trained on?" (Yes: the last batch is smaller, not dropped.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Ten viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>Why do we split a dataset into train, validation and test sets?</p><button class="reveal">Model answer</button><div class="ans">The model learns its weights from the <b>train</b> split. We choose settings such as the learning rate and the number of epochs by watching the <b>validation</b> split. The <b>test</b> split is used once, at the end, to report an honest score; because no choice was made with it, the score is not inflated.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>What does <code>stratify_by_column="label"</code> do, and when do you need it?</p><button class="reveal">Model answer</button><div class="ans">It makes each split keep the same share of every label as the whole set, for example 50% positive in both train and validation. You need it for small datasets or uneven labels, where a random split could leave a split with too few examples of one class. In <code>datasets</code> the column must be a <code>ClassLabel</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>Why must you shuffle IMDb before taking a subset?</p><button class="reveal">Model answer</button><div class="ans">The IMDb train split is stored sorted by label: all 12,500 negative reviews first, then the positive ones. The first 2,000 rows are all negative, so a model trained on them would learn nothing about positive reviews. <code>shuffle(seed=42)</code> mixes the rows in a repeatable way.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>What does <code>map</code> do in the <code>datasets</code> library, and why use <code>batched=True</code>?</p><button class="reveal">Model answer</button><div class="ans"><code>map</code> applies a function to every row and stores the new or changed columns. With <code>batched=True</code> the function receives a batch (a dictionary of lists, 1,000 rows by default), so a fast tokenizer processes many texts in one call. This is much faster than one call per row. The result is cached on disk.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What are <code>input_ids</code> and <code>attention_mask</code>?</p><button class="reveal">Model answer</button><div class="ans"><code>input_ids</code> are the vocabulary ids of the tokens, including <code>[CLS]</code> (101) at the start and <code>[SEP]</code> (102) at the end for DistilBERT. <code>attention_mask</code> has 1 for every real token and 0 for every padding token, so self-attention ignores the padding.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What do truncation and <code>max_length</code> do? What is the cost?</p><button class="reveal">Model answer</button><div class="ans">With <code>truncation=True, max_length=256</code>, any review longer than 256 tokens is cut to 256 (keeping <code>[CLS]</code> and <code>[SEP]</code>). The cut words are never seen by the model; if the opinion is at the end of a long review, it is lost. A larger <code>max_length</code> keeps more text but costs more memory and time.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>Why do we pad in the data collator and not in <code>map</code>?</p><button class="reveal">Model answer</button><div class="ans">Padding in <code>map</code> with <code>padding="max_length"</code> pads every row to the same fixed length, so most of each tensor is padding. A collator such as <code>DataCollatorWithPadding</code> pads each batch only to its own longest row (dynamic padding). Example: lengths 12, 30, 7 and 19 need 52 pads with dynamic padding but 444 pads when padded to 128.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>What does <code>DataCollatorWithPadding</code> do to the label column?</p><button class="reveal">Model answer</button><div class="ans">It renames <code>label</code> (or <code>label_ids</code>) to <code>labels</code>, the argument name that Hugging Face models use to compute the loss, and returns it as a tensor along with the padded <code>input_ids</code> and <code>attention_mask</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Which cleaning steps are right for a transformer, and which are not?</p><button class="reveal">Model answer</button><div class="ans">Right: remove noise that carries no meaning, such as HTML tags, links and repeated spaces, and drop empty, very short and duplicate rows. Not right: removing stop words, stemming or lemmatising, because the model reads words in context ("not good"). Do not lowercase by hand for a cased model; an uncased tokenizer lowercases for you.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>What is data leakage, and how can duplicates cause it?</p><button class="reveal">Model answer</button><div class="ans">Leakage is when information from the validation or test data reaches training, which makes scores look better than they will be on new data. If the same review appears in both train and test, the model has already seen the test answer. Removing duplicates before splitting prevents this.</div></div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Ask Q3 and Q7 at the student's own screen: they must show the Counter line and the pad counts in their output.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To load a labelled text dataset, clean it, split it into train, validation and test sets, tokenize it with <code>datasets.map</code> and pad batches with a data collator.</p>
+    <p><b>Apparatus:</b> Google Colab (CPU runtime) or GitHub Codespaces; Python 3 with the <code>datasets</code>, <code>transformers</code> and <code>torch</code> libraries (write the versions); the IMDb dataset and the <code>distilbert-base-uncased</code> tokenizer.</p>
+    <p><b>Theory (half a page):</b> the three splits and leakage; stratified splitting; noise cleaning versus stop-word removal; WordPiece tokens, <code>input_ids</code>, <code>attention_mask</code>, special tokens; truncation; dynamic padding with a data collator, with the formula pads = rows × longest − real tokens.</p>
+    <p><b>Procedure:</b> the tasks of the notebook in your own words, one line per cell, with the settings you used (model, data size, seed).</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody><tr><td>Rows in IMDb train, test and unsupervised</td><td class="blank"></td><td>Task 1 output</td></tr><tr><td>Label counts of the first 2,000 rows without shuffling</td><td class="blank"></td><td>Task 2</td></tr><tr><td>Meera's reviews before and after cleaning, and why each was removed</td><td class="blank"></td><td>Task 3</td></tr><tr><td>Train, validation and test rows, with the positive share of each</td><td class="blank"></td><td>Task 4</td></tr><tr><td>Number of tokens of one review, and its first ten ids</td><td class="blank"></td><td>Task 5</td></tr><tr><td>Share of reviews cut at MAX_LEN</td><td class="blank"></td><td>Task 5</td></tr><tr><td>Pads in one batch: dynamic and to MAX_LEN (and your own check with the formula)</td><td class="blank"></td><td>Task 6</td></tr><tr><td>Folder where the dataset was saved</td><td class="blank"></td><td>Task 7</td></tr></tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> The reviews were cleaned and split (stratified, seed ______) into ______ train, ______ validation and ______ test rows, tokenized to at most ______ tokens, and saved to <code>data/imdb_tok</code>. Dynamic padding needed ______ pads for one batch against ______ with fixed padding.</p>
+    <p><b>Precautions:</b> shuffle before taking a subset; remove duplicates before splitting; never use the test split for choices; keep stop words and case for a transformer; run cells in order after a restart.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Check that every book has the pad-count formula worked by hand next to the printed numbers.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and practicals, and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Hugging Face <b>datasets</b> documentation: Load, Process (map, filter, shuffle, train_test_split) and Save.</li>
+    <li>Hugging Face <b>Transformers</b> documentation: Preprocess (tokenizers, padding and truncation) and Data Collator.</li>
+    <li>Hugging Face LLM Course, chapter 3, Fine-tuning a pretrained model (Processing the data).</li>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i> (rev. ed.), ch 2 Text Classification.</li>
+    <li>Alammar and Grootendorst, <i>Hands-On Large Language Models</i>, the chapter on fine-tuning representation models for classification.</li>
+    <li>Maas et al. 2011, "Learning Word Vectors for Sentiment Analysis" (ACL): the paper that released the IMDb dataset.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-12.html"><span class="tag">Theory</span><b>Lecture 12 · Fine-tuning</b><span>Full fine-tuning, feature extraction and the classification head.</span></a>
+    <a href="../../../unit-1/lecture-08.html"><span class="tag">Theory</span><b>Lecture 8 · Tokens</b><span>WordPiece and BPE, and why words become pieces.</span></a>
+    <a href="../p2-2/index.html"><span class="tag">Next practical</span><b>2.2 Trainer API</b><span>Fine-tune DistilBERT on this data.</span></a>
+    <a href="../../../notebooks/2.1-dataset-prep.ipynb"><span class="tag">Notebook</span><b>2.1-dataset-prep.ipynb</b><span>The notebook file itself.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>2.2</span>
+    <span class="who">Next</span>
+    <p>The data is ready and saved. Now Riya needs the model to learn from it: one free T4 GPU, DistilBERT, and the Trainer API.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul><li>Close by asking which step of today they would skip if short of time, and why that would be a mistake.</li></ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

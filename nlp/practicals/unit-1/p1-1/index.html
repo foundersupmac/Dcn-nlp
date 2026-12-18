@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 1.1 · Hugging Face ecosystem and loading pretrained models · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Practical 1.1: the Hugging Face Hub, transformers, tokenizers and datasets; the pipeline API on three tasks; loading a model and tokenizer with Auto classes; reading a model config.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 1.1 (own to this page; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.cellw{border-top:1px dashed var(--rule-hard);padding-top:6px;margin-top:18px}
+.cellw h3{margin-bottom:4px}
+.cellw .see{font-size:.9rem;color:var(--muted);margin:4px 0 0}
+.cellw .see b{color:var(--ink)}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.cellw.ticked h3{color:var(--ok)}
+table.errt td:first-child{border-left:4px solid var(--bad);font-family:var(--mono);font-size:.8rem;color:var(--bad)}
+table.errt td:last-child{border-left:4px solid var(--ok)}
+.rec td:nth-child(2){min-width:160px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600;background:var(--panel-2)}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.bars .br{display:grid;grid-template-columns:minmax(70px,30%) 1fr 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:.82rem}
+.bars .br .tr{height:14px;background:var(--panel-2);border:1px solid var(--rule);border-radius:4px;position:relative;overflow:hidden}
+.bars .br .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--c,var(--w1));border-radius:3px}
+.bars .br .tr i.ghost{background:transparent;border:1.5px dashed var(--c,var(--w1))}
+.bars .br.off{opacity:.45}
+.bars .br.off .tr i{background:var(--wbase)}
+.bars .br.pick b{color:var(--signal)}
+.bars .br span:last-child{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 11px;font-family:var(--mono);font-size:.8rem;cursor:pointer;min-height:36px}
+.chips button[aria-pressed="true"]{border-color:var(--signal);background:var(--signal-soft);color:var(--ink);font-weight:700}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.mono{font-family:var(--mono)}
+
+#cfg-tab td,#cfg-tab th{font-family:var(--mono);font-size:.8rem}
+#task-card .fam{display:inline-block;padding:2px 10px;border-radius:999px;border:2px solid var(--c);font-weight:700;font-family:var(--mono);font-size:.78rem}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>1.1 · HF ecosystem</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 1 · Practical 1.1</div>
+  <h1>Riya opens the Hugging Face toolbox</h1>
+  <p class="lede">Thousands of trained Transformers are free to download. In this practical you meet the four parts of the Hugging Face ecosystem, run one model from each family (encoder, decoder, encoder-decoder) with a single line of code, then open a model up: its tokenizer, its config and its size.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Run three pipelines, then load a model and tokenizer by hand and read its config</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-06.html">Lecture 6: The Transformer</a> (encoder and decoder stacks), <a href="../../../unit-2/lecture-09.html">Lecture 9: BERT, GPT and T5</a> (the three families)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.1-hf-ecosystem.ipynb">Open 1.1-hf-ecosystem.ipynb in Colab</a></dd></div>
+    <div><dt>Submit</dt><dd>The record-book table of Stage 11: library versions, pipeline outputs, the config values and parameter counts of your run</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-open">Open the notebook</a></li>
+    <li><a href="#s-cells">Cell by cell</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: Riya needs three jobs done and has no time to train; set the aim and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Three jobs, and no time to train</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.1</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya has three jobs for Meera's store: sort reviews into happy and unhappy, draft a line of product text, and translate a delivery message for a customer in France. Training three models would take weeks.</p>
+    <p>Her teacher says: "Someone has already trained them. Download, do not train."</p>
+    <p class="ask">By the end of this practical you will run all three jobs with pretrained models, and you will know what was downloaded: the tokenizer, the weights and the config.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Account:</b> any Google account for Colab, or a GitHub account for Codespaces. No Hugging Face account is needed today.</li>
+      <li><b>Theory:</b> <a href="../../../unit-2/lecture-09.html">Lecture 9</a> (encoder-only, decoder-only and encoder-decoder models) and <a href="../../../unit-1/lecture-06.html">Lecture 6</a> (layers, hidden size, heads).</li>
+      <li><b>Data used:</b> four store reviews written for this practical (one in Hinglish), a delivery message, and a public movie-review dataset.</li>
+      <li><b>To submit:</b> the observations table in Stage 11.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "How long would it take to train a sentiment model from scratch?" (Weeks of data collection and GPU time.) Then show the Hub page of one model on the projector.</li>
+    <li>Point out the Hinglish review now; students will see the result in Task 3.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 1.1 in the chain of seven notebooks and link it to the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 1: seven notebooks</h3>
+    <p class="sub">Each practical uses what the one before taught. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 practicals">
+      <button class="unode here" data-n="1.1" data-story="Load models, tokenizers and datasets; run pipelines on three tasks" data-topic="Practical 1.1" data-href="../p1-1/index.html"><span class="dot">1</span><span class="nm">HF ecosystem</span></button>
+      <button class="unode" data-n="1.2" data-story="WordPiece, BPE and SentencePiece; IDs, masks, padding, truncation" data-topic="Practical 1.2" data-href="../p1-2/index.html"><span class="dot">2</span><span class="nm">Tokenization</span></button>
+      <button class="unode" data-n="1.3" data-story="Sentiment and zero-shot labels, with the pipeline and by hand" data-topic="Practical 1.3" data-href="../p1-3/index.html"><span class="dot">3</span><span class="nm">Classification</span></button>
+      <button class="unode" data-n="1.4" data-story="Tag names, places and shops in orders; group sub-word pieces" data-topic="Practical 1.4" data-href="../p1-4/index.html"><span class="dot">4</span><span class="nm">NER</span></button>
+      <button class="unode" data-n="1.5" data-story="Find the answer span in the store policy, with its score" data-topic="Practical 1.5" data-href="../p1-5/index.html"><span class="dot">5</span><span class="nm">Question answering</span></button>
+      <button class="unode" data-n="1.6" data-story="Greedy, beam, temperature, top-k and top-p" data-topic="Practical 1.6" data-href="../p1-6/index.html"><span class="dot">6</span><span class="nm">Text generation</span></button>
+      <button class="unode" data-n="1.7" data-story="Logits, hidden states and attention heat maps per head" data-topic="Practical 1.7" data-href="../p1-7/index.html"><span class="dot">7</span><span class="nm">Inside the model</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>This is the first notebook. Every later practical uses what you learn here: <code>pipeline()</code>, <code>AutoTokenizer</code>, <code>AutoModel...</code> and the config. <a href="../p1-2/index.html">1.2</a> opens the tokenizer, <a href="../p1-3/index.html">1.3</a> to <a href="../p1-6/index.html">1.6</a> take one task each, and <a href="../p1-7/index.html">1.7</a> looks inside the model.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-09.html">Lecture 9</a> explains why BERT-like models suit classification and GPT-like models suit generation. <a href="../../../unit-1/lecture-06.html">Lecture 6</a> explains the numbers you will read in the config: layers, hidden size, heads and positions.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Tell the class: practical 1.1 is the toolbox, 1.2 to 1.6 are one task each, 1.7 opens the model.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="8 words students need before the first cell.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Hugging Face Hub</b><span>Tap to flip</span></span><span class="b">A website that stores models, datasets and demos. Each model has a name such as <code>distilgpt2</code> and a model card.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Checkpoint</b><span>Tap to flip</span></span><span class="b">One saved, trained model: its weights, config and tokenizer files, downloaded by name.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>transformers</b><span>Tap to flip</span></span><span class="b">The Python library that loads checkpoints and runs them. It gives <code>pipeline()</code> and the Auto classes.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>tokenizers</b><span>Tap to flip</span></span><span class="b">The fast library (written in Rust) that cuts text into tokens and turns them into IDs.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>datasets</b><span>Tap to flip</span></span><span class="b">The library that loads and processes datasets: <code>load_dataset</code>, <code>Dataset.from_dict</code>, <code>.map</code>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>pipeline</b><span>Tap to flip</span></span><span class="b">One function that does tokenize, run the model and post-process for a named task.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Auto class</b><span>Tap to flip</span></span><span class="b"><code>AutoTokenizer</code>, <code>AutoModel...</code>, <code>AutoConfig</code>: read the config and pick the right class for you.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Config</b><span>Tap to flip</span></span><span class="b">The model's settings in <code>config.json</code>: layers, hidden size, heads, vocabulary size, labels.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Pair the words: Hub and checkpoint (where and what), pipeline and Auto class (quick and by hand), config and weights (settings and numbers).</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: the four parts of the ecosystem, what a pipeline does, and the three model families with their config numbers; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The toolbox, the pipeline and the three families</h2>
+  <div class="defn" id="d-eco" data-term="Hugging Face ecosystem" data-short="The Hub, which stores checkpoints and datasets, plus the transformers, tokenizers and datasets libraries that load and run them.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">The Hugging Face ecosystem</span><span class="defn-src">Tunstall, von Werra and Wolf, NLP with Transformers, ch 1 Hello Transformers · Hugging Face LLM Course, ch 1 and 2</span></div>
+    <p class="defn-body">The <b>Hub</b> (huggingface.co) stores <b>checkpoints</b>: a folder per model with <code>config.json</code>, the weights (<code>model.safetensors</code>) and tokenizer files. The <b>transformers</b> library downloads a checkpoint by name with <code>from_pretrained</code> and builds the right PyTorch model. The <b>tokenizers</b> library does the fast text-to-ID work inside every "Fast" tokenizer. The <b>datasets</b> library loads data from the Hub or from your own lists, and processes it row by row with <code>.map</code>. Downloads are kept in a <b>cache</b> folder (<code>~/.cache/huggingface</code>), so the second load is instant.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which file tells transformers how many layers a model has?</p><button class="reveal">Show answer</button><div class="ans"><code>config.json</code>, read as <code>model.config</code>. The weights file only holds numbers.</div></div>
+      <div class="check"><p class="q">2. You run the same notebook twice in one Colab session. Why is the second model load fast?</p><button class="reveal">Show answer</button><div class="ans">The files are already in the cache folder, so nothing is downloaded again. A new Colab session starts with an empty cache.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-pipe" data-term="Pipeline" data-short="A function that wraps a tokenizer, a model and post-processing for one task, so text goes in and a readable answer comes out.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">The pipeline API</span><span class="defn-src">Hugging Face transformers documentation, Pipelines · Tunstall et al., ch 1</span></div>
+    <p class="defn-body"><code>pipeline("sentiment-analysis", model=...)</code> does three steps for you. <b>1. Pre-process:</b> the tokenizer turns text into <code>input_ids</code> and an <code>attention_mask</code>. <b>2. Forward pass:</b> the model turns IDs into raw scores called <b>logits</b>. <b>3. Post-process:</b> softmax turns logits into probabilities, and the label names come from <code>config.id2label</code>. The result is a <b>list of dicts</b>, one per input, such as <code>[{'label': 'POSITIVE', 'score': 0.9998}]</code>. Doing the three steps yourself with <code>AutoTokenizer</code> and <code>AutoModelForSequenceClassification</code> gives the same numbers.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What are logits?</p><button class="reveal">Show answer</button><div class="ans">The raw scores the model outputs, one per class, before softmax. They can be any real numbers; softmax turns them into probabilities that add up to 1.</div></div>
+      <div class="check"><p class="q">2. Where does the word "POSITIVE" in the output come from?</p><button class="reveal">Show answer</button><div class="ans">From <code>model.config.id2label</code>, which maps class 1 to "POSITIVE". The model itself only outputs numbers.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-fam" data-term="Model family" data-short="Encoder-only (BERT), decoder-only (GPT) or encoder-decoder (T5): the shape of the Transformer decides which tasks it suits.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Three families, and how big they are</span><span class="defn-src">SLP3, Transformers and pretraining chapter; Masked language models chapter · Tunstall et al., ch 3 Transformer Anatomy</span></div>
+    <p class="defn-body"><b>Encoder-only</b> models (BERT, DistilBERT) read the whole input both ways; good for <b>understanding</b>: classification, NER, extractive QA. <b>Decoder-only</b> models (GPT-2, DistilGPT-2) read left to right and predict the next token; good for <b>generation</b>. <b>Encoder-decoder</b> models (T5) read with an encoder and write with a decoder; good for <b>text-to-text</b> jobs such as translation and summarisation. A rough size from the config: each block with feed-forward size 4d has about <span class="math">12 × d²</span> weights (4d² in attention, 8d² in the feed-forward), so <span class="math">parameters ≈ L × 12 × d² + V × d + P × d</span>, where L is the number of layers, d the hidden size, V the vocabulary size and P the number of learned positions. A T5 decoder block also has cross-attention, so it has about <span class="math">16 × d²</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Estimate GPT-2 small: L = 12, d = 768, V = 50,257, P = 1024.</p><button class="reveal">Show answer</button><div class="ans"><span class="math">12 × 12 × 768² = 84,934,656</span>; <span class="math">50,257 × 768 = 38,597,376</span>; <span class="math">1024 × 768 = 786,432</span>. Total <b>124,318,464 ≈ 124.3 M</b>, close to the reported 124 M.</div></div>
+      <div class="check"><p class="q">2. Which family would you pick to translate a delivery message, and why?</p><button class="reveal">Show answer</button><div class="ans">Encoder-decoder (T5): the encoder reads the whole English sentence, and the decoder writes the French one while looking back at it through cross-attention.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Thinking the pipeline "understands" Hinglish because it printed a label. The SST-2 model was trained on English movie reviews; it always prints a label, even for text it cannot read.</li>
+    <li>Saying DistilBERT is "half of BERT". It has half the layers, but the 23.4 M word-embedding table is the same size, so it has about 66 M parameters, not 55 M.</li>
+    <li>Confusing <code>AutoModel</code> (no task head, gives hidden states) with <code>AutoModelForSequenceClassification</code> (adds the classifier that gives logits).</li>
+    <li>Writing <code>device=1</code> on a Colab with one GPU. GPUs count from 0; the CPU is <code>-1</code>.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Board sketch: text → tokenizer → IDs → model → logits → softmax → label. Label each arrow with the step of the pipeline.</li>
+    <li>Write the size estimate on the board; Task 8 checks it on five models.</li>
+    <li>Where students go wrong: they think a high score means a right answer. Keep the Hinglish review in mind.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Guess the size of DistilBERT, then read five configs and estimate their size; match tasks to families and pipeline names.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Read a config, guess the size</h2>
+  <div class="plain guess" id="g-size"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>BERT-base has 12 layers and about 110 M parameters. DistilBERT keeps the same hidden size (768) and vocabulary, but only <b>6</b> layers. About how many parameters does it have?</p>
+    <div class="gopts"><button>55 M</button><button data-right="1">66 M</button><button>88 M</button><button>110 M</button></div>
+    <div class="gfb">The 6 blocks hold about 42.5 M (half of BERT's 84.9 M), but the word-embedding table (30,522 × 768 ≈ 23.4 M) and the positions do not shrink. 42.5 + 23.4 + 0.4 ≈ 66.3 M. Pick DistilBERT in the lab below to see the bars.</div>
+  </div>
+
+  <div class="lab" id="lab-cfg">
+    <div class="lab-title"><span class="pill">Explore</span> config.json reader and size estimate</div>
+    <p class="lab-sub">Pick a checkpoint. The table shows the config keys under the names that model uses, and the bars split the estimate <span class="math">L × 12 × d² + V × d + P × d</span> into its parts.</p>
+    <div class="field"><label>Checkpoint</label><div class="seg wrapseg" id="cfg-pick">
+      <button data-v="bert-base-uncased">bert-base-uncased</button><button data-v="distilbert-base-uncased">distilbert-base-uncased</button><button data-v="gpt2">gpt2</button><button data-v="distilgpt2">distilgpt2</button><button data-v="t5-small">t5-small</button></div></div>
+    <div class="tablewrap"><table class="t" id="cfg-tab"></table></div>
+    <div class="bars" id="cfg-bars"></div>
+    <div class="wkey" id="cfg-key"></div>
+    <dl class="readout">
+      <div><dt>Family</dt><dd id="cfg-fam"></dd></div>
+      <div><dt>Estimate</dt><dd id="cfg-est"></dd></div>
+      <div><dt>Reported size</dt><dd id="cfg-rep"></dd></div>
+    </dl>
+    <div class="insight" id="cfg-ins"></div>
+  </div>
+
+  <div class="lab" id="lab-task">
+    <div class="lab-title"><span class="pill">Explore</span> Which pipeline, which family?</div>
+    <p class="lab-sub">Pick one of Riya's jobs. The card shows the pipeline task name, the family that suits it and the model this unit uses for it.</p>
+    <div class="chips" id="task-pick">
+      <button data-v="sent">Sort reviews happy or unhappy</button><button data-v="ner">Find names and cities in an order</button><button data-v="qa">Answer from the return policy</button><button data-v="mask">Fill a blank word</button><button data-v="gen">Write product text</button><button data-v="tr">Translate a delivery message</button>
+    </div>
+    <div class="plain" id="task-card" aria-live="polite"></div>
+    <div class="wkey" id="task-key"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Take a show of hands for the guess before revealing. Most say 55 M.</li>
+    <li>In the config lab, switch between gpt2 and distilgpt2: the orange (vocabulary) bar stays the same length.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-open" data-label="Open the notebook" data-goal="Open the notebook in Colab or Codespaces and run the set-up cells.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Open the notebook</span></div>
+  <h2>Open the notebook</h2>
+  <p>The notebook is the practical. This page explains it. Open it one of two ways.</p>
+  <div class="colab">
+    <a class="btn sig" id="colab-btn" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.1-hf-ecosystem.ipynb">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/1.1-hf-ecosystem.ipynb" download>Download the .ipynb</a>
+  </div>
+  <div class="plain"><span class="who">Google Colab (recommended)</span>
+    <ol>
+      <li>Tap <b>Open in Colab</b> and sign in with any Google account. Colab opens a copy; nothing is installed on your phone or PC.</li>
+      <li><b>File, Save a copy in Drive</b>, so your changes are kept.</li>
+      <li>Optional: <b>Runtime, Change runtime type, T4 GPU</b>. Everything in this notebook also runs on the CPU, only slower.</li>
+      <li>Run the cells from the top with <b>Shift + Enter</b>. Task 0 installs the libraries; the first model download takes a minute.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Run in GitHub Codespaces</span>
+    <ol>
+      <li>Open the course repository on GitHub, tap <b>Code, Codespaces, Create codespace</b>.</li>
+      <li>In the file list open <code>nlp/notebooks/1.1-hf-ecosystem.ipynb</code>. When asked for a kernel, pick <b>Python 3</b> (install the Jupyter and Python extensions if VS Code asks).</li>
+      <li>Run Task 0. If PyTorch is missing, the second set-up cell installs the CPU-only build. Codespaces has no GPU, so generation and big batches are slower.</li>
+      <li>Models are saved in <code>~/.cache/huggingface</code>, so a second run starts at once.</li>
+    </ol>
+  </div>
+  <p class="small">No key or token is needed: every model in this practical is public. Never paste a token into a notebook cell. If a later practical needs one, it is read from Colab's Secrets panel or an environment variable.</p>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Check before class that Colab opens the notebook from GitHub; if the college network blocks huggingface.co, run Task 3 on a phone hotspot.</li>
+    <li>In Codespaces the first PyTorch install takes two or three minutes; start it early.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Cell by cell" data-goal="Run the notebook task by task: libraries, token check, three pipelines, Auto classes, the config, three families, datasets and the cache.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, cell by cell</h2>
+  <p>Each task below is one code cell of the notebook, in the same order. Read the explanation, run the cell, and tick it off. <b>Expected results are approximate</b>: scores and generated text change a little with library versions.</p>
+  <p class="msg" id="cells-done" aria-live="polite"></p>
+  <div class="cellw" id="cell-1">
+    <h3>Task 1 · Meet the libraries</h3>
+    <p>Imports the four packages of the ecosystem and prints their versions. Versions matter: a model card or a tutorial may need a newer transformers.</p>
+<div class="codebar"><span>Notebook, Task 1 (Python)</span><button class="cpy" type="button" data-copy="code-1">Copy</button></div>
+<pre class="code" id="code-1"><code>import transformers, datasets, tokenizers, huggingface_hub
+for lib in (transformers, datasets, tokenizers, huggingface_hub):
+    print(f&quot;{lib.__name__:16s} {lib.__version__}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> four lines such as <code>transformers 4.5x.x</code>, <code>datasets 3.x</code>, <code>tokenizers 0.2x</code>, <code>huggingface_hub 0.3x</code>. Your numbers will differ.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-2">
+    <h3>Task 2 · Tokens: not needed today, never typed in a cell</h3>
+    <p>Shows the safe way to read a Hugging Face token: from Colab Secrets inside Colab, or from the <code>HF_TOKEN</code> environment variable elsewhere. It prints only whether a token was found, never the token.</p>
+<div class="codebar"><span>Notebook, Task 2 (Python)</span><button class="cpy" type="button" data-copy="code-2">Copy</button></div>
+<pre class="code" id="code-2"><code>import os
+
+def get_hf_token():
+    &quot;&quot;&quot;Read HF_TOKEN from Colab Secrets, or from an environment variable outside Colab.&quot;&quot;&quot;
+    try:
+        from google.colab import userdata      # exists only inside Colab
+        return userdata.get(&quot;HF_TOKEN&quot;)
+    except Exception:
+        return os.environ.get(&quot;HF_TOKEN&quot;)
+
+hf_token = get_hf_token()
+print(&quot;HF_TOKEN found (not printed).&quot; if hf_token else
+      &quot;No HF_TOKEN set. That is fine: every model in this practical is public.&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>No HF_TOKEN set. That is fine ...</code> (Colab may also show a small notice that the secret does not exist; ignore it).</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-3">
+    <h3>Task 3 · Pipeline 1, encoder: sentiment of store reviews</h3>
+    <p>Builds a sentiment pipeline from DistilBERT fine-tuned on SST-2 and runs it on four reviews. <code>device</code> comes from Task 0: GPU 0 if there is one, else CPU.</p>
+<div class="codebar"><span>Notebook, Task 3 (Python)</span><button class="cpy" type="button" data-copy="code-3">Copy</button></div>
+<pre class="code" id="code-3"><code>from transformers import pipeline
+
+reviews = [
+    &quot;The silk saree is beautiful and the colour is exactly like the photo.&quot;,
+    &quot;Delivery was late and the blouse piece was torn.&quot;,
+    &quot;Paid by UPI but the order is still not confirmed.&quot;,
+    &quot;Saree bahut sundar hai, delivery bhi fast thi!&quot;,      # Hinglish
+]
+sentiment = pipeline(&quot;sentiment-analysis&quot;,
+                     model=&quot;distilbert-base-uncased-finetuned-sst-2-english&quot;, device=device)
+for review, out in zip(reviews, sentiment(reviews)):
+    print(f&quot;{out[&#x27;label&#x27;]:8s} {out[&#x27;score&#x27;]:.3f}  {review}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> POSITIVE with a score near 1.00 for the first review, NEGATIVE near 1.00 for the second and most likely the third. The Hinglish review gets some label too, but the model was trained on English only, so do not trust it.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-4">
+    <h3>Task 4 · Pipeline 2, decoder: write product text</h3>
+    <p>Builds a text-generation pipeline from DistilGPT-2 and continues a prompt about the shop twice. GPT-2 has no padding token, so we pass its end-of-text ID to silence a warning.</p>
+<div class="codebar"><span>Notebook, Task 4 (Python)</span><button class="cpy" type="button" data-copy="code-4">Copy</button></div>
+<pre class="code" id="code-4"><code>from transformers import set_seed
+
+set_seed(42)
+generator = pipeline(&quot;text-generation&quot;, model=&quot;distilgpt2&quot;, device=device)
+outs = generator(&quot;Meera&#x27;s saree shop in Surat sells&quot;, max_new_tokens=25, do_sample=True,
+                 num_return_sequences=2, pad_token_id=generator.tokenizer.eos_token_id)
+for o in outs:
+    print(&quot;-&quot;, o[&quot;generated_text&quot;])</code></pre>
+    <p class="see"><b>You should see (approximately):</b> two continuations that start with the prompt and add about 25 tokens of English. They read like web text and may drift off topic: DistilGPT-2 is small and knows nothing about Meera.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-5">
+    <h3>Task 5 · Pipeline 3, encoder-decoder: translate a message</h3>
+    <p>Builds a translation pipeline from T5-small. The task name <code>translation_en_to_fr</code> tells the pipeline which prefix to add in front of the text.</p>
+<div class="codebar"><span>Notebook, Task 5 (Python)</span><button class="cpy" type="button" data-copy="code-5">Copy</button></div>
+<pre class="code" id="code-5"><code>translator = pipeline(&quot;translation_en_to_fr&quot;, model=&quot;t5-small&quot;, device=device)
+msg = &quot;The saree will be delivered to Surat in three days.&quot;
+print(translator(msg)[0][&quot;translation_text&quot;])</code></pre>
+    <p class="see"><b>You should see (approximately):</b> a French sentence close to <code>Le sari sera livré à Surat dans trois jours.</code> The exact words may differ.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-6">
+    <h3>Task 6 · Load a tokenizer and a model by hand</h3>
+    <p>Loads the same checkpoint as Task 3 with the Auto classes. <code>padding=True</code> makes both reviews the same length; <code>torch.no_grad()</code> turns off the training bookkeeping we do not need; softmax turns logits into probabilities.</p>
+<div class="codebar"><span>Notebook, Task 6 (Python)</span><button class="cpy" type="button" data-copy="code-6">Copy</button></div>
+<pre class="code" id="code-6"><code>from transformers import AutoTokenizer, AutoModelForSequenceClassification
+
+name = &quot;distilbert-base-uncased-finetuned-sst-2-english&quot;
+tokenizer = AutoTokenizer.from_pretrained(name)
+model = AutoModelForSequenceClassification.from_pretrained(name)
+print(type(tokenizer).__name__, &quot;|&quot;, type(model).__name__)
+
+batch = tokenizer(reviews[:2], padding=True, return_tensors=&quot;pt&quot;)
+with torch.no_grad():
+    logits = model(**batch).logits          # shape (2, 2): 2 reviews, 2 classes
+probs = logits.softmax(dim=-1)
+for review, p in zip(reviews[:2], probs):
+    i = int(p.argmax())
+    print(f&quot;{model.config.id2label[i]:8s} {p[i]:.3f}  {review}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>DistilBertTokenizerFast | DistilBertForSequenceClassification</code>, then the same two labels and scores as Task 3.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-7">
+    <h3>Task 7 · Read the config and count the parameters</h3>
+    <p>Prints the config values of DistilBERT and counts every weight with <code>numel()</code>. The classifier head adds a little to the 66.4 M of the base model.</p>
+<div class="codebar"><span>Notebook, Task 7 (Python)</span><button class="cpy" type="button" data-copy="code-7">Copy</button></div>
+<pre class="code" id="code-7"><code>cfg = model.config
+print(&quot;model_type   :&quot;, cfg.model_type)
+print(&quot;layers       :&quot;, cfg.n_layers, &quot;| hidden size:&quot;, cfg.dim, &quot;| heads:&quot;, cfg.n_heads)
+print(&quot;FFN size     :&quot;, cfg.hidden_dim, &quot;| vocab:&quot;, cfg.vocab_size,
+      &quot;| max positions:&quot;, cfg.max_position_embeddings)
+print(&quot;labels       :&quot;, cfg.id2label)
+n_params = sum(p.numel() for p in model.parameters())
+print(f&quot;parameters   : {n_params:,}  (about {n_params / 1e6:.1f} M)&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>distilbert</code>; 6 layers, hidden size 768, 12 heads; FFN 3072, vocabulary 30522, 512 positions; <code>{0: 'NEGATIVE', 1: 'POSITIVE'}</code>; about 67.0 M parameters.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-8">
+    <h3>Task 8 · Compare the three families from their configs</h3>
+    <p>Downloads five configs (a few kilobytes each) and estimates each model's size with the formula from Stage 4. These estimates are exact arithmetic on the config, so your numbers will match the page.</p>
+<div class="codebar"><span>Notebook, Task 8 (Python)</span><button class="cpy" type="button" data-copy="code-8">Copy</button></div>
+<pre class="code" id="code-8"><code>from transformers import AutoConfig
+
+def estimate(cfg):
+    &quot;&quot;&quot;Rough size: 12*d*d per block (16*d*d per T5 decoder block) + vocabulary + positions.&quot;&quot;&quot;
+    if cfg.model_type == &quot;t5&quot;:                     # relative positions: no position table
+        d = cfg.d_model
+        blocks = cfg.num_layers * 12 * d * d + cfg.num_decoder_layers * 16 * d * d
+        return blocks + cfg.vocab_size * d
+    if cfg.model_type == &quot;gpt2&quot;:
+        L, d, P = cfg.n_layer, cfg.n_embd, cfg.n_positions
+    elif cfg.model_type == &quot;distilbert&quot;:
+        L, d, P = cfg.n_layers, cfg.dim, cfg.max_position_embeddings
+    else:                                          # bert
+        L, d, P = cfg.num_hidden_layers, cfg.hidden_size, cfg.max_position_embeddings
+    return L * 12 * d * d + cfg.vocab_size * d + P * d
+
+for name, family in [(&quot;bert-base-uncased&quot;, &quot;encoder-only&quot;), (&quot;distilbert-base-uncased&quot;, &quot;encoder-only&quot;),
+                     (&quot;gpt2&quot;, &quot;decoder-only&quot;), (&quot;distilgpt2&quot;, &quot;decoder-only&quot;),
+                     (&quot;t5-small&quot;, &quot;encoder-decoder&quot;)]:
+    c = AutoConfig.from_pretrained(name)
+    print(f&quot;{name:24s} {family:16s} {c.model_type:11s} about {estimate(c) / 1e6:6.1f} M&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> estimates of <b>108.8 M</b> (bert-base-uncased), <b>66.3 M</b> (distilbert-base-uncased), <b>124.3 M</b> (gpt2), <b>81.9 M</b> (distilgpt2) and <b>60.5 M</b> (t5-small).</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-9">
+    <h3>Task 9 · A dataset of your own with datasets</h3>
+    <p>Builds a four-row dataset from the reviews with our own labels (1 = positive, 0 = negative), adds a word-count column with <code>.map</code>, and counts how many reviews the pipeline got right.</p>
+<div class="codebar"><span>Notebook, Task 9 (Python)</span><button class="cpy" type="button" data-copy="code-9">Copy</button></div>
+<pre class="code" id="code-9"><code>from datasets import Dataset
+
+data = Dataset.from_dict({&quot;text&quot;: reviews, &quot;label&quot;: [1, 0, 0, 1]})   # 1 = positive, 0 = negative
+data = data.map(lambda row: {&quot;n_words&quot;: len(row[&quot;text&quot;].split())})
+print(data)
+print(data[0])
+
+preds = sentiment(data[&quot;text&quot;])
+correct = sum(int((p[&quot;label&quot;] == &quot;POSITIVE&quot;) == bool(y)) for p, y in zip(preds, data[&quot;label&quot;]))
+print(f&quot;pipeline right on {correct} of {len(data)} reviews&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>Dataset({features: ['text', 'label', 'n_words'], num_rows: 4})</code>, the first row as a dict, and <code>pipeline right on 3 of 4</code> or <code>4 of 4</code> depending on the Hinglish review.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-10">
+    <h3>Task 10 · A public dataset from the Hub</h3>
+    <p>Loads the test split of the Rotten Tomatoes movie-review dataset and prints its size and first row. The try and except keep the notebook running if the Hub cannot be reached.</p>
+<div class="codebar"><span>Notebook, Task 10 (Python)</span><button class="cpy" type="button" data-copy="code-10">Copy</button></div>
+<pre class="code" id="code-10"><code>from datasets import load_dataset
+
+try:
+    rt = load_dataset(&quot;cornell-movie-review-data/rotten_tomatoes&quot;, split=&quot;test&quot;)
+    print(rt)
+    print(rt[0])
+    print(rt.features[&quot;label&quot;])
+except Exception as err:
+    print(&quot;Could not download the dataset (check the internet connection):&quot;, err)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> a dataset with features <code>text</code> and <code>label</code> and about 1,066 rows, one review sentence, and <code>ClassLabel(names=['neg', 'pos'])</code>.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-11">
+    <h3>Task 11 · Where did the files go?</h3>
+    <p>Lists every model and dataset in the cache with its size on disk, largest first. Names may appear with their new organisation prefix, for example <code>distilbert/distilgpt2</code>.</p>
+<div class="codebar"><span>Notebook, Task 11 (Python)</span><button class="cpy" type="button" data-copy="code-11">Copy</button></div>
+<pre class="code" id="code-11"><code>from huggingface_hub import scan_cache_dir
+
+info = scan_cache_dir()
+for repo in sorted(info.repos, key=lambda r: r.size_on_disk, reverse=True):
+    print(f&quot;{repo.repo_type:8s} {repo.repo_id:55s} {repo.size_on_disk / 1e6:8.1f} MB&quot;)
+print(f&quot;total: {info.size_on_disk / 1e6:.0f} MB&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> about seven rows: three models of a few hundred MB each (DistilGPT-2 the largest), four configs of a few kB, and the dataset; a total near 900 MB. The dataset may be cached in a separate datasets folder and not listed.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 40 min</span><ul>
+    <li>Run Tasks 1 to 5 together on the projector, then let students do 6 to 11 at their own pace.</li>
+    <li>At Task 6 ask: "Why are the scores exactly the same as Task 3?" (Same model, same three steps.)</li>
+    <li>Task 8 needs no weights, only configs: good for slow networks.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the sentiment output, the config print and the size table line by line; guess the type of a pipeline result.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs. <b>They are approximate</b>: scores and generated words change with library versions and hardware, and the run on this page was not made on your machine; an x marks a digit that changes from run to run. What matters is that you can say what each line means. Tap a marked line.</p>
+  <div class="plain guess" id="g-type"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>You call <code>sentiment("The silk saree is beautiful")</code> with one string. What does it return?</p>
+    <div class="gopts"><button>A string such as "POSITIVE"</button><button>One dict</button><button data-right="1">A list holding one dict</button><button>A tensor of logits</button></div>
+    <div class="gfb">Pipelines always return a list, one item per input, even for one string: <code>[{'label': 'POSITIVE', 'score': 0.9998...}]</code>. That is why the notebook writes <code>[0]</code> to get the dict.</div>
+  </div>
+<div class="anno">
+<div class="codebar"><span>Task 3 output (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Label 1 of the SST-2 model. The score is the softmax probability of that label: about 0.9999 means the model is very sure.">POSITIVE 1.000  The silk saree is beautiful and the colour is exactly like the photo.</span><span class="al" tabindex="0" data-note="Words like &lt;b&gt;late&lt;/b&gt; and &lt;b&gt;torn&lt;/b&gt; push the NEGATIVE logit up. The score is again close to 1.">NEGATIVE 0.999  Delivery was late and the blouse piece was torn.</span><span class="al" tabindex="0" data-note="A complaint with no strong sentiment words. The model usually says NEGATIVE, with a lower score than the review above. Your score may differ.">NEGATIVE 0.99   Paid by UPI but the order is still not confirmed.</span><span class="al" tabindex="0" data-note="&lt;b&gt;Hinglish.&lt;/b&gt; The model saw only English in training. It still prints a label, because softmax always picks one, but the label is close to a guess. This is the most important line of the practical.">POSITIVE 0.9x   Saree bahut sundar hai, delivery bhi fast thi!</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 7 and Task 8 output</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="DistilBERT has 6 Transformer blocks, hidden size d = 768 and 12 heads, so each head has 768 ÷ 12 = 64 numbers (Lecture 5).">layers       : 6 | hidden size: 768 | heads: 12</span><span class="al" tabindex="0" data-note="The feed-forward layer widens 768 to 3072 = 4 × 768 and back (Lecture 7). 30,522 WordPiece tokens; at most 512 positions.">FFN size     : 3072 | vocab: 30522 | max positions: 512</span><span class="al" tabindex="0" data-note="Counted with numel(): the base model (about 66.4 M) plus the classifier head. Approximate: the exact count depends on the checkpoint.">parameters   : 66,955,010  (about 67.0 M)</span><span class="al" tabindex="0" data-note="12 × 12 × 768² + 30,522 × 768 + 512 × 768 = 108,768,768. Reported as 110 M because the real model also has biases, layer norms and a pooler.">bert-base-uncased        encoder-only     bert        about  108.8 M</span><span class="al" tabindex="0" data-note="Half the blocks of BERT, the same embeddings: 42.5 + 23.4 + 0.4 = 66.3 M.">distilbert-base-uncased  encoder-only     distilbert  about   66.3 M</span><span class="al" tabindex="0" data-note="GPT-2 has a bigger vocabulary (50,257) and 1024 positions: 84.9 + 38.6 + 0.8 = 124.3 M.">gpt2                     decoder-only     gpt2        about  124.3 M</span><span class="al" tabindex="0" data-note="6 blocks of GPT-2: 42.5 + 38.6 + 0.8 = 81.9 M.">distilgpt2               decoder-only     gpt2        about   81.9 M</span><span class="al" tabindex="0" data-note="6 encoder blocks (12d²) and 6 decoder blocks with cross-attention (16d²), d = 512: 18.9 + 25.2 + 16.4 = 60.5 M.">t5-small                 encoder-decoder  t5          about   60.5 M</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask each student to read their own Hinglish score aloud. The spread of answers is the lesson.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the reason and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Red is what you see when it goes wrong; green is the fix.</p>
+  <div class="tablewrap"><table class="t errt">
+    <thead><tr><th>What you see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>OSError: distilbert-base-uncased-finetuned-sst2-english is not a local folder and is not a valid model identifier</td><td>A typing slip in the model name (here <code>sst2</code> instead of <code>sst-2</code>).</td><td>Copy the exact name from the model page on the Hub, or from this page.</td></tr>
+      <tr><td>ModuleNotFoundError: No module named 'torch'</td><td>A fresh Codespace has no PyTorch.</td><td>Run the second set-up cell of Task 0; it installs the CPU build.</td></tr>
+      <tr><td>ConnectionError or a long hang at "Downloading"</td><td>No internet, or the Hub is busy.</td><td>Check the connection and run the cell again; downloads resume.</td></tr>
+      <tr><td>ImportError: cannot import name ... from 'transformers'</td><td>Colab is still using the older transformers it had before the install in Task 0.</td><td>Runtime, Restart session, then run from the second set-up cell.</td></tr>
+      <tr><td>No space left on device (Codespaces)</td><td>The model cache filled the disk.</td><td>Delete unused models with <code>huggingface-cli delete-cache</code>, or use a larger machine type.</td></tr>
+      <tr><td>A warning that the secret HF_TOKEN does not exist</td><td>Colab looks for a token by default.</td><td>Ignore it today: all models are public.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The model-name typo is the most common error. Show how to copy the name from the Hub page.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="10 viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is the Hugging Face Hub?</p><button class="reveal">Model answer</button><div class="ans">A website and service that stores pretrained models, datasets and demo apps, each with a name and a card. Libraries download a checkpoint from it by name with <code>from_pretrained</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Name the libraries of the Hugging Face ecosystem you used and the job of each.</p><button class="reveal">Model answer</button><div class="ans"><b>transformers</b>: load and run models (pipeline, Auto classes). <b>tokenizers</b>: fast tokenization inside Fast tokenizers. <b>datasets</b>: load and process data. <b>huggingface_hub</b>: download files and manage the cache.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What does <code>pipeline()</code> do internally?</p><button class="reveal">Model answer</button><div class="ans">Three steps: the tokenizer turns text into input IDs and an attention mask; the model turns them into logits; post-processing applies softmax and maps the class number to a label with <code>config.id2label</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>What files make up a checkpoint?</p><button class="reveal">Model answer</button><div class="ans"><code>config.json</code> (architecture settings and labels), the weights (<code>model.safetensors</code> or <code>pytorch_model.bin</code>) and the tokenizer files (<code>tokenizer.json</code>, <code>vocab.txt</code> or similar, <code>tokenizer_config.json</code>).</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What is the difference between <code>AutoModel</code> and <code>AutoModelForSequenceClassification</code>?</p><button class="reveal">Model answer</button><div class="ans"><code>AutoModel</code> loads the Transformer body only and returns hidden states. <code>AutoModelForSequenceClassification</code> adds a classification head on top and returns one logit per class.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Give one model of each family and a task it suits.</p><button class="reveal">Model answer</button><div class="ans">Encoder-only: DistilBERT, sentiment classification. Decoder-only: DistilGPT-2, text generation. Encoder-decoder: T5-small, translation or summarisation.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>Estimate the parameters of GPT-2 small from its config.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">12 × 12 × 768² + 50,257 × 768 + 1024 × 768 = 124,318,464 ≈ 124.3 M</span>; reported as 124 M.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Why did the sentiment model label the Hinglish review with a high-looking score?</p><button class="reveal">Model answer</button><div class="ans">Softmax always gives probabilities that add to 1, so the model always picks a label. It was trained only on English movie reviews, so the score on Hinglish is not reliable; a high score is not the same as being right.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>What does <code>Dataset.map</code> do?</p><button class="reveal">Model answer</button><div class="ans">It runs a function on every row (or batch of rows) and adds or changes columns, returning a new dataset. It is used later to tokenize whole datasets.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Where are downloaded models stored and why does it matter?</p><button class="reveal">Model answer</button><div class="ans">In the Hugging Face cache, <code>~/.cache/huggingface</code>. The second load is instant, but the cache can fill a small disk such as a Codespace; a new Colab session starts with an empty cache.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Ask Q3 and Q8 at the student's own screen: they must point to the line that shows it.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To explore the Hugging Face ecosystem (Hub, transformers, tokenizers, datasets), run the pipeline API on three tasks, and load a pretrained model and tokenizer by hand and read its configuration.</p>
+    <p><b>Software:</b> Google Colab or GitHub Codespaces, Python 3, PyTorch, Hugging Face transformers, datasets, huggingface_hub (write the versions printed by Task 0).</p>
+    <p><b>Theory (half a page):</b> the Hub and the libraries; the three steps of a pipeline; the three model families with one example each; the size estimate L × 12 × d² + V × d + P × d.</p>
+    <p><b>Procedure:</b> the tasks of Stage 7 in your own words, with the model names you loaded.</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Versions of transformers, datasets, tokenizers, torch</td><td class="blank"></td><td>Task 0 and Task 1</td></tr>
+      <tr><td>Label and score for each of the 4 reviews</td><td class="blank"></td><td>Task 3</td></tr>
+      <tr><td>One generated continuation</td><td class="blank"></td><td>Task 4</td></tr>
+      <tr><td>The French translation</td><td class="blank"></td><td>Task 5</td></tr>
+      <tr><td>DistilBERT: layers, hidden size, heads, FFN size, vocabulary, labels</td><td class="blank"></td><td>Task 7</td></tr>
+      <tr><td>Parameters counted for DistilBERT SST-2</td><td class="blank"></td><td>Task 7</td></tr>
+      <tr><td>Estimates for the five checkpoints</td><td class="blank"></td><td>Task 8</td></tr>
+      <tr><td>Reviews the pipeline got right (out of 4)</td><td class="blank"></td><td>Task 9</td></tr>
+      <tr><td>Rows in the Rotten Tomatoes test split</td><td class="blank"></td><td>Task 10</td></tr>
+      <tr><td>Total cache size</td><td class="blank"></td><td>Task 11</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result</span>
+    <p><b>Result:</b> Three pretrained models, one from each family, were run with the pipeline API: sentiment (DistilBERT), generation (DistilGPT-2) and translation (T5-small). DistilBERT was also loaded by hand; its config shows ______ layers, hidden size ______ and ______ parameters.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Check that every book has both the counted and the estimated parameters, and one sentence on why they differ.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i> (rev. ed.), ch 1 Hello Transformers and ch 3 Transformer Anatomy.</li>
+    <li>Alammar and Grootendorst, <i>Hands-On Large Language Models</i>, ch 1 An Introduction to Large Language Models (loading a model with transformers).</li>
+    <li>Jurafsky and Martin, <i>Speech and Language Processing</i> (3rd ed. draft), Transformers and pretraining chapter.</li>
+    <li>Hugging Face documentation: transformers (Pipelines, Auto classes), datasets (Load a dataset, Process), Hub (Models, the cache).</li>
+    <li>Sanh et al. (2019), DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-09.html"><span class="tag">Theory</span><b>Lecture 9 · BERT, GPT and T5</b><span>The three families and the size estimate.</span></a>
+    <a href="../../../unit-1/lecture-06.html"><span class="tag">Theory</span><b>Lecture 6 · The Transformer</b><span>Layers, hidden size, heads and positions in the config.</span></a>
+    <a href="../p1-2/index.html"><span class="tag">Next practical</span><b>1.2 Tokenization</b><span>Open the tokenizer you loaded today.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>Advanced NLP practicals</b><span>The list of all 16 notebooks.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.2</span>
+    <span class="who">Next</span>
+    <p>Riya's three jobs ran in ten lines of code. But the Hinglish review puzzled her: what did the model actually see? Next practical, she opens the tokenizer and looks at the pieces.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Close with the question for 1.2: what pieces did the model see for "bahut sundar"?</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

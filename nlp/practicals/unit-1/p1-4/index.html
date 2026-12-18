@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 1.4 · Named entity recognition · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Practical 1.4: token classification with a pretrained BERT NER model; BIO tags; grouping sub-word tokens into entities with aggregation strategies and by hand; finding names, places, shops and products in order messages.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 1.4 (own to this page; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.cellw{border-top:1px dashed var(--rule-hard);padding-top:6px;margin-top:18px}
+.cellw h3{margin-bottom:4px}
+.cellw .see{font-size:.9rem;color:var(--muted);margin:4px 0 0}
+.cellw .see b{color:var(--ink)}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.cellw.ticked h3{color:var(--ok)}
+table.errt td:first-child{border-left:4px solid var(--bad);font-family:var(--mono);font-size:.8rem;color:var(--bad)}
+table.errt td:last-child{border-left:4px solid var(--ok)}
+.rec td:nth-child(2){min-width:160px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600;background:var(--panel-2)}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.bars .br{display:grid;grid-template-columns:minmax(70px,30%) 1fr 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:.82rem}
+.bars .br .tr{height:14px;background:var(--panel-2);border:1px solid var(--rule);border-radius:4px;position:relative;overflow:hidden}
+.bars .br .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--c,var(--w1));border-radius:3px}
+.bars .br .tr i.ghost{background:transparent;border:1.5px dashed var(--c,var(--w1))}
+.bars .br.off{opacity:.45}
+.bars .br.off .tr i{background:var(--wbase)}
+.bars .br.pick b{color:var(--signal)}
+.bars .br span:last-child{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 11px;font-family:var(--mono);font-size:.8rem;cursor:pointer;min-height:36px}
+.chips button[aria-pressed="true"]{border-color:var(--signal);background:var(--signal-soft);color:var(--ink);font-weight:700}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.mono{font-family:var(--mono)}
+
+.wrapseg{flex-wrap:wrap}
+.ntoks{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+.ntoks button{font-family:var(--mono);font-size:.84rem;border:2px solid var(--c,var(--rule-hard));background:var(--panel);color:var(--ink);border-radius:9px;padding:4px 7px;cursor:pointer;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.ntoks button small{font-size:.66rem;color:var(--muted)}
+.ntoks button.tPER{--c:var(--w1)} .ntoks button.tLOC{--c:var(--w2)} .ntoks button.tORG{--c:var(--w3)} .ntoks button.tMISC{--c:var(--w4)}
+.ntoks button.tO{--c:var(--wbase);border-style:dashed}
+.ntoks button.right{box-shadow:0 0 0 3px var(--ok-soft);background:var(--ok-soft)}
+.ntoks button.wrong{box-shadow:0 0 0 3px var(--bad-soft);background:var(--bad-soft)}
+.ntoks button.badbio small{color:var(--bad);font-weight:700}
+#ner-ents td,#ner-ents th{font-family:var(--mono);font-size:.8rem}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>1.4 · NER</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 1 · Practical 1.4</div>
+  <h1>Who ordered, from where, and from which shop?</h1>
+  <p class="lede">An order message is full of names: the customer, the city, the shop, the marketplace. In this practical a pretrained model tags every token, and you learn to join its sub-word pieces back into whole names, with the pipeline and with your own code.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Tag names, places and shops in orders, and group sub-word pieces into entities</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-09.html">Lecture 9: BERT, GPT and T5</a> (encoders for token-level tasks), <a href="../../../unit-1/lecture-08.html">Lecture 8: Tokens</a> (WordPiece pieces)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.4-ner.ipynb">Open 1.4-ner.ipynb in Colab</a></dd></div>
+    <div><dt>Submit</dt><dd>The entity table for six order messages, one entity grouped by hand with its token scores, and the lowercase test (Stage 11)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-open">Open the notebook</a></li>
+    <li><a href="#s-cells">Cell by cell</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: order details buried in free text; set the aim, the four entity types and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Details hidden in free text</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.4</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Customers do not fill in forms; they write: "Riya Patel from Ahmedabad ordered a Patola saree from Meera Sarees on Flipkart." Meera wants every order turned into a row: customer, city, shop, product.</p>
+    <p class="ask">By the end of this practical you will tag the names, places and organisations in order messages, join the sub-word pieces into whole entities, and see which details the model cannot find.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Theory:</b> <a href="../../../unit-2/lecture-09.html">Lecture 9</a> (encoder-only models) and WordPiece from <a href="../../../unit-1/lecture-08.html">Lecture 8</a>.</li>
+      <li><b>Practicals 1.2 and 1.3</b> done: offsets, logits and softmax.</li>
+      <li><b>Data used:</b> seven order messages with Indian names and cities, written for this practical.</li>
+      <li><b>Model:</b> <code>dslim/bert-base-NER</code>, a cased English BERT fine-tuned on CoNLL-2003. It knows PER, LOC, ORG and MISC only.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Write the sample order on the board and ask students to underline the names, places and shops. Count them: that is the guess.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 1.4 in the chain of seven notebooks and link it to the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 1: seven notebooks</h3>
+    <p class="sub">Each practical uses what the one before taught. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 practicals">
+      <button class="unode" data-n="1.1" data-story="Load models, tokenizers and datasets; run pipelines on three tasks" data-topic="Practical 1.1" data-href="../p1-1/index.html"><span class="dot">1</span><span class="nm">HF ecosystem</span></button>
+      <button class="unode" data-n="1.2" data-story="WordPiece, BPE and SentencePiece; IDs, masks, padding, truncation" data-topic="Practical 1.2" data-href="../p1-2/index.html"><span class="dot">2</span><span class="nm">Tokenization</span></button>
+      <button class="unode" data-n="1.3" data-story="Sentiment and zero-shot labels, with the pipeline and by hand" data-topic="Practical 1.3" data-href="../p1-3/index.html"><span class="dot">3</span><span class="nm">Classification</span></button>
+      <button class="unode here" data-n="1.4" data-story="Tag names, places and shops in orders; group sub-word pieces" data-topic="Practical 1.4" data-href="../p1-4/index.html"><span class="dot">4</span><span class="nm">NER</span></button>
+      <button class="unode" data-n="1.5" data-story="Find the answer span in the store policy, with its score" data-topic="Practical 1.5" data-href="../p1-5/index.html"><span class="dot">5</span><span class="nm">Question answering</span></button>
+      <button class="unode" data-n="1.6" data-story="Greedy, beam, temperature, top-k and top-p" data-topic="Practical 1.6" data-href="../p1-6/index.html"><span class="dot">6</span><span class="nm">Text generation</span></button>
+      <button class="unode" data-n="1.7" data-story="Logits, hidden states and attention heat maps per head" data-topic="Practical 1.7" data-href="../p1-7/index.html"><span class="dot">7</span><span class="nm">Inside the model</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p><a href="../p1-3/index.html">1.3</a> gave one label to a whole review. Here every token gets a label. The character offsets from <a href="../p1-2/index.html">1.2</a> turn token labels back into spans of the original text; <a href="../p1-5/index.html">1.5</a> uses the same idea to cut an answer out of a paragraph.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-09.html">Lecture 9</a> explains why an encoder that reads in both directions is good at tagging tokens. <a href="../../../unit-1/lecture-08.html">Lecture 8</a> explains why "Ahmedabad" may arrive in three pieces.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Link to 1.3: there, one label per message; here, one label per token.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="7 words students need before the first cell.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Seven words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Named entity</b><span>Tap to flip</span></span><span class="b">A span of text that names a person, place, organisation or other thing: "Meera Sarees", "Surat".</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>NER</b><span>Tap to flip</span></span><span class="b">Named entity recognition: find the entities in a text and give each a type.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Token classification</b><span>Tap to flip</span></span><span class="b">One label for every token, from the hidden vector of that token.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>BIO tags</b><span>Tap to flip</span></span><span class="b">B- begins an entity, I- continues it, O is outside. B-PER I-PER = a two-token name.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>PER, LOC, ORG, MISC</b><span>Tap to flip</span></span><span class="b">The four CoNLL-2003 types: person, location, organisation, miscellaneous.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Aggregation</b><span>Tap to flip</span></span><span class="b">Joining sub-word tokens and B-I runs into whole entities, with one score each.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>word_ids</b><span>Tap to flip</span></span><span class="b">For each token, the number of the word it came from; None for special tokens.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Write B-PER I-PER O B-LOC under "Riya Patel from Surat" on the board.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: NER with BIO tags and the CoNLL types; token classification with sub-word alignment and aggregation; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>A label for every token</h2>
+  <div class="defn" id="d-ner" data-term="Named entity recognition" data-short="Finding the spans of text that name people, places, organisations and other things, and giving each a type, usually with BIO tags.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">NER and the BIO scheme</span><span class="defn-src">SLP3, Sequence Labeling for Parts of Speech and Named Entities chapter · Tjong Kim Sang and De Meulder (2003), CoNLL-2003 shared task</span></div>
+    <p class="defn-body">NER is a <b>sequence labelling</b> task: every token gets one tag. With the <b>BIO</b> scheme, the first token of an entity of type X gets <b>B-X</b>, the following tokens of the same entity get <b>I-X</b>, and all other tokens get <b>O</b>. So "Riya Patel from Ahmedabad" is B-PER I-PER O B-LOC. With 4 types the model chooses among <span class="math">2 × 4 + 1 = 9</span> tags. An <b>I-X</b> tag may only follow B-X or I-X of the same type; "O I-LOC" is not a valid sequence. CoNLL-2003 has no PRODUCT type, so "Patola saree" is either tagged MISC or missed.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Tag "Gurpreet Kaur lives in New Delhi" word by word.</p><button class="reveal">Show answer</button><div class="ans">Gurpreet B-PER, Kaur I-PER, lives O, in O, New B-LOC, Delhi I-LOC.</div></div>
+      <div class="check"><p class="q">2. How many tags does a BIO model with 4 entity types choose from?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">2 × 4 + 1 = 9</span>: B- and I- for each of PER, LOC, ORG, MISC, plus O.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-agg" data-term="Sub-word aggregation" data-short="Joining the predictions for the pieces of a word, and the B-I runs of tokens, into whole entities with one type and one score.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Token classification with sub-words</span><span class="defn-src">Tunstall et al., ch 4 Multilingual Named Entity Recognition · Hugging Face transformers documentation, token-classification pipeline</span></div>
+    <p class="defn-body"><code>AutoModelForTokenClassification</code> outputs logits of shape <span class="math">(tokens × tags)</span>; softmax and argmax give each <b>token</b> a tag. A word split into pieces gets one tag per piece. <code>word_ids()</code> says which word each token came from, and the offsets give its characters. The pipeline's <code>aggregation_strategy</code> decides how to join them: <b>"none"</b> returns every token; <b>"simple"</b> joins neighbouring tokens of the same type into one entity and gives it the <b>mean</b> of their scores; <b>"first"</b>, <b>"average"</b> and <b>"max"</b> first force all pieces of a word to share one tag (from the first piece, the average of the scores, or the most confident piece). When the model was trained, only the first piece of each word usually carried the label.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. "Ah ##med ##abad" are tagged B-LOC, I-LOC, I-LOC with scores 0.997, 0.993 and 0.991. What does "simple" return?</p><button class="reveal">Show answer</button><div class="ans">One entity: LOC, word "Ahmedabad", score <span class="math">(0.997 + 0.993 + 0.991) ÷ 3 = 0.9937</span>.</div></div>
+      <div class="check"><p class="q">2. What does <code>word_ids()</code> give for <code>[CLS]</code>, and why is that useful?</p><button class="reveal">Show answer</button><div class="ans"><code>None</code>: special tokens belong to no word, so code that groups by word can skip them.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Using the old argument <code>grouped_entities=True</code>. It still works in some versions but is replaced by <code>aggregation_strategy="simple"</code>.</li>
+    <li>Reading <code>e["entity"]</code> after grouping: grouped results use <code>entity_group</code>, ungrouped ones use <code>entity</code>.</li>
+    <li>Expecting a PRODUCT label. The model only knows PER, LOC, ORG and MISC; use a product list (gazetteer) for products.</li>
+    <li>Lower-case text into a cased model. "riya patel" looks like ordinary words, so names are often missed.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Board sketch: the tokens of "Ahmedabad" in three boxes, each with a tag and score, and a bracket joining them into one LOC.</li>
+    <li>Ask: "Is Patola a product, a place or a style?" There is no right CoNLL answer: the point of the trap.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Guess the number of entities; tag an order message token by token, check the BIO rules, then group the pieces like the pipeline.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Tag the order yourself</h2>
+  <div class="plain guess" id="g-count"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In the sample order below, the model tags <b>13</b> of the 20 tokens as part of an entity. How many entities does <code>aggregation_strategy="simple"</code> return?</p>
+    <div class="gopts"><button>4</button><button data-right="1">5</button><button>13</button><button>20</button></div>
+    <div class="gfb">The 13 tokens form five B-I runs: Riya Patel (PER), Ahmedabad (LOC), Patola (MISC), Meera Sarees (ORG) and Flipkart (ORG). Press "Show the model's tags" in the lab and then "Group like the pipeline".</div>
+  </div>
+
+  <div class="lab" id="lab-ner">
+    <div class="lab-title"><span class="pill">Explore</span> BIO tag picker</div>
+    <p class="lab-sub">The order is shown as WordPiece tokens (a possible split made for this page; the real tokenizer may cut differently). Choose a tag, then tap tokens to give them that tag. "Check" marks each token right or wrong against the model's tags.</p>
+    <div class="field"><label>Tag to apply</label><div class="seg wrapseg" id="ner-tag">
+      <button data-v="B-PER">B-PER</button><button data-v="I-PER">I-PER</button><button data-v="B-LOC">B-LOC</button><button data-v="I-LOC">I-LOC</button><button data-v="B-ORG">B-ORG</button><button data-v="I-ORG">I-ORG</button><button data-v="B-MISC">B-MISC</button><button data-v="I-MISC">I-MISC</button><button data-v="O">O</button></div></div>
+    <div class="ntoks" id="ner-toks"></div>
+    <div class="wkey" id="ner-key"></div>
+    <div class="controls"><button class="btn sig" type="button" id="ner-check">Check my tags</button><button class="btn alt" type="button" id="ner-gold">Show the model's tags</button><button class="btn alt" type="button" id="ner-clear">Clear</button></div>
+    <div class="verdict" id="ner-verdict" aria-live="polite"></div>
+    <div class="field"><label>Group like the pipeline</label><div class="seg" id="ner-agg"><button data-v="none">aggregation_strategy="none"</button><button data-v="simple">"simple"</button></div></div>
+    <div class="tablewrap"><table class="t" id="ner-ents"></table></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Let students tag the order on their phones before you show the model's tags. Ask who tagged Patola as O.</li>
+    <li>Then switch between "none" and "simple" to show 20 rows becoming 5 entities.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-open" data-label="Open the notebook" data-goal="Open the notebook in Colab or Codespaces and run the set-up cells.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Open the notebook</span></div>
+  <h2>Open the notebook</h2>
+  <p>The notebook is the practical. This page explains it. Open it one of two ways.</p>
+  <div class="colab">
+    <a class="btn sig" id="colab-btn" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.4-ner.ipynb">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/1.4-ner.ipynb" download>Download the .ipynb</a>
+  </div>
+  <div class="plain"><span class="who">Google Colab (recommended)</span>
+    <ol>
+      <li>Tap <b>Open in Colab</b> and sign in with any Google account. Colab opens a copy; nothing is installed on your phone or PC.</li>
+      <li><b>File, Save a copy in Drive</b>, so your changes are kept.</li>
+      <li>Optional: <b>Runtime, Change runtime type, T4 GPU</b>. Everything in this notebook also runs on the CPU, only slower.</li>
+      <li>Run the cells from the top with <b>Shift + Enter</b>. Task 0 installs the libraries; the first model download takes a minute.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Run in GitHub Codespaces</span>
+    <ol>
+      <li>Open the course repository on GitHub, tap <b>Code, Codespaces, Create codespace</b>.</li>
+      <li>In the file list open <code>nlp/notebooks/1.4-ner.ipynb</code>. When asked for a kernel, pick <b>Python 3</b> (install the Jupyter and Python extensions if VS Code asks).</li>
+      <li>Run Task 0. If PyTorch is missing, the second set-up cell installs the CPU-only build. Codespaces has no GPU, so generation and big batches are slower.</li>
+      <li>Models are saved in <code>~/.cache/huggingface</code>, so a second run starts at once.</li>
+    </ol>
+  </div>
+  <p class="small">No key or token is needed: every model in this practical is public. Never paste a token into a notebook cell. If a later practical needs one, it is read from Colab's Secrets panel or an environment variable.</p>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The NER model is about 430 MB; it is the largest download of the unit so far.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Cell by cell" data-goal="Run the notebook task by task: token-level NER, grouped NER, the four strategies, token classification by hand, BIO grouping by hand, six orders, and the lowercase test.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, cell by cell</h2>
+  <p>Each task below is one code cell of the notebook, in the same order. Read the explanation, run the cell, and tick it off. <b>Expected results are approximate</b>: scores and generated text change a little with library versions.</p>
+  <p class="msg" id="cells-done" aria-live="polite"></p>
+  <div class="cellw" id="cell-1">
+    <h3>Task 1 · Token-level NER: one row per sub-word</h3>
+    <p>Runs the NER pipeline with no grouping on one order. Each row is one token: its tag, score, text and character span. Tokens tagged O are left out.</p>
+<div class="codebar"><span>Notebook, Task 1 (Python)</span><button class="cpy" type="button" data-copy="code-1">Copy</button></div>
+<pre class="code" id="code-1"><code>from transformers import pipeline
+
+order = &quot;Riya Patel from Ahmedabad ordered a Patola saree from Meera Sarees on Flipkart.&quot;
+ner_tokens = pipeline(&quot;ner&quot;, model=&quot;dslim/bert-base-NER&quot;, device=device)   # no grouping
+for e in ner_tokens(order):
+    print(f&quot;{e[&#x27;entity&#x27;]:7s} {e[&#x27;score&#x27;]:.3f}  {e[&#x27;word&#x27;]:10s} {e[&#x27;start&#x27;]:3d} to {e[&#x27;end&#x27;]:3d}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> rows such as <code>B-PER 0.99 Riya</code>, <code>I-PER ... Patel</code>, <code>B-LOC ... Ahmedabad</code> (possibly in pieces with <code>##</code>), <code>B-ORG ... Meera</code>, <code>I-ORG ... Sarees</code>, <code>B-ORG ... Flipkart</code> (also possibly in pieces). Patola may appear as MISC with a lower score, or not at all.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-2">
+    <h3>Task 2 · Grouped NER with aggregation_strategy=&quot;simple&quot;</h3>
+    <p>Runs the pipeline with <code>aggregation_strategy="simple"</code> and prints each entity with the slice of the original text that its offsets point to.</p>
+<div class="codebar"><span>Notebook, Task 2 (Python)</span><button class="cpy" type="button" data-copy="code-2">Copy</button></div>
+<pre class="code" id="code-2"><code>ner = pipeline(&quot;ner&quot;, model=&quot;dslim/bert-base-NER&quot;, aggregation_strategy=&quot;simple&quot;, device=device)
+for e in ner(order):
+    print(f&quot;{e[&#x27;entity_group&#x27;]:5s} {e[&#x27;score&#x27;]:.3f}  {e[&#x27;word&#x27;]!r:18s} &quot;
+          f&quot;{e[&#x27;start&#x27;]:3d} to {e[&#x27;end&#x27;]:3d}  text: {order[e[&#x27;start&#x27;]:e[&#x27;end&#x27;]]!r}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> about five rows: <code>PER 'Riya Patel'</code>, <code>LOC 'Ahmedabad'</code>, maybe <code>MISC 'Patola'</code>, <code>ORG 'Meera Sarees'</code>, <code>ORG 'Flipkart'</code>. Scores mostly above 0.9; MISC lower. The text slice always equals the word.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-3">
+    <h3>Task 3 · Compare the aggregation strategies</h3>
+    <p>Runs the same order through four strategies and prints the entities each one returns, so you can see where they differ.</p>
+<div class="codebar"><span>Notebook, Task 3 (Python)</span><button class="cpy" type="button" data-copy="code-3">Copy</button></div>
+<pre class="code" id="code-3"><code>for strategy in [&quot;simple&quot;, &quot;first&quot;, &quot;average&quot;, &quot;max&quot;]:
+    p = pipeline(&quot;ner&quot;, model=&quot;dslim/bert-base-NER&quot;, aggregation_strategy=strategy, device=device)
+    ents = [(e[&quot;entity_group&quot;], e[&quot;word&quot;], round(float(e[&quot;score&quot;]), 3)) for e in p(order)]
+    print(f&quot;{strategy:8s} {ents}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> four lines that are mostly the same. Small differences appear where the pieces of a word got different tags or scores, often in Patola or in a cut-up name.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-4">
+    <h3>Task 4 · Token classification by hand</h3>
+    <p>Runs the model directly, takes softmax and argmax for every token, and prints each token with its word number, predicted tag and probability.</p>
+<div class="codebar"><span>Notebook, Task 4 (Python)</span><button class="cpy" type="button" data-copy="code-4">Copy</button></div>
+<pre class="code" id="code-4"><code>import torch
+from transformers import AutoTokenizer, AutoModelForTokenClassification
+
+tok = AutoTokenizer.from_pretrained(&quot;dslim/bert-base-NER&quot;)
+model = AutoModelForTokenClassification.from_pretrained(&quot;dslim/bert-base-NER&quot;)
+print(model.config.id2label)
+
+enc = tok(order, return_tensors=&quot;pt&quot;, return_offsets_mapping=True)
+offsets = enc.pop(&quot;offset_mapping&quot;)[0]            # the model does not take offsets
+with torch.no_grad():
+    logits = model(**enc).logits[0]               # shape (tokens, 9 tags)
+probs = logits.softmax(dim=-1)
+pred = probs.argmax(dim=-1)
+tokens = tok.convert_ids_to_tokens(enc[&quot;input_ids&quot;][0])
+tags = [model.config.id2label[int(i)] for i in pred]
+scores = [float(probs[k, i]) for k, i in enumerate(pred)]
+for t, w, tag, s in zip(tokens, enc.word_ids(), tags, scores):
+    print(f&quot;{t:10s} word {str(w):4s} {tag:7s} {s:.3f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the nine tags <code>O, B-MISC, I-MISC, B-PER, I-PER, B-ORG, I-ORG, B-LOC, I-LOC</code> (in the model's own order), then one line per token, from <code>[CLS] word None O</code> to <code>[SEP] word None O</code>, with the same tags as Task 1.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-5">
+    <h3>Task 5 · Group the tags into entities yourself</h3>
+    <p>A short function that walks through the tokens, opens an entity at B- (or a stray I-), extends it at a matching I-, closes it at O, and uses the offsets to cut the text.</p>
+<div class="codebar"><span>Notebook, Task 5 (Python)</span><button class="cpy" type="button" data-copy="code-5">Copy</button></div>
+<pre class="code" id="code-5"><code>def group_entities(tags, scores, offsets, text):
+    ents, cur = [], None
+    for tag, s, (a, b) in zip(tags, scores, offsets.tolist()):
+        if a == b:                                   # [CLS] or [SEP]
+            continue
+        bio, _, typ = tag.partition(&quot;-&quot;)
+        if bio == &quot;B&quot; or (bio == &quot;I&quot; and (cur is None or cur[&quot;type&quot;] != typ)):
+            if cur:
+                ents.append(cur)
+            cur = {&quot;type&quot;: typ, &quot;start&quot;: a, &quot;end&quot;: b, &quot;scores&quot;: [s]}
+        elif bio == &quot;I&quot;:
+            cur[&quot;end&quot;] = b
+            cur[&quot;scores&quot;].append(s)
+        else:                                        # O closes the open entity
+            if cur:
+                ents.append(cur)
+            cur = None
+    if cur:
+        ents.append(cur)
+    return [(e[&quot;type&quot;], text[e[&quot;start&quot;]:e[&quot;end&quot;]], round(sum(e[&quot;scores&quot;]) / len(e[&quot;scores&quot;]), 3)) for e in ents]
+
+for ent in group_entities(tags, scores, offsets, order):
+    print(ent)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the same entities as Task 2, as tuples such as <code>('PER', 'Riya Patel', 0.99...)</code>; the scores match "simple" to about 3 decimals.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-6">
+    <h3>Task 6 · Six orders into a table</h3>
+    <p>Extracts PER, LOC and ORG from six order messages with the grouped pipeline, and finds products with a list of known saree names.</p>
+<div class="codebar"><span>Notebook, Task 6 (Python)</span><button class="cpy" type="button" data-copy="code-6">Copy</button></div>
+<pre class="code" id="code-6"><code>import re
+
+orders = [
+    &quot;Ananya Iyer from Chennai wants two Kanjeevaram sarees.&quot;,
+    &quot;Please ship to Rohan Mehta, Navrangpura, Ahmedabad.&quot;,
+    &quot;Order from Fatima Shaikh in Hyderabad, paid with Paytm.&quot;,
+    &quot;Gurpreet Kaur ordered a Banarasi silk saree, deliver to Amritsar.&quot;,
+    &quot;Send the Patola dupatta to Kavya Desai at Infosys, Pune.&quot;,
+    &quot;Arjun Nair from Kochi returned the Chanderi saree.&quot;,
+]
+PRODUCTS = [&quot;Kanjeevaram&quot;, &quot;Banarasi&quot;, &quot;Patola&quot;, &quot;Chanderi&quot;, &quot;dupatta&quot;, &quot;saree&quot;, &quot;sarees&quot;]
+print(f&quot;{&#x27;PER&#x27;:22s} {&#x27;LOC&#x27;:24s} {&#x27;ORG&#x27;:10s} PRODUCTS&quot;)
+for o in orders:
+    row = {&quot;PER&quot;: [], &quot;LOC&quot;: [], &quot;ORG&quot;: [], &quot;MISC&quot;: []}
+    for e in ner(o):
+        row[e[&quot;entity_group&quot;]].append(e[&quot;word&quot;])
+    prods = [p for p in PRODUCTS if re.search(r&quot;\b&quot; + p + r&quot;\b&quot;, o)]
+    print(f&quot;{&#x27;, &#x27;.join(row[&#x27;PER&#x27;]):22s} {&#x27;, &#x27;.join(row[&#x27;LOC&#x27;]):24s} {&#x27;, &#x27;.join(row[&#x27;ORG&#x27;]):10s} {&#x27;, &#x27;.join(prods)}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> one row per order with the customer under PER (Ananya Iyer, Rohan Mehta, ...), the cities under LOC (Chennai, Ahmedabad, ...; Navrangpura may be LOC or missed), Paytm and Infosys under ORG, and the products from the list. Some Indian names or places may be missed or split; note them.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-7">
+    <h3>Task 7 · Capital letters matter</h3>
+    <p>Runs the grouped pipeline on the order as written and in lower case, and prints both results side by side.</p>
+<div class="codebar"><span>Notebook, Task 7 (Python)</span><button class="cpy" type="button" data-copy="code-7">Copy</button></div>
+<pre class="code" id="code-7"><code>for text in [order, order.lower()]:
+    found = [(e[&quot;entity_group&quot;], e[&quot;word&quot;], round(float(e[&quot;score&quot;]), 2)) for e in ner(text)]
+    print(f&quot;{len(found)} entities  {found}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the first line with about five entities; the lower-case line usually with fewer entities or lower scores. Many WhatsApp messages are written in lower case, so this matters for Meera.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 40 min</span><ul>
+    <li>Run Task 1 and Task 2 one after the other on the projector: the change from tokens to entities is the main idea.</li>
+    <li>Task 5 is the code students should be able to explain in the viva.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the token-level and grouped NER output line by line; guess which tag sequence is invalid.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs, shortened. <b>They are approximate</b>: the real tokenizer may cut the words differently and scores change with versions; they were not produced on this page. An x marks a digit that changes from run to run. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 1 output, some rows (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="B-PER: the first token of a person's name. 0 to 4 is the character span of &quot;Riya&quot; in the order.">B-PER   0.99x  Riya         0 to   4</span><span class="al" tabindex="0" data-note="I-PER: continues the same person. The span 5 to 10 follows on after the space: &quot;Patel&quot;.">I-PER   0.99x  Patel        5 to  10</span><span class="al" tabindex="0" data-note="A piece starting with &lt;b&gt;##&lt;/b&gt; continues the previous word. Without grouping you get one row per piece, each with its own tag and score.">I-LOC   0.99x  ##abad      19 to  25</span><span class="al" tabindex="0" data-note="&lt;b&gt;MISC with a low score&lt;/b&gt;: the model is unsure what Patola is. CoNLL-2003 has no PRODUCT type.">B-MISC  0.6x   Pat         36 to  39</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 2 output (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Grouped: two tokens (B-PER, I-PER) became one entity. The score is the mean of their scores. The slice order[0:10] gives back the exact text.">PER   0.99x  'Riya Patel'         0 to  10  text: 'Riya Patel'</span><span class="al" tabindex="0" data-note="The pieces of Ahmedabad were joined; the word is rebuilt without the ## marks.">LOC   0.99x  'Ahmedabad'         16 to  25  text: 'Ahmedabad'</span><span class="al" tabindex="0" data-note="A shop name is an organisation. Two tokens, B-ORG and I-ORG, joined.">ORG   0.9xx  'Meera Sarees'      54 to  66  text: 'Meera Sarees'</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+  <div class="plain guess" id="g-bio"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Which of these tag sequences for "from New Delhi" breaks the BIO rules?</p>
+    <div class="gopts"><button>O B-LOC I-LOC</button><button data-right="1">O I-LOC I-LOC</button><button>O B-LOC B-LOC</button><button>O O O</button></div>
+    <div class="gfb">An I- tag must follow a B- or I- tag of the same type. "O I-LOC" starts an entity in the middle. Models sometimes predict it anyway; "simple" grouping and the function in Task 5 treat a stray I- as the start of a new entity. "O B-LOC B-LOC" is valid but means two separate places.</div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>The BIO guess catches students who memorised B and I without the rule.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the reason and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Red is what you see when it goes wrong; green is the fix.</p>
+  <div class="tablewrap"><table class="t errt">
+    <thead><tr><th>What you see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>KeyError: 'entity_group'</td><td>Reading grouped keys from an ungrouped pipeline.</td><td>Use <code>e["entity"]</code> without grouping, or add <code>aggregation_strategy="simple"</code>.</td></tr>
+      <tr><td>TypeError: forward() got an unexpected keyword argument 'offset_mapping'</td><td>The offsets were passed to the model with the other inputs.</td><td>Remove them first: <code>offsets = enc.pop("offset_mapping")</code>.</td></tr>
+      <tr><td>ValueError: aggregation_strategy ... requires a fast tokenizer</td><td>"first", "average" and "max" need word boundaries from a fast tokenizer.</td><td>Load the default (fast) tokenizer; do not pass <code>use_fast=False</code>.</td></tr>
+      <tr><td>Names in lower case are missed</td><td>The model is cased and relies on capitals.</td><td>Keep the original case; for lower-case chat text, use a model trained on such text.</td></tr>
+      <tr><td>Products never appear</td><td>No PRODUCT type in CoNLL-2003.</td><td>Add a gazetteer as in Task 6, or fine-tune on product labels (Unit 2).</td></tr>
+      <tr><td>A warning that some weights were not used when loading</td><td>Normal for checkpoints that store an unused pooler.</td><td>Ignore it if the predictions look right.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The offset_mapping error appears whenever students copy Task 4 without the pop line.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="10 viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is named entity recognition?</p><button class="reveal">Model answer</button><div class="ans">Finding spans of text that name things (people, places, organisations, others) and assigning each a type. It is a sequence labelling task: every token gets a tag.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Explain the BIO scheme with an example.</p><button class="reveal">Model answer</button><div class="ans">B-X marks the first token of an entity of type X, I-X a following token of the same entity, O a token outside any entity. "Riya Patel from Surat": B-PER I-PER O B-LOC.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>How many tags does the CoNLL-2003 model predict, and which?</p><button class="reveal">Model answer</button><div class="ans">Nine: O, and B- and I- for each of PER, LOC, ORG and MISC (<span class="math">2 × 4 + 1</span>).</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>How does token classification differ from sequence classification?</p><button class="reveal">Model answer</button><div class="ans">Sequence classification gives one label to the whole text from the [CLS] vector. Token classification gives a label to every token from that token's own hidden vector; the logits have shape (tokens, tags).</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Why does one word sometimes get several predictions?</p><button class="reveal">Model answer</button><div class="ans">WordPiece cuts rare words into pieces, and the model tags every piece. "Ahmedabad" may be three tokens with three tags.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What does <code>aggregation_strategy="simple"</code> do?</p><button class="reveal">Model answer</button><div class="ans">It joins neighbouring tokens of the same entity type into one entity, rebuilds the word, gives the mean of the token scores, and returns entity_group, score, word, start and end.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>Three pieces of "Ahmedabad" have scores 0.997, 0.993 and 0.991. What score does "simple" report?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">(0.997 + 0.993 + 0.991) ÷ 3 ≈ 0.9937</span>.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>What are <code>word_ids()</code> and offsets used for?</p><button class="reveal">Model answer</button><div class="ans"><code>word_ids()</code> maps each token to its word number (None for special tokens), so pieces can be grouped by word. Offsets map each token to its characters, so an entity can be cut out of the original text exactly.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Why did the model miss names in the lower-case order?</p><button class="reveal">Model answer</button><div class="ans">It is a cased model trained on edited news text, where names start with capitals. In lower case, names look like ordinary words.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>How would you find products, which the model cannot tag?</p><button class="reveal">Model answer</button><div class="ans">Use a gazetteer (a list of product names searched in the text), or fine-tune a token-classification model on orders labelled with a PRODUCT type.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Ask Q7 as a quick calculation; Q10 checks whether students understand the limits of the label set.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To find the names of people, places and organisations in order messages with a pretrained token-classification model, and to group sub-word tokens into whole entities with the pipeline and by hand.</p>
+    <p><b>Software:</b> Google Colab or GitHub Codespaces, Python 3, PyTorch, Hugging Face transformers (write the versions printed by Task 0).</p>
+    <p><b>Theory (half a page):</b> NER as sequence labelling; the BIO scheme and the nine CoNLL-2003 tags; token classification; sub-word pieces, word_ids and offsets; aggregation strategies with the mean score of "simple".</p>
+    <p><b>Procedure:</b> the tasks of Stage 7 in your own words, with the model names you loaded.</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Token-level rows for the sample order (tag, word, score)</td><td class="blank"></td><td>Task 1</td></tr>
+      <tr><td>Grouped entities with scores and spans</td><td class="blank"></td><td>Task 2</td></tr>
+      <tr><td>Where the four strategies differ</td><td class="blank"></td><td>Task 3</td></tr>
+      <tr><td>The nine tags in id2label order</td><td class="blank"></td><td>Task 4</td></tr>
+      <tr><td>One entity grouped by hand, with its token scores and mean</td><td class="blank"></td><td>Task 5</td></tr>
+      <tr><td>Table of PER, LOC, ORG and products for six orders</td><td class="blank"></td><td>Task 6</td></tr>
+      <tr><td>Entities found as written and in lower case</td><td class="blank"></td><td>Task 7</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result</span>
+    <p><b>Result:</b> In six order messages the model found ______ of ______ customer names, ______ of ______ cities and ______ organisations. Products were found only with the gazetteer. In lower case it found ______ entities instead of ______.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The six-order table is the main observation; ask students to mark misses in red.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Jurafsky and Martin, <i>Speech and Language Processing</i> (3rd ed. draft), Sequence Labeling for Parts of Speech and Named Entities chapter.</li>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i>, ch 4 Multilingual Named Entity Recognition.</li>
+    <li>Tjong Kim Sang and De Meulder (2003), Introduction to the CoNLL-2003 Shared Task: Language-Independent Named Entity Recognition.</li>
+    <li>Hugging Face transformers documentation: token-classification pipeline and aggregation strategies; the model card of dslim/bert-base-NER.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-09.html"><span class="tag">Theory</span><b>Lecture 9 · BERT, GPT and T5</b><span>Encoders for token-level tasks.</span></a>
+    <a href="../../../unit-1/lecture-08.html"><span class="tag">Theory</span><b>Lecture 8 · Tokens</b><span>Why names arrive in pieces.</span></a>
+    <a href="../p1-3/index.html"><span class="tag">Earlier practical</span><b>1.3 Text classification</b><span>One label per text.</span></a>
+    <a href="../p1-5/index.html"><span class="tag">Next practical</span><b>1.5 Question answering</b><span>Cut an answer span out of a paragraph.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.5</span>
+    <span class="who">Next</span>
+    <p>Orders are now rows in a table. But customers also ask questions: "Can I return a silk saree?" The answers are in Meera's policy page. Next, Riya teaches the helper to find them.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask: "Where is the answer to 'Can I return a silk saree?' in a policy page?" That is the next practical.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

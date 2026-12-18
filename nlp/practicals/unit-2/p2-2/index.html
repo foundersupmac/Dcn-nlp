@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 2.2 · Fine-tuning with the Trainer API · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Unit 2, Practical 2.2: fine-tune DistilBERT for review sentiment on a free Colab T4 GPU with the Hugging Face Trainer API. Parameter counts, TrainingArguments, the training loop, warmup and linear decay, accuracy and F1, saving and reloading.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* NLP practical pages 2.1 to 2.5 (own to these pages; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.92rem}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid var(--wbase)}
+.anno pre.code .al:hover,.anno pre.code .al.on{border-left-color:var(--signal);outline:1px solid var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:12px 0 12px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:12px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+ol.proc .task{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-left:6px}
+ol.proc .see{font-size:.9rem;background:var(--panel-2);border-radius:10px;padding:8px 11px;margin:8px 0 4px}
+li.ticked::before{background:var(--ok)!important}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.colab a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard);min-width:160px}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.mono{font-family:var(--mono)}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+svg .fn rect{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.4;transition:fill .3s,stroke .3s}
+svg .fn.on rect{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.4}
+svg .fn.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2.4}
+svg .fn.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+svg .fn.dim{opacity:.35}
+svg .fn text{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+svg .fn text.s{font-size:8.5px;fill:var(--muted)}
+svg .cap{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .capm{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .cell{stroke:var(--panel);stroke-width:1}
+.pmap .unode .dot{font-size:.74rem}
+svg .lbl{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .lblm{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .lrline{fill:none;stroke:var(--w1);stroke-width:2.4}
+svg .wuline{fill:none;stroke:var(--w2);stroke-width:3}
+svg .dot{fill:var(--story);stroke:var(--panel);stroke-width:1.5}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>2.2 · Trainer API</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 2 · Practical 2.2</div>
+  <h1>Teaching DistilBERT to read reviews, on one free GPU</h1>
+  <p class="lede">Riya takes the reviews prepared in Practical 2.1 and fine-tunes DistilBERT, a small pre-trained encoder, to sort them into positive and negative. The Trainer API runs the loop for her: batches, loss, slopes, AdamW steps, a warmup schedule, and a check on the validation split after every epoch.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>Fine-tune DistilBERT for review sentiment with the Trainer API, evaluate it, and save it</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-12.html">Lecture 12: fine-tuning</a> (full fine-tuning, feature extraction, the head)</dd></div><div><dt>Lab time</dt><dd>2 hours · Colab T4 GPU (training about 1 to 3 minutes), or Codespaces CPU with the small settings</dd></div><div><dt>Submit</dt><dd>The record-book table of Stage 12, the epoch table and confusion matrix from your run, and the quiz answers</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Aim and story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch it happen</a></li><li><a href="#s-play">Play with it</a></li><li><a href="#s-cells">Notebook walk-through</a></li><li><a href="#s-output">Expected output</a></li><li><a href="#s-errors">Errors and fixes</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: the helper must sort reviews; set the aim, the GPU and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>A model that has read a lot, but not Meera's reviews</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.2</span>
+    <span class="who">Meera's saree store, Surat</span>
+    <p>Meera wants every new review sorted: happy customers get a thank-you, unhappy ones get a call from her the same day. DistilBERT has read a great deal of English, but it has never been asked to sort reviews. Riya has one free T4 GPU in Colab.</p>
+    <p class="ask">By the end of this practical you will have fine-tuned DistilBERT, measured it before and after training, and saved a model that sorts new reviews in a single line of code.</p>
+  </div>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.2-trainer-finetune.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.2-trainer-finetune.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.2-trainer-finetune.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Runtime:</b> <i>Runtime, Change runtime type, T4 GPU</i>. The free T4 has about 15 GB of memory.</li>
+      <li><b>Data:</b> if Practical 2.1 ran in this same runtime, its folder is reused; otherwise the first task rebuilds the data in one cell.</li>
+      <li><b>No token needed.</b> The upload to the Hub in Task 10 is optional, off by default, and reads your own token from Colab Secrets.</li>
+    </ul>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Ask: "A model has read Wikipedia and books. Why can it not sort reviews already?" (It has no output for the task: the head is new.)</li><li>Check that every Colab shows a T4 in the nvidia-smi cell before training starts; queueing for GPUs can take a minute.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 2.2 after data preparation and before evaluation and LoRA.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 2: nine notebooks</h3>
+    <p class="sub">Each practical uses what the one before it built. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 practicals">
+      <button class="unode" data-n="2.1" data-story="Load, clean, split and tokenize reviews; data collators" data-topic="Practical 2.1" data-href="../p2-1/index.html"><span class="dot">2.1</span><span class="nm">Data prep</span></button>
+      <button class="unode here" data-n="2.2" data-story="Fine-tune DistilBERT for review sentiment" data-topic="Practical 2.2" data-href="../p2-2/index.html"><span class="dot">2.2</span><span class="nm">Trainer</span></button>
+      <button class="unode" data-n="2.3" data-story="Accuracy, precision, recall, F1; seqeval; ROUGE, BLEU; perplexity" data-topic="Practical 2.3" data-href="../p2-3/index.html"><span class="dot">2.3</span><span class="nm">Metrics</span></button>
+      <button class="unode" data-n="2.4" data-story="Wrap a model with LoRA, count, train, merge" data-topic="Practical 2.4" data-href="../p2-4/index.html"><span class="dot">2.4</span><span class="nm">LoRA</span></button>
+      <button class="unode" data-n="2.5" data-story="Same task both ways, one comparison table" data-topic="Practical 2.5" data-href="../p2-5/index.html"><span class="dot">2.5</span><span class="nm">Full vs PEFT</span></button>
+      <button class="unode" data-n="2.6" data-story="Zero-shot, few-shot and grounded prompts; hosted APIs" data-topic="Practical 2.6" data-href="../p2-6/index.html"><span class="dot">2.6</span><span class="nm">Prompts, APIs</span></button>
+      <button class="unode" data-n="2.7" data-story="Small models locally in 8-bit and 4-bit" data-topic="Practical 2.7" data-href="../p2-7/index.html"><span class="dot">2.7</span><span class="nm">SLM, 4-bit</span></button>
+      <button class="unode" data-n="2.8" data-story="A Gradio app around the classifier" data-topic="Practical 2.8" data-href="../p2-8/index.html"><span class="dot">2.8</span><span class="nm">Deploy</span></button>
+      <button class="unode" data-n="2.9" data-story="Chatbot, classifier or domain model, with a model card" data-topic="Practical 2.9" data-href="../p2-9/index.html"><span class="dot">2.9</span><span class="nm">Mini project</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p><a href="../p2-1/index.html">2.1</a> prepared the data. Today we train on it. <a href="../p2-3/index.html">2.3</a> looks harder at how to measure the result, and <a href="../p2-4/index.html">2.4</a> trains the same model with LoRA, changing only 1.1% of the weights. <a href="../p2-5/index.html">2.5</a> puts today's full fine-tuning next to LoRA in one table.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-12.html">Lecture 12</a>, Freeze map and Solve it Set A: the trainable-parameter counts you will print today.</p>
+
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul><li>Point at Lecture 12's freeze map: today we run the "Full fine-tuning" row for real, and Try it yourself 1 runs the "Feature extraction" row.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words needed before the notebook.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Pre-trained model</b><span>Tap to flip</span></span><span class="b">A model whose weights were already learned on a large text collection.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Classification head</b><span>Tap to flip</span></span><span class="b">New layers on top of the encoder that turn its output into one score per class.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Logits</b><span>Tap to flip</span></span><span class="b">The raw class scores before softmax. The largest logit is the predicted class.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Cross-entropy loss</b><span>Tap to flip</span></span><span class="b">−ln of the probability given to the right class. 0 is perfect.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Epoch</b><span>Tap to flip</span></span><span class="b">One pass over all training rows.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Step</b><span>Tap to flip</span></span><span class="b">One optimizer update, made after one batch.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Warmup</b><span>Tap to flip</span></span><span class="b">The first steps, where the learning rate rises from 0 to its peak.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Trainer</b><span>Tap to flip</span></span><span class="b">The Hugging Face class that runs the training loop, evaluation and saving.</span></span></button>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Ask students to order three words by size: batch, step, epoch. (A step uses one batch; an epoch has many steps.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: the model and its head, the training loop with loss and AdamW, and the learning-rate schedule; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The model, the loop and the schedule</h2>
+  <div class="defn" id="d-head" data-term="Sequence classification head on DistilBERT" data-short="Two new linear layers that map the [CLS] vector to one logit per class.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Sequence classification head on DistilBERT</span><span class="defn-src">Lecture 12 · Sanh et al. 2019, DistilBERT · Hugging Face Transformers docs, DistilBERT</span></div>
+    <p class="defn-body">DistilBERT has 6 transformer layers of width 768: <b>66,362,880</b> weights (embeddings 23,835,648 plus 6 × 7,087,872). <code>AutoModelForSequenceClassification</code> takes the vector of the first token (<code>[CLS]</code>) and adds <code>pre_classifier</code> (<span class="math">768 × 768 + 768 = 590,592</span>) and <code>classifier</code> (<span class="math">768 × k + k</span>, which is 1,538 for k = 2). Total <span class="math">66,362,880 + 590,592 + 1,538 = 66,955,010</span>. <b>Full fine-tuning</b> trains all of them; <b>feature extraction</b> freezes the encoder and trains only the 592,130 head weights. (BERT has no <code>pre_classifier</code>, which is why Lecture 12's head count is only 1,538.)</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many weights does the head have for 3 classes?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">590,592 + (768 × 3 + 3) = 590,592 + 2,307 = 592,899</span>.</div></div><div class="check"><p class="q">2. Why does the model warn about newly initialized weights?</p><button class="reveal">Show answer</button><div class="ans">The checkpoint has no head; <code>pre_classifier</code> and <code>classifier</code> start random until they are trained.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-loop" data-term="Training loop: loss, slopes and AdamW" data-short="For each batch: forward pass, cross-entropy loss, backward pass for the slopes, and one AdamW update.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Training loop: loss, slopes and AdamW</span><span class="defn-src">Hugging Face LLM Course, ch 3 (A full training loop) · Loshchilov and Hutter 2019 (AdamW)</span></div>
+    <p class="defn-body">For a review with logits <span class="math">z</span>, softmax gives <span class="math">pᵢ = e^zᵢ / Σⱼ e^zⱼ</span>, and the loss is <span class="math">−ln p_y</span> for the true class y. Logits <span class="math">[−1.2, 0.8]</span> for a positive review give <span class="math">p₁ = 1 / (1 + e^−2) = 0.881</span> and loss <span class="math">0.127</span>. The batch loss is the mean over its rows. <code>loss.backward()</code> fills each weight's slope (how the loss changes when that weight changes); <b>AdamW</b> moves each weight against its slope, scaled by running averages of the slopes and their squares, and shrinks weights slightly (weight decay). <code>Trainer</code> does all this, one step per batch.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A model gives the right class probability 0.5. What is the loss?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">−ln 0.5 = ln 2 ≈ 0.693</span>. This is the loss of an untrained 2-class head.</div></div><div class="check"><p class="q">2. Logits are [2.0, −1.0] and the review is negative (class 0). Is the loss above or below 0.693?</p><button class="reveal">Show answer</button><div class="ans">Below: <span class="math">p₀ = 1 / (1 + e^−3) = 0.953</span>, loss <span class="math">−ln 0.953 = 0.049</span>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sched" data-term="Linear warmup and decay" data-short="The learning rate rises from 0 to its peak over the warmup steps, then falls in a straight line to 0 at the last step.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Linear warmup and decay</span><span class="defn-src">Hugging Face Transformers docs, Optimization (get_linear_schedule_with_warmup) · Lecture 12</span></div>
+    <p class="defn-body">With peak <span class="math">η</span>, warmup <span class="math">w</span> steps and <span class="math">T</span> total steps, the rate at step <span class="math">s</span> (counting from 0) is <span class="math">η × s / w</span> while <span class="math">s &lt; w</span>, then <span class="math">η × (T − s) / (T − w)</span>. Steps per epoch are <span class="math">⌈rows / batch⌉</span>. For 1,600 rows, batch 16 and 2 epochs: <span class="math">T = 200</span>; 10% warmup gives <span class="math">w = 20</span>. At step 10 the rate is <span class="math">1 × 10⁻⁵</span>; at step 20 it is the peak <span class="math">2 × 10⁻⁵</span>; at step 110 it is back to <span class="math">2 × 10⁻⁵ × 90 / 180 = 1 × 10⁻⁵</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Batch 32 instead of 16 for the same 1,600 rows and 2 epochs: total steps?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">⌈1600 / 32⌉ × 2 = 50 × 2 = 100</span>.</div></div><div class="check"><p class="q">2. What is the learning rate at the very last step, s = T?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">η × (T − T) / (T − w) = 0</span>.</div></div><div class="check"><p class="q">3. Why warm up at all?</p><button class="reveal">Show answer</button><div class="ans">Early on, the new head is random and Adam's running averages are not yet reliable, so full-size steps could push the pre-trained weights far in a bad direction.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Traps</span><ol>
+    <li>Reading 66,955,010 as "66 million" and then using BERT's head count 1,538 for feature extraction: DistilBERT's head also has <code>pre_classifier</code>, so it is 592,130.</li>
+    <li>Using a learning rate of 10⁻³ "to train faster": the loss jumps and accuracy can fall to 50%.</li>
+    <li>Choosing the epoch by the test score: use validation; test once at the end.</li>
+    <li>Writing <code>fp16=True</code> on a CPU runtime: it fails. Use <code>fp16=ON_GPU</code>.</li>
+  </ol></div>
+
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul><li>Work the loss example on the board: softmax of [−1.2, 0.8], then −ln. Then ask what loss a 50/50 guess has: ln 2. That number comes back in Task 5.</li><li>Draw the schedule as a tent: up for 20 steps, down for 180. The lab in Stage 6 draws the same tent for any setting.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: one turn of the training loop, from a batch to the saved best model, with the untrained loss as a guess.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One turn of the training loop</h2>
+  <p class="dim">Scroll slowly. The top row is what happens to one batch; the bottom row is what happens after it. The key under the picture says what each colour means at that step.</p>
+  <div class="scrolly" id="loop">
+    <figure class="sfig" aria-label="The training loop of the Trainer drawn as eight boxes">
+      <svg id="loop-svg" viewBox="0 0 360 230" role="img" aria-label="The training loop of the Trainer drawn as eight boxes"></svg>
+      <div class="wkey" id="loop-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="loop-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">What the Trainer replaces</span><p>Training is one small loop, repeated: take a batch, predict, measure the error, work out which way each weight should move, move it a little. <code>Trainer</code> writes this loop for you, plus evaluation, logging, saving and mixed precision.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A batch</span><p>The collator hands over 16 reviews as a <span class="math">16 × L</span> tensor of ids with a mask, and their 16 labels. L is the longest review in this batch, at most 256.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Forward pass</span><p>DistilBERT reads each review; the head turns the <code>[CLS]</code> vector into two logits, one for NEGATIVE and one for POSITIVE. For one positive review the logits are <span class="math">[−1.2, 0.8]</span>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-loss"><span class="k">Guess first</span><p>Before any training the head is random. What is the average validation loss of the untrained model?</p><div class="gopts"><button>About 0</button><button data-right="1">About 0.69</button><button>About 2.3</button><button>About 50</button></div><div class="gfb">A random head gives each class about 0.5, and cross-entropy is −ln 0.5 = ln 2 ≈ 0.693. Task 5 prints this. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Loss</span><p>Softmax turns <span class="math">[−1.2, 0.8]</span> into <span class="math">[0.119, 0.881]</span>. The right class is POSITIVE, so the loss is <span class="math">−ln 0.881 = 0.127</span>. The batch loss is the mean of 16 such numbers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Backward pass</span><p><code>loss.backward()</code> sends the error back through the head and all 6 layers. Every one of the 66,955,010 weights gets a slope: the direction that would increase the loss.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">AdamW step</span><p>AdamW moves each weight a small amount against its slope, scaled by the learning rate, and shrinks it slightly (weight decay 0.01). This is one <b>step</b>. 1,600 rows at batch 16 give 100 steps per epoch.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Learning-rate schedule</span><p>After every step the scheduler sets the next learning rate: up from 0 to <span class="math">2 × 10⁻⁵</span> over 20 warmup steps, then down in a straight line to 0 at step 200.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Evaluate each epoch</span><p>At the end of each epoch <code>Trainer</code> runs the validation split with no slopes computed and calls <code>compute_metrics</code>: accuracy and F1. Accuracy climbs from about 0.5 to well above 0.8.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Keep the best</span><p>A checkpoint is saved each epoch. With <code>load_best_model_at_end=True</code> the epoch with the best validation accuracy is loaded at the end, ready to test once and save.</p></div></div>
+    </div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul><li>At the guess most students say "about 0". Ask: "Has the model learned anything yet? What would a coin toss score?"</li><li>At "Backward pass" stress that full fine-tuning computes and stores a slope for all 66,955,010 weights: this is the memory LoRA saves in 2.4.</li><li>At "Evaluate", ask why no slopes are computed during evaluation. (No learning happens; it saves memory and time.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Training-plan calculator: rows, batch, epochs and warmup give steps and a learning-rate schedule; what trains gives the parameter count.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Plan a training run</h2>
+  <div class="plain guess" id="g-lr"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>1,600 rows, batch 16, 2 epochs, 10% warmup, peak 2 × 10⁻⁵. What is the learning rate at step 110?</p>
+    <div class="gopts"><button>2 × 10⁻⁵</button><button data-right="1">1 × 10⁻⁵</button><button>0</button><button>1.1 × 10⁻⁵</button></div>
+    <div class="gfb">Total 200 steps, warmup 20. After warmup: 2 × 10⁻⁵ × (200 − 110) / (200 − 20) = 2 × 10⁻⁵ × 90 / 180 = 1 × 10⁻⁵. Set the step slider below to 110 to check.</div>
+  </div>
+  <div class="lab" id="lab-plan">
+    <div class="lab-title"><span class="pill">Explore</span> Training-plan calculator</div>
+    <p class="lab-sub">Choose the data size, batch size, epochs and warmup share. The calculator uses the same formulas as the notebook: steps per epoch ⌈rows ÷ batch⌉, warmup int(share × total), and the linear schedule of Transformers. Move the step slider to read the learning rate at any step.</p>
+    <div class="field"><label for="tr-n">Training rows: <b id="tr-nv">1600</b></label><input type="range" id="tr-n" min="400" max="8000" step="400" value="1600"></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label>Batch size</label><div class="seg" id="tr-b"><button data-v="8">8</button><button data-v="16">16</button><button data-v="32">32</button></div></div>
+      <div class="field"><label>Epochs</label><div class="seg" id="tr-e"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div></div>
+      <div class="field"><label>Warmup share</label><div class="seg" id="tr-w"><button data-v="0">0%</button><button data-v="0.06">6%</button><button data-v="0.1">10%</button><button data-v="0.2">20%</button></div></div>
+    </div>
+    <svg id="tr-svg" class="hsvg" viewBox="0 0 360 150" role="img" aria-label="Learning rate against step: a rise during warmup and a straight fall to zero"></svg>
+    <div class="wkey" id="tr-key" aria-live="polite"></div>
+    <div class="field"><label for="tr-s">Read the rate at step: <b id="tr-sv">110</b></label><input type="range" id="tr-s" min="0" max="200" step="1" value="110"></div>
+    <dl class="readout">
+      <div><dt>Steps per epoch</dt><dd id="tr-spe"></dd></div>
+      <div><dt>Total steps</dt><dd id="tr-tot"></dd></div>
+      <div><dt>Warmup steps</dt><dd id="tr-wu"></dd></div>
+      <div><dt>Rate at step</dt><dd id="tr-lr"></dd></div>
+    </dl>
+    <div class="field" style="margin-top:12px"><label>What trains</label><div class="seg" id="tr-what"><button data-v="full">Full fine-tuning</button><button data-v="head">Head only (feature extraction)</button></div></div>
+    <dl class="readout">
+      <div><dt>Trainable weights</dt><dd id="tr-tw"></dd></div>
+      <div><dt>Share of 66,955,010</dt><dd id="tr-ts"></dd></div>
+    </dl>
+    <div class="verdict" id="tr-verdict" aria-live="polite"></div>
+  </div>
+  <p class="dim" style="font-size:.88rem">Try these: 0% warmup (the rate starts at the peak); batch 32 (half the steps); 8,000 rows and 4 epochs (2,000 steps: how long would that take?); head only (0.88% of the weights train).</p>
+
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul><li>Ask pairs to find two settings with the same total steps (for example 1,600 rows at batch 16 for 2 epochs, and 3,200 rows at batch 32 for 2 epochs). Do they see the same data?</li><li>With head only selected, connect to Lecture 12: feature extraction is cheap but usually less accurate; Try it yourself 1 measures how much less.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Notebook walk-through" data-goal="Run the notebook cell by cell; tick each cell; compare with the expected output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 35 min</span><span class="part-tag">Notebook walk-through</span></div>
+  <h2>Run the notebook, cell by cell</h2>
+  <p>Open the notebook, run each cell in order and tick it here. The code below is the same as in the notebook. Outputs are approximate: losses, accuracies and times change from run to run and from GPU to GPU.</p>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.2-trainer-finetune.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.2-trainer-finetune.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.2-trainer-finetune.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <ol class="proc" data-count="cw-count">
+    <li><b>Install the libraries</b><span class="task">Setup</span>
+      <p><code>evaluate</code> gives ready metrics; <code>accelerate</code> is needed by <code>Trainer</code>; <code>scikit-learn</code> gives the confusion matrix.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-1">Copy</button></div>
+<pre class="code" id="cw-1"><code>%pip install -q transformers datasets evaluate accelerate scikit-learn
+# Codespaces only (no PyTorch yet): remove the # from the next line to get the small CPU build
+# %pip install -q torch --index-url https://download.pytorch.org/whl/cpu</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a few pip lines. If pip says it upgraded <code>accelerate</code> or <code>transformers</code>, use <i>Runtime, Restart session</i> and run from the top.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Which GPU do I have?</b><span class="task">Setup</span>
+      <p><code>nvidia-smi</code> asks the driver which GPU this runtime has.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-2">Copy</button></div>
+<pre class="code" id="cw-2"><code>!nvidia-smi --query-gpu=name,memory.total --format=csv || echo "No GPU: the SMALL settings will be used"</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Tesla T4, 15360 MiB</code> on a Colab T4 runtime; the "No GPU" message in Codespaces.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>CONFIG cell</b><span class="task">Setup</span>
+      <p>Every setting in one place. With no GPU, <code>SMALL</code> becomes <code>True</code> and the data, length and epochs shrink. <code>set_seed</code> fixes the random start of the new head and the shuffling.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-3">Copy</button></div>
+<pre class="code" id="cw-3"><code># ===================== CONFIG =====================
+import math, torch
+from transformers import set_seed
+
+ON_GPU = torch.cuda.is_available()
+SMALL = not ON_GPU                 # True = quick CPU settings (Codespaces)
+
+MODEL_NAME = "distilbert-base-uncased"
+DATA_DIR = "data/imdb_tok"         # folder saved by Practical 2.1 (rebuilt if missing)
+SEED = 42
+SUBSET = 600 if SMALL else 2000    # reviews in train + validation (80 / 20)
+TEST_SUBSET = 200 if SMALL else 500
+MAX_LEN = 128 if SMALL else 256
+EPOCHS = 1 if SMALL else 2
+BATCH = 16
+LR = 2e-5                          # peak learning rate
+WARMUP_SHARE = 0.1                 # first 10% of the steps warm up
+OUT_DIR = "models/distilbert-imdb"
+PUSH_TO_HUB = False                # True only if you want your model on the Hub (needs HF_TOKEN)
+set_seed(SEED)
+print("GPU:", ON_GPU, "| SMALL:", SMALL, "| epochs:", EPOCHS, "| max_len:", MAX_LEN)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>GPU: True | SMALL: False | epochs: 2 | max_len: 256</code> on a T4.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Load or rebuild the data</b><span class="task">Task 1</span>
+      <p><code>load_from_disk</code> reads the 2.1 folder. In a fresh Colab runtime the folder is gone, so the <code>else</code> branch repeats the 2.1 steps in short.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-4">Copy</button></div>
+<pre class="code" id="cw-4"><code>import os
+from datasets import load_dataset, load_from_disk, DatasetDict
+from transformers import AutoTokenizer, DataCollatorWithPadding
+
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+collator = DataCollatorWithPadding(tokenizer=tokenizer)
+
+if os.path.isdir(DATA_DIR) and not SMALL:
+    tokenized = load_from_disk(DATA_DIR)          # saved by Practical 2.1
+    print("Loaded the dataset saved in Practical 2.1")
+else:                                             # the same recipe as 2.1, in one cell
+    raw = load_dataset("stanfordnlp/imdb")
+    clean = lambda b: {"text": [" ".join(t.replace("&lt;br /&gt;", " ").split()) for t in b["text"]]}
+    pool = raw["train"].map(clean, batched=True).shuffle(seed=SEED).select(range(SUBSET))
+    parts = pool.train_test_split(test_size=0.2, seed=SEED, stratify_by_column="label")
+    test = raw["test"].map(clean, batched=True).shuffle(seed=SEED).select(range(TEST_SUBSET))
+    data = DatasetDict({"train": parts["train"], "validation": parts["test"], "test": test})
+    tokenized = data.map(lambda b: tokenizer(b["text"], truncation=True, max_length=MAX_LEN),
+                         batched=True, remove_columns=["text"])
+    print("Built the dataset with the 2.1 recipe")
+print({k: v.num_rows for k, v in tokenized.items()})</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>{'train': 1600, 'validation': 400, 'test': 500}</code> (480, 120 and 200 when <code>SMALL</code>).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Model with a new head</b><span class="task">Task 2</span>
+      <p>Loads the pre-trained encoder and adds <code>pre_classifier</code> and <code>classifier</code>. <code>count_params</code> adds up <code>numel()</code> of every weight tensor.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-5">Copy</button></div>
+<pre class="code" id="cw-5"><code>from transformers import AutoModelForSequenceClassification
+
+id2label = {0: "NEGATIVE", 1: "POSITIVE"}
+label2id = {v: k for k, v in id2label.items()}
+model = AutoModelForSequenceClassification.from_pretrained(
+    MODEL_NAME, num_labels=2, id2label=id2label, label2id=label2id)
+
+def count_params(m):
+    total = sum(p.numel() for p in m.parameters())
+    trainable = sum(p.numel() for p in m.parameters() if p.requires_grad)
+    return total, trainable
+
+total, trainable = count_params(model)
+print(f"Total parameters: {total:,} | trainable: {trainable:,}")
+print("Head:", model.pre_classifier, model.classifier)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a warning that <code>classifier.bias</code>, <code>classifier.weight</code>, <code>pre_classifier.bias</code>, <code>pre_classifier.weight</code> are newly initialized; then <code>Total parameters: 66,955,010 | trainable: 66,955,010</code> and the two <code>Linear</code> layers (768 to 768, and 768 to 2).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>compute_metrics</b><span class="task">Task 3</span>
+      <p>A tiny test on four made-up predictions: the argmax classes are 0, 1, 0, 1 against true labels 0, 1, 1, 1.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-6">Copy</button></div>
+<pre class="code" id="cw-6"><code>import numpy as np
+import evaluate
+
+accuracy = evaluate.load("accuracy")
+f1 = evaluate.load("f1")
+
+def compute_metrics(eval_pred):
+    logits, labels = eval_pred
+    preds = np.argmax(logits, axis=-1)
+    return {"accuracy": accuracy.compute(predictions=preds, references=labels)["accuracy"],
+            "f1": f1.compute(predictions=preds, references=labels)["f1"]}
+
+print(compute_metrics((np.array([[2.0, -1.0], [0.1, 0.3], [1.5, 0.2], [-0.5, 0.9]]), np.array([0, 1, 1, 1]))))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>{'accuracy': 0.75, 'f1': 0.8}</code>: 3 of 4 right; for the positive class precision 2/2 and recall 2/3 give F1 0.8.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>TrainingArguments</b><span class="task">Task 4</span>
+      <p>Each argument is one decision: how long (epochs), how much at once (batch), how fast (learning rate, warmup, linear decay), how often to check and save (once per epoch, keep the best), and half precision on the GPU (<code>fp16</code>). <code>report_to="none"</code> turns off outside loggers.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-7">Copy</button></div>
+<pre class="code" id="cw-7"><code>from transformers import TrainingArguments
+
+steps_per_epoch = math.ceil(tokenized["train"].num_rows / BATCH)
+total_steps = steps_per_epoch * EPOCHS
+warmup_steps = int(WARMUP_SHARE * total_steps)
+print(f"Steps per epoch: {steps_per_epoch} | total steps: {total_steps} | warmup steps: {warmup_steps}")
+
+args = TrainingArguments(
+    output_dir=OUT_DIR,
+    num_train_epochs=EPOCHS,
+    per_device_train_batch_size=BATCH,
+    per_device_eval_batch_size=2 * BATCH,
+    learning_rate=LR,
+    lr_scheduler_type="linear",
+    warmup_steps=warmup_steps,
+    weight_decay=0.01,
+    eval_strategy="epoch",
+    save_strategy="epoch",
+    load_best_model_at_end=True,
+    metric_for_best_model="accuracy",
+    save_total_limit=1,
+    logging_steps=max(1, total_steps // 10),
+    fp16=ON_GPU,
+    report_to="none",
+    seed=SEED,
+)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Steps per epoch: 100 | total steps: 200 | warmup steps: 20</code> (30, 30 and 3 when <code>SMALL</code>).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Trainer, and a score before training</b><span class="task">Task 5</span>
+      <p><code>Trainer</code> gets the model, the arguments, the two splits, the collator and the metric function. <code>evaluate()</code> runs the validation split once.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-8">Copy</button></div>
+<pre class="code" id="cw-8"><code>from transformers import Trainer
+
+trainer = Trainer(
+    model=model,
+    args=args,
+    train_dataset=tokenized["train"],
+    eval_dataset=tokenized["validation"],
+    data_collator=collator,
+    compute_metrics=compute_metrics,
+)
+before = trainer.evaluate()
+print({k: round(v, 3) for k, v in before.items() if k in ("eval_loss", "eval_accuracy", "eval_f1")})</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>eval_loss</code> near 0.69 (that is ln 2) and <code>eval_accuracy</code> near 0.5; <code>eval_f1</code> can be anywhere from 0 to 0.67, because a random head may call almost everything one class.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Train</b><span class="task">Task 6</span>
+      <p><code>trainer.train()</code> runs the whole loop: for each batch a forward pass, the loss, the backward pass, an AdamW step and a learning-rate update; an evaluation at the end of each epoch; a checkpoint of the best epoch.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-9">Copy</button></div>
+<pre class="code" id="cw-9"><code>import time
+
+start = time.perf_counter()
+result = trainer.train()
+minutes = (time.perf_counter() - start) / 60
+print(result)
+print(f"Training time: {minutes:.1f} min")
+if ON_GPU:
+    print(f"Peak GPU memory: {torch.cuda.max_memory_allocated() / 1e9:.2f} GB")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a progress bar to 200 steps; a table with one row per epoch where validation accuracy is roughly 0.85 to 0.90; <code>global_step=200</code>; a training time of about 1 to 3 minutes on a T4 (all approximate).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Test once</b><span class="task">Task 7</span>
+      <p><code>predict</code> returns the logits, the true labels and the metrics with a <code>test_</code> prefix. The confusion matrix has true classes in rows and predictions in columns.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-10">Copy</button></div>
+<pre class="code" id="cw-10"><code>from sklearn.metrics import confusion_matrix, classification_report
+
+pred = trainer.predict(tokenized["test"])
+print({k: round(v, 3) for k, v in pred.metrics.items() if k in ("test_loss", "test_accuracy", "test_f1")})
+y_pred = pred.predictions.argmax(axis=-1)
+print(confusion_matrix(pred.label_ids, y_pred))
+print(classification_report(pred.label_ids, y_pred, target_names=["NEGATIVE", "POSITIVE"], digits=3))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>test_accuracy</code> roughly 0.85 to 0.90, a 2 × 2 matrix with most counts on the diagonal, and precision, recall and F1 for each class (approximate).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Meera's reviews</b><span class="task">Task 8</span>
+      <p>A <code>pipeline</code> wraps the tokenizer, the model and the softmax, and uses the <code>id2label</code> names.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-11">Copy</button></div>
+<pre class="code" id="cw-11"><code>from transformers import pipeline
+
+clf = pipeline("text-classification", model=trainer.model, tokenizer=tokenizer, device=0 if ON_GPU else -1)
+shop = [
+    "Beautiful Banarasi saree, colour exactly as shown. Fast delivery to Surat!",
+    "Fabric is thin and the zari came off after one wash.",
+    "Paisa vasool! Kanjivaram look at half the price.",
+    "Blouse piece was missing and customer care did not reply.",
+    "Not bad at all, my mother loved it.",
+]
+for text, out in zip(shop, clf(shop)):
+    print(f"{out['label']:9s} {out['score']:.2f}  {text}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> POSITIVE for the Banarasi review and NEGATIVE for the thin fabric and the missing blouse piece, mostly with high scores. The Hinglish "Paisa vasool" and the double negative "Not bad at all" are the ones most likely to come out wrong or with a low score.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Save and reload</b><span class="task">Task 9</span>
+      <p>The folder now holds everything needed to use the model again, with no training: config, weights and tokenizer files.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-12">Copy</button></div>
+<pre class="code" id="cw-12"><code>FINAL_DIR = OUT_DIR + "/final"
+trainer.save_model(FINAL_DIR)
+tokenizer.save_pretrained(FINAL_DIR)
+for name in sorted(os.listdir(FINAL_DIR)):
+    print(f"{name:28s} {os.path.getsize(os.path.join(FINAL_DIR, name)) / 1e6:8.1f} MB")
+
+reloaded = pipeline("text-classification", model=FINAL_DIR, device=0 if ON_GPU else -1)
+print(reloaded("The saree is gorgeous and arrived early."))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>model.safetensors</code> of about 267.8 MB (66,955,010 weights × 4 bytes), <code>config.json</code>, the tokenizer files, and a POSITIVE prediction from the reloaded model.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Optional upload</b><span class="task">Task 10</span>
+      <p>Reads the token from Colab Secrets or the environment, never from the notebook. The upload is private and happens only if you set <code>PUSH_TO_HUB = True</code>.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-13">Copy</button></div>
+<pre class="code" id="cw-13"><code>if PUSH_TO_HUB:
+    token = None
+    try:
+        from google.colab import userdata
+        token = userdata.get("HF_TOKEN")
+    except Exception:
+        token = os.environ.get("HF_TOKEN")
+    if not token:
+        print("No HF_TOKEN found. Add it under Colab Secrets (key icon) or as an environment variable.")
+    else:
+        from huggingface_hub import login
+        login(token=token)
+        trainer.model.push_to_hub("distilbert-imdb-meera", private=True)
+        tokenizer.push_to_hub("distilbert-imdb-meera", private=True)
+        print("Uploaded as a private model: distilbert-imdb-meera")
+else:
+    print("PUSH_TO_HUB is False: the model stays in", FINAL_DIR)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>PUSH_TO_HUB is False: the model stays in models/distilbert-imdb/final</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+  </ol>
+  <p class="msg" id="cw-count" aria-live="polite">0 of 13 cells run</p>
+
+  <aside class="tnote"><span class="who">Talking points · 35 min</span><ul><li>While Task 6 trains, ask students to predict the final validation accuracy and write it down; compare after.</li><li>Students whose run is on a CPU: their accuracy will be lower (fewer rows, 1 epoch, 128 tokens). That is expected; the point is the method.</li><li>Early finishers: Try it yourself 1 (feature extraction) and 2 (a too-high learning rate).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the key printed lines; all scores and times are approximate.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What a correct run prints</h2>
+  <p>Key lines of a correct T4 run with the default settings. Counts and step numbers are exact; losses, accuracies and times are approximate and will differ in your run. Colab shows the epoch log as a small table; here each row of it is written as one line.</p>
+  <div class="anno">
+<div class="codebar"><span>Key lines from Tasks 2 to 9</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Expected. The head is new; it starts random. The exact wording of this warning changes between versions.">Some weights of DistilBertForSequenceClassification were not initialized from the model checkpoint at distilbert-base-uncased and are newly initialized: ['classifier.bias', 'classifier.weight', 'pre_classifier.bias', 'pre_classifier.weight']</span><span class="al" tabindex="0" data-note="Exact. Encoder 66,362,880 + pre_classifier 590,592 + classifier 1,538. Full fine-tuning trains them all.">Total parameters: 66,955,010 | trainable: 66,955,010</span><span class="al" tabindex="0" data-note="Exact: the check of compute_metrics on four made-up rows.">{'accuracy': 0.75, 'f1': 0.8}</span><span class="al" tabindex="0" data-note="Exact: ⌈1600 / 16⌉ = 100; 100 × 2 = 200; int(0.1 × 200) = 20.">Steps per epoch: 100 | total steps: 200 | warmup steps: 20</span><span class="al" tabindex="0" data-note="Approximate. Before training: loss near ln 2, accuracy near a coin toss. F1 depends on which class the random head favours.">{'eval_loss': 0.69, 'eval_accuracy': 0.5, 'eval_f1': 0.4}</span><span class="al" tabindex="0" data-note="Approximate. One pass over 1,600 reviews already lifts accuracy far above 0.5.">Epoch 1 | Training Loss 0.45 | Validation Loss 0.31 | Accuracy 0.87 | F1 0.87</span><span class="al" tabindex="0" data-note="Approximate. A smaller gain; if validation loss rises while training loss falls, the model is starting to overfit.">Epoch 2 | Training Loss 0.25 | Validation Loss 0.30 | Accuracy 0.88 | F1 0.88</span><span class="al" tabindex="0" data-note="global_step 200 is exact; training_loss is the mean over all steps (approximate).">TrainOutput(global_step=200, training_loss=0.35, ...)</span><span class="al" tabindex="0" data-note="Approximate. The test score is close to the validation score, which means the validation split gave an honest picture.">{'test_loss': 0.31, 'test_accuracy': 0.87, 'test_f1': 0.87}</span><span class="al" tabindex="0" data-note="Approximate score. Clear praise is easy, even though the model learned from film reviews.">POSITIVE  0.98  Beautiful Banarasi saree, colour exactly as shown. Fast delivery to Surat!</span><span class="al" tabindex="0" data-note="Exact to rounding: 66,955,010 weights × 4 bytes = 267,820,040 bytes.">model.safetensors             267.8 MB</span></code></pre>
+<div class="anote" aria-live="polite">Tap a line of the output to see what it means.</div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Ask: "Which numbers on this screen must match yours exactly, and which only roughly?" (Counts and steps exact; losses and scores approximate.)</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the cause and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>When a cell fails</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>What you see</th><th>Why it happens</th><th>Fix</th></tr></thead>
+    <tbody><tr><td><code>TypeError: ... unexpected keyword argument 'eval_strategy'</code></td><td>An old <code>transformers</code> (before version 4.41) calls it <code>evaluation_strategy</code>.</td><td>Run <code>%pip install -U transformers</code>, restart the session, and run from the top.</td></tr><tr><td><code>ImportError: Using the Trainer with PyTorch requires accelerate</code></td><td><code>accelerate</code> is missing or too old.</td><td>Run <code>%pip install -U accelerate</code>, then *Runtime, Restart session*.</td></tr><tr><td><code>ValueError: --load_best_model_at_end requires the save and eval strategy to match</code></td><td>One strategy is "epoch" and the other "steps" or "no".</td><td>Set both <code>eval_strategy</code> and <code>save_strategy</code> to <code>"epoch"</code>.</td></tr><tr><td><code>torch.OutOfMemoryError: CUDA out of memory</code></td><td>Batch or sequence too large for the 15 GB of a T4, or an old model still in memory.</td><td>Lower <code>BATCH</code> to 8 or <code>MAX_LEN</code> to 128; restart the session to free memory.</td></tr><tr><td><code>ValueError</code> about fp16 needing a GPU (or CUDA)</td><td><code>fp16=True</code> was written by hand on a CPU runtime.</td><td>Keep <code>fp16=ON_GPU</code>, or choose a GPU runtime.</td></tr><tr><td><code>KeyError: 'eval_accuracy'</code> at the end of an epoch</td><td><code>metric_for_best_model</code> names a key that <code>compute_metrics</code> does not return.</td><td>Return <code>"accuracy"</code> from <code>compute_metrics</code> and use <code>metric_for_best_model="accuracy"</code>.</td></tr><tr><td>Loss stays near 0.69 and accuracy near 0.5</td><td>Learning rate far too high or too low, labels all one class, or the head was frozen too.</td><td>Use <code>LR = 2e-5</code>; check the label counts of each split; check the trainable count.</td></tr><tr><td>Training is very slow (more than 15 minutes)</td><td>The runtime has no GPU, so everything runs on the CPU.</td><td>Choose *Runtime, Change runtime type, T4 GPU*, or keep <code>SMALL = True</code> on a CPU.</td></tr></tbody></table></div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Most errors in this lab are version errors. The fix is almost always: upgrade, restart the session, run from the top.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Steps, warmup and learning rate; head parameters: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>1,600 training rows, batch 16, 2 epochs, 10% warmup, peak rate 2 × 10⁻⁵. Find the steps and the rate at steps 10 and 110.</h3>
+    <ol>
+      <li>Steps per epoch: <span class="math">⌈1600 / 16⌉ = 100</span>. Total: <span class="math">T = 100 × 2 = 200</span>.</li>
+      <li>Warmup: <span class="math">w = int(0.1 × 200) = 20</span> steps.</li>
+      <li>Step 10 is in the warmup: <span class="math">2 × 10⁻⁵ × 10 / 20 = 1 × 10⁻⁵</span>.</li>
+      <li>Step 110 is in the decay: <span class="math">2 × 10⁻⁵ × (200 − 110) / (200 − 20) = 2 × 10⁻⁵ × 0.5 = 1 × 10⁻⁵</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Riya trains on 4,000 rows with batch 32 for 3 epochs, 10% warmup, peak 2 × 10⁻⁵.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Total steps T?
+        <div class="ans-in" data-ans="375" data-why="⌈4000 / 32⌉ = 125 steps per epoch; 125 × 3 = 375."><input inputmode="decimal" aria-label="Total steps"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h22-1">Show a hint</button><div class="hint" id="h22-1">Steps per epoch first: ⌈rows ÷ batch⌉.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Warmup steps w = int(0.1 × T)?
+        <div class="ans-in" data-ans="37" data-why="0.1 × 375 = 37.5, and int() drops the fraction: 37."><input inputmode="decimal" aria-label="Warmup steps"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>At which step s after warmup is the rate exactly half the peak?
+        <div class="ans-in" data-ans="206" data-why="(375 − s) / (375 − 37) = 0.5 gives 375 − s = 169, so s = 206."><input inputmode="decimal" aria-label="Half-rate step"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · your turn</span>
+    <h3>Meera wants three classes for complaints: delivery, quality, refund. Riya uses DistilBERT (d = 768) with feature extraction.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Weights in <code>classifier</code> (768 × k + k)?
+        <div class="ans-in" data-ans="2307|2,307" data-why="768 × 3 + 3 = 2,304 + 3 = 2,307."><input inputmode="decimal" aria-label="Classifier weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Trainable weights with feature extraction (add <code>pre_classifier</code>, 590,592)?
+        <div class="ans-in" data-ans="592899|592,899" data-why="590,592 + 2,307 = 592,899."><input inputmode="decimal" aria-label="Trainable with feature extraction"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Total weights for full fine-tuning (encoder 66,362,880)?
+        <div class="ans-in" data-ans="66955779|66,955,779" data-why="66,362,880 + 592,899 = 66,955,779."><input inputmode="decimal" aria-label="Total weights, 3 classes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Example 2, last step: many students forget that the decay runs over T − w steps, not T. Draw the tent again.</li><li>Example 3 links to Lecture 12 Solve it Set A, which used BERT without pre_classifier.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What does the <code>Trainer</code> API do for you?</p><button class="reveal">Model answer</button><div class="ans">It runs the training loop: it makes batches with the data collator, does the forward pass, computes the loss, runs the backward pass, takes AdamW optimizer steps, updates the learning-rate schedule, evaluates and logs at the chosen times, saves checkpoints, and handles the device and mixed precision. You give it the model, <code>TrainingArguments</code>, the datasets, the collator and <code>compute_metrics</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Why does <code>AutoModelForSequenceClassification</code> warn that some weights are newly initialized?</p><button class="reveal">Model answer</button><div class="ans">The checkpoint <code>distilbert-base-uncased</code> holds only the pre-trained encoder. The classification head (<code>pre_classifier</code> and <code>classifier</code>) is new, so its weights start random. The warning reminds you to train the model before using it; it is expected.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>How many parameters does DistilBERT for 2-class classification have, and how many train in full fine-tuning and in feature extraction?</p><button class="reveal">Model answer</button><div class="ans">Encoder 66,362,880, plus <code>pre_classifier</code> 768 × 768 + 768 = 590,592, plus <code>classifier</code> 768 × 2 + 2 = 1,538: <b>66,955,010</b> in all. Full fine-tuning trains all of them. Feature extraction freezes the encoder and trains only the head: 590,592 + 1,538 = <b>592,130</b>, about 0.88%.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Name five important <code>TrainingArguments</code> and say what each controls.</p><button class="reveal">Model answer</button><div class="ans"><code>num_train_epochs</code> (passes over the data), <code>per_device_train_batch_size</code> (rows per step), <code>learning_rate</code> (peak step size), <code>warmup_steps</code> with <code>lr_scheduler_type="linear"</code> (the schedule), <code>weight_decay</code> (shrinks weights a little each step), <code>eval_strategy</code> and <code>save_strategy</code> (when to evaluate and save), <code>load_best_model_at_end</code> and <code>metric_for_best_model</code> (which checkpoint to keep), <code>fp16</code> (half precision on a GPU).</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Why is the fine-tuning learning rate so small, such as 2 × 10⁻⁵?</p><button class="reveal">Model answer</button><div class="ans">The pre-trained weights already hold useful knowledge of language. Small steps adjust them gently for the new task. A large rate such as 10⁻³ can wreck that knowledge in a few steps (catastrophic forgetting) and the loss may jump or get stuck near 0.69.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Explain linear warmup and decay with numbers.</p><button class="reveal">Model answer</button><div class="ans">With 200 total steps and 20 warmup steps at peak 2 × 10⁻⁵: the rate rises from 0 in a straight line to 2 × 10⁻⁵ at step 20, then falls in a straight line to 0 at step 200. At step 10 it is 1 × 10⁻⁵; at step 110 it is 2 × 10⁻⁵ × 90 / 180 = 1 × 10⁻⁵. Warmup avoids large, noisy updates while Adam's statistics are still unreliable.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>Define batch, step and epoch, and compute the steps for 1,600 rows, batch 16, 2 epochs.</p><button class="reveal">Model answer</button><div class="ans">A batch is the rows processed together; one optimizer step is taken per batch; an epoch is one pass over all training rows. Steps per epoch = ⌈1600 ÷ 16⌉ = 100; total = 100 × 2 = <b>200</b> steps.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Why is the validation loss about 0.69 before training?</p><button class="reveal">Model answer</button><div class="ans">The new head is random and small, so the model gives each of the two classes a probability near 0.5. Cross-entropy for the right class is −ln 0.5 = ln 2 ≈ 0.693.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>What does <code>compute_metrics</code> receive and return?</p><button class="reveal">Model answer</button><div class="ans">It receives the logits for every validation row and the true labels. It returns a dictionary of numbers, for example accuracy and F1 after taking <code>argmax</code> of the logits. <code>Trainer</code> adds the prefix <code>eval_</code> and uses <code>metric_for_best_model</code> from this dictionary.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>What is fp16 mixed precision, and why use it on a T4?</p><button class="reveal">Model answer</button><div class="ans">Most of the forward and backward maths is done in 16-bit floats while a 32-bit master copy of the weights is kept for the updates. The T4 has Tensor Cores that are much faster in 16-bit, and activations take half the memory. It needs a CUDA GPU, so the notebook sets <code>fp16=ON_GPU</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>Why evaluate every epoch and use <code>load_best_model_at_end</code>?</p><button class="reveal">Model answer</button><div class="ans">Validation accuracy can stop rising or fall when the model starts to overfit. Evaluating each epoch shows this, and <code>load_best_model_at_end</code> returns the checkpoint with the best validation metric instead of the last one. The save and eval strategies must match for this to work.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>Which files does <code>save_model</code> write, and how big are the weights?</p><button class="reveal">Model answer</button><div class="ans"><code>config.json</code> (architecture and label names) and <code>model.safetensors</code> (the weights); we also save the tokenizer files. The weights are 66,955,010 × 4 bytes ≈ <b>267.8 MB</b> in fp32.</div></div>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul><li>Ask Q3 and Q6 with the student's own printed numbers on screen.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To fine-tune DistilBERT for review sentiment with the Hugging Face Trainer API, evaluate it with accuracy and F1, and save and reload it.</p>
+    <p><b>Apparatus:</b> Google Colab with a T4 GPU (or Codespaces CPU with the small settings); Python 3 with <code>transformers</code>, <code>datasets</code>, <code>evaluate</code>, <code>accelerate</code>, <code>torch</code> and <code>scikit-learn</code> (write the versions); the <code>distilbert-base-uncased</code> model; the IMDb reviews prepared in Practical 2.1.</p>
+    <p><b>Theory (half a page):</b> pre-trained encoder and new classification head (with the parameter count); full fine-tuning and feature extraction; softmax and cross-entropy (with the ln 2 example); AdamW; steps per epoch and the linear warmup schedule; accuracy and F1.</p>
+    <p><b>Procedure:</b> the tasks of the notebook in your own words, one line per cell, with the settings you used (model, data size, seed).</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody><tr><td>GPU name and memory</td><td class="blank"></td><td>nvidia-smi cell</td></tr><tr><td>Total and trainable parameters</td><td class="blank"></td><td>Task 2</td></tr><tr><td>Steps per epoch, total steps, warmup steps (and your own check)</td><td class="blank"></td><td>Task 4</td></tr><tr><td>Validation loss and accuracy before training</td><td class="blank"></td><td>Task 5</td></tr><tr><td>For each epoch: training loss, validation loss, accuracy, F1</td><td class="blank"></td><td>Task 6 table</td></tr><tr><td>Training time and peak GPU memory</td><td class="blank"></td><td>Task 6</td></tr><tr><td>Test accuracy, F1 and the confusion matrix</td><td class="blank"></td><td>Task 7</td></tr><tr><td>Predictions on Meera's five reviews; which were wrong</td><td class="blank"></td><td>Task 8</td></tr><tr><td>Size of model.safetensors</td><td class="blank"></td><td>Task 9</td></tr></tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> DistilBERT (66,955,010 weights) was fine-tuned for ______ epochs (______ steps) on ______ reviews in ______ minutes. Validation accuracy rose from ______ to ______, and test accuracy was ______.</p>
+    <p><b>Precautions:</b> choose a GPU runtime; keep the learning rate small; evaluate on validation and test only once; do not paste tokens into cells; restart the session after upgrading libraries.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Check that each book has the steps calculation worked by hand and matches the printed line.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and practicals, and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Hugging Face LLM Course, chapter 3, Fine-tuning a pretrained model (Trainer API, and a full training loop).</li>
+    <li>Hugging Face <b>Transformers</b> documentation: Trainer, TrainingArguments, Optimization (schedules), DistilBERT.</li>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i> (rev. ed.), ch 2 Text Classification.</li>
+    <li>Sanh et al. 2019, "DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter".</li>
+    <li>Loshchilov and Hutter 2019, "Decoupled Weight Decay Regularization" (AdamW).</li>
+    <li>SLP3, the chapter on Post-training (fine-tuning) and the chapter on Transformers and pretraining.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-12.html"><span class="tag">Theory</span><b>Lecture 12 · Fine-tuning</b><span>The freeze map and the head counts behind today's numbers.</span></a>
+    <a href="../p2-3/index.html"><span class="tag">Next practical</span><b>2.3 Evaluation metrics</b><span>Precision, recall, F1, the confusion matrix, and metrics for other tasks.</span></a>
+    <a href="../p2-4/index.html"><span class="tag">Then</span><b>2.4 LoRA with PEFT</b><span>The same model, training 1.1% of the weights.</span></a>
+    <a href="../../../notebooks/2.2-trainer-finetune.ipynb"><span class="tag">Notebook</span><b>2.2-trainer-finetune.ipynb</b><span>The notebook file itself.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>2.3</span>
+    <span class="who">Next</span>
+    <p>The model says 88% accuracy. Meera asks: "Out of the angry customers, how many does it actually catch?" Accuracy alone cannot answer that.</p>
+  </div>
+
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul><li>Close by asking: "What one number would you report to Meera, and why might it hide a problem?" This opens 2.3.</li></ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>

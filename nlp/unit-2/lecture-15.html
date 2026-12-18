@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L15 · Teacher, student, and where the model runs · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 2, Lecture 15: knowledge distillation (teacher, student, soft targets, temperature, DistilBERT) and API-based model usage vs local deployment (tokens billed, latency, privacy, upkeep).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.rtable{width:100%;border-collapse:collapse;margin-top:8px;font-size:.86rem}
+.rtable th,.rtable td{border-bottom:1px solid var(--rule);padding:5px 6px;text-align:left;vertical-align:top}
+.rtable td.good{color:var(--ok);font-weight:700}
+.rtable td.badc{color:var(--bad);font-weight:700}
+.rtable td.same{color:var(--muted)}
+.tick{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:.92rem}
+pre.code{background:var(--code-bg);color:var(--code-ink);font-family:var(--mono);font-size:.8rem;border-radius:10px;padding:10px 12px;overflow-x:auto;margin:8px 0}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-15.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 2 / <b>Lecture 15</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 2 · Lecture 15 of 16</div>
+  <h1>Teacher, student, and where the model runs</h1>
+  <p class="lede">Riya's fine-tuned model sorts customer messages well but is slow on the shop laptop. She trains a <b>small student</b> to copy a <b>big teacher</b>, using the teacher's softened probabilities. Then Meera asks the money question: pay a company per message to run a model on its servers (<b>an API</b>), or run it on the shop's own machine (<b>local deployment</b>)?</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Distillation basics, API-based model usage vs local deployment</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>Hinton, Vinyals and Dean 2015 (Distilling the Knowledge in a Neural Network); Sanh et al. 2019 (DistilBERT); SLP3 on softmax and sampling temperature; Hugging Face course and Hub documentation (InferenceClient)</dd></div><div><dt>You will be able to</dt><dd>Explain knowledge distillation with teacher, student and soft targets, compute softmax with temperature, write the distillation loss, describe DistilBERT, and compare API use with local deployment on cost (tokens billed), latency, privacy and upkeep, with numbers</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-kd">Distillation</a></li><li><a href="#s-dep">API or local</a></li><li><a href="#s-temp">Temperature lab</a></li><li><a href="#s-board">Decision board</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+  <div class="flow lab" aria-label="Lecture flow for the teacher">
+    <div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div>
+    <p class="lab-sub">Visible only in Teacher mode. Every stage also has its own talking points.</p>
+    <div id="flow-table"></div>
+  </div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: a good model that is too slow, and a bill that grows with every message.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>The teacher is too slow; the bill is per message</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>15</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya's fine-tuned 12-layer model sorts each message into <b>order status</b>, <b>return or exchange</b> or <b>size help</b>, and it is usually right. On the shop laptop it is slow, and during the Diwali sale messages pile up.</p>
+    <p>Riya's idea: let the big model <b>teach</b> a model half its size. Meera's question: "Why not just pay one of those AI companies per message? Who sees our customers' phone numbers then? And what happens on Diwali, when we get ten times the messages?"</p>
+    <p class="ask">Can a small model learn more from a big model's guesses than from the right answers alone? And when is paying per message cheaper than buying a machine?</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Ask: which apps on your phone send your words to a company's server, and which work in airplane mode? Keep two or three answers for the API vs local half.</li><li>Two halves today: distillation (how to make a good small model) and deployment (where to run it).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 14 shrank a model's storage; Lecture 15 trains a small student and chooses where to run it.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya chooses a real model for Meera's store, adapts it cheaply, runs it within budget, and keeps it safe. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Sort, reply, translate: which family fits which job?" data-topic="BERT, GPT and T5 families; encoder vs decoder vs encoder-decoder" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Model families</span></button>
+      <button class="unode" data-n="10" data-story="If we double the model, does it get twice as good?" data-topic="Scaling laws (data, parameters, compute), emergent abilities" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Scaling</span></button>
+      <button class="unode" data-n="11" data-story="The helper invents a return policy and assumes every tailor is a man" data-topic="Limitations of LLMs: bias, hallucination" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Bias and errors</span></button>
+      <button class="unode" data-n="12" data-story="Polite essays when customers want one line" data-topic="Full fine-tuning, feature extraction, instruction tuning, RLHF" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">Fine-tuning</span></button>
+      <button class="unode" data-n="13" data-story="One free Colab GPU: full fine-tuning will not fit" data-topic="PEFT: adapters, LoRA, prefix tuning, prompt tuning" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">PEFT</span></button>
+      <button class="unode" data-n="14" data-story="Can the helper run on the shop laptop?" data-topic="Small language models, quantization, compression" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">SLMs</span></button>
+      <button class="unode here" data-n="15" data-story="A teacher model, a student model; cloud or own machine?" data-topic="Distillation, API use vs local deployment" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Distil, deploy</span></button>
+      <button class="unode" data-n="16" data-story="Fair, explainable, and hard to trick" data-topic="Ethical and responsible LLMs" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Responsible</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 1 min</span><ul><li>Lecture 14 listed four ways to compress a model: quantization, pruning, low-rank and distillation. Today is distillation, the one that trains a new, smaller architecture.</li><li>The second half ties back to Lecture 14's privacy question: data that never leaves the shop.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Knowledge distillation</b><span>Tap to flip</span></span><span class="b">Training a small model to copy the outputs of a big trained model, so the small one keeps most of the big one's skill.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Teacher and student</b><span>Tap to flip</span></span><span class="b">The <b>teacher</b> is the big, accurate, trained model. The <b>student</b> is the small model being trained to imitate it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Soft targets</b><span>Tap to flip</span></span><span class="b">The teacher's full probability list over the classes, used as the answer to copy, instead of a single right class.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Temperature T</b><span>Tap to flip</span></span><span class="b">A number that divides the logits before softmax. T above 1 spreads the probabilities out; T below 1 sharpens them.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>API</b><span>Tap to flip</span></span><span class="b">Application programming interface: your program sends text over the Internet to a provider's server, which runs the model and sends the answer back.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Tokens billed</b><span>Tap to flip</span></span><span class="b">Hosted APIs charge per token: input tokens you send and output tokens it writes, priced per million.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Latency</b><span>Tap to flip</span></span><span class="b">The waiting time from sending a request to getting the answer, in seconds.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Local deployment</b><span>Tap to flip</span></span><span class="b">Running the model on a machine you own or control, so data stays with you; you also do the upkeep.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul><li>Logits: the raw scores a model gives each class before softmax (met in earlier lectures). Write softmax on the board now; the temperature is one small change to it.</li><li>Tokens: about four characters of English per token is a rough rule; Hindi or Gujarati text often needs more tokens per word.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-kd" data-label="Distillation" data-goal="Scroll scene: teacher and student, hard labels vs soft targets, softmax with temperature, the distillation loss with T squared, the transfer set and DistilBERT.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>A big model teaches a small one</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows under the picture also move you one step.</p>
+  <div class="scrolly" id="kd-scrolly">
+    <figure class="sfig" aria-label="Knowledge distillation">
+      <svg id="kd" viewBox="0 0 360 240" role="img" aria-label="Distillation scene"></svg>
+      <div class="wkey" id="kd-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="kd-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Teacher and student</span>
+        <p>The <b>teacher</b>: Riya's fine-tuned 12-layer model, about 110 M weights. Accurate, slow on the laptop.</p><p>The <b>student</b>: a 6-layer model, about 66 M weights. Fast, but it must learn the job.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Hard labels</span>
+        <p>Message: "Ordered 5 days back, where is my parcel?" The human label is <b>order status</b>, written as the one-hot list [1, 0, 0] over (order status, return or exchange, size help).</p><p>It says which class is right, and nothing about how the wrong classes compare.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The teacher's view</span>
+        <p>The teacher's logits are <span class="math">[4, 1, 0]</span>. Ordinary softmax (T = 1) gives <b>[0.936, 0.047, 0.017]</b>.</p><p>Almost one-hot. The small numbers carry information (a late parcel is a little like a return, and nothing like a size question), but they are too small to learn from easily.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-temp"><span class="k">Guess first</span>
+        <p>Divide the logits by T = 4 before the softmax. What happens to the top probability, 0.936?</p>
+        <div class="gopts"><button>It rises towards 1</button><button data-right="1">It falls to about 0.54</button><button>It stays 0.936</button></div>
+        <div class="gfb">[4, 1, 0] / 4 = [1, 0.25, 0]; the gaps shrink, so softmax gives [0.543, 0.257, 0.200]. Higher T spreads the probability out.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Soft targets</span>
+        <p>At T = 4 the teacher says <b>[0.543, 0.257, 0.200]</b>. Now the student can see that "return" is closer than "size" for this message.</p><p>Hinton and colleagues called this hidden similarity information <b>dark knowledge</b>. The softened list is the <b>soft target</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Softmax with temperature</span>
+        <p class="formula">pᵢ = exp(zᵢ / T) / Σⱼ exp(zⱼ / T)</p><p>T = 1 is the ordinary softmax. As T grows, the list tends to equal shares (1/3 each here). As T falls towards 0, it tends to one-hot.</p><p>The "temperature" setting of a chat API is the same formula, applied to next-token logits.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The student copies</span>
+        <p>The student makes its own logits for the same message and softens them with the <b>same T</b>. Training pushes its soft list towards the teacher's.</p><p>The gap is measured with cross-entropy or KL divergence: <span class="math">KL(p ‖ q) = Σ pᵢ ln(pᵢ / qᵢ)</span>, which is zero only when the lists match.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-hard"><span class="k">Guess first</span>
+        <p>The teacher is wrong on a few messages. Why keep the ordinary loss on the <b>true</b> labels as well?</p>
+        <div class="gopts"><button>It is not needed</button><button data-right="1">So the student also learns the right answers and can fix some teacher mistakes</button><button>To slow training down</button></div>
+        <div class="gfb">Where humans labelled the data, the hard-label loss keeps the student tied to the truth; the soft loss adds the teacher's view of how classes relate.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The distillation loss</span>
+        <p class="formula">L = α · CE(y, q) + (1 − α) · T² · KL(pᵀ ‖ qᵀ)</p><p>y: true label; q: student at T = 1; pᵀ and qᵀ: teacher and student at temperature T; α between 0 and 1.</p><p>Softening by T shrinks the soft term's push on the weights by about 1/T², so it is multiplied by T² to keep the two parts in balance. After training the student is used at T = 1.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The transfer set</span>
+        <p>The teacher can label messages no human has labelled. Riya runs it on 20,000 old WhatsApp and email messages from the store and keeps its soft targets.</p><p>The student trains on this <b>transfer set</b>, plus the 2,000 human-labelled messages for the hard-label term.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">DistilBERT</span>
+        <p>Sanh et al. (2019) distilled BERT-base during pre-training: <b>6 layers instead of 12</b>, about 66 M weights instead of 110 M.</p><p>Reported: about <b>40% smaller</b>, <b>60% faster</b>, keeping about <b>97%</b> of BERT's score on the GLUE benchmark. The loss had three parts (distillation, masked language modelling, and a cosine loss on hidden states), and the student started from every other layer of the teacher.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Board: compute exp(4), exp(1), exp(0) = 54.6, 2.72, 1; sum 58.3; divide. Then the same with [1, 0.25, 0]. Students will do this in the exam.</li><li>Dark knowledge in plain words: the teacher's "second guesses" tell the student how the classes relate.</li><li>T² is a scaling trick; the exam wants the formula and one sentence of reason, not a derivation.</li><li>DistilBERT figures are the paper's own; ask students to quote them with the paper's name.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-dep" data-label="API or local" data-goal="Scroll scene: how an API call works, tokens billed, the Diwali bill, local costs and break-even, latency, privacy, upkeep, and hybrids.">
+  <div class="part-head"><span class="part-num">Stage 5 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Pay per message, or run it yourself?</h2>
+  <div class="scrolly" id="dep-scrolly">
+    <figure class="sfig" aria-label="API-based use vs local deployment">
+      <svg id="dep" viewBox="0 0 360 240" role="img" aria-label="Deployment scene"></svg>
+      <div class="wkey" id="dep-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="dep-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Two roads</span>
+        <p><b>API-based use</b>: the shop's program sends each message to a provider's server; the provider runs a large model on its GPUs and returns the reply.</p><p><b>Local deployment</b>: the model runs on a machine in the shop (or a server Meera rents and controls).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">How an API call works</span>
+        <p>The program sends, over HTTPS, an <b>access token</b> (the shop's secret key), the model's name and the messages; the reply comes back as text.</p><p>The bill counts <b>input tokens</b> (instructions, past chat, the customer's message) and <b>output tokens</b> (the reply), each priced per million. Output tokens usually cost more.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Tokens billed</span>
+        <p class="formula">cost per message = (t_in × p_in + t_out × p_out) / 10⁶</p><p>Example prices for a large model (made up for practice): ₹250 per million input tokens, ₹1,000 per million output. With 400 input and 100 output tokens: <span class="math">(400 × 250 + 100 × 1000) / 10⁶ = ₹0.20</span>.</p><p>300 messages a day for 30 days is 9,000 messages: <b>₹1,800</b> a month.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-diwali"><span class="k">Guess first</span>
+        <p>Diwali sale: 3,000 messages a day instead of 300. What happens to the monthly API bill?</p>
+        <div class="gopts"><button>Stays ₹1,800</button><button>Doubles to ₹3,600</button><button data-right="1">Grows ten times, to ₹18,000</button></div>
+        <div class="gfb">90,000 messages × ₹0.20 = ₹18,000. API cost grows in step with use; that is both its strength (no big start-up cost) and its weakness.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">What local costs</span>
+        <p>Example: a desktop with a GPU for <b>₹90,000</b>, plus <b>₹1,500</b> a month for power and upkeep. It runs a distilled or 4-bit model; the cost hardly changes with the number of messages.</p><p class="formula">break-even months = one-time cost / (API per month − local per month)</p><p>At Diwali volume: 90,000 / (18,000 − 1,500) = <b>5.45 months</b>. At 300 a day: 90,000 / 300 = 300 months, so the API stays cheaper.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Latency</span>
+        <p>API: network time plus generation. With 0.3 s of network and 60 tokens a second, a 100-token reply takes <span class="math">0.3 + 100 / 60 = 1.97 s</span>. On patchy Internet (2 s) it is 3.67 s, and with no Internet there is no answer.</p><p>Local GPU at 40 tokens a second: <span class="math">100 / 40 = 2.5 s</span>, the same every time. Busy APIs can also queue requests or hit <b>rate limits</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Privacy</span>
+        <p>Each API call sends customers' names, phone numbers, addresses and order details to another company, possibly abroad. Read the provider's terms: how long it keeps data, and whether it uses it for training.</p><p>India's Digital Personal Data Protection Act, 2023 makes the shop answerable for the personal data it collects. Locally, the text never leaves the shop. With an API, mask phone numbers and addresses before sending.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-clinic"><span class="k">Guess first</span>
+        <p>A small clinic in Surat wants a helper that summarises patient notes. Which road fits best?</p>
+        <div class="gopts"><button>Any free public API, no checks</button><button data-right="1">Local (or a contract that keeps data in a controlled place)</button><button>It makes no difference</button></div>
+        <div class="gfb">Health records are highly sensitive. Keep them local, or use a provider whose contract and location the clinic has checked; never paste them into a free public service.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Upkeep and control</span>
+        <p><b>API</b>: no hardware, the provider updates and scales the model; but the model can change or be retired, prices can change, and outages are out of your hands.</p><p><b>Local</b>: you choose and freeze the version, but you install, patch, monitor, back up and replace hardware yourself.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Hybrid</span>
+        <p>Many shops mix: the distilled student runs locally for the common, private, simple messages (order status, sizes); the rare hard ones go to a large API model with personal details masked.</p><p>Decide with four questions: cost at your volume, privacy, latency (and offline use), and who does the upkeep.</p></div></div>
+    </div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>All rupee prices here are made-up practice numbers. Ask students to look up one real price page (in Practical 2.6) and redo the sum.</li><li>Draw the break-even chart: the API line starts at zero and rises steeply with volume; the local line starts at ₹90,000 and rises slowly. Where they cross is the break-even.</li><li>Privacy is not only law: customers trust the shop with their addresses.</li><li>Never put an access token in code or a notebook cell; use the environment or Colab secrets (Practical 2.6).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-temp" data-label="Temperature lab" data-goal="Explorable: move the temperature and watch the teacher's probabilities soften; read the probabilities and the entropy.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Temperature slider</h2>
+  <div class="plain guess" id="g-t8"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Logits [4, 1, 0]. At a very high temperature, such as T = 100, what do the three probabilities approach?</p>
+    <div class="gopts"><button>[1, 0, 0]</button><button data-right="1">About one third each</button><button>[0, 0, 1]</button></div>
+    <div class="gfb">z / T approaches [0, 0, 0] for every class, and softmax of equal numbers gives equal shares: about 1/3 each.</div>
+  </div>
+  <div class="lab" id="lab-temp">
+    <div class="lab-title"><span class="pill">Explore</span> Soften the teacher</div>
+    <p class="lab-sub">Three classes: order status, return or exchange, size help. Pick the teacher's logits for a message, then move T. Grey outlines show T = 1 for comparison.</p>
+    <div class="field"><label>Message (teacher's logits)</label>
+      <div class="seg wrapseg" id="tl-z"><button data-v="parcel">Late parcel [4, 1, 0]</button><button data-v="unsure">Mixed message [2, 1, 0]</button><button data-v="sure">Plain size question [0, 1, 8]</button></div></div>
+    <div class="field" style="margin-top:8px"><label for="tl-t">Temperature T: <b id="tl-tv">1</b></label><input type="range" id="tl-t" min="0.5" max="8" step="0.5" value="1"></div>
+    <svg id="tl-svg" class="hsvg" viewBox="0 0 360 150" role="img" aria-label="Softmax probabilities at the chosen temperature"></svg>
+    <div class="wkey" id="tl-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Probabilities</dt><dd id="tl-p"></dd></div>
+      <div><dt>Top class</dt><dd id="tl-top"></dd></div>
+      <div><dt>Entropy</dt><dd id="tl-h"></dd></div>
+      <div><dt>T² weight</dt><dd id="tl-w"></dd></div>
+    </dl>
+    <div class="insight" id="tl-insight"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul><li>Default: late parcel at T = 1 gives [0.936, 0.047, 0.017], entropy 0.396 bits. Slide to T = 4: [0.543, 0.257, 0.200], entropy 1.446 bits, close to the maximum log₂ 3 = 1.585 bits.</li><li>The top class never changes with T (T only rescales the logits), but how sure the list looks does.</li><li>Plain size question: even at T = 4 the teacher is fairly sure (0.764), because its logits are far apart.</li><li>Typical distillation temperatures are about 2 to 5; the right value is found by trying.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-board" data-label="Decision board" data-goal="Explorable: choose volume, model tier, Internet quality and whether messages hold personal data; compare API and local on cost, privacy, latency and upkeep.">
+  <div class="part-head"><span class="part-num">Stage 7 · 6 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Decision board: API or local?</h2>
+  <div class="plain guess" id="g-volume"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Which change makes the API more expensive than a ₹90,000 local machine fastest?</p>
+    <div class="gopts"><button>Fewer messages a day</button><button data-right="1">More messages a day, with a large model</button><button>Better Internet</button></div>
+    <div class="gfb">API cost is per token, so volume and model price multiply. The local machine costs about the same at 100 or 10,000 messages a day.</div>
+  </div>
+  <div class="lab" id="lab-board">
+    <div class="lab-title"><span class="pill">Explore</span> Four questions, one board</div>
+    <p class="lab-sub">Example prices (practice numbers only). API: small model ₹25 and ₹100 per million input and output tokens; large model ₹250 and ₹1,000. Each message: 400 input and 100 output tokens; 30 days a month. Local: ₹90,000 machine, spread over 24 months, plus ₹1,500 a month. Speeds: API 60 tokens a second plus network; local 40 tokens a second.</p>
+    <div class="field"><label>Messages a day</label>
+      <div class="seg wrapseg" id="db-n"><button data-v="100">100</button><button data-v="300">300</button><button data-v="1000">1,000</button><button data-v="3000">3,000</button><button data-v="10000">10,000</button></div></div>
+    <div class="field" style="margin-top:8px"><label>API model</label>
+      <div class="seg wrapseg" id="db-tier"><button data-v="small">Small model prices</button><button data-v="large">Large model prices</button></div></div>
+    <div class="field" style="margin-top:8px"><label>Shop Internet</label>
+      <div class="seg wrapseg" id="db-net"><button data-v="good">Good (0.3 s)</button><button data-v="patchy">Patchy (2 s)</button><button data-v="down">Down</button></div></div>
+    <label class="tick"><input type="checkbox" id="db-pii" checked> Messages include phone numbers and addresses</label>
+    <svg id="db-svg" class="hsvg" viewBox="0 0 360 150" role="img" aria-label="Monthly cost of API and local"></svg>
+    <div class="wkey" id="db-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>API per month</dt><dd id="db-api"></dd></div>
+      <div><dt>Local per month</dt><dd id="db-loc"></dd></div>
+      <div><dt>Break-even</dt><dd id="db-be"></dd></div>
+      <div><dt>Latency API / local</dt><dd id="db-lat"></dd></div>
+    </dl>
+    <div id="db-board"></div>
+    <div class="verdict" id="db-verdict" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Default (300 a day, large model, good Internet, personal data): API ₹1,800 against local ₹5,250 a month; the API wins cost, latency and upkeep; local wins privacy. Suggest masking.</li><li>Move to 3,000 a day: API ₹18,000; break-even 5.45 months. Two wins each: a hybrid is suggested.</li><li>Set Internet to Down: the API cannot answer at all. Ask who in class has worked in a shop where the Internet drops.</li><li>The board counts wins equally; in real life Meera may weigh privacy more. Ask students which row they would weigh most and why.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (temperature and distillation; API cost and latency): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · temperature and soft targets</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Teacher logits [4, 1, 0]. Find the softmax at T = 1.</h3>
+    <ol>
+      <li>Divide by T = 1: still [4, 1, 0].</li>
+      <li>Exponentials: <span class="math">exp(4) = 54.598</span>, <span class="math">exp(1) = 2.718</span>, <span class="math">exp(0) = 1</span>.</li>
+      <li>Sum: <span class="math">54.598 + 2.718 + 1 = 58.316</span>.</li>
+      <li>Divide: <span class="math">p = [0.936, 0.047, 0.017]</span>. They add to 1; almost one-hot.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>The same logits at T = 4.</h3>
+    <ol>
+      <li>z / T = [1, 0.25, 0]; exponentials 2.718, 1.284, 1; sum 5.002.</li>
+      <li class="yours"><span class="tag">Your step</span><br>p for order status, three decimals?
+        <div class="ans-in" data-ans="0.543" data-why="2.718 / 5.002 = 0.543."><input inputmode="decimal" aria-label="Top probability at T = 4"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Divide exp(1) by the sum.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>p for size help, three decimals?
+        <div class="ans-in" data-ans="0.200|0.2" data-why="1 / 5.002 = 0.200. The soft targets are [0.543, 0.257, 0.200]."><input inputmode="decimal" aria-label="Third probability at T = 4"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>More about temperature and the loss.</h3>
+    <ol>
+      <li class="yours"><span class="tag">T = 2</span><br>Top probability of [4, 1, 0] at T = 2, three decimals?
+        <div class="ans-in" data-ans="0.736" data-why="z / 2 = [2, 0.5, 0]; exp gives 7.389, 1.649, 1; sum 10.038; 7.389 / 10.038 = 0.736."><input inputmode="decimal" aria-label="Top probability at T = 2"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Halve the logits first.</div></li>
+      <li class="yours"><span class="tag">Soft loss</span><br>At T = 4 the student says q = [0.5, 0.3, 0.2]. Cross-entropy <span class="math">−Σ pᵢ ln qᵢ</span> with the teacher's [0.543, 0.257, 0.200], two decimals?
+        <div class="ans-in" data-ans="1.01" data-why="0.543 × 0.693 + 0.257 × 1.204 + 0.200 × 1.609 = 0.376 + 0.309 + 0.322 = 1.01. The lowest possible value, the teacher's own entropy, is 1.00, so the student is already close."><input inputmode="decimal" aria-label="Soft cross-entropy"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Weight</span><br>With T = 4, by what number is the soft term multiplied?
+        <div class="ans-in" data-ans="16" data-why="T² = 4² = 16."><input inputmode="decimal" aria-label="T squared"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set B · API cost and latency (example prices)</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Large-model API at ₹250 and ₹1,000 per million input and output tokens; 400 input and 100 output tokens a message; 300 messages a day. Monthly bill?</h3>
+    <ol>
+      <li>Per message: <span class="math">(400 × 250 + 100 × 1000) / 10⁶ = 200,000 / 10⁶ = ₹0.20</span>.</li>
+      <li>Messages a month: <span class="math">300 × 30 = 9,000</span>.</li>
+      <li>Bill: <span class="math">9,000 × 0.20 = ₹1,800</span> a month.</li>
+      <li>With small-model prices (₹25 and ₹100) the same traffic costs <span class="math">9,000 × 0.02 = ₹180</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>Diwali month: 3,000 messages a day, same prices. A local machine costs ₹90,000 plus ₹1,500 a month.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>API bill for the month, in rupees?
+        <div class="ans-in" data-ans="18000|18,000|₹18000|₹18,000" data-why="3,000 × 30 = 90,000 messages × ₹0.20 = ₹18,000."><input inputmode="decimal" aria-label="Monthly API bill"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>If every month were like this, break-even in months, two decimals?
+        <div class="ans-in" data-ans="5.45" data-why="90,000 / (18,000 − 1,500) = 90,000 / 16,500 = 5.45 months."><input inputmode="decimal" aria-label="Break-even months"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">One-time cost divided by the monthly saving.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>A 100-token reply. API: 60 tokens a second plus network time. Local GPU: 40 tokens a second, no network.</h3>
+    <ol>
+      <li class="yours"><span class="tag">API</span><br>Latency with 0.3 s of network, in seconds, two decimals?
+        <div class="ans-in" data-ans="1.97|1.97s" data-why="0.3 + 100 / 60 = 0.3 + 1.667 = 1.97 s."><input inputmode="decimal" aria-label="API latency"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Local</span><br>Latency on the local GPU, in seconds?
+        <div class="ans-in" data-ans="2.5|2.5s|2.50" data-why="100 / 40 = 2.5 s. Slower on good Internet, but faster than the API's 3.67 s on patchy Internet (2 s of network)."><input inputmode="decimal" aria-label="Local latency"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul><li>Do Examples 1 and 4 on the board. In Example 1 keep a table: z, z / T, exp, p.</li><li>Calculators: exp(0.25) = 1.284 and exp(0.5) = 1.649 are worth writing on the board.</li><li>Example 3's cross-entropy can never fall below the teacher's own entropy (1.00); KL is the part above it (about 0.005 here).</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-kd" data-term="Knowledge distillation" data-short="Training a small student model to match a large teacher model's outputs, usually its softened probabilities.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Knowledge distillation</span><span class="defn-src">Hinton, Vinyals and Dean 2015 · Buciluǎ, Caruana and Niculescu-Mizil 2006 (model compression)</span></div>
+    <p class="defn-body"><b>Knowledge distillation</b> trains a small <b>student</b> model to reproduce the behaviour of a large trained <b>teacher</b>, mainly by matching the teacher's output probabilities softened with a temperature, often together with the ordinary loss on true labels. The student keeps much of the teacher's accuracy at a fraction of the size and cost.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How is distillation different from quantization?</p><button class="reveal">Show answer</button><div class="ans">Quantization keeps the same model and stores its weights in fewer bits; distillation trains a new, smaller model.</div></div>
+      <div class="check"><p class="q">2. What does the student learn from?</p><button class="reveal">Show answer</button><div class="ans">The teacher's soft targets (and usually the true labels as well).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ts" data-term="Teacher and student models" data-short="The teacher is the large trained model; the student is the smaller model trained to imitate it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Teacher and student</span><span class="defn-src">Hinton et al. 2015 · Sanh et al. 2019</span></div>
+    <p class="defn-body">The <b>teacher</b> is a large, accurate model (or a group of models) that has already been trained and stays frozen. The <b>student</b> is a smaller model, often with fewer layers, trained on the teacher's outputs so that it can run faster and cheaper.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is the teacher updated during distillation?</p><button class="reveal">Show answer</button><div class="ans">No. It only produces targets; only the student's weights change.</div></div>
+      <div class="check"><p class="q">2. Why can the teacher label a transfer set?</p><button class="reveal">Show answer</button><div class="ans">It can run on any unlabelled text, so it produces targets for many messages no human labelled.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-soft" data-term="Soft targets" data-short="The teacher's full probability distribution over classes, softened by a temperature, used as the training target.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Soft targets</span><span class="defn-src">Hinton et al. 2015</span></div>
+    <p class="defn-body"><b>Soft targets</b> are the teacher's probabilities over all classes, usually computed at a temperature above 1, used as the targets for the student. Unlike a one-hot hard label, they show how the teacher rates the wrong classes against each other, which Hinton et al. called dark knowledge.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Hard label vs soft target for the late-parcel message?</p><button class="reveal">Show answer</button><div class="ans">Hard: [1, 0, 0]. Soft at T = 4: [0.543, 0.257, 0.200].</div></div>
+      <div class="check"><p class="q">2. Why do soft targets carry more information per example?</p><button class="reveal">Show answer</button><div class="ans">They give a number for every class, so the student learns which wrong classes are close and which are far.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-temp" data-term="Temperature (softmax)" data-short="pᵢ = exp(zᵢ / T) / Σ exp(zⱼ / T); T above 1 softens, below 1 sharpens.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Softmax with temperature</span><span class="defn-src">Hinton et al. 2015 · SLP3, softmax and sampling</span></div>
+    <p class="defn-body">The <b>temperature</b> T divides the logits before softmax: <span class="math">pᵢ = exp(zᵢ / T) / Σⱼ exp(zⱼ / T)</span>. T = 1 is ordinary softmax; larger T moves the distribution towards equal shares; smaller T moves it towards one-hot. The order of the classes never changes.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Softmax of [2, 1, 0] at T = 1?</p><button class="reveal">Show answer</button><div class="ans">[0.665, 0.245, 0.090].</div></div>
+      <div class="check"><p class="q">2. Where else is temperature used?</p><button class="reveal">Show answer</button><div class="ans">In text generation: a sampling temperature on next-token logits; low gives safe, repetitive text, high gives varied, riskier text.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-distilbert" data-term="DistilBERT" data-short="A 6-layer student of BERT-base, about 40% smaller and 60% faster, keeping about 97% of its GLUE score.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">DistilBERT</span><span class="defn-src">Sanh, Debut, Chaumond and Wolf 2019</span></div>
+    <p class="defn-body"><b>DistilBERT</b> is a smaller BERT made by distillation during pre-training: 6 Transformer layers instead of 12 (about 66 M weights), initialised from every other layer of BERT-base and trained with a triple loss (distillation, masked language modelling, cosine distance of hidden states). The paper reports about 40% fewer weights, 60% faster inference and about 97% of BERT's GLUE score.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many layers do BERT-base and DistilBERT have?</p><button class="reveal">Show answer</button><div class="ans">12 and 6.</div></div>
+      <div class="check"><p class="q">2. Name the three parts of DistilBERT's loss.</p><button class="reveal">Show answer</button><div class="ans">Distillation loss on soft targets, masked language modelling loss, cosine embedding loss on hidden states.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-api" data-term="API-based model usage" data-short="Sending requests over the Internet to a provider who runs the model and bills per token.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">API-based model usage</span><span class="defn-src">Hugging Face Hub documentation, Inference Providers and InferenceClient</span></div>
+    <p class="defn-body">In <b>API-based use</b>, a program sends the input with an access token over HTTPS to a provider's server, which runs the model and returns the output. No local hardware is needed and very large models are available, but data leaves your machine, every call has network delay, and you pay per use.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Two advantages of an API?</p><button class="reveal">Show answer</button><div class="ans">No hardware or upkeep; access to large, up-to-date models; pay only for what you use; scales easily.</div></div>
+      <div class="check"><p class="q">2. Where should the access token be kept?</p><button class="reveal">Show answer</button><div class="ans">In an environment variable or a secrets store (Colab secrets), never in the code or a notebook cell.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-tokens" data-term="Tokens billed" data-short="API cost = calls × (input tokens × input price + output tokens × output price) / 10⁶.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Tokens billed</span><span class="defn-src">Hugging Face Hub documentation · Practical 2.6</span></div>
+    <p class="defn-body">Hosted models are usually billed by <b>tokens</b>: <span class="math">cost = N × (t_in × p_in + t_out × p_out) / 10⁶</span> for N calls with t_in input and t_out output tokens each, at p_in and p_out per million. Instructions and chat history count as input on every call.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. 500 messages a day, 300 input and 150 output tokens, ₹250 and ₹1,000 per million. Monthly cost?</p><button class="reveal">Show answer</button><div class="ans">Per message (75,000 + 150,000) / 10⁶ = ₹0.225; 15,000 messages → ₹3,375.</div></div>
+      <div class="check"><p class="q">2. Give one way to cut the bill without changing the model.</p><button class="reveal">Show answer</button><div class="ans">Shorter instructions, less chat history per call, a cap on output length, or caching answers to repeated questions.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-lat" data-term="Latency" data-short="Time from sending a request to receiving the answer; for an API, network time plus generation time.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Latency</span><span class="defn-src">Hugging Face course · Alammar and Grootendorst, Hands-On Large Language Models</span></div>
+    <p class="defn-body"><b>Latency</b> is the time a user waits for an answer. For an API it is roughly network time + queueing + output tokens ÷ generation speed; locally it is output tokens ÷ local speed. The time to the first token matters for chat, because text can stream as it is generated.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. API at 60 tokens a second with 2 s of network, 100-token reply?</p><button class="reveal">Show answer</button><div class="ans">2 + 100 / 60 = 3.67 s.</div></div>
+      <div class="check"><p class="q">2. Why is local latency steadier?</p><button class="reveal">Show answer</button><div class="ans">No network or shared queue: it depends only on your own machine's load.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-local" data-term="Local deployment" data-short="Running the model on hardware you own or control: data stays with you, cost is mostly fixed, upkeep is yours.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Local deployment</span><span class="defn-src">Hugging Face Transformers documentation (pipelines) · Practical 2.7</span></div>
+    <p class="defn-body"><b>Local deployment</b> runs the model on a machine you own or control (a laptop, an office server, a rented server under your control). Personal data stays with you and works offline; the cost is mostly a one-time machine plus power and upkeep, whatever the volume; you install, update, secure and monitor it yourself.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Two reasons to run a model locally?</p><button class="reveal">Show answer</button><div class="ans">Privacy (customer data stays in the shop); works without the Internet; fixed cost at high volume; version under your control.</div></div>
+      <div class="check"><p class="q">2. Does local mean automatically secure?</p><button class="reveal">Show answer</button><div class="ans">No. The machine still needs updates, passwords, backups and protection from attacks (Lecture 16).</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Higher T makes the distribution <b>softer</b> (flatter), not sharper.</li>
+    <li>Soft targets come from the teacher, not from humans.</li>
+    <li>The soft term is multiplied by T², not divided.</li>
+    <li>The student is used at T = 1 after training.</li>
+    <li>API cost counts input and output tokens, and chat history is input on every call.</li>
+    <li>API cost grows with volume; local cost is mostly fixed. Neither is always cheaper.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Ask students to answer each check aloud before revealing.</li><li>Trap 1 is the most common slip; draw the two bar charts side by side.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including the temperature and API cost numericals and the 5-mark comparison.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is a soft target?</p><button class="reveal">Model answer</button><div class="ans">The teacher's probability distribution over all classes, softened with a temperature above 1, used as the target when training the student.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is knowledge distillation?</p><button class="reveal">Model answer</button><div class="ans">Training a small student model to imitate a large trained teacher model's outputs, so it keeps most of the accuracy at lower cost.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Give two reasons to run a model locally.</p><button class="reveal">Model answer</button><div class="ans">1. Privacy: personal data such as phone numbers and addresses never leaves the organisation (helps with India's DPDP Act, 2023). 2. Cost at high volume: a fixed machine cost instead of a per-token bill. Also: works offline, steady latency, the model version is under your control.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Why is the soft-target term multiplied by T² in the distillation loss?</p><button class="reveal">Model answer</button><div class="ans">Dividing logits by T makes the soft term's effect on the weights about 1/T² as large; multiplying by T² keeps the soft and hard terms in balance when T changes.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Compute the softmax of logits [2, 1, 0] at T = 1 and T = 2. Comment.</p><button class="reveal">Model answer</button><div class="ans">T = 1: exp gives 7.389, 2.718, 1; sum 11.107; p = [0.665, 0.245, 0.090]. T = 2: z / 2 = [1, 0.5, 0]; exp 2.718, 1.649, 1; sum 5.367; p = [0.506, 0.307, 0.186]. Higher T is softer: the top class drops from 0.665 to 0.506 while the order stays the same.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>An app makes 500 calls a day with 300 input and 150 output tokens each. Prices: ₹250 and ₹1,000 per million input and output tokens. Find the monthly (30-day) cost.</p><button class="reveal">Model answer</button><div class="ans">Per call: <span class="math">(300 × 250 + 150 × 1000) / 10⁶ = 225,000 / 10⁶ = ₹0.225</span>. Calls: <span class="math">500 × 30 = 15,000</span>. Cost: <span class="math">15,000 × 0.225 = ₹3,375</span> a month.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Write the distillation loss and explain each term.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">L = α · CE(y, q) + (1 − α) · T² · KL(pᵀ ‖ qᵀ)</span>. First term: ordinary cross-entropy of the student (T = 1) with the true label y. Second: KL divergence between teacher and student distributions at temperature T (soft targets), scaled by T². α (0 to 1) balances them. Example: logits [4, 1, 0] give soft targets [0.543, 0.257, 0.200] at T = 4.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Compare API-based use and local deployment of a language model.</p><button class="reveal">Answer outline</button><div class="ans">Define both. Then compare on: 1. Cost: API per token, cost = N × (t_in × p_in + t_out × p_out) / 10⁶, grows with volume, no start-up cost; local mostly fixed (machine plus power), cheaper at high volume; break-even = one-time cost / monthly saving (example ₹90,000 / 16,500 = 5.45 months). 2. Privacy: API sends data to a third party; local keeps it in-house (DPDP Act 2023); masking helps. 3. Latency: API = network + generation, depends on the Internet and queues; local steady, works offline. 4. Model quality: API gives very large models; local limited by hardware (use SLMs, quantization, distillation). 5. Upkeep: provider vs you. Conclude: choose by volume, data sensitivity and skills; hybrids are common.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain knowledge distillation with the help of DistilBERT.</p><button class="reveal">Answer outline</button><div class="ans">1. Teacher and student; why (size, speed, cost). 2. Hard labels vs soft targets; dark knowledge. 3. Softmax with temperature, formula and one number (T = 1 [0.936, 0.047, 0.017] vs T = 4 [0.543, 0.257, 0.200]). 4. Loss: α · CE + (1 − α) · T² · KL; student used at T = 1. 5. DistilBERT: 6 vs 12 layers, initialised from alternate teacher layers, triple loss, about 40% smaller, 60% faster, about 97% of BERT's GLUE score. 6. A diagram of teacher, student and the two loss terms.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 6 min</span><ul><li>Let students attempt the two numericals in four minutes, then reveal.</li><li>For the 5-mark comparison, a four-row table (cost, privacy, latency, upkeep) with one number in the cost row earns most of the marks.</li></ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Books, papers, documentation, the linked practicals and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Hinton, Vinyals and Dean, "Distilling the Knowledge in a Neural Network" (2015): <a href="https://arxiv.org/abs/1503.02531">arxiv.org/abs/1503.02531</a>.</li>
+      <li>Sanh, Debut, Chaumond and Wolf, "DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter" (2019): <a href="https://arxiv.org/abs/1910.01108">arxiv.org/abs/1910.01108</a>.</li>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft), the chapters on logistic regression (softmax) and large language models (sampling and temperature): <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+      <li>Hugging Face course, on using pretrained models and pipelines: <a href="https://huggingface.co/learn">huggingface.co/learn</a>.</li>
+      <li>Hugging Face Hub documentation, Inference Providers and the InferenceClient: <a href="https://huggingface.co/docs/huggingface_hub">huggingface.co/docs/huggingface_hub</a>.</li>
+      <li>Alammar and Grootendorst, Hands-On Large Language Models: calling hosted models and running open ones locally.</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practicals</span>
+    <p>Practical 2.6 Prompt engineering basics and hosted inference APIs: call a hosted model with your own free token kept in Colab secrets, count tokens, and work out the bill. The call looks like this (names as in the huggingface_hub library):</p>
+<pre class="code"><code>import os
+from huggingface_hub import InferenceClient
+client = InferenceClient(model=name, token=os.environ["HF_TOKEN"])
+reply = client.chat_completion(messages=[{"role": "user", "content": text}],
+                               max_tokens=100, temperature=0.2)
+print(reply.choices[0].message.content)</code></pre>
+    <p><a href="../practicals/unit-2/p2-6/index.html">Open the Practical 2.6 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.6-prompting-and-apis.ipynb">Open notebook 2.6 in Colab</a></p>
+    <p>Practical 2.7 Small language models locally: the same question answered by a local model, with memory and speed measured. <a href="../practicals/unit-2/p2-7/index.html">Open the Practical 2.7 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.7-slm-quantization.ipynb">Open notebook 2.7 in Colab</a></p>
+    <p>Practical 2.8 Deploying a simple NLP application: wrap the classifier in a small Gradio app. <a href="../practicals/unit-2/p2-8/index.html">Open the Practical 2.8 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.8-deploy-gradio.ipynb">Open notebook 2.8 in Colab</a></p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-14.html"><span class="tag">Back</span><b>Lecture 14 · SLMs and quantization</b><span>Fewer bits per weight; distillation is the fourth compression method.</span></a>
+    <a href="lecture-16.html"><span class="tag">Next story beat</span><b>Fair, explainable, and hard to trick</b><span>Before the helper goes live, Meera asks whether it treats every customer fairly and whether someone can trick it.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul><li>Set the reading: sections 1 and 2 of Hinton et al. and the abstract of the DistilBERT paper.</li><li>Preview Lecture 16: "The helper is cheap and fast. Is it fair to every customer, can we explain it, and can someone trick it?"</li></ul></aside>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 2. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>

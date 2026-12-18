@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 1.3 · Text classification with pretrained models · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Practical 1.3: sentiment classification and zero-shot topic classification of store reviews with pretrained models, first with the pipeline and then by hand (tokenizer, logits, softmax, labels).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=8">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 1.3 (own to this page; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.cellw{border-top:1px dashed var(--rule-hard);padding-top:6px;margin-top:18px}
+.cellw h3{margin-bottom:4px}
+.cellw .see{font-size:.9rem;color:var(--muted);margin:4px 0 0}
+.cellw .see b{color:var(--ink)}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.cellw.ticked h3{color:var(--ok)}
+table.errt td:first-child{border-left:4px solid var(--bad);font-family:var(--mono);font-size:.8rem;color:var(--bad)}
+table.errt td:last-child{border-left:4px solid var(--ok)}
+.rec td:nth-child(2){min-width:160px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600;background:var(--panel-2)}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.bars .br{display:grid;grid-template-columns:minmax(70px,30%) 1fr 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:.82rem}
+.bars .br .tr{height:14px;background:var(--panel-2);border:1px solid var(--rule);border-radius:4px;position:relative;overflow:hidden}
+.bars .br .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--c,var(--w1));border-radius:3px}
+.bars .br .tr i.ghost{background:transparent;border:1.5px dashed var(--c,var(--w1))}
+.bars .br.off{opacity:.45}
+.bars .br.off .tr i{background:var(--wbase)}
+.bars .br.pick b{color:var(--signal)}
+.bars .br span:last-child{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 11px;font-family:var(--mono);font-size:.8rem;cursor:pointer;min-height:36px}
+.chips button[aria-pressed="true"]{border-color:var(--signal);background:var(--signal-soft);color:var(--ink);font-weight:700}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.mono{font-family:var(--mono)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>1.3 · Classification</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 1 · Practical 1.3</div>
+  <h1>Happy or unhappy, and about what?</h1>
+  <p class="lede">Meera's store gets hundreds of reviews a week. In this practical you sort them by feeling with a sentiment model, and by topic with a zero-shot model that was never trained on Meera's labels. Then you take the pipeline apart and do its sums yourself.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>Sort reviews by feeling and by topic, with the pipeline and by hand</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-09.html">Lecture 9: BERT, GPT and T5</a> (encoder models for classification), <a href="../../../unit-1/lecture-08.html">Lecture 8: Tokens</a> (what the model reads)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.3-text-classification.ipynb">Open 1.3-text-classification.ipynb in Colab</a></dd></div>
+    <div><dt>Submit</dt><dd>The table of eight reviews with your label, the model's label and score, the accuracy, and the zero-shot scores of four messages (Stage 11)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-open">Open the notebook</a></li>
+    <li><a href="#s-cells">Cell by cell</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+  <div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lab flow (2 hours)</div><div id="flow-table"></div></div>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: too many reviews to read; set the aim, the two classifiers and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Five hundred reviews before Diwali</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.3</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Before Diwali the reviews pour in. Meera wants two answers every morning: how many customers are unhappy, and what they are unhappy about: delivery, payment, quality or size. Nobody has time to label a training set.</p>
+    <p class="ask">By the end of this practical you will sort reviews by sentiment and by topic with two pretrained models, check the pipeline by hand, and find the reviews they get wrong.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Theory:</b> <a href="../../../unit-2/lecture-09.html">Lecture 9</a> (why encoder models suit classification) and softmax from <a href="../../../unit-1/lecture-04.html">Lecture 4</a>.</li>
+      <li><b>Practicals 1.1 and 1.2</b> done: pipelines, Auto classes, padding.</li>
+      <li><b>Data used:</b> eight store reviews with our own labels (two in Hinglish, one sarcastic) and five complaint messages, written for this practical.</li>
+      <li><b>Runtime:</b> CPU is fine; the zero-shot task runs one model pass per label, so it is a little slower.</li>
+    </ul>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Ask: "If you had to label 500 reviews by hand, how long would it take?" Then: "What if a model could do it with no labels at all?"</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 1.3 in the chain of seven notebooks and link it to the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 1: seven notebooks</h3>
+    <p class="sub">Each practical uses what the one before taught. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 practicals">
+      <button class="unode" data-n="1.1" data-story="Load models, tokenizers and datasets; run pipelines on three tasks" data-topic="Practical 1.1" data-href="../p1-1/index.html"><span class="dot">1</span><span class="nm">HF ecosystem</span></button>
+      <button class="unode" data-n="1.2" data-story="WordPiece, BPE and SentencePiece; IDs, masks, padding, truncation" data-topic="Practical 1.2" data-href="../p1-2/index.html"><span class="dot">2</span><span class="nm">Tokenization</span></button>
+      <button class="unode here" data-n="1.3" data-story="Sentiment and zero-shot labels, with the pipeline and by hand" data-topic="Practical 1.3" data-href="../p1-3/index.html"><span class="dot">3</span><span class="nm">Classification</span></button>
+      <button class="unode" data-n="1.4" data-story="Tag names, places and shops in orders; group sub-word pieces" data-topic="Practical 1.4" data-href="../p1-4/index.html"><span class="dot">4</span><span class="nm">NER</span></button>
+      <button class="unode" data-n="1.5" data-story="Find the answer span in the store policy, with its score" data-topic="Practical 1.5" data-href="../p1-5/index.html"><span class="dot">5</span><span class="nm">Question answering</span></button>
+      <button class="unode" data-n="1.6" data-story="Greedy, beam, temperature, top-k and top-p" data-topic="Practical 1.6" data-href="../p1-6/index.html"><span class="dot">6</span><span class="nm">Text generation</span></button>
+      <button class="unode" data-n="1.7" data-story="Logits, hidden states and attention heat maps per head" data-topic="Practical 1.7" data-href="../p1-7/index.html"><span class="dot">7</span><span class="nm">Inside the model</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p><a href="../p1-1/index.html">1.1</a> ran a sentiment pipeline once. Here you study it: what goes in, what comes out, and where it fails. The same three steps (tokenize, logits, softmax) appear again in <a href="../p1-4/index.html">1.4</a> for every token and in <a href="../p1-7/index.html">1.7</a>, where you look inside the model.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-09.html">Lecture 9</a> explains why BERT-style encoders are used for classification. Softmax was introduced for attention weights in <a href="../../../unit-1/lecture-04.html">Lecture 4</a>.</p>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Link back to 1.1 Task 3: the same pipeline, now studied properly.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="8 words students need before the first cell.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Classifier</b><span>Tap to flip</span></span><span class="b">A model that maps a text to one label from a fixed set, such as POSITIVE or NEGATIVE.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Logit</b><span>Tap to flip</span></span><span class="b">The raw score for one label, before softmax. Any real number.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Softmax</b><span>Tap to flip</span></span><span class="b">Turns logits into probabilities that add to 1: <span class="math">e^zᵢ ÷ Σ e^zⱼ</span>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>id2label</b><span>Tap to flip</span></span><span class="b">The map in the config from class number to label name, such as 1 → POSITIVE.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Fine-tuned</b><span>Tap to flip</span></span><span class="b">A pretrained model trained a little more on one labelled task, such as SST-2 movie reviews.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Zero-shot</b><span>Tap to flip</span></span><span class="b">Classifying into labels the model was never trained on, by asking an NLI model.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>NLI</b><span>Tap to flip</span></span><span class="b">Natural language inference: does a premise entail, contradict or say nothing about a hypothesis?</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>multi_label</b><span>Tap to flip</span></span><span class="b">If True, each label is scored on its own and several can be high; if False, scores share 1.</span></span></button>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 3 min</span><ul>
+    <li>Pair logit and softmax, NLI and zero-shot. Write the softmax formula on the board and keep it there.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: the classification head and softmax, pipeline versus manual use, and zero-shot classification with NLI; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>From logits to labels, with and without training</h2>
+  <div class="defn" id="d-cls" data-term="Sequence classification" data-short="An encoder reads the text and a small head on the [CLS] position outputs one logit per label; softmax turns the logits into probabilities.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Sequence classification with an encoder</span><span class="defn-src">Tunstall et al., ch 2 Text Classification · SLP3, Masked language models chapter (fine-tuning for classification)</span></div>
+    <p class="defn-body">The tokenizer adds <code>[CLS]</code> at the start. After the encoder layers, the hidden vector at <code>[CLS]</code> (768 numbers) goes through a small <b>classification head</b> that outputs one <b>logit</b> per label: for SST-2, <span class="math">z₀</span> for NEGATIVE and <span class="math">z₁</span> for POSITIVE. Softmax gives <span class="math">p(i) = e^zᵢ ÷ Σⱼ e^zⱼ</span>. For two labels, <span class="math">p(POSITIVE) = 1 ÷ (1 + e^−(z₁ − z₀))</span>, so adding the same number to both logits changes nothing. The predicted label is the argmax, and its name comes from <code>config.id2label</code>. The pipeline does exactly these steps; by hand you also get the logits for every label, can batch as you like and can run on any device.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Logits are <span class="math">[−2.1, 2.3]</span> for [NEGATIVE, POSITIVE]. What is p(POSITIVE)?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">1 ÷ (1 + e^−4.4) = 1 ÷ 1.0123 ≈ 0.988</span>, so 98.8% POSITIVE.</div></div>
+      <div class="check"><p class="q">2. Why might you call the model by hand instead of using the pipeline?</p><button class="reveal">Show answer</button><div class="ans">To see the logits of every label (not only the top one), to control batching and padding, to add your own threshold or post-processing, and to feed the hidden states into something else.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-zs" data-term="Zero-shot classification" data-short="Scoring labels the model was never trained on by asking an NLI model whether the text entails a hypothesis built from each label.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Zero-shot classification with NLI</span><span class="defn-src">Yin, Hay and Roth (2019), Benchmarking zero-shot text classification · Tunstall et al., ch 9 Dealing with Few to No Labels</span></div>
+    <p class="defn-body">An <b>NLI</b> model reads a premise and a hypothesis and outputs three logits: <b>entailment</b>, neutral and <b>contradiction</b>. For each candidate label the pipeline builds the hypothesis <code>"This example is {label}."</code> (you can change it with <code>hypothesis_template</code>) and runs the model once per label. With <code>multi_label=False</code>, a softmax over the <b>entailment logits of all labels</b> gives scores that add to 1, and the top label wins. With <code>multi_label=True</code>, each label gets its own softmax over <b>[contradiction, entailment]</b>, so several labels can score high, or none.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Four labels have entailment logits delivery 0.6, payment 3.4, quality −1.5, size −1.8. With <code>multi_label=False</code>, what is the score of payment?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">e^3.4 ÷ (e^0.6 + e^3.4 + e^−1.5 + e^−1.8) = 29.96 ÷ 32.17 ≈ 0.931</span>, so 93.1%.</div></div>
+      <div class="check"><p class="q">2. Payment's contradiction logit is −2.1. With <code>multi_label=True</code>, what is its score?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">e^3.4 ÷ (e^3.4 + e^−2.1) = 1 ÷ (1 + e^−5.5) ≈ 0.996</span>, so 99.6%.</div></div>
+      <div class="check"><p class="q">3. A message about a train-ticket refund is scored against delivery, payment, quality and size. Why is the top score misleading?</p><button class="reveal">Show answer</button><div class="ans">With <code>multi_label=False</code> the scores must add to 1, so one store label wins even though none fits. Add an "other" label, or use <code>multi_label=True</code> and a threshold.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Reading the score as "how positive the review is". It is how sure the model is about its label; a mild review can still get 0.99.</li>
+    <li>Forgetting <code>model.eval()</code> and <code>torch.no_grad()</code>. Models from <code>from_pretrained</code> are already in eval mode, but no_grad saves memory and time.</li>
+    <li>Applying softmax over the wrong axis. Logits have shape (batch, labels); use <code>dim=-1</code>.</li>
+    <li>Thinking zero-shot is free. It runs one forward pass per label, so 10 labels cost 10 passes per message.</li>
+  </ol></div>
+  <aside class="tnote"><span class="who">Talking points · 12 min</span><ul>
+    <li>Board sketch: [CLS] vector → head → two logits → softmax → two bars. Then a second sketch: premise + "This example is payment." → NLI → entailment logit.</li>
+    <li>Work the guess numerical (98.8%) on the board before the lab.</li>
+    <li>Where students go wrong: they read a high score as "very positive review".</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Guess a probability from two logits; move logits and watch softmax; pick labels for zero-shot and see when the top label is wrong.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Turn logits into a label</h2>
+  <div class="plain guess" id="g-soft"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The SST-2 model gives a review the logits <b>NEGATIVE −2.1</b> and <b>POSITIVE 2.3</b>. What score will the pipeline print?</p>
+    <div class="gopts"><button>POSITIVE 0.044</button><button>POSITIVE 0.52</button><button data-right="1">POSITIVE 0.988</button><button>POSITIVE 1.000</button></div>
+    <div class="gfb">Only the difference matters: <span class="math">2.3 − (−2.1) = 4.4</span>, and <span class="math">1 ÷ (1 + e^−4.4) ≈ 0.988</span>. Set the two sliders below to these values and check.</div>
+  </div>
+
+  <div class="lab" id="lab-soft">
+    <div class="lab-title"><span class="pill">Explore</span> Softmax for two labels</div>
+    <p class="lab-sub">Move the two logits. The bars are the probabilities the pipeline would print. Then press "Add 3 to both" and watch what does not change.</p>
+    <div class="row">
+      <div class="field"><label for="z0">NEGATIVE logit z₀: <b id="z0v"></b></label><input type="range" id="z0" min="-8" max="8" step="0.1" value="-2.1"></div>
+      <div class="field"><label for="z1">POSITIVE logit z₁: <b id="z1v"></b></label><input type="range" id="z1" min="-8" max="8" step="0.1" value="2.3"></div>
+    </div>
+    <div class="controls"><button class="btn alt" type="button" id="z-add">Add 3 to both</button><button class="btn alt" type="button" id="z-reset">Back to the guess</button></div>
+    <div class="bars" id="z-bars"></div>
+    <div class="wkey" id="z-key"></div>
+    <dl class="readout">
+      <div><dt>z₁ − z₀</dt><dd id="z-diff"></dd></div>
+      <div><dt>Pipeline prints</dt><dd id="z-out"></dd></div>
+    </dl>
+    <div class="insight" id="z-ins"></div>
+  </div>
+
+  <div class="lab" id="lab-zs">
+    <div class="lab-title"><span class="pill">Explore</span> Zero-shot label picker</div>
+    <p class="lab-sub">Pick a customer message and tick the candidate labels. The entailment and contradiction logits are made up for this page, in the range a real NLI model gives. The verdict compares the top label with the right topic.</p>
+    <div class="field"><label>Message</label><div class="seg wrapseg" id="zs-msg"><button data-v="0">UPI paid twice</button><button data-v="1">Ten days late</button><button data-v="2">Blouse too tight</button><button data-v="3">IRCTC refund</button></div></div>
+    <p class="small" id="zs-text"></p>
+    <div class="field"><label>Candidate labels (tap to tick)</label><div class="chips" id="zs-labs"><button data-v="delivery">delivery</button><button data-v="payment">payment</button><button data-v="quality">quality</button><button data-v="size">size</button><button data-v="ticket">train ticket</button></div></div>
+    <div class="field"><label>multi_label</label><div class="seg" id="zs-multi"><button data-v="0">False: scores share 1</button><button data-v="1">True: each label alone</button></div></div>
+    <div class="bars" id="zs-bars"></div>
+    <div class="wkey" id="zs-key"></div>
+    <div class="verdict" id="zs-verdict" aria-live="polite"></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 15 min</span><ul>
+    <li>Set z₀ = z₁: the bars are 50 and 50. Ask why.</li>
+    <li>In the zero-shot picker, choose the IRCTC message with only store labels: the verdict turns red. Then tick "train ticket".</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-open" data-label="Open the notebook" data-goal="Open the notebook in Colab or Codespaces and run the set-up cells.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Open the notebook</span></div>
+  <h2>Open the notebook</h2>
+  <p>The notebook is the practical. This page explains it. Open it one of two ways.</p>
+  <div class="colab">
+    <a class="btn sig" id="colab-btn" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.3-text-classification.ipynb">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/1.3-text-classification.ipynb" download>Download the .ipynb</a>
+  </div>
+  <div class="plain"><span class="who">Google Colab (recommended)</span>
+    <ol>
+      <li>Tap <b>Open in Colab</b> and sign in with any Google account. Colab opens a copy; nothing is installed on your phone or PC.</li>
+      <li><b>File, Save a copy in Drive</b>, so your changes are kept.</li>
+      <li>Optional: <b>Runtime, Change runtime type, T4 GPU</b>. Everything in this notebook also runs on the CPU, only slower.</li>
+      <li>Run the cells from the top with <b>Shift + Enter</b>. Task 0 installs the libraries; the first model download takes a minute.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Run in GitHub Codespaces</span>
+    <ol>
+      <li>Open the course repository on GitHub, tap <b>Code, Codespaces, Create codespace</b>.</li>
+      <li>In the file list open <code>nlp/notebooks/1.3-text-classification.ipynb</code>. When asked for a kernel, pick <b>Python 3</b> (install the Jupyter and Python extensions if VS Code asks).</li>
+      <li>Run Task 0. If PyTorch is missing, the second set-up cell installs the CPU-only build. Codespaces has no GPU, so generation and big batches are slower.</li>
+      <li>Models are saved in <code>~/.cache/huggingface</code>, so a second run starts at once.</li>
+    </ol>
+  </div>
+  <p class="small">No key or token is needed: every model in this practical is public. Never paste a token into a notebook cell. If a later practical needs one, it is read from Colab's Secrets panel or an environment variable.</p>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The NLI model is about 255 MB; start Task 4 early if the network is slow.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Cell by cell" data-goal="Run the notebook task by task: the sentiment pipeline on eight reviews, the same by hand, softmax checks, zero-shot topics, multi_label, zero-shot by hand, and an off-topic message.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, cell by cell</h2>
+  <p>Each task below is one code cell of the notebook, in the same order. Read the explanation, run the cell, and tick it off. <b>Expected results are approximate</b>: scores and generated text change a little with library versions.</p>
+  <p class="msg" id="cells-done" aria-live="polite"></p>
+  <div class="cellw" id="cell-1">
+    <h3>Task 1 · Sentiment pipeline on eight store reviews</h3>
+    <p>Runs the SST-2 sentiment pipeline on eight reviews and compares each answer with our label. A tick or a cross shows right or wrong.</p>
+<div class="codebar"><span>Notebook, Task 1 (Python)</span><button class="cpy" type="button" data-copy="code-1">Copy</button></div>
+<pre class="code" id="code-1"><code>from transformers import pipeline
+
+reviews = [
+    (&quot;The silk saree is beautiful and the colour is exactly like the photo.&quot;, 1),
+    (&quot;Delivery was late and the blouse piece was torn.&quot;, 0),
+    (&quot;Very soft cotton, my mother loved it.&quot;, 1),
+    (&quot;Paid by UPI but the order is still not confirmed.&quot;, 0),
+    (&quot;Great, another saree with a missing fall and pico. Just great.&quot;, 0),   # sarcasm
+    (&quot;Value for money, will order again for Diwali.&quot;, 1),
+    (&quot;Saree bahut sundar hai, delivery bhi fast thi!&quot;, 1),                  # Hinglish
+    (&quot;Kapda bilkul bekaar hai, paisa barbaad.&quot;, 0),                         # Hinglish
+]
+texts = [t for t, _ in reviews]
+sentiment = pipeline(&quot;sentiment-analysis&quot;,
+                     model=&quot;distilbert-base-uncased-finetuned-sst-2-english&quot;, device=device)
+preds = sentiment(texts)
+right = 0
+for (text, gold), p in zip(reviews, preds):
+    ok = (p[&quot;label&quot;] == &quot;POSITIVE&quot;) == bool(gold)
+    right += ok
+    print(f&quot;{&#x27;right&#x27; if ok else &#x27;WRONG&#x27;:5s} {p[&#x27;label&#x27;]:8s} {p[&#x27;score&#x27;]:.3f}  {text}&quot;)
+print(f&quot;\naccuracy: {right}/{len(reviews)} = {right / len(reviews):.0%}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the four plain English reviews right with scores near 1.00; the sarcastic one most likely WRONG (labelled POSITIVE because of "great"); the Hinglish ones uncertain. Accuracy about 5 to 7 out of 8.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-2">
+    <h3>Task 2 · The same, by hand</h3>
+    <p>Loads the tokenizer and model separately, runs all eight reviews as one padded batch, and prints both logits and the probability of the predicted label next to the pipeline's score.</p>
+<div class="codebar"><span>Notebook, Task 2 (Python)</span><button class="cpy" type="button" data-copy="code-2">Copy</button></div>
+<pre class="code" id="code-2"><code>import torch
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
+
+name = &quot;distilbert-base-uncased-finetuned-sst-2-english&quot;
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForSequenceClassification.from_pretrained(name).to(&quot;cuda&quot; if device == 0 else &quot;cpu&quot;)
+
+batch = tok(texts, padding=True, truncation=True, return_tensors=&quot;pt&quot;).to(model.device)
+with torch.no_grad():
+    logits = model(**batch).logits            # shape (8, 2)
+probs = logits.softmax(dim=-1)
+print(&quot;labels:&quot;, model.config.id2label)
+for z, p, pipe in zip(logits.tolist(), probs, preds):
+    i = int(p.argmax())
+    print(f&quot;logits [{z[0]:6.2f}, {z[1]:6.2f}]  -&gt;  {model.config.id2label[i]:8s} {p[i]:.4f}&quot;
+          f&quot;   pipeline {pipe[&#x27;score&#x27;]:.4f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>labels: {0: 'NEGATIVE', 1: 'POSITIVE'}</code>, then eight rows; each probability equals the pipeline's score to about 4 decimal places. Logits are often between −5 and +5.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-3">
+    <h3>Task 3 · Only the difference of the logits matters</h3>
+    <p>Checks two facts on the real logits: softmax of [z₀, z₁] equals sigmoid(z₁ − z₀), and adding 3 to both logits leaves the probabilities unchanged.</p>
+<div class="codebar"><span>Notebook, Task 3 (Python)</span><button class="cpy" type="button" data-copy="code-3">Copy</button></div>
+<pre class="code" id="code-3"><code>p_soft = logits.softmax(dim=-1)[:, 1]
+p_sig = torch.sigmoid(logits[:, 1] - logits[:, 0])
+p_shift = (logits + 3.0).softmax(dim=-1)[:, 1]
+print(&quot;softmax   :&quot;, [round(x, 4) for x in p_soft.tolist()])
+print(&quot;sigmoid   :&quot;, [round(x, 4) for x in p_sig.tolist()])
+print(&quot;shifted +3:&quot;, [round(x, 4) for x in p_shift.tolist()])
+print(&quot;all equal :&quot;, torch.allclose(p_soft, p_sig, atol=1e-6) and torch.allclose(p_soft, p_shift, atol=1e-6))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> three identical rows of eight probabilities and <code>all equal : True</code>.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-4">
+    <h3>Task 4 · Zero-shot topics with an NLI model</h3>
+    <p>Builds a zero-shot pipeline from a small DistilBERT trained on MNLI and scores four complaints against four store topics. Labels come back sorted, best first.</p>
+<div class="codebar"><span>Notebook, Task 4 (Python)</span><button class="cpy" type="button" data-copy="code-4">Copy</button></div>
+<pre class="code" id="code-4"><code>zero_shot = pipeline(&quot;zero-shot-classification&quot;,
+                     model=&quot;typeform/distilbert-base-uncased-mnli&quot;, device=device)
+labels = [&quot;delivery&quot;, &quot;payment&quot;, &quot;product quality&quot;, &quot;size&quot;]
+complaints = [
+    &quot;Paid by UPI twice but the order is still not confirmed.&quot;,
+    &quot;The saree arrived ten days late and the box was wet.&quot;,
+    &quot;The blouse is too tight, I need one size bigger.&quot;,
+    &quot;The colour faded after the first wash.&quot;,
+]
+for c in complaints:
+    r = zero_shot(c, candidate_labels=labels)
+    best = &quot;, &quot;.join(f&quot;{l} {s:.2f}&quot; for l, s in zip(r[&quot;labels&quot;], r[&quot;scores&quot;]))
+    print(f&quot;{c}\n    {best}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> for each complaint, the four labels with scores that add up to 1. The right topic (payment, delivery, size, product quality) is usually first, but a small model can mix up close topics.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-5">
+    <h3>Task 5 · multi_label and the hypothesis template</h3>
+    <p>Scores one complaint that mentions both delivery and quality, first with <code>multi_label=True</code>, then with a hypothesis template written for complaints.</p>
+<div class="codebar"><span>Notebook, Task 5 (Python)</span><button class="cpy" type="button" data-copy="code-5">Copy</button></div>
+<pre class="code" id="code-5"><code>both = &quot;The saree came a week late and the zari work was already coming off.&quot;
+r1 = zero_shot(both, candidate_labels=labels, multi_label=True)
+r2 = zero_shot(both, candidate_labels=labels, multi_label=True,
+               hypothesis_template=&quot;This complaint is about {}.&quot;)
+for r, how in [(r1, &quot;default template&quot;), (r2, &quot;complaint template&quot;)]:
+    print(how, &quot;|&quot;, &quot;, &quot;.join(f&quot;{l} {s:.2f}&quot; for l, s in zip(r[&quot;labels&quot;], r[&quot;scores&quot;])))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> two lines; the scores no longer add to 1. Delivery and product quality should both be high (often above 0.5), payment and size low. The template changes the numbers a little.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-6">
+    <h3>Task 6 · Zero-shot by hand</h3>
+    <p>Finds the entailment and contradiction positions in the NLI model's config, runs one premise with four hypotheses, and computes both kinds of score with softmax. Compare with Tasks 4 and 5.</p>
+<div class="codebar"><span>Notebook, Task 6 (Python)</span><button class="cpy" type="button" data-copy="code-6">Copy</button></div>
+<pre class="code" id="code-6"><code>nli_tok = AutoTokenizer.from_pretrained(&quot;typeform/distilbert-base-uncased-mnli&quot;)
+nli = AutoModelForSequenceClassification.from_pretrained(&quot;typeform/distilbert-base-uncased-mnli&quot;)
+ids = {lab.lower(): i for lab, i in nli.config.label2id.items()}
+ent = next(i for lab, i in ids.items() if lab.startswith(&quot;entail&quot;))
+con = next(i for lab, i in ids.items() if lab.startswith(&quot;contra&quot;))
+print(&quot;label2id:&quot;, nli.config.label2id, &quot;| entailment =&quot;, ent, &quot;| contradiction =&quot;, con)
+
+premise = complaints[0]
+hyps = [f&quot;This example is {l}.&quot; for l in labels]
+enc = nli_tok([premise] * len(hyps), hyps, padding=True, return_tensors=&quot;pt&quot;)
+with torch.no_grad():
+    z = nli(**enc).logits                       # shape (4 labels, 3 NLI classes)
+single = z[:, ent].softmax(dim=0)               # multi_label=False
+multi = z[:, [con, ent]].softmax(dim=-1)[:, 1]  # multi_label=True
+for l, s, m in zip(labels, single.tolist(), multi.tolist()):
+    print(f&quot;{l:16s} single-label {s:.3f}   multi-label {m:.3f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the label map (the entailment and contradiction positions), then four rows. The single-label column adds up to 1 and matches the first line of Task 4 to about 2 decimals; payment should be highest.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-7">
+    <h3>Task 7 · A message that fits no label</h3>
+    <p>Scores an IRCTC train-ticket refund message with the four store labels, then again with an extra label "train ticket".</p>
+<div class="codebar"><span>Notebook, Task 7 (Python)</span><button class="cpy" type="button" data-copy="code-7">Copy</button></div>
+<pre class="code" id="code-7"><code>odd = &quot;My IRCTC refund for the cancelled Surat train has still not come.&quot;
+for cands in (labels, labels + [&quot;train ticket&quot;]):
+    r = zero_shot(odd, candidate_labels=cands)
+    print(&quot;, &quot;.join(f&quot;{l} {s:.2f}&quot; for l, s in zip(r[&quot;labels&quot;], r[&quot;scores&quot;])))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> with the four store labels one of them (often payment) still wins with a clear score, although the message is not about the store; with "train ticket" added, that label should take most of the score.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 40 min</span><ul>
+    <li>Stop after Task 1 and collect each student's accuracy on the board. Ask who got the sarcastic review right.</li>
+    <li>Task 3 is the proof of the lab: logits shift, probabilities stay.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the sentiment and zero-shot outputs line by line; guess what adding a constant to both logits does.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs, shortened. <b>They are approximate</b>: scores depend on the library version and were not produced on this page. An x marks a digit that changes from run to run. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 1 output (approximate, four of eight lines)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Right: the model says POSITIVE and our label is 1. A score near 1.000 means the POSITIVE logit is far above the NEGATIVE one.">right POSITIVE 1.000  The silk saree is beautiful and the colour is exactly like the photo.</span><span class="al" tabindex="0" data-note="&lt;b&gt;Sarcasm.&lt;/b&gt; The word &quot;great&quot; appears twice, so the model is likely to say POSITIVE with a high score. Our label is 0, so this counts as WRONG. A high score is not the same as being right.">WRONG POSITIVE 0.9x   Great, another saree with a missing fall and pico. Just great.</span><span class="al" tabindex="0" data-note="Hinglish. The tokenizer cuts &quot;bahut&quot; and &quot;sundar&quot; into pieces the model never learned to read for sentiment; English words like &quot;delivery&quot; and &quot;fast&quot; carry the decision. Right or wrong here is partly luck.">right POSITIVE 0.9x   Saree bahut sundar hai, delivery bhi fast thi!</span><span class="al" tabindex="0" data-note="Accuracy = right ÷ total. With 6 right out of 8: 6 ÷ 8 = 0.75 = 75%. Your count may be 5, 6 or 7.">accuracy: 6/8 = 75%</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 4 output for the first complaint (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The premise: the customer's message, read in full by the NLI model four times, once with each hypothesis.">Paid by UPI twice but the order is still not confirmed.</span><span class="al" tabindex="0" data-note="Labels are sorted by score, best first. With multi_label=False the scores add up to 1, so a small number here means &quot;less likely than the others&quot;, not &quot;false&quot;.">    payment 0.8x, delivery 0.0x, product quality 0.0x, size 0.0x</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+  <div class="plain guess" id="g-shift"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Task 3 adds 3 to both logits of every review. What happens to the POSITIVE probabilities?</p>
+    <div class="gopts"><button>They all go up</button><button>They all move towards 0.5</button><button data-right="1">They do not change</button><button>They become 1</button></div>
+    <div class="gfb">Softmax depends only on the differences between logits: <span class="math">e^(z+3) = e³ × e^z</span>, and the e³ cancels above and below the line. That is why Task 3 prints <code>all equal : True</code>.</div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 10 min</span><ul>
+    <li>Ask a student to explain the sarcasm line in their own words.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the reason and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Red is what you see when it goes wrong; green is the fix.</p>
+  <div class="tablewrap"><table class="t errt">
+    <thead><tr><th>What you see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>RuntimeError: Expected all tensors to be on the same device</td><td>The model is on the GPU and the batch on the CPU (or the other way).</td><td>Move both: <code>batch.to(model.device)</code>, as in Task 2.</td></tr>
+      <tr><td>IndexError: Dimension out of range, or probabilities that do not add to 1</td><td>Softmax over the wrong axis.</td><td>Use <code>logits.softmax(dim=-1)</code>: the last axis holds the labels.</td></tr>
+      <tr><td>Failed to determine 'entailment' label id from the label2id mapping</td><td>The NLI model's config has no label starting with "entail".</td><td>Use an NLI model whose config names its labels, such as the one in Task 4.</td></tr>
+      <tr><td>ValueError: You must include at least one label</td><td><code>candidate_labels</code> is empty or a plain string with no labels.</td><td>Pass a list of strings: <code>candidate_labels=["delivery", "payment"]</code>.</td></tr>
+      <tr><td>Very slow zero-shot on many messages</td><td>One forward pass per label per message.</td><td>Use fewer labels, a GPU runtime, or pass a list of messages in one call.</td></tr>
+      <tr><td>Token indices sequence length is longer than the specified maximum</td><td>A review longer than 512 tokens.</td><td>Add <code>truncation=True</code> when you call the tokenizer.</td></tr>
+    </tbody>
+  </table></div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>The device mismatch error appears whenever students switch to a GPU runtime halfway; show the .to(model.device) fix.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="10 viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is a logit, and how is it turned into a probability?</p><button class="reveal">Model answer</button><div class="ans">A logit is the raw score the model gives one label. Softmax turns the logits into probabilities: <span class="math">p(i) = e^zᵢ ÷ Σⱼ e^zⱼ</span>; they are positive and add to 1.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Logits are [−2.1, 2.3] for [NEGATIVE, POSITIVE]. What does the pipeline print?</p><button class="reveal">Model answer</button><div class="ans">POSITIVE with score <span class="math">1 ÷ (1 + e^−4.4) ≈ 0.988</span>.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>Where does an encoder classifier take its decision from?</p><button class="reveal">Model answer</button><div class="ans">From the final hidden vector at the <code>[CLS]</code> position, passed through a small classification head (DistilBERT: a pre-classifier layer and a linear layer to 2 logits).</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Name the steps the sentiment pipeline does, and the code for each when done by hand.</p><button class="reveal">Model answer</button><div class="ans">Tokenize: <code>tok(texts, padding=True, return_tensors="pt")</code>. Forward: <code>model(**batch).logits</code> inside <code>torch.no_grad()</code>. Post-process: <code>logits.softmax(dim=-1)</code>, argmax, <code>model.config.id2label</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>When would you use the model by hand instead of the pipeline?</p><button class="reveal">Model answer</button><div class="ans">To see all logits, to apply your own threshold, to batch or move to a device yourself, to speed up large jobs, or to use the hidden states for something else.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What is zero-shot classification and what model does it need?</p><button class="reveal">Model answer</button><div class="ans">Classifying into labels the model was never trained on. It needs an NLI model (trained on MNLI or similar), which judges whether the text entails the hypothesis "This example is {label}."</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is the difference between <code>multi_label=False</code> and <code>True</code>?</p><button class="reveal">Model answer</button><div class="ans">False: one softmax over the entailment logits of all labels; scores add to 1 and one label wins. True: a softmax over [contradiction, entailment] for each label alone; several or none can be high.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Why did the model label the sarcastic review POSITIVE?</p><button class="reveal">Model answer</button><div class="ans">Its decision leans on sentiment words such as "great", and SST-2 has few sarcastic examples. It cannot tell that the words mean the opposite here.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>A message about an IRCTC refund got "payment 0.68". Is that a good answer? How do you fix it?</p><button class="reveal">Model answer</button><div class="ans">No: the scores must add to 1, so a store label wins although none fits. Add an "other" (or "train ticket") label, or use <code>multi_label=True</code> with a threshold.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>How do you measure the accuracy of a classifier on your own reviews?</p><button class="reveal">Model answer</button><div class="ans">Label a set of reviews yourself, run the model, count the reviews where its label matches yours, and divide by the total. Eight reviews are too few to trust; use a few hundred.</div></div>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
+    <li>Q2 is the numerical for the record book; Q9 checks that students understand what the scores mean.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To classify store reviews by sentiment and by topic (zero-shot) with pretrained models, using the pipeline and then by hand, and to compare the two ways.</p>
+    <p><b>Software:</b> Google Colab or GitHub Codespaces, Python 3, PyTorch, Hugging Face transformers (write the versions printed by Task 0).</p>
+    <p><b>Theory (half a page):</b> the classification head on [CLS]; logits, softmax and the two-label formula 1 ÷ (1 + e^−(z₁ − z₀)); pipeline versus manual use; zero-shot classification with NLI, the hypothesis template and multi_label.</p>
+    <p><b>Procedure:</b> the tasks of Stage 7 in your own words, with the model names you loaded.</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Eight reviews: your label, model label, score, right or wrong</td><td class="blank"></td><td>Task 1</td></tr>
+      <tr><td>Accuracy (right ÷ 8)</td><td class="blank"></td><td>Task 1</td></tr>
+      <tr><td>Logits and probability of two reviews; difference from the pipeline score</td><td class="blank"></td><td>Task 2</td></tr>
+      <tr><td>Result of the softmax and sigmoid check</td><td class="blank"></td><td>Task 3</td></tr>
+      <tr><td>Zero-shot top label and score for four complaints</td><td class="blank"></td><td>Task 4</td></tr>
+      <tr><td>multi_label scores of the two-topic complaint</td><td class="blank"></td><td>Task 5</td></tr>
+      <tr><td>entailment and contradiction positions; single and multi-label scores by hand</td><td class="blank"></td><td>Task 6</td></tr>
+      <tr><td>Off-topic message: top label with and without "train ticket"</td><td class="blank"></td><td>Task 7</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result</span>
+    <p><b>Result:</b> The sentiment model labelled ______ of 8 store reviews correctly (accuracy ______%); it failed on ______. The manual computation matched the pipeline to ______ decimal places. Zero-shot classification put ______ of 4 complaints in the right topic without any training.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
+    <li>Check that every book has the eight-review table with right and wrong marked.</li>
+  </ul></aside>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i>, ch 2 Text Classification and ch 9 Dealing with Few to No Labels (zero-shot classification).</li>
+    <li>Alammar and Grootendorst, <i>Hands-On Large Language Models</i>, ch 4 Text Classification.</li>
+    <li>Jurafsky and Martin, <i>Speech and Language Processing</i> (3rd ed. draft), Logistic Regression chapter (softmax) and Masked language models chapter (fine-tuning for classification).</li>
+    <li>Socher et al. (2013), the Stanford Sentiment Treebank (SST-2). Williams, Nangia and Bowman (2018), the MultiNLI corpus.</li>
+    <li>Hugging Face transformers documentation: the sentiment-analysis and zero-shot-classification pipelines.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-09.html"><span class="tag">Theory</span><b>Lecture 9 · BERT, GPT and T5</b><span>Why encoders suit classification.</span></a>
+    <a href="../../../unit-1/lecture-04.html"><span class="tag">Theory</span><b>Lecture 4 · Attention</b><span>Softmax, first met in attention weights.</span></a>
+    <a href="../p1-2/index.html"><span class="tag">Earlier practical</span><b>1.2 Tokenization</b><span>What the classifier reads.</span></a>
+    <a href="../p1-4/index.html"><span class="tag">Next practical</span><b>1.4 Named entity recognition</b><span>A label for every token, not for the whole text.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.4</span>
+    <span class="who">Next</span>
+    <p>Meera now knows which reviews are unhappy and why. Next she wants the order messages read for details: who ordered, from which city, and from which shop. That needs a label for every word.</p>
+  </div>
+  <aside class="tnote"><span class="who">Talking points · 2 min</span><ul>
+    <li>Ask: "What label would you give the word Surat in an order message?" That is the next practical.</li>
+  </ul></aside>
+</section>
+
+</main>
+</div>
+</body>
+</html>
