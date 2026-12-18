@@ -43,7 +43,7 @@ Components already styled and wired (read `ROOT/dcn/unit-1/lecture-01-sample.htm
 - Teacher notes: `<aside class="tnote"><span class="who">Talking points · N min</span><ul>...</ul></aside>`. Hidden for students, shown by the Teacher button. Also `<div class="flow lab"><div class="lab-title"><span class="pill">Teacher</span> Lecture flow</div><div id="flow-table"></div></div>` in the hero builds a timed flow table from the stages.
 - Next: `.ahead` cards. Tables: wrap in `.tablewrap` and use `class="t"`.
 - SVG helper: `Cls.svg(tag, attrs, parent)`. SVG classes: `.n-body .n-label .n-small .n-on .n-off .n-dim .n-good`, `.link` (+ `.hot`, `.dead`, `.good`, `.w1`…`.w5`, `.wb`), `.pkt`.
-- Head of every page: copy the `<head>` of the sample (fonts, `theme.css?v=8`, `path.css?v=6`, `core.js`, `path.js?v=2`, your own JS with `defer`). Fix the relative paths for your folder depth.
+- Head of every page: copy the `<head>` of the sample (fonts, `theme.css?v=9`, `path.css?v=6`, `core.js`, `path.js?v=2`, your own JS with `defer`). Fix the relative paths for your folder depth.
 
 ## 4. Lecture page template (one page per lecture, about 55 to 60 minutes of class)
 
@@ -147,3 +147,41 @@ Indexes (built by the lead, link to them): `index.html`, `dcn/index.html`, `dcn/
 ## 11. Your final report (your last message)
 
 Keep it short: files written; what each page contains (one line each); tests run and results; anything you could not verify or decided on your own (list them clearly); any shared-file change you think is needed.
+
+## 12. Question bank source format (question-bank builders)
+
+One Markdown file per unit: `ROOT/question-banks/src/<subject>-u<N>.md` (for example `dcn-u1.md`). It is the TEACHER copy: every question has its answer. The lead's build script makes the student copy by removing every `::: answer` block, and turns both into web pages, PDF and Word. Use pandoc Markdown only (no raw HTML, no LaTeX; Unicode maths). Layout, modelled on the format of `/mnt/project-files/teaching/references/reference_CC504_question_bank_FORMAT_ONLY.docx` (read it with `pandoc -t plain` for its FORMAT only: conventions box, contents table, formula sheet, tagged numericals; never copy its content):
+
+```
+# DCN · Unit 1 · Communication and networking: TCP/IP and OSI model
+
+## Conventions used in this unit
+| Item | Convention |
+|---|---|
+| Units | 1 KB = 1000 bytes unless stated ... |
+
+## Contents of this unit
+| Section | Marks each | Questions |
+|---|---|---|
+
+## Formula sheet
+| Quantity | Formula | Symbols |
+|---|---|---|
+
+## Section A · Very short answers (1 mark)
+**A1.** [L1] Define a local area network.
+
+::: answer
+A privately owned network ...
+:::
+
+## Section B · Short answers (2 marks)
+## Section C · Short answers (3 marks)
+## Section D · Numericals (3 marks)   (each tagged [direct] for a single substitution from the formula sheet, or [multi-step])
+## Section E · Long answers (5 marks)
+## Section F · Long answers (6 marks)
+## Section G · Long answers (7 marks)
+```
+
+Rules: no multiple-choice questions. Number questions A1, A2 ... G8. Tag each with its lecture, e.g. [L5]. Numericals may also appear inside 5, 6 or 7 mark questions; tag those [num]. Every answer is a model answer a student could write in the exam: 1 mark one or two sentences; 2 marks two or three points; 3 marks three points or a short working; 5 to 7 marks a structured answer with headings, the diagram to draw described in words, and all working for numericals. Every syllabus phrase of the unit must be asked at least once. Use the lecture pages and `ROOT/notes/src/<subject>/L*.md` of the unit as the content source so the bank matches what was taught; where they disagree with the textbook, follow the textbook and say so in your report. Recompute every numerical in `ROOT/tools/verify/qb-<subject>-u<N>.py` (it must parse your Markdown, find each numerical's stated final answer and assert it).
+Target counts per unit: A 25, B 20, C 15, D 20 (at least 80% [direct]), E 10, F 8, G 8.
