@@ -15,7 +15,7 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SRC = os.path.join(ROOT, 'question-banks', 'src', 'nlp-u2.md')
+SRC = os.path.join(os.path.dirname(os.path.dirname(ROOT)), 'private', 'question-banks', 'full-dec18', 'nlp-u2.md')  # full bank with answers, kept outside the repo
 UNIT_LECTURES = range(9, 17)
 TARGET = {'A': 25, 'B': 20, 'C': 15, 'D': 20, 'E': 10, 'F': 8, 'G': 8}
 MARKS = {'A': 1, 'B': 2, 'C': 3, 'D': 3, 'E': 5, 'F': 6, 'G': 7}

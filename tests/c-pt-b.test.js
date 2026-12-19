@@ -71,7 +71,7 @@ for (const P of PAGES) {
   /* ---------- page basics ---------- */
   ok(errors.length === 0, n + 'no script errors: ' + errors.join(' | '));
   ok($$('h1').length === 1, n + 'exactly one h1');
-  ok(html.includes('assets/css/steps.css?v=1') && html.includes('assets/js/steps.js?v=1'), n + 'steps.css and steps.js loaded');
+  ok(html.includes('assets/css/steps.css?v=2') && html.includes('assets/js/steps.js?v=1'), n + 'steps.css and steps.js loaded');
   const parts = $$('section.part.tp');
   ok(parts.length === P.stages, n + P.stages + ' stages (' + parts.length + ')');
   const nums = parts.map(p => +(/Stage (\d+)/.exec(p.querySelector('.part-num').textContent) || [0, 0])[1]);

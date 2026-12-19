@@ -42,7 +42,7 @@ function common(P, name, want) {
   ok($$('h1').length === 1, name + ': exactly one h1');
   ok($('.topbar') !== null, name + ': top bar built');
   ok($('#flow-table table') !== null, name + ': teacher flow table built');
-  ok(/steps\.css\?v=1/.test(html) && /steps\.js\?v=1/.test(html), name + ': steps.css and steps.js loaded');
+  ok(/steps\.css\?v=2/.test(html) && /steps\.js\?v=1/.test(html), name + ': steps.css and steps.js loaded');
   /* stages */
   const parts = $$('section.part.tp');
   ok(parts.length === want.stages, name + ': ' + want.stages + ' stages (' + parts.length + ')');

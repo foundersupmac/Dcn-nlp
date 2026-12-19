@@ -50,7 +50,7 @@ for (const P of PAGES) {
 
   ok(errors.length === 0, name + ': no script errors ' + errors.join(' | '));
   ok($$('h1').length === 1, name + ': exactly one h1');
-  ok(html.includes('assets/css/steps.css?v=1') && html.includes('assets/js/steps.js?v=1'), name + ': steps.css and steps.js loaded');
+  ok(html.includes('assets/css/steps.css?v=2') && html.includes('assets/js/steps.js?v=1'), name + ': steps.css and steps.js loaded');
 
   /* stages: order, numbering, teacher notes, path */
   const parts = $$('section.part.tp');

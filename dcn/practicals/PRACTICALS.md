@@ -42,4 +42,4 @@ Every practical has a web page with the theory you need, the steps and viva ques
 | 4.12 | Communication between devices in Packet Tracer | Guide | L11, L13 | [page](unit-4/p12-pt-communication/) |
 | 4.13 | Network traffic monitoring with Wireshark | Guide with annotated capture | L3, L9, L14 | [page](unit-4/p13-wireshark-monitoring/) |
 
-Viva questions for every practical, with a teacher copy that has answers: `question-banks/dcn/dcn-viva-student.*` and `dcn-viva-teacher.*` (web page, PDF and Word).
+Viva questions for every practical: `question-banks/dcn/dcn-viva-student.*` (web page, PDF and Word).

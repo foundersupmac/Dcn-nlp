@@ -3,13 +3,13 @@
 
 Sources:
   notes/src/<subj>/LNN.md            one file per lecture
-  question-banks/src/<subj>-u<n>.md  teacher copy, answers in ::: answer blocks
+  ../../private/question-banks/src/<subj>-u<n>.md  bank with answers in ::: answer blocks (private)
   question-banks/src/viva/<subj>/*.md
 
 Outputs:
   notes/<subj>/unit-<n>/LNN.{html,docx,pdf} and <subj>-unit-<n>-notes.{html,docx,pdf}
-  question-banks/<subj>/<subj>-u<n>-{student,teacher}.{html,docx,pdf}
-  question-banks/<subj>/<subj>-viva-{student,teacher}.{html,docx,pdf}
+  question-banks/<subj>/<subj>-u<n>-student.{html,docx,pdf} and <subj>-viva-student.*
+  teacher copies only in ../../private/question-banks/teacher/<subj>/
 
 Needs pandoc, soffice (LibreOffice) and python-docx. Run from anywhere:
   python3 tools/build_docs.py [--no-pdf]
@@ -18,6 +18,7 @@ import html, os, re, subprocess, sys, tempfile, shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+PRIVATE = ROOT.parent.parent / "private" / "question-banks"   # answers: never inside the site or repo
 TMP = Path(tempfile.mkdtemp(prefix="docs-"))
 SUBJ = {
     "dcn": {"short": "DCN", "name": "Data Communication and Networking", "code": "PG-C-DSC-422",
@@ -256,24 +257,26 @@ def build():
                          f"{meta['short']} Unit {u} notes", crumb, "../../../",
                          f"{meta['short']} · Unit {u} · All notes in one file", ""))
 
-    # Question banks
+    # Question banks. Only the student copies (questions only) go on the public site.
+    # The sources with model answers, and the teacher copies built from them, stay in
+    # PRIVATE (outside the site folder and the repo), as the teacher asked on Dec 19.
     for subj, meta in SUBJ.items():
         outdir = ROOT / "question-banks" / subj
         outdir.mkdir(parents=True, exist_ok=True)
+        tdir = PRIVATE / "teacher" / subj
+        tdir.mkdir(parents=True, exist_ok=True)
+        crumb_u = lambda u: (f"<a href='../../{subj}/index.html'>{meta['short']}</a> / "
+                             f"<a href='../index.html'>Question banks</a> / <b>Unit {u}</b>")
         for u in (1, 2):
-            md = (ROOT / "question-banks/src" / f"{subj}-u{u}.md").read_text(encoding="utf-8")
+            md = (PRIVATE / "src" / f"{subj}-u{u}.md").read_text(encoding="utf-8")
             for kind in ("student", "teacher"):
                 m = teacher_md(md) if kind == "teacher" else student_md(md)
                 first, rest = m.split("\n", 1)
                 first = first + (" · Teacher copy with answers" if kind == "teacher" else " · Student copy")
                 m = first + "\n" + rest
-                crumb = (f"<a href='../../{subj}/index.html'>{meta['short']}</a> / "
-                         f"<a href='../index.html'>Question banks</a> / <b>Unit {u}</b>")
-                other = "teacher" if kind == "student" else "student"
-                jobs.append((outdir / f"{subj}-u{u}-{kind}", m, m,
-                             f"{meta['short']} Unit {u} question bank ({kind} copy)", crumb, "../../",
-                             f"{meta['short']} · Unit {u} · Question bank · {kind.title()} copy",
-                             f'<a class="alt" href="{subj}-u{u}-{other}.html">{other.title()} copy</a>'))
+                jobs.append(((outdir if kind == "student" else tdir) / f"{subj}-u{u}-{kind}", m, m,
+                             f"{meta['short']} Unit {u} question bank ({kind} copy)", crumb_u(u), "../../",
+                             f"{meta['short']} · Unit {u} · Question bank · {kind.title()} copy", ""))
         # Viva bank
         vdir = ROOT / "question-banks/src/viva" / subj
         files = sorted(vdir.glob("*.md"), key=lambda p: [int(x) for x in p.stem.split(".")])
@@ -284,11 +287,9 @@ def build():
             m = head + (teacher_md(body) if kind == "teacher" else student_md(body))
             crumb = (f"<a href='../../{subj}/index.html'>{meta['short']}</a> / "
                      f"<a href='../index.html'>Question banks</a> / <b>Viva</b>")
-            other = "teacher" if kind == "student" else "student"
-            jobs.append((outdir / f"{subj}-viva-{kind}", m, m,
+            jobs.append(((outdir if kind == "student" else tdir) / f"{subj}-viva-{kind}", m, m,
                          f"{meta['short']} practical viva bank ({kind} copy)", crumb, "../../",
-                         f"{meta['short']} · Practical viva bank · {kind.title()} copy",
-                         f'<a class="alt" href="{subj}-viva-{other}.html">{other.title()} copy</a>'))
+                         f"{meta['short']} · Practical viva bank · {kind.title()} copy", ""))
 
     want_pdf = "--no-pdf" not in sys.argv
     docx_by_dir = {}
@@ -300,14 +301,14 @@ def build():
         out = base.with_suffix(".docx")
         pandoc_docx(md_doc, out, ref, title)
         docx_by_dir.setdefault(base.parent, []).append(out)
-        print("built", base.relative_to(ROOT))
+        print("built", base)
     if want_pdf:
         for d, files in docx_by_dir.items():
             subprocess.run(["soffice", "--headless", "--convert-to", "pdf", "--outdir", str(d)] + [str(f) for f in files],
                            check=True, capture_output=True)
             for f in files:
                 assert f.with_suffix(".pdf").exists(), f
-            print("pdf", d.relative_to(ROOT), len(files))
+            print("pdf", d, len(files))
     shutil.rmtree(TMP, ignore_errors=True)
     print("jobs", len(jobs))
 

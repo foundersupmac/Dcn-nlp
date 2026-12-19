@@ -47,7 +47,7 @@ function common(P, name, vivaId) {
   ok(!/gradient/i.test(html + js), name + ': no gradient');
   ok(!/[\u2013\u2014]/.test(html + js), name + ': no en or em dashes');
   ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(html), name + ': no emoji');
-  ok(/steps\.css\?v=1/.test(html) && /steps\.js\?v=1/.test(html), name + ': loads steps.css and steps.js');
+  ok(/steps\.css\?v=2/.test(html) && /steps\.js\?v=1/.test(html), name + ': loads steps.css and steps.js');
   /* stages in order, each with a teacher note */
   const parts = $$('section.part.tp');
   const nums = parts.map(p => +(/Stage (\d+)/.exec(p.querySelector('.part-num').textContent) || [0, 0])[1]);

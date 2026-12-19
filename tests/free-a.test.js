@@ -38,7 +38,7 @@ function checkPage(P, opt) {
   const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   ok(errors.length === 0, tag + ': script errors: ' + errors.join(' | ').slice(0, 500));
   ok($$('h1').length === 1, tag + ': one h1');
-  ok(/steps\.css\?v=1/.test(html) && /steps\.js\?v=1/.test(html), tag + ': loads steps.css and steps.js');
+  ok(/steps\.css\?v=2/.test(html) && /steps\.js\?v=1/.test(html), tag + ': loads steps.css and steps.js');
   ok(!/gradient/i.test(html), tag + ': no gradient');
   ok(!/[\u2013\u2014]/.test(html), tag + ': no en or em dashes');
   ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(html), tag + ': no emoji');

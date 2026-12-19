@@ -28,4 +28,4 @@ Each practical has an explainer page and a notebook in `nlp/notebooks/`. Run a n
 | 2.8 | Deploying a simple NLP application with Gradio | L15 | [2.8-deploy-gradio.ipynb](../notebooks/2.8-deploy-gradio.ipynb) | [Open in Colab](https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.8-deploy-gradio.ipynb) |
 | 2.9 | Mini project: chatbot, classifier or domain-specific model | L16 and all | [2.9-mini-project.ipynb](../notebooks/2.9-mini-project.ipynb) | [Open in Colab](https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.9-mini-project.ipynb) |
 
-Viva questions for every practical, with a teacher copy that has answers: `question-banks/nlp/nlp-viva-student.*` and `nlp-viva-teacher.*` (web page, PDF and Word).
+Viva questions for every practical: `question-banks/nlp/nlp-viva-student.*` (web page, PDF and Word).

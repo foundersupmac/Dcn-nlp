@@ -131,7 +131,7 @@ def revision_section(subj, short, home):
   <div class="part-head"><span class="part-num">Revision</span><span class="part-tag">PDF and Word</span></div>
   <h2>Notes and question banks</h2>
   <div class="cards">{''.join(cards)}</div>
-  <p class="plain">Each bank has a student copy (questions only) and a teacher copy with model answers. Find both on the <a href="{home}question-banks/index.html#{subj}">question banks page</a>.</p>
+  <p class="plain">Each unit bank has about 49 questions (about 98 for the subject), questions only. Find them on the <a href="{home}question-banks/index.html#{subj}">question banks page</a>.</p>
 </section>
 """
 
@@ -282,8 +282,8 @@ def build_dcn_practicals():
   <div class="tablewrap"><table class="t list"><thead><tr><th>#</th><th>Practical and what it teaches</th><th>Type</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
 </section>
 """
-    md += ["Viva questions for every practical, with a teacher copy that has answers: "
-           "`question-banks/dcn/dcn-viva-student.*` and `dcn-viva-teacher.*` (web page, PDF and Word).", ""]
+    md += ["Viva questions for every practical: "
+           "`question-banks/dcn/dcn-viva-student.*` (web page, PDF and Word).", ""]
     s += tail()
     (ROOT / "dcn/practicals/index.html").write_text(s, encoding="utf-8")
     (ROOT / "dcn/practicals/PRACTICALS.md").write_text("\n".join(md), encoding="utf-8")
@@ -336,12 +336,12 @@ def build_nlp_practicals():
   <div class="tablewrap"><table class="t list"><thead><tr><th>#</th><th>Practical and what it teaches</th><th>Lectures</th><th>Open</th></tr></thead><tbody>{rows}</tbody></table></div>
 </section>
 """
-    md += ["Viva questions for every practical, with a teacher copy that has answers: "
-           "`question-banks/nlp/nlp-viva-student.*` and `nlp-viva-teacher.*` (web page, PDF and Word).", ""]
+    md += ["Viva questions for every practical: "
+           "`question-banks/nlp/nlp-viva-student.*` (web page, PDF and Word).", ""]
     s += f"""<section class="part" id="viva" data-label="Viva" data-goal="Viva questions">
   <div class="part-head"><span class="part-num">Viva</span><span class="part-tag">All practicals</span></div>
   <h2>Viva questions</h2>
-  <p class="plain">The <a href="../../question-banks/nlp/nlp-viva-student.html">NLP viva bank</a> has questions for every practical. The teacher copy has the answers.</p>
+  <p class="plain">The <a href="../../question-banks/nlp/nlp-viva-student.html">NLP viva bank</a> has questions for every practical.</p>
 </section>
 """
     s += tail()
@@ -388,27 +388,26 @@ def build_notes():
     (ROOT / "notes/README.md").write_text("\n".join(readme), encoding="utf-8")
 
 def build_banks():
-    s = head("Question banks · DCN and Advanced NLP", "Question banks and practical viva banks, student and teacher copies, as web pages, PDF and Word.",
+    s = head("Question banks · DCN and Advanced NLP", "Question banks and practical viva banks for students, as web pages, PDF and Word.",
              "../", "<b>Question banks</b>")
     s += """<header class="hero">
   <div class="eyebrow">Both subjects · no MCQs</div>
   <h1>Question banks</h1>
-  <p class="lede">Short answers of 1, 2 and 3 marks, long answers of 5, 6 and 7 marks, and numericals. Each unit starts with a conventions box and a formula sheet. The student copy has questions only; the teacher copy adds a model answer under every question.</p>
+  <p class="lede">Short answers of 1, 2 and 3 marks, long answers of 5, 6 and 7 marks, and numericals. Each unit starts with a conventions box and a formula sheet. About 49 questions per unit, so about 98 for each subject. These are student copies: questions only.</p>
 </header>
 <main>
 """
     readme = ["# Question banks", "",
               "No MCQs. Short answers of 1, 2 and 3 marks, long answers of 5, 6 and 7 marks, numericals where they fit. "
               "Each unit opens with a conventions box and a formula sheet.", "",
-              "Each bank comes as a student copy (questions only) and a teacher copy (with model answers), "
-              "as a web page, PDF and Word (DOCX). Sources are in `src/`; the teacher copy is the source, "
-              "and answers sit in `::: answer` blocks. Rebuild with `python3 tools/build_docs.py`.", ""]
+              "Student copies only (questions only), about 49 questions per unit, as a web page, PDF and Word (DOCX). "
+              "The sources with model answers are kept privately, outside this repository. Rebuild with `python3 tools/build_docs.py`.", ""]
     for subj, name in (("dcn", "Data Communication and Networking"), ("nlp", "Advanced NLP")):
         rows = ""
         readme += [f"## {name}", ""]
         for key, label in ((f"{subj}-u1", "Unit 1 question bank"), (f"{subj}-u2", "Unit 2 question bank"),
                            (f"{subj}-viva", "Practical viva bank")):
-            for kind in ("student", "teacher"):
+            for kind in ("student",):
                 base = f"{subj}/{key}-{kind}"
                 tag = "Student copy" if kind == "student" else "Teacher copy, with answers"
                 rows += f'<tr><td>{E(label)}</td><td>{E(tag)}</td><td>{dl(base)}</td></tr>'
@@ -446,7 +445,7 @@ def build_home(dl_, dp, nl, np_):
   <h2>Notes and question banks</h2>
   <div class="cards">
     {card("notes/index.html", "Both subjects", "Notes", "Unit-wise and topic-wise, as web pages, PDF and Word.")}
-    {card("question-banks/index.html", "Both subjects", "Question banks and viva banks", "Short and long answers and numericals. Student and teacher copies.")}
+    {card("question-banks/index.html", "Both subjects", "Question banks and viva banks", "Short and long answers and numericals, about 98 questions per subject.")}
     {card("plans/index.html", "Both subjects", "Lecture and practical plans", "All 32 lectures and 46 practicals, with story, visual, numerical and exam questions for each.", True, "Plans")}
   </div>
 </section>

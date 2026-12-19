@@ -43,7 +43,7 @@ function common(P, name, vid, cfg) {
   const tag = name + ': ';
   ok(errors.length === 0, tag + 'script errors: ' + errors.join(' | ').slice(0, 600));
   ok($$('h1').length === 1, tag + 'exactly one h1');
-  ok(/steps\.css\?v=1/.test(html) && /steps\.js\?v=1/.test(html), tag + 'loads steps.css and steps.js');
+  ok(/steps\.css\?v=2/.test(html) && /steps\.js\?v=1/.test(html), tag + 'loads steps.css and steps.js');
   ok($('#flow-table table') !== null, tag + 'teacher flow table built');
   const parts = $$('section.part.tp');
   const nums = parts.map(p => +(/Stage (\d+)/.exec(p.querySelector('.part-num').textContent) || [0, 0])[1]);
