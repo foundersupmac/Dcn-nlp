@@ -343,59 +343,7 @@ function common(P, name) {
   $$('#ladder-scrolly .step').forEach(s => { click(s.querySelector('.scard')); $$('#ladder text').forEach(t => ok(t.textContent.length <= 34, '3.16 ladder label short: ' + t.textContent)); });
 })();
 
-/* ---------- 3.17 Packet Tracer ---------- */
-(function () {
-  const name = 'p17-packet-tracer';
-  const P = load(name);
-  common(P, name);
-  const { $, $$, click, setVal, w: win } = P;
-  const core = win.P317;
-  core.CASES.forEach(c => ok(core.cableFor(c.a, c.b, c.port) === c.want, '3.17: cable rule agrees for ' + c.a + '-' + c.b + ' ' + c.port));
-  /* interface tour */
-  const areas = $$('#pt-ui g.tap');
-  ok(areas.length === 7, '3.17 tour: seven areas');
-  areas.forEach(g => { click(g); ok(g.classList.contains('n-on') && $('#pt-ui-out').textContent.length > 60, '3.17 tour: ' + g.dataset.k + ' explained'); });
-  ok($('#pt-ui-count').textContent === 'Seen 7 of 7 areas', '3.17 tour: counts areas');
-  /* cable game: play every case, right then wrong */
-  ok($('#cg-next').disabled, '3.17 game: next disabled before an answer');
-  core.CASES.forEach((c, i) => {
-    ok($('#cg-q').textContent.includes('Case ' + (i + 1)), '3.17 game: case ' + (i + 1) + ' shown');
-    const wrong = i % 2 === 1;
-    click($('#cg-opts [data-v="' + (wrong ? (c.want === 'cross' ? 'straight' : 'cross') : c.want) + '"]'));
-    ok($('#cg-msg').classList.contains(wrong ? 'bad' : 'ok'), '3.17 game: case ' + (i + 1) + (wrong ? ' wrong answer is red' : ' right answer is green'));
-    ok($$('#cg-svg line.' + (wrong ? 'dead' : 'good')).length === 1, '3.17 game: cable drawn ' + (wrong ? 'red' : 'green'));
-    if (i === core.CASES.length - 1) ok($('#cg-score').textContent === 'Score: 4 / 8', '3.17 game: score 4 of 8');
-    click($('#cg-next'));
-  });
-  ok($('#cg-q').textContent.includes('Case 1') && $('#cg-score').textContent === 'Score: 0 / 8', '3.17 game: restarts');
-  click($('#cg-opts [data-v="auto"]'));
-  ok(/Automatic would work/.test($('#cg-msg').textContent), '3.17 game: Automatic is explained, not accepted');
-  /* set-up checker */
-  ok($('#cfg-msg').classList.contains('ok') && /Reply from 192\.168\.1\.2: bytes=32 time<1ms TTL=128/.test($('#cfg-out').textContent), '3.17 cfg: default set-up replies');
-  setVal($('#cfg-ip'), '192.168.2.2');
-  ok(/Request timed out/.test($('#cfg-out').textContent) && $('#cfg-msg').classList.contains('bad'), '3.17 cfg: other network times out');
-  ok(/192\.168\.2\.2 \/ 255\.255\.255\.0/.test($('#cfg-svg').textContent), '3.17 cfg: drawing shows PC1 setting');
-  setVal($('#cfg-ip'), '192.168.1.1');
-  ok(/same address/.test($('#cfg-msg').textContent), '3.17 cfg: duplicate address');
-  setVal($('#cfg-ip'), '192.168.1.2'); setVal($('#cfg-mask'), '255.0.255.0');
-  ok(/mask is not valid/.test($('#cfg-msg').textContent), '3.17 cfg: bad mask');
-  setVal($('#cfg-mask'), '255.255.255.0');
-  click($('#cfg-cable [data-v="cross"]'));
-  ok(/cross-over/.test($('#cfg-msg').textContent) && $$('#cfg-svg line.dead').length === 1, '3.17 cfg: cross-over cable fails, link red');
-  click($('#cfg-cable [data-v="straight"]'));
-  ok($('#cfg-msg').classList.contains('ok') && $$('#cfg-svg line.dead').length === 0, '3.17 cfg: back to working');
-  /* scene: event list grows to 8, ARP before ICMP */
-  const steps = $$('#sim-scrolly .step');
-  click(steps[7].querySelector('.scard'));
-  const txt = $('#sim').textContent;
-  ok(/ICMP/.test(txt) && /Fa0\/2: PC1/.test(txt), '3.17 scene: echo reply step shows ICMP and full MAC table');
-  click(steps[2].querySelector('.scard'));
-  ok(/ARP/.test($('#sim').textContent) && !/Fa0\/2: PC1/.test($('#sim').textContent), '3.17 scene: ARP step, switch knows only PC0');
-  /* checklist */
-  const cks = $$('.cklist input');
-  cks[0].checked = true; cks[0].dispatchEvent(new win.Event('change'));
-  ok($('#ck-count').textContent === '1 of 8 done', '3.17 checklist counts');
-})();
+/* 3.17 is now tested by tests/p317.test.js (Dec 19 rework). */
 
 console.log((fails ? 'FAILED ' : 'OK ') + passes + ' checks passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

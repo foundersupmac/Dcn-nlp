@@ -241,7 +241,7 @@ def build_dcn_practicals():
     s += f"""<header class="hero">
   <div class="eyebrow">PG-C-DSC-422 · Units 3 and 4</div>
   <h1>DCN practicals</h1>
-  <p class="lede">All 30 practicals from the syllabus. Programming practicals have a step-through simulator and a C program. Lab practicals have an illustrated guide. Every page explains the theory behind the practical, because the exam is theory.</p>
+  <p class="lede">All 30 practicals from the syllabus, with click-by-click steps written for someone who has never used the software. Programming practicals have a simulator, a C program to run in Code::Blocks, and a Packet Tracer part. Lab practicals are built in the free Cisco Packet Tracer, or done hands-on with free tools: VirtualBox and Ubuntu, Wireshark and Squid.</p>
   <dl class="facts">
     <div><dt>Unit 3</dt><dd>17 practicals</dd></div>
     <div><dt>Unit 4</dt><dd>13 practicals</dd></div>
@@ -250,6 +250,11 @@ def build_dcn_practicals():
   </dl>
 </header>
 <main>
+<section class="part" id="start" data-label="Start here" data-goal="Computer basics and installing Code::Blocks before the first practical.">
+  <div class="part-head"><span class="part-num">Before Practical 3.1</span><span class="part-tag">New to computers?</span></div>
+  <h2>Start here</h2>
+  <p>Never installed a program or opened Command Prompt? <a href="start-here/index.html">Start here</a> first: mouse and keys, downloading and installing, Command Prompt and Terminal, saving files, and installing Code::Blocks to run C programs. Packet Tracer is installed in <a href="unit-3/p17-packet-tracer/index.html#s-install">Practical 3.17</a>, VirtualBox and Ubuntu in <a href="unit-3/p15-linux-install/index.html#s-vbox">Practical 3.15</a>, and Wireshark in <a href="unit-3/p16-wireshark/index.html#s-install">Practical 3.16</a>.</p>
+</section>
 """
     md = ["# DCN practicals (PG-C-DSC-422, Units 3 and 4)", "",
           "Every practical has a web page with the theory you need, the steps and viva questions. "

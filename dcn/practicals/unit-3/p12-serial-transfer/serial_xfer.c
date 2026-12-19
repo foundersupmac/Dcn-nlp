@@ -96,8 +96,10 @@ static int open_port(const char *dev, long baud)
     /* 8 data bits, no parity, 1 stop bit, receiver on, ignore modem lines */
     t.c_cflag &= ~(tcflag_t)(CSIZE | PARENB | CSTOPB);
     t.c_cflag |= (tcflag_t)(CS8 | CREAD | CLOCAL);
-    /* read() returns after 1 byte, or after 5 s (50 tenths) with no data */
-    t.c_cc[VMIN] = 1;
+    /* read() returns as soon as 1 byte is there, or returns 0 after
+       5 s (50 tenths) with no data. VMIN must be 0 for this timeout:
+       with VMIN = 1 the timer would only start after the first byte. */
+    t.c_cc[VMIN] = 0;
     t.c_cc[VTIME] = 50;
     cfsetispeed(&t, sp);
     cfsetospeed(&t, sp);

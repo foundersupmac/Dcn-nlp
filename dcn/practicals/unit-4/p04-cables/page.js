@@ -171,9 +171,11 @@
   const CR = $('#crsv');
   const FAN = ['o', 'wo', 'wg', 'g', 'b', 'wb', 'wn', 'n'];
   const crCap = ['Cut straight across', 'Strip 2.5 cm of jacket', 'Untwist, fan out flat', 'Order: T568B, pin 1 at the top', 'Trim to how long?', 'Trimmed to 13 mm', 'Pushed into the plug', 'Look at the tip: what do you see?', 'Crimped: blades pressed down', 'Other end, then test'];
-  function crimp(i) {
-    CR.innerHTML = '';
-    const t = (x, y, s, c, a) => { const e = svg('text', { x, y, class: c || 'pm-s', 'text-anchor': a || 'middle' }, CR); e.textContent = s; return e; };
+  function crimp(i, S) {
+    S = S || CR;
+    const main = S === CR;
+    S.innerHTML = '';
+    const t = (x, y, s, c, a) => { const e = svg('text', { x, y, class: c || 'pm-s', 'text-anchor': a || 'middle' }, S); e.textContent = s; return e; };
     const ys = k => 62 + k * 13;
     const jx = i === 0 ? 250 : 150;           /* where the jacket ends */
     const wx = i >= 5 ? 205 : 250;            /* where the wire ends */
@@ -182,19 +184,19 @@
     if (i === 9) {
       /* two plugs: end 1 and end 2 */
       [[20, B, 'End 1: T568B'], [200, A, 'End 2: T568A (crossover)']].forEach(([x0, ord, lab]) => {
-        svg('rect', { x: x0, y: 70, width: 70, height: 60, rx: 6, style: 'fill:var(--wbase)' }, CR);
-        ord.forEach((w, k) => wire(CR, 'M' + (x0 + 70) + ' ' + (65 + k * 10) + ' L' + (x0 + 128) + ' ' + (65 + k * 10), w, 4));
-        svg('rect', { class: 'n-body', x: x0 + 58, y: 54, width: 76, height: 92, rx: 4, style: 'fill:none' }, CR);
+        svg('rect', { x: x0, y: 70, width: 70, height: 60, rx: 6, style: 'fill:var(--wbase)' }, S);
+        ord.forEach((w, k) => wire(S, 'M' + (x0 + 70) + ' ' + (65 + k * 10) + ' L' + (x0 + 128) + ' ' + (65 + k * 10), w, 4));
+        svg('rect', { class: 'n-body', x: x0 + 58, y: 54, width: 76, height: 92, rx: 4, style: 'fill:none' }, S);
         t(x0 + 70, 170, lab, 'pm-t');
       });
       t(180, 196, 'straight cable: T568B at both ends', 'pm-s');
       key.push(['--wbase', 'Grey: outer jacket'], ['--cw-o', 'Orange and'], ['--cw-g', 'green pairs swap places at end 2'], ['--ink', 'Outline: RJ-45 plug']);
     } else {
-      svg('rect', { x: 10, y: 52, width: jx - 10, height: 112, rx: 8, style: 'fill:var(--wbase)' }, CR);
+      svg('rect', { x: 10, y: 52, width: jx - 10, height: 112, rx: 8, style: 'fill:var(--wbase)' }, S);
       t((10 + jx) / 2, 112, 'jacket', 'pm-s').setAttribute('style', 'fill:var(--panel)');
       key.push(['--wbase', 'Grey: outer jacket']);
       if (i === 0) {
-        svg('line', { x1: 250, y1: 40, x2: 250, y2: 176, style: 'stroke:var(--signal);stroke-width:2;stroke-dasharray:5 4' }, CR);
+        svg('line', { x1: 250, y1: 40, x2: 250, y2: 176, style: 'stroke:var(--signal);stroke-width:2;stroke-dasharray:5 4' }, S);
         t(250, 34, 'square cut', 'pm-t');
         key.push(['--signal', 'Blue dashed: where to cut']);
       } else if (i === 1) {
@@ -202,7 +204,7 @@
         pairs.forEach(([s, c], k) => {
           const y0 = 72 + k * 24; let d1 = '', d2 = '';
           for (let x = 150; x <= 250; x += 2) { const a = 5 * Math.sin((x - 150) / 6); d1 += (x === 150 ? 'M' : 'L') + x + ' ' + (y0 + a).toFixed(1) + ' '; d2 += (x === 150 ? 'M' : 'L') + x + ' ' + (y0 - a).toFixed(1) + ' '; }
-          wire(CR, d1, s, 3.4); wire(CR, d2, c, 3.4);
+          wire(S, d1, s, 3.4); wire(S, d2, c, 3.4);
         });
         t(200, 46, '2.5 cm stripped', 'pm-t');
         PAIRKEY.forEach(([c, n]) => key.push([c, n + ' (twisted)']));
@@ -210,43 +212,66 @@
         const ord = i === 2 ? FAN : B;
         ord.forEach((w, k) => {
           const yb = i === 2 ? 62 + k * 15 - 8 : ys(k);
-          wire(CR, 'M' + jx + ' ' + (i === 2 ? 108 : ys(k)) + ' L' + (jx + 20) + ' ' + yb + ' L' + wx + ' ' + yb, w, 5);
+          wire(S, 'M' + jx + ' ' + (i === 2 ? 108 : ys(k)) + ' L' + (jx + 20) + ' ' + yb + ' L' + wx + ' ' + yb, w, 5);
           if (i >= 3) t(wx + 12, yb + 3, String(k + 1), 'pm-t', 'start');
         });
         if (i >= 3) PAIRKEY.forEach(([c, n]) => key.push([c, n]));
         if (i === 3) t(wx + 12, 46, 'pin', 'pm-s', 'start');
         if (i === 4) {
-          svg('line', { x1: 205, y1: 40, x2: 205, y2: 176, style: 'stroke:var(--signal);stroke-width:2;stroke-dasharray:5 4' }, CR);
+          svg('line', { x1: 205, y1: 40, x2: 205, y2: 176, style: 'stroke:var(--signal);stroke-width:2;stroke-dasharray:5 4' }, S);
           t(205, 34, 'trim line: ?', 'pm-t');
           key.push(['--signal', 'Blue dashed: trim line']);
         }
         if (i === 5) {
-          svg('line', { x1: 150, y1: 172, x2: 205, y2: 172, style: 'stroke:var(--signal);stroke-width:2' }, CR);
+          svg('line', { x1: 150, y1: 172, x2: 205, y2: 172, style: 'stroke:var(--signal);stroke-width:2' }, S);
           t(178, 186, '13 mm', 'pm-t');
           key.push(['--signal', 'Blue: 13 mm of untwisted wire']);
         }
         if (inPlug) {
           /* plug outline: back of plug overlaps the jacket by 10 mm worth */
-          svg('rect', { class: 'n-body', x: 132, y: 48, width: 84, height: 120, rx: 6, style: 'fill:none' }, CR);
-          for (let k = 0; k < 8; k++) svg('rect', { x: 196, y: (i === 8 ? ys(k) - 3 : ys(k) - 8), width: 6, height: 5, style: 'fill:var(--w3)' }, CR);
+          svg('rect', { class: 'n-body', x: 132, y: 48, width: 84, height: 120, rx: 6, style: 'fill:none' }, S);
+          for (let k = 0; k < 8; k++) svg('rect', { x: 196, y: (i === 8 ? ys(k) - 3 : ys(k) - 8), width: 6, height: 5, style: 'fill:var(--w3)' }, S);
           t(174, 40, i === 8 ? 'crimped plug' : 'RJ-45 plug', 'pm-t');
           key.push(['--ink', 'Outline: RJ-45 plug'], ['--w3', 'Purple: the 8 blades' + (i === 8 ? ', now pressed into the wires' : ', still up')]);
         }
         if (i === 7) {
           /* front view of the tip */
-          svg('rect', { class: 'n-body', x: 250, y: 70, width: 92, height: 60, rx: 6 }, CR);
+          svg('rect', { class: 'n-body', x: 250, y: 70, width: 92, height: 60, rx: 6 }, S);
           t(296, 64, 'front view', 'pm-s');
-          B.forEach((w, k) => { const c = W[w]; svg('circle', { cx: 260 + k * 10.5, cy: 100, r: 4.2, style: 'stroke:var(--ink);stroke-width:1;fill:' + (c.s ? 'var(--cw-w)' : c.c) }, CR); });
+          B.forEach((w, k) => { const c = W[w]; svg('circle', { cx: 260 + k * 10.5, cy: 100, r: 4.2, style: 'stroke:var(--ink);stroke-width:1;fill:' + (c.s ? 'var(--cw-w)' : c.c) }, S); });
           t(296, 124, '8 ends at the tip?', 'pm-s');
         }
       }
     }
+    if (!main) return;
     $('#cr-key').innerHTML = key.map(([c, s]) => '<span><i style="--c:var(' + c + ')"></i>' + s + '</span>').join('');
     $('#cr-count').innerHTML = (i + 1) + ' / 10 · ' + crCap[i];
   }
   crimp(0);
   Path.scrolly($('#crimp-scrolly'), i => crimp(i));
   window.P44.crimp = crimp;
+  /* small copies of the scene in the beginner step list (Dec 18) */
+  $$('svg.crmini').forEach(s => crimp(+s.dataset.cr, s));
+  /* small cable-tester drawings for the step list: main unit lamps 1 to 8, remote unit lamps that light */
+  function testerMini(S, kind) {
+    S.innerHTML = '';
+    const t = (x, y, s, c) => { const e = svg('text', { x, y, class: c || 'pm-t', 'text-anchor': 'middle' }, S); e.textContent = s; return e; };
+    const res = kind === 'off' ? null : tester(kind);
+    const lx = (x0, p) => x0 + 14 + (p - 1) * 13.2;
+    svg('path', { d: 'M130 52 C 170 66, 190 66, 230 52', class: 'cw', style: 'stroke:var(--signal);stroke-width:3' }, S);
+    [[10, 'Main unit', 'm'], [230, 'Remote unit', 'r']].forEach(([x0, label, k]) => {
+      svg('rect', { class: 'n-body', x: x0, y: 24, width: 120, height: 52, rx: 8 }, S);
+      t(x0 + 60, 16, label, 'pm-s');
+      for (let p = 1; p <= 8; p++) {
+        const lit = !!res && (k === 'm' || res.some(r => r.indexOf(p) >= 0));
+        const missing = !!res && k === 'r' && !lit;
+        svg('circle', { cx: lx(x0, p), cy: 42, r: 4.5, style: 'stroke-width:1.4;stroke:' + (missing ? 'var(--bad)' : 'var(--ink)') + ';fill:' + (lit ? 'var(--ok)' : 'var(--panel-2)') }, S);
+        t(lx(x0, p), 64, String(p));
+      }
+    });
+    t(180, 98, res ? 'main to remote: ' + res.map((r, i) => (i + 1) + '\u2192' + (r.length ? r.join('+') : 'none')).join('  ') : 'switched off: no lamps lit', 'pm-s');
+  }
+  $$('svg.tmini').forEach(s => testerMini(s, s.dataset.t) );
 
   /* ---------- colour-order game ---------- */
   const G = { mode: 'B', placed: Array(8).fill(null), pick: null, shown: false, perfect: 0, tries: 0 };

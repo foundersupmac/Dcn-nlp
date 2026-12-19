@@ -46,7 +46,7 @@ function common(P, name, codeId) {
   const { d, $, $$, click } = P;
   ok($$('h1').length === 1, name + ': exactly one h1');
   const parts = $$('section.part.tp[data-label]');
-  ok(parts.length === 11, name + ': 11 stages (' + parts.length + ')');
+  { const want = /^3\.[78]$|p07|p08/.test(name) ? 12 : 13; ok(parts.length === want, name + ': ' + want + ' stages (' + parts.length + ')'); }
   ok($$('#flow-table tr').length >= parts.length, name + ': teacher flow table has a row per stage');
   ok($$('.tnote').length >= parts.length - 1, name + ': teacher notes in every stage');
   ok($$('.lpath a').length === parts.length, name + ': learning path has one link per stage');

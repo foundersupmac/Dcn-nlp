@@ -84,9 +84,9 @@
 <div class="answer" data-custom-style="Answer">
 <p><strong>PPP</strong> (Point-to-Point Protocol). Its flag is 0x7E and its escape is 0x7D; it also XORs the escaped byte with 0x20 (RFC 1662).</p>
 </div>
-<p><strong>Q11.</strong> Why do modern protocols prefer bit-oriented framing?</p>
+<p><strong>Q11.</strong> Ethernet does not use byte stuffing. How does an Ethernet receiver find where a frame starts and ends?</p>
 <div class="answer" data-custom-style="Answer">
-<p>Character-oriented framing is tied to 8-bit characters, while systems such as Unicode use 16-bit and 32-bit characters, and stuffing can double the frame in the worst case. Bit-oriented framing works on any bit pattern with less overhead.</p>
+<p>The start is marked by the <strong>preamble</strong> (7 bytes of 10101010) and the <strong>start frame delimiter</strong> 10101011, whose last two 1s say “the frame starts now”. The end is marked by the <strong>physical layer</strong>: the signal stops, or Fast Ethernet sends a special end code. No flag is searched for inside the data, so no stuffing is needed. We saw the PREAMBLE and FCS boxes in Packet Tracer.</p>
 </div>
 <p><strong>Q12.</strong> In the program, why is fgets used instead of scanf(“%s”)?</p>
 <div class="answer" data-custom-style="Answer">
@@ -137,6 +137,10 @@
 <div class="answer" data-custom-style="Answer">
 <p>It uses <strong>strstr</strong> to search for “01111110” starting after the first 8 bits. Stuffed data cannot contain six 1s, so the first match is the real closing flag.</p>
 </div>
+<p><strong>Q12.</strong> In Packet Tracer, what does the PREAMBLE box show, and why does Ethernet need no bit stuffing?</p>
+<div class="answer" data-custom-style="Answer">
+<p>It shows 101010…1011: 7 bytes of 10101010 and the start frame delimiter 10101011. The receiver looks for this pattern only when the line is quiet, and the physical layer marks the end of the frame, so a pattern inside the data does no harm. HDLC, in contrast, watches for its flag 01111110 all the time, so it must stuff a 0 after five 1s.</p>
+</div>
 <h2 id="parity-checker">3.3 · Parity checker</h2>
 <p><strong>Q1.</strong> What is a parity bit?</p>
 <div class="answer" data-custom-style="Answer">
@@ -178,9 +182,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>Each row becomes 8 bits, and one parity row of 8 bits is added: 5 × 8 = <strong>40 bits</strong> for 28 data bits.</p>
 </div>
-<p><strong>Q11.</strong> Where is parity used in practice?</p>
+<p><strong>Q11.</strong> Where is parity used in practice, and why do Ethernet frames use a CRC instead?</p>
 <div class="answer" data-custom-style="Answer">
-<p>In serial communication (UART, RS-232) as 7 data bits plus even or odd parity, and in memory chips. Networks mostly use the stronger <strong>CRC</strong> and <strong>checksum</strong>.</p>
+<p>Parity is used on serial lines (UART, RS-232: the Parity setting None, Even or Odd that we saw in the Packet Tracer Terminal window) and in some memory chips. Ethernet frames end with a 32-bit CRC, the <strong>FCS</strong>, because noise often flips several bits together and parity misses any even number of flips. IP and ICMP use <strong>checksums</strong>. In Packet Tracer we found the FCS, CHKSUM and CHECKSUM boxes, and no parity bit.</p>
 </div>
 <p><strong>Q12.</strong> Why must the program read the bits as a string and not as an int?</p>
 <div class="answer" data-custom-style="Answer">
@@ -221,7 +225,7 @@
 </div>
 <p><strong>Q9.</strong> Which CRC does Ethernet use, and where is it in the frame?</p>
 <div class="answer" data-custom-style="Answer">
-<p><strong>CRC-32</strong>, in the 4-byte frame check sequence (<strong>FCS</strong>) at the end of every Ethernet frame. It is computed in hardware at the data link layer.</p>
+<p><strong>CRC-32</strong>, in the 4-byte frame check sequence (<strong>FCS</strong>) at the end of every Ethernet frame. It covers the destination address, source address, type and data, and is computed in hardware at the data link layer. In Packet Tracer the FCS is the last box of the Ethernet II part (Packet Tracer shows its place, not a real value).</p>
 </div>
 <p><strong>Q10.</strong> Can CRC miss an error?</p>
 <div class="answer" data-custom-style="Answer">
@@ -258,7 +262,7 @@
 </div>
 <p><strong>Q6.</strong> What word size does the Internet checksum use, and where is it used?</p>
 <div class="answer" data-custom-style="Answer">
-<p><strong>16-bit</strong> words. It is used in the IPv4 header, TCP, UDP and ICMP. IPv6 has no header checksum.</p>
+<p><strong>16-bit</strong> words. It is used in the IPv4 header, TCP, UDP and ICMP. IPv6 has no header checksum. In Packet Tracer the IP header shows it as the CHKSUM box and ICMP as the CHECKSUM box. Because TTL changes at every router, every router must recompute the IP header checksum.</p>
 </div>
 <p><strong>Q7.</strong> Give an error that the checksum cannot detect.</p>
 <div class="answer" data-custom-style="Answer">
@@ -328,6 +332,10 @@
 <p><strong>Q11.</strong> Which protocol improves on ALOHA by listening to the channel first?</p>
 <div class="answer" data-custom-style="Answer">
 <p><strong>CSMA</strong> (carrier sense multiple access), and its versions CSMA/CD (Ethernet) and CSMA/CA (Wi-Fi).</p>
+</div>
+<p><strong>Q12.</strong> In Packet Tracer, two pings sent at the same moment collided on a hub but not on a switch. Why?</p>
+<div class="answer" data-custom-style="Answer">
+<p>A hub repeats every signal out of every port, so all the PCs share one channel (one <strong>collision domain</strong>), just like ALOHA stations; two frames at once collide. A switch gives each PC its own full-duplex link and queues frames for a busy port, so there is no shared channel and <strong>no collision</strong>. Packet Tracer models Ethernet with CSMA/CD, not ALOHA itself.</p>
 </div>
 <h2 id="bitmap-protocol">3.7 · Bitmap protocol</h2>
 <p><strong>Q1.</strong> What is the bitmap protocol?</p>
@@ -460,9 +468,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>In an adjacency matrix. Links are two-way, so the cost is stored in both directions.</p>
 </div>
-<p><strong>Q11.</strong> How does the program print a path?</p>
+<p><strong>Q11.</strong> In your Packet Tracer network, show ip route on router A says [110/5] for PC1’s network, but the C program says A to D costs 4. Explain.</p>
 <div class="answer" data-custom-style="Answer">
-<p>It follows prev[] from the node back to the source and prints it in forward order using recursion.</p>
+<p>Both choose the same path, A, B, C, D. The C program adds only the router-to-router links: 2 + 1 + 1 = 4. OSPF’s route goes one step further, to PC1’s network, so it adds the cost of D’s own port into that network (1): metric <strong>5</strong>. The 110 is OSPF’s administrative distance.</p>
 </div>
 <p><strong>Q12.</strong> What happens to a router that is not connected to the source?</p>
 <div class="answer" data-custom-style="Answer">
@@ -513,9 +521,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>It decrypts with every shift from 1 to 25 and computes the <strong>chi-square</strong> distance between the letter counts and English frequencies; the shift with the smallest score wins.</p>
 </div>
-<p><strong>Q12.</strong> Which cipher protects a web page or an email today?</p>
+<p><strong>Q12.</strong> In Packet Tracer, why could the Telnet password be read but not the SSH one?</p>
 <div class="answer" data-custom-style="Answer">
-<p>TLS (as in HTTPS) agrees a fresh key and encrypts the data with a modern symmetric cipher such as <strong>AES</strong>, with keys of 128 bits or more.</p>
+<p><strong>Telnet</strong> (TCP port 23) has no encryption, so every character, the password included, crosses the network as plain text. <strong>SSH</strong> (TCP port 22) first agrees a fresh session key, the router proves who it is with its RSA key, and then the whole session is encrypted with a strong symmetric cipher such as <strong>AES</strong> (the same kind of cipher HTTPS uses), so captured frames show only scrambled bytes.</p>
 </div>
 <h2 id="introduction-to-rs-232c-and-uart">3.11 · Introduction to RS-232C and UART</h2>
 <p><strong>Q1.</strong> What does RS-232C define?</p>
@@ -558,9 +566,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>A cable that joins two DTEs directly by crossing TxD of one to RxD of the other (and crossing the handshake lines), so that each side looks like a modem to the other. Ground goes straight across.</p>
 </div>
-<p><strong>Q11.</strong> What is the difference between baud rate and bit rate?</p>
+<p><strong>Q11.</strong> In Packet Tracer, how did you reach the router’s console, and what settings did you use?</p>
 <div class="answer" data-custom-style="Answer">
-<p>Baud rate is signal elements (symbols) per second; bit rate is bits per second. On RS-232 each signal element carries one bit, so the two numbers are equal.</p>
+<p>A <strong>Console</strong> cable from the PC’s <strong>RS 232</strong> port to the router’s <strong>Console</strong> port, then PC, Desktop, <strong>Terminal</strong> with <strong>9600</strong> bits per second, <strong>8</strong> data bits, parity <strong>None</strong>, <strong>1</strong> stop bit, flow control <strong>None</strong>. That is a 10-bit frame per character, 960 characters per second.</p>
 </div>
 <p><strong>Q12.</strong> What is a framing error?</p>
 <div class="answer" data-custom-style="Answer">
@@ -585,7 +593,7 @@
 </div>
 <p><strong>Q5.</strong> What do VMIN and VTIME do in our program?</p>
 <div class="answer" data-custom-style="Answer">
-<p>With VMIN = 1 and VTIME = 50, <code>read()</code> waits until at least 1 byte arrives, but gives up after 5 seconds (50 tenths of a second) of silence and returns 0.</p>
+<p>With VMIN = 0 and VTIME = 50, <code>read()</code> returns as soon as 1 byte is there, or returns 0 after 5 seconds (50 tenths of a second) with no byte. The program treats 0 as “no data” and stops with a hint. (With VMIN = 1 the timer would only start after the first byte, so read() could wait for ever.)</p>
 </div>
 <p><strong>Q6.</strong> Why does the sender call tcdrain() before close()?</p>
 <div class="answer" data-custom-style="Answer">
@@ -607,13 +615,13 @@
 <div class="answer" data-custom-style="Answer">
 <p>So the receiver can check the transfer: it adds up the bytes it received (modulo 256) and compares with the sender’s sum. A mismatch shows that bytes were lost or damaged.</p>
 </div>
-<p><strong>Q11.</strong> How long does it take to send 1024 bytes at 9600 baud, 8N1?</p>
+<p><strong>Q11.</strong> What does the program’s test mode do, and what did the noise option show?</p>
 <div class="answer" data-custom-style="Answer">
-<p>1024 × 10 = 10,240 bits; 10,240 / 9600 = <strong>1.067 s</strong>.</p>
+<p>Test mode asks Linux for a <strong>pseudo-terminal pair</strong> (two joined virtual ports), sets one end to raw 9600 8N1 with open_port(), writes the message into the other end and reads it back: no cable needed. With <strong>noise</strong>, bit 0 of byte 3 is flipped (L 0x4C became M 0x4D), the receiver computed checksum 0xFF instead of 0xFE and printed <strong>MISMATCH</strong>: the checksum detected the error.</p>
 </div>
-<p><strong>Q12.</strong> What do Windows programs use instead of termios?</p>
+<p><strong>Q12.</strong> Why can serial_xfer.c not be compiled in Code::Blocks on Windows? What do Windows programs use instead?</p>
 <div class="answer" data-custom-style="Answer">
-<p>The Win32 API: <code>CreateFile("\\.\COM3", ...)</code> to open the port, a <code>DCB</code> structure with <code>GetCommState</code>/<code>SetCommState</code> for the baud rate and frame, <code>SetCommTimeouts</code>, then <code>WriteFile</code> and <code>ReadFile</code>.</p>
+<p><code>termios.h</code> is part of POSIX (Linux, Unix) and does not exist in Windows C compilers, so the compiler stops with “termios.h: No such file or directory”. Windows programs use the Win32 API: <code>CreateFile("\\.\COM3", ...)</code> to open the port, a <code>DCB</code> structure with <code>GetCommState</code>/<code>SetCommState</code> for the baud rate and frame, <code>SetCommTimeouts</code>, then <code>WriteFile</code> and <code>ReadFile</code>.</p>
 </div>
 <h2 id="study-and-execution-of-network-commands">3.13 · Study and execution of network commands</h2>
 <p><strong>Q1.</strong> What does ping use, and what two message types does it send and receive?</p>
@@ -656,9 +664,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>LISTENING: a server program waits for connections on that port. ESTABLISHED: an open TCP connection between two address:port pairs.</p>
 </div>
-<p><strong>Q11.</strong> What is the default gateway?</p>
+<p><strong>Q11.</strong> In your Packet Tracer network, PC0’s arp -a listed the router and PC1 but not the server, even after pinging the server. Why?</p>
 <div class="answer" data-custom-style="Answer">
-<p>The router a host sends every packet to when the destination is not on its own network. It appears in <code>ipconfig</code> and as “default via” in <code>ip route</code>.</p>
+<p>ARP works only inside one network. The server is in 192.168.2.0/24, a different network, so PC0 sends those packets to its <strong>default gateway</strong> (the router, 192.168.1.1) and needs only the router’s MAC address. The router finds the server’s MAC address itself.</p>
 </div>
 <p><strong>Q12.</strong> A reply arrives with TTL=116. The server is a Windows machine. How many routers did it cross?</p>
 <div class="answer" data-custom-style="Answer">
@@ -705,9 +713,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>It counts the leading 1 bits (8), rebuilds the mask for /8 (255.0.0.0) and compares. They differ, so the ones are not all on the left.</p>
 </div>
-<p><strong>Q11.</strong> How many usable hosts does a /20 network have?</p>
+<p><strong>Q11.</strong> In Packet Tracer, which addresses of 192.168.10.64/26 did you give to the PCs, and which two could not be used? Why?</p>
 <div class="answer" data-custom-style="Answer">
-<p>2¹² − 2 = 4094.</p>
+<p>PC0 got the first usable address <strong>192.168.10.65</strong> and PC1 the last, <strong>192.168.10.126</strong>, both with mask 255.255.255.192, and they could ping each other. <strong>192.168.10.64</strong> (host bits all 0) is the network address and <strong>192.168.10.127</strong> (host bits all 1) is the broadcast address, so neither may be given to a host; Packet Tracer showed an error for them.</p>
 </div>
 <p><strong>Q12.</strong> What is special about /31 and /32?</p>
 <div class="answer" data-custom-style="Answer">
@@ -744,7 +752,7 @@
 </div>
 <p><strong>Q8.</strong> What error do you get if VT-x or AMD-V is off, and how is it fixed?</p>
 <div class="answer" data-custom-style="Answer">
-<p>VirtualBox reports that hardware virtualization is not available (or only 32-bit guest choices appear). Enable Intel VT-x or AMD-V (SVM) in the BIOS/UEFI setup.</p>
+<p>VirtualBox reports that hardware virtualization (VT-x or AMD-V) is disabled or not available, or only 32-bit guest choices appear. Check Task Manager, Performance, CPU: it shows Virtualization: Disabled. Fix: enter the BIOS/UEFI setup (Windows Settings, Recovery, Advanced startup, UEFI Firmware Settings, or the maker’s key at power on), enable Intel Virtualization Technology (VT-x) or SVM Mode (AMD-V), save with F10 and check Task Manager again.</p>
 </div>
 <p><strong>Q9.</strong> What IP address does a VM usually get with VirtualBox NAT, and what is its gateway?</p>
 <div class="answer" data-custom-style="Answer">
@@ -807,58 +815,58 @@
 <div class="answer" data-custom-style="Answer">
 <p>Ethernet frames have a minimum size of 64 bytes including the 4-byte FCS, so 60 bytes without it. The sender adds 6 bytes of padding.</p>
 </div>
-<p><strong>Q12.</strong> What does “Follow TCP Stream” do?</p>
+<p><strong>Q12.</strong> What is Npcap, and how do you check that it is working?</p>
 <div class="answer" data-custom-style="Answer">
-<p>It collects all the data of one TCP connection, in order, and shows the two directions as one readable conversation (for example the whole HTTP request and response).</p>
+<p><strong>Npcap</strong> is the free Windows capture driver installed with Wireshark. It copies frames from the network card for Wireshark. Check: the start screen lists interfaces with moving activity lines, and Help, About Wireshark names the Npcap version. Without it Wireshark can open files but cannot capture. On Linux the same job is done by libpcap and dumpcap.</p>
 </div>
 <h2 id="study-and-demonstration-of-cisco-packet-tracer">3.17 · Study and demonstration of Cisco Packet Tracer</h2>
 <p><strong>Q1.</strong> What is Cisco Packet Tracer?</p>
 <div class="answer" data-custom-style="Answer">
-<p>A network simulation and visualisation tool from Cisco. You build networks from virtual routers, switches and PCs, configure them, and watch packets move, without real hardware.</p>
+<p>A free network simulation and visualisation tool from Cisco. You build networks from virtual routers, switches and PCs, configure them, and watch packets move, without real hardware.</p>
 </div>
-<p><strong>Q2.</strong> How is Packet Tracer obtained?</p>
+<p><strong>Q2.</strong> How do you get Packet Tracer, and what does it ask for the first time it opens?</p>
 <div class="answer" data-custom-style="Answer">
-<p>Free of charge through the Cisco Networking Academy: create a free account, join the free introductory Packet Tracer course, and download it from there. It runs on Windows, Linux and macOS.</p>
+<p>Make a free Cisco Networking Academy account at netacad.com, log in, and download it from the Resources, Download Packet Tracer page (Windows .exe or Ubuntu .deb, 64-bit). The first time it opens it asks you to sign in with that Networking Academy account.</p>
 </div>
 <p><strong>Q3.</strong> What is the difference between realtime and simulation mode?</p>
 <div class="answer" data-custom-style="Answer">
 <p>Realtime runs the network at normal speed. Simulation stops time and moves packets step by step as envelopes, recording each one in the Event List, so you can inspect every PDU layer by layer.</p>
 </div>
-<p><strong>Q4.</strong> Which cable joins a PC to a switch, and why?</p>
+<p><strong>Q4.</strong> Which cable joins a PC to a switch, and which joins two switches? Why?</p>
 <div class="answer" data-custom-style="Answer">
-<p>Copper <strong>straight-through</strong>: a PC and a switch are in different groups (the PC transmits on the pins where the switch receives), so the wires need not cross.</p>
+<p>PC to switch: copper <strong>straight-through</strong>, because a PC and a switch are in different groups (the PC transmits on the pins where the switch receives). Switch to switch: copper <strong>cross-over</strong>, because like devices transmit on the same pins, so transmit must cross to receive.</p>
 </div>
-<p><strong>Q5.</strong> Which cable joins two PCs directly, or two switches?</p>
+<p><strong>Q5.</strong> Two PCs, 192.168.1.1/24 and 192.168.1.2/24, are on one switch. What is needed for ping to work?</p>
 <div class="answer" data-custom-style="Answer">
-<p>Copper <strong>cross-over</strong>: like devices transmit on the same pins, so transmit must cross to receive.</p>
+<p>The right cables (straight-through), link lights green, and both addresses in the same network with the same mask. No gateway is needed inside one network.</p>
 </div>
-<p><strong>Q6.</strong> What is the console cable used for?</p>
+<p><strong>Q6.</strong> Why are ARP messages seen before the first ICMP echo in simulation mode, but not before the later echoes?</p>
 <div class="answer" data-custom-style="Answer">
-<p>To connect a PC’s serial (RS-232) port to the console port of a router or switch, so you can configure it from a terminal program.</p>
+<p>PC0 knows PC1’s IP address but not its MAC address, so it broadcasts an ARP request and PC1 replies with its MAC. PC0 keeps that MAC in its ARP cache, so the later echoes are sent straight away.</p>
 </div>
-<p><strong>Q7.</strong> Two PCs: 192.168.1.1/24 and 192.168.1.2/24 on one switch. What is needed for ping to work?</p>
+<p><strong>Q7.</strong> How does a switch decide where to send a frame?</p>
 <div class="answer" data-custom-style="Answer">
-<p>Right cables (straight-through), link lights green, and both addresses in the same network with the same mask. No gateway is needed inside one network.</p>
+<p>It learns from the <strong>source MAC</strong> of each frame which port each device is on (its MAC address table). A frame for a known MAC goes out of that one port; a broadcast or a frame for an unknown MAC is flooded out of every port except the one it came in on.</p>
 </div>
-<p><strong>Q8.</strong> Why are ARP messages seen before the first ICMP echo in simulation mode?</p>
+<p><strong>Q8.</strong> Why did we use a hub to show a bus topology, and what did you see when two PCs sent at once?</p>
 <div class="answer" data-custom-style="Answer">
-<p>PC0 knows PC1’s IP address but not its MAC address. It broadcasts an ARP request; PC1 replies with its MAC; then the echo request can be framed.</p>
+<p>Packet Tracer has no bus cable. A hub repeats every signal out of every port, so all PCs share one channel (one collision domain), just like a bus. When two PCs sent at the same moment, the frames collided at the hub.</p>
 </div>
-<p><strong>Q9.</strong> What does a switch do with a broadcast frame?</p>
+<p><strong>Q9.</strong> In the ring of four switches, why did one port turn amber? What did show spanning-tree show?</p>
 <div class="answer" data-custom-style="Answer">
-<p>It floods it out of every port except the one it came in on.</p>
+<p>The four switches formed a loop. Without help, broadcasts would go round for ever (a broadcast storm). The Spanning Tree Protocol elected a root bridge and blocked one port to break the loop. show spanning-tree listed that port as <strong>Altn BLK</strong> (alternate, blocking); the others were Root FWD or Desg FWD.</p>
 </div>
-<p><strong>Q10.</strong> How does a switch learn which port a PC is on?</p>
+<p><strong>Q10.</strong> What happened when you shut down a working link in the ring?</p>
 <div class="answer" data-custom-style="Answer">
-<p>From the <strong>source MAC</strong> of each frame it receives: it records “this MAC is on this port” in its MAC address table.</p>
+<p>Its lights turned red. After a short wait (up to about 50 seconds of network time with classic STP) the blocked port moved to forwarding and turned green, and pings worked again by the other way round the ring. The ring healed.</p>
 </div>
-<p><strong>Q11.</strong> Why does the second ping not show ARP?</p>
+<p><strong>Q11.</strong> A full mesh of 4 switches: how many links are there, and how many carry traffic after STP?</p>
 <div class="answer" data-custom-style="Answer">
-<p>PC0 stored PC1’s MAC in its ARP cache after the first exchange, so it can send the echo straight away.</p>
+<p>n(n − 1)/2 = 4 × 3 / 2 = <strong>6</strong> links. Four switches need only <strong>3</strong> links to stay joined without a loop, so STP blocks one end of the other 3 links.</p>
 </div>
-<p><strong>Q12.</strong> What file type does Packet Tracer save networks in?</p>
+<p><strong>Q12.</strong> Is the switched ring you built a real ring network?</p>
 <div class="answer" data-custom-style="Answer">
-<p><strong>.pkt</strong> (activities are .pka).</p>
+<p>No. Real ring technologies work differently: Token Ring (IEEE 802.5) passes a token so only one station sends at a time, and FDDI or SONET rings use two rings to survive a break. Our ring is Ethernet switches in a loop, where STP blocks one link and keeps it as a spare.</p>
 </div>
 <h2 id="identification-of-network-components">4.1 · Identification of network components</h2>
 <p><strong>Q1.</strong> What is the full form of RJ-45, and how many pins does it have?</p>
@@ -950,6 +958,14 @@
 <div class="answer" data-custom-style="Answer">
 <p>Network cable is sold in boxes of 305 m (1000 ft). Total length ÷ 305, rounded up, gives the boxes to buy.</p>
 </div>
+<p><strong>Q11.</strong> In Packet Tracer, why is the switch end of a new cable amber for about 30 seconds before it turns green?</p>
+<div class="answer" data-custom-style="Answer">
+<p>The switch runs the <strong>Spanning Tree Protocol</strong> (STP). On a new port it first listens and learns, to make sure the port does not create a loop, and only then forwards frames. Fast Forward Time skips the wait.</p>
+</div>
+<p><strong>Q12.</strong> Which cable joins a PC or printer to the switch in Packet Tracer, and what do you see if you use a Copper Cross-Over instead?</p>
+<div class="answer" data-custom-style="Answer">
+<p><strong>Copper Straight-Through.</strong> With a Copper Cross-Over the line is drawn dashed and both ends turn <strong>red</strong>: no link comes up, and a ping to that device says Request timed out.</p>
+</div>
 <h2 id="interfacing-with-the-ethernet-card">4.3 · Interfacing with the Ethernet card</h2>
 <p><strong>Q1.</strong> What is a MAC address and how long is it?</p>
 <div class="answer" data-custom-style="Answer">
@@ -994,6 +1010,10 @@
 <p><strong>Q11.</strong> Can a MAC address be changed?</p>
 <div class="answer" data-custom-style="Answer">
 <p>The burned-in address stays in the card, but the operating system can use a different, locally administered address in software. That is why MAC addresses are not a reliable identity for security.</p>
+</div>
+<p><strong>Q12.</strong> In Packet Tracer, why must the PC be powered off before you swap its network module, and what changes after the swap?</p>
+<div class="answer" data-custom-style="Answer">
+<p>A real card must never be pulled from a running PC, and Packet Tracer copies that rule: it will not let you remove a module while the power is on. After the swap the interface has a new name (for example <strong>GigabitEthernet0</strong>) and a <strong>new MAC address</strong>, because the MAC belongs to the card. The old IP settings are gone too.</p>
 </div>
 <h2 id="preparation-of-network-cables">4.4 · Preparation of network cables</h2>
 <p><strong>Q1.</strong> Give the T568B colour order from pin 1 to pin 8.</p>
@@ -1089,9 +1109,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>Windows: ncpa.cpl, Ethernet, Properties, Internet Protocol Version 4, Use the following IP address (or <code>netsh interface ipv4 set address</code>). Linux: Settings, Network, Wired, IPv4, Manual (or <code>nmcli connection modify ... ipv4.method manual ipv4.addresses ...</code>).</p>
 </div>
-<p><strong>Q12.</strong> Ping replies show TTL=128 from one PC and TTL=64 from another on the same switch. Why?</p>
+<p><strong>Q12.</strong> In Packet Tracer, PC2’s cable is deleted and then laid again as a Copper Cross-Over. What do the lights and ping show, and why?</p>
 <div class="answer" data-custom-style="Answer">
-<p>The first runs Windows (starts TTL at 128), the second Linux (starts at 64). No router lies between them, so nothing was subtracted.</p>
+<p>With no cable there are no lights and ping says <strong>Request timed out</strong>. With the cross-over the line is dashed and both ends are <strong>red</strong>, and ping still times out: a PC and a switch need a <strong>straight-through</strong> cable, so no link comes up. Laying a Copper Straight-Through again turns the lights green and the replies come back.</p>
 </div>
 <h2 id="use-of-protocols-in-establishing-a-lan">4.6 · Use of protocols in establishing a LAN</h2>
 <p><strong>Q1.</strong> What is a protocol?</p>
@@ -1138,9 +1158,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>It translates <strong>names</strong> such as example.com into IP addresses. Queries usually go over <strong>UDP port 53</strong>.</p>
 </div>
-<p><strong>Q12.</strong> Which commands show the DHCP lease on Windows and Linux?</p>
+<p><strong>Q12.</strong> Name two ways to run a DHCP server in Packet Tracer, and the main settings or commands for each.</p>
 <div class="answer" data-custom-style="Answer">
-<p>Windows: <code>ipconfig /all</code> (DHCP Enabled, DHCP Server, Lease Obtained, Lease Expires). Linux: <code>ip addr</code> (dynamic, valid_lft) and <code>nmcli device show</code>.</p>
+<p><strong>1. A Server-PT:</strong> Services tab, DHCP, On; set Default Gateway, DNS Server, Start IP Address and Maximum Number of Users; click Save. <strong>2. A router:</strong> in the CLI, <code>ip dhcp excluded-address 192.168.10.1 192.168.10.20</code>, then <code>ip dhcp pool LAB</code> with <code>network 192.168.10.0 255.255.255.0</code>, <code>default-router 192.168.10.1</code> and <code>dns-server 192.168.10.5</code>. Check it with <code>show ip dhcp binding</code>. Only one should be on at a time.</p>
 </div>
 <h2 id="troubleshooting-of-networks">4.7 · Troubleshooting of networks</h2>
 <p><strong>Q1.</strong> What is meant by bottom-up troubleshooting?</p>
@@ -1183,9 +1203,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>Unplugged cable: the adapter is listed with <strong>Media disconnected</strong>. Disabled NIC: the adapter is <strong>not listed</strong> at all. Enable it in ncpa.cpl or Device Manager.</p>
 </div>
-<p><strong>Q11.</strong> Which Linux commands replace ipconfig, arp -a and tracert?</p>
+<p><strong>Q11.</strong> In Packet Tracer, a PC’s link is red but the cable is a solid straight-through line. How do you find the cause and fix it?</p>
 <div class="answer" data-custom-style="Answer">
-<p><code>ip addr</code> and <code>ip route</code> (with <code>ip link</code> for the link state), <code>ip neigh</code>, and <code>traceroute</code> (or <code>tracepath</code>).</p>
+<p>A right cable with red dots means one end is switched off. Check the PC’s Port Status, then on the switch type <code>show ip interface brief</code>: a port marked <strong>administratively down</strong> was shut down. Fix it with <code>enable</code>, <code>configure terminal</code>, <code>interface FastEthernet0/1</code> (the PC’s port), <code>no shutdown</code>, and test again with ping.</p>
 </div>
 <p><strong>Q12.</strong> Why should you change only one thing at a time when fixing a fault?</p>
 <div class="answer" data-custom-style="Answer">
@@ -1212,9 +1232,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>Vendor ID 10EC is Realtek. Device ID 8168 is the RTL8111/8168 gigabit Ethernet chip family. Both are hexadecimal.</p>
 </div>
-<p><strong>Q6.</strong> What does “UNCLAIMED” mean in lshw output?</p>
+<p><strong>Q6.</strong> In Device Manager, what do a yellow warning sign and a small down arrow on a device mean? What is the Linux sign of the same problem?</p>
 <div class="answer" data-custom-style="Answer">
-<p>The hardware was found on the bus, but no driver is bound to it. No network interface exists for it until a driver loads.</p>
+<p>A <strong>yellow warning sign</strong> means Windows found the device but has a problem with it, most often no driver (Code 28, “The drivers for this device are not installed”). A <strong>down arrow</strong> means the device is disabled (Code 22); right-click, Enable device. On Linux, <code>sudo lshw -C network</code> shows <strong>UNCLAIMED</strong> when no driver is bound to the card.</p>
 </div>
 <p><strong>Q7.</strong> What is the difference between a driver and firmware?</p>
 <div class="answer" data-custom-style="Answer">
@@ -1236,9 +1256,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>Drivers run with full system rights. A driver from an unknown site can be the wrong version or carry malware. Official sources give signed drivers built for that chip and that OS version.</p>
 </div>
-<p><strong>Q12.</strong> Two cards from different brands have the same hardware ID. Do they need different drivers?</p>
+<p><strong>Q12.</strong> You changed the VirtualBox adapter type from Intel PRO/1000 MT Desktop to Paravirtualized Network (virtio-net). What changed inside Ubuntu, and why did you not install anything?</p>
 <div class="answer" data-custom-style="Answer">
-<p>No. The driver is written for the chip, and the hardware ID names the chip. The same driver works for both.</p>
+<p>The card’s IDs changed (Intel 82540EM became a Red Hat virtio network device), so Ubuntu loaded a different driver: <strong>e1000</strong> before, <strong>virtio_net</strong> (on top of virtio-pci) after, as <code>lspci -k</code> and <code>ethtool -i enp0s3</code> show. Nothing was installed because both drivers are already part of the Linux kernel; the kernel picks the driver that matches the hardware ID at start-up. It is the same as swapping a real card, without opening the PC.</p>
 </div>
 <h2 id="peer-to-peer-and-client-server-installation">4.9 · Peer-to-peer and client-server installation</h2>
 <p><strong>Q1.</strong> Define the client-server model.</p>
@@ -1269,9 +1289,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>The network path of a share, written \computer, for example <code>\\192.168.10.11\Bills</code>.</p>
 </div>
-<p><strong>Q8.</strong> Share permission is Read and NTFS permission is Full control. What can a network user do?</p>
+<p><strong>Q8.</strong> In the Packet Tracer lab, why did www.meerasarees.com open only after the PC had a DNS Server address?</p>
 <div class="answer" data-custom-style="Answer">
-<p>Only read. Over the network both permissions apply and the more restrictive one wins.</p>
+<p>The browser needs an IP address to reach the web server. With a DNS Server address set, the PC first asks the DNS server (UDP port 53) for the A record of www.meerasarees.com, gets 192.168.10.20, and then sends its HTTP request there. Without it the name cannot be turned into an address, so the page does not open.</p>
 </div>
 <p><strong>Q9.</strong> What does <code>python3 -m http.server 8000</code> do?</p>
 <div class="answer" data-custom-style="Answer">
@@ -1281,9 +1301,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>Clients must know where to find the server, so the server port is fixed and well known. The client port only has to be unique on the client while the connection lasts, so the OS picks a free temporary (ephemeral) port.</p>
 </div>
-<p><strong>Q11.</strong> In the server log, what does “GET / HTTP/1.1” 200 mean?</p>
+<p><strong>Q11.</strong> Which protocols does a mail client use to send and to fetch mail, and on which ports?</p>
 <div class="answer" data-custom-style="Answer">
-<p>A client used the GET method to request the root page “/” using HTTP version 1.1, and the server replied with status 200 (OK).</p>
+<p><strong>SMTP</strong> on TCP port <strong>25</strong> to send mail to the mail server, and <strong>POP3</strong> on TCP port <strong>110</strong> to fetch it from the user’s mailbox (IMAP, port 143, is another way to read mail). The mail waits on the server in between, so the two clients never need to be on at the same time.</p>
 </div>
 <p><strong>Q12.</strong> A client gets “Network path not found” when opening a share. Name three causes.</p>
 <div class="answer" data-custom-style="Answer">
@@ -1314,9 +1334,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>From top to bottom. The first rule whose ACLs all match decides allow or deny, and later rules are not checked. That is why the list ends with <code>http_access deny all</code>.</p>
 </div>
-<p><strong>Q7.</strong> What is an open proxy and why is it dangerous?</p>
+<p><strong>Q7.</strong> Squid’s default configuration on Ubuntu allows only localhost. Why, and how do you let a lab subnet use it?</p>
 <div class="answer" data-custom-style="Answer">
-<p>A proxy that anyone on the internet can use. Others can hide behind it, use your bandwidth and make attacks or abuse appear to come from your address. Restrict it with a src ACL and deny all.</p>
+<p>Because a proxy that anyone can use (an <strong>open proxy</strong>) is dangerous: strangers can hide behind it, use your bandwidth, make abuse appear to come from your address, and reach machines inside your network. So the default rules are <code>http_access allow localhost</code> followed by <code>http_access deny all</code>: only programs on the same computer (127.0.0.1) may use it. To allow the lab, add <code>acl lab_net src 192.168.10.0/24</code> and <code>http_access allow lab_net</code> above <code>http_access deny all</code>.</p>
 </div>
 <p><strong>Q8.</strong> Explain TCP_MISS/200 and TCP_MEM_HIT/200 in access.log.</p>
 <div class="answer" data-custom-style="Answer">
@@ -1412,9 +1432,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>If the replying host started at 128 (as Windows and Packet Tracer PCs do), the reply crossed 128 − 126 = 2 routers.</p>
 </div>
-<p><strong>Q7.</strong> What does the Event List show in simulation mode, and how do you see a PDU’s headers?</p>
+<p><strong>Q7.</strong> What do router rip, version 2, network and no auto-summary do?</p>
 <div class="answer" data-custom-style="Answer">
-<p>One row each time a PDU reaches a device: time, last device, at device and type (ARP, ICMP and so on). Clicking an envelope or a row opens the PDU Information window, with the OSI Model view and the inbound and outbound PDU details.</p>
+<p><strong>router rip</strong> starts RIP and enters router configuration mode. <strong>version 2</strong> makes RIP send the subnet mask with each route (version 1 does not). <strong>network 192.168.30.0</strong> runs RIP on the router’s ports in that classful network and advertises it; each router lists only its directly connected networks. <strong>no auto-summary</strong> stops RIP from rounding subnets up to their class (10.0.0.0/8), so the /30 links stay separate.</p>
 </div>
 <p><strong>Q8.</strong> What is a static route? Write one.</p>
 <div class="answer" data-custom-style="Answer">
@@ -1432,9 +1452,9 @@
 <div class="answer" data-custom-style="Answer">
 <p>It sends probes with TTL 1, 2, 3 and so on. The router where TTL reaches 0 drops the probe and returns an ICMP time-exceeded message, which reveals its address. The destination itself answers the last probe.</p>
 </div>
-<p><strong>Q12.</strong> What is the difference between what a switch and a router do with the ping’s frame?</p>
+<p><strong>Q12.</strong> Explain the routing-table line R 192.168.40.0/24 [120/2] via 10.0.0.2, 00:00:05, GigabitEthernet0/2.</p>
 <div class="answer" data-custom-style="Answer">
-<p>The switch forwards the frame unchanged inside one LAN, using the destination MAC. The router ends the frame, routes the packet by destination IP to another network, lowers TTL and builds a new frame with new MAC addresses.</p>
+<p><strong>R</strong>: learnt from RIP. <strong>192.168.40.0/24</strong>: the destination network. <strong>120</strong>: administrative distance of RIP. <strong>2</strong>: metric, the hop count (two routers away). <strong>via 10.0.0.2</strong>: the next-hop router. <strong>00:00:05</strong>: time since the last update for this route (updates come every 30 seconds). <strong>GigabitEthernet0/2</strong>: the exit interface.</p>
 </div>
 <h2 id="network-traffic-monitoring-with-wireshark">4.13 · Network traffic monitoring with Wireshark</h2>
 <p><strong>Q1.</strong> What is Wireshark, and what does it need to capture on Windows and on Linux?</p>
@@ -1473,17 +1493,17 @@
 <div class="answer" data-custom-style="Answer">
 <p><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code>. The first segment of the three-way handshake has SYN set and ACK clear; the second (SYN-ACK) has both set, so it is left out.</p>
 </div>
-<p><strong>Q10.</strong> How did the capture find the failed lookup, and what did it mean?</p>
+<p><strong>Q10.</strong> How do you find a failed DNS lookup, and how do you find the slowest DNS answer?</p>
 <div class="answer" data-custom-style="Answer">
-<p>The filter <code>dns.flags.rcode != 0</code> shows DNS responses with an error code. One response said “No such name” (reply code 3, NXDOMAIN): the DNS server worked, but the name asked for does not exist, so the fault was a wrongly typed name, not the network.</p>
+<p>The filter <code>dns.flags.rcode != 0</code> shows DNS responses with an error code; “No such name” (reply code 3, NXDOMAIN) means the name does not exist, so the fault is the name, not the network. For speed, the filter <code>dns.time</code> keeps the responses; right-click the [Time] line, Apply as Column, and sort largest first. <code>dns.time &gt; 0.1</code> shows answers slower than 100 ms.</p>
 </div>
-<p><strong>Q11.</strong> Why can you read the HTTP request to the billing server but not the payment page’s contents?</p>
+<p><strong>Q11.</strong> What is a TCP retransmission, and how do you count them in Wireshark?</p>
 <div class="answer" data-custom-style="Answer">
-<p>HTTP on port 80 is plain text, so Wireshark decodes the GET line and the reply. The payment site uses HTTPS: TLS encrypts the data, so Wireshark shows only “Application Data” records, plus the handshake (the server name in the Client Hello is still visible).</p>
+<p>A TCP segment sent a second time because the first copy was not acknowledged in time (lost or delayed). The display filter <code>tcp.analysis.retransmission</code> shows them; the status bar’s Displayed count is the number. Rate = retransmissions ÷ TCP packets × 100. A few are normal; many point to loss or congestion. <code>tcp.analysis.flags</code> shows all TCP problems together.</p>
 </div>
-<p><strong>Q12.</strong> Name three tools that come with Wireshark for the command line, and what each does.</p>
+<p><strong>Q12.</strong> What is Expert Information, where is it, and what do its four severities mean?</p>
 <div class="answer" data-custom-style="Answer">
-<p><code>dumpcap</code> captures to a file; <code>tshark</code> captures or reads a file, applies display filters (<code>-Y</code>) and prints statistics (<code>-z</code>); <code>capinfos</code> prints the totals of a capture file (packets, duration, bytes, averages).</p>
+<p>Wireshark’s own list of unusual events in the capture, under <strong>Analyze, Expert Information</strong> (also the coloured circle at the bottom-left). Severities: <strong>Error</strong> (a packet that could not be decoded properly), <strong>Warning</strong> (a likely problem, such as a connection reset), <strong>Note</strong> (worth a look, such as a retransmission), <strong>Chat</strong> (normal events, such as a new connection). Each item links to its packet.</p>
 </div>
 
 </article>

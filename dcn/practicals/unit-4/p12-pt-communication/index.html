@@ -4,16 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Practical 4.12 · Communication between devices in Packet Tracer · DCN</title>
-<meta name="description" content="DCN Unit 4 Practical 4.12: two LANs joined by a router in Cisco Packet Tracer. Default gateway, ARP, ICMP ping across the router, hop-by-hop MAC changes and TTL, simulation mode and the event list, and a third network reached by static routes.">
+<meta name="description" content="DCN Unit 4 Practical 4.12: two LANs joined by a router in Cisco Packet Tracer. Default gateway, ARP, ICMP ping across the router, hop-by-hop MAC changes and TTL, simulation mode and the event list, a third network reached by static routes, and a third router with RIP version 2 dynamic routing.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
 <link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=1">
 <script src="../../../../assets/js/core.js"></script>
 <script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
 <script src="page.js?v=1" defer></script>
 <style>
+.howto .tip.rec::before{content:"Write in your record book"}
 /* Practical guide pieces (own to this practical; theme variables only) */
 .codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
 .codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
@@ -80,12 +83,12 @@ li.ticked::before{background:var(--ok)!important}
 <header class="hero">
   <div class="eyebrow">PG-C-DSC-422 · Unit 4 · Practical 4.12</div>
   <h1>A ping from the godown to the shop, hop by hop</h1>
-  <p class="lede">Communication between devices in Cisco Packet Tracer. Two LANs joined by one router: send a ping across it, watch ARP find each next MAC address, see which header fields change at the router and which do not, then add a third network that needs static routes.</p>
+  <p class="lede">Communication between devices in Cisco Packet Tracer. Two LANs joined by one router: send a ping across it, watch ARP find each next MAC address, see which header fields change at the router and which do not, then add a third network that needs static routes, and finally a third router where RIP builds every routing table by itself.</p>
   <dl class="facts">
-    <div><dt>Aim</dt><dd>Make devices in two different networks communicate through a router, and follow each packet in simulation mode</dd></div>
+    <div><dt>Aim</dt><dd>Make devices in different networks communicate through routers, follow each packet in simulation mode, and let three routers learn their routes with RIP</dd></div>
     <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-11.html">Lecture 11: The network layer</a> (forwarding, packet switching), <a href="../../../unit-2/lecture-13.html">Lecture 13: Routing</a> (routing tables, static and dynamic routes)</dd></div>
-    <div><dt>Lab time</dt><dd>2 hours</dd></div>
-    <div><dt>Submit</dt><dd>Your .pkt file, ping and tracert outputs, the Event List of the first ping, ARP tables and show ip route (Stage 11)</dd></div>
+    <div><dt>Lab time</dt><dd>2 to 3 hours (Part C, RIP, can be a second session)</dd></div>
+    <div><dt>Submit</dt><dd>Your .pkt file, ping and tracert outputs, the Event List of the first ping, ARP tables and show ip route (Stage 12)</dd></div>
   </dl>
   <ol class="lpath" aria-label="The learning path of this page">
     <li><a href="#s-story">Aim and story</a></li>
@@ -95,6 +98,7 @@ li.ticked::before{background:var(--ok)!important}
     <li><a href="#s-scene">Watch it happen</a></li>
     <li><a href="#s-play">Play with it</a></li>
     <li><a href="#s-proc">Lab procedure</a></li>
+    <li><a href="#s-rip">Third router and RIP</a></li>
     <li><a href="#s-output">Expected output</a></li>
     <li><a href="#s-solve">Solve it</a></li>
     <li><a href="#s-viva">Viva</a></li>
@@ -121,7 +125,7 @@ li.ticked::before{background:var(--ok)!important}
       <li><b>Software:</b> Cisco Packet Tracer (installed in Practical <a href="../../unit-3/p17-packet-tracer/index.html">3.17</a>) on Windows 10/11 or Ubuntu.</li>
       <li><b>Start from:</b> your saved file from <a href="../p11-pt-config/index.html">4.11</a> (router Shop-R1 configured, two switches, two PCs). If you do not have it, Stage 7 lists every command again.</li>
       <li><b>Add today:</b> one Server-PT named Billing in the shop LAN. For Part B: a second 2911 router, a 2960 switch and a PC for the branch.</li>
-      <li><b>To submit:</b> the .pkt file, the outputs listed in Stage 11, and the Event List of the first ping in simulation mode.</li>
+      <li><b>To submit:</b> the .pkt file, the outputs listed in Stage 12, and the Event List of the first ping in simulation mode.</li>
     </ul>
   </div>
   <div class="tablewrap"><table class="t addr">
@@ -465,9 +469,369 @@ copy running-config startup-config</code></pre>
   </ul></aside>
 </section>
 
+<section class="part tp" id="s-rip" data-label="Third router and RIP" data-goal="Part C: add a third router, address the new /30 link, remove the static routes, turn on RIP version 2 on all three routers, read the R routes, tracert across three routers, break and heal a link.">
+  <div class="part-head"><span class="part-num">Stage 8 · 45 min</span><span class="part-tag">Part C · Dynamic routing</span></div>
+  <h2>Part C: a third router, and routers that tell each other the way</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>4.12</span><span class="who">Meera's saree shop, Surat</span><p>Online orders are growing, so Meera opens a small packing unit behind the branch. Typing a static route for every network on every router is getting long. Kabir says: "Let the routers tell each other which networks they have. That is what RIP is for."</p><p class="ask">By the end, three routers will build their routing tables by themselves, and a tracert from the shop will show every router on the way to the packing unit.</p></div>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>Finish first: Stage 7 Part B (the branch and static routes). Start from your file <b>4.12-branch.pkt</b>.</li><li>Know first: the four prompts and no shutdown from <a href="../p11-pt-config/index.html#p-modes">4.11</a>.</li><li>Time: about 45 minutes.</li><li>New words: <b>dynamic routing</b> (routers learn routes from each other), <b>RIP</b>, <b>hop count</b> (routers on the way), <b>administrative distance</b> (how much a route source is trusted).</li></ul></div>
+  <figure class="shot wide"><script type="application/json">{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Packing-R3","b":"Packing-SW1","kind":"straight","state":"up"},{"a":"PackingPC","b":"Packing-SW1","kind":"straight","state":"up"}]}</script><figcaption>What you will build: three routers in a row. Dashed lines are cross-over cables between routers.</figcaption></figure>
+  <div class="tablewrap"><table class="t" id="rip-plan"><caption>IP plan for Part C (Billing server 192.168.10.20 stays as in Part A)</caption><thead><tr><th>Device</th><th>Interface</th><th>IP address</th><th>Mask</th><th>Network</th><th>Gateway</th><th>Today</th></tr></thead><tbody><tr><td>Shop-R1</td><td>G0/0</td><td>192.168.10.1</td><td>255.255.255.0</td><td>192.168.10.0/24</td><td>none</td><td></td></tr><tr><td>Shop-R1</td><td>G0/1</td><td>192.168.20.1</td><td>255.255.255.0</td><td>192.168.20.0/24</td><td>none</td><td></td></tr><tr><td>Shop-R1</td><td>G0/2</td><td>10.0.0.1</td><td>255.255.255.252</td><td>10.0.0.0/30</td><td>none</td><td></td></tr><tr><td>Branch-R2</td><td>G0/0</td><td>10.0.0.2</td><td>255.255.255.252</td><td>10.0.0.0/30</td><td>none</td><td></td></tr><tr><td>Branch-R2</td><td>G0/1</td><td>192.168.30.1</td><td>255.255.255.0</td><td>192.168.30.0/24</td><td>none</td><td></td></tr><tr><td>Branch-R2</td><td>G0/2</td><td>10.0.0.5</td><td>255.255.255.252</td><td>10.0.0.4/30</td><td>none</td><td>new</td></tr><tr><td>Packing-R3</td><td>G0/0</td><td>10.0.0.6</td><td>255.255.255.252</td><td>10.0.0.4/30</td><td>none</td><td>new</td></tr><tr><td>Packing-R3</td><td>G0/1</td><td>192.168.40.1</td><td>255.255.255.0</td><td>192.168.40.0/24</td><td>none</td><td>new</td></tr><tr><td>Counter1</td><td>Fa0</td><td>192.168.10.11</td><td>255.255.255.0</td><td>192.168.10.0/24</td><td>192.168.10.1</td><td></td></tr><tr><td>GodownPC</td><td>Fa0</td><td>192.168.20.11</td><td>255.255.255.0</td><td>192.168.20.0/24</td><td>192.168.20.1</td><td></td></tr><tr><td>BranchPC</td><td>Fa0</td><td>192.168.30.11</td><td>255.255.255.0</td><td>192.168.30.0/24</td><td>192.168.30.1</td><td></td></tr><tr><td>PackingPC</td><td>Fa0</td><td>192.168.40.11</td><td>255.255.255.0</td><td>192.168.40.0/24</td><td>192.168.40.1</td><td>new</td></tr></tbody></table></div>
+  <div class="tablewrap"><table class="t" id="rip-cables"><caption>Cable table</caption><thead><tr><th>From</th><th>To</th><th>Cable</th><th>When</th></tr></thead><tbody><tr><td>Shop-R1 G0/0</td><td>Shop-SW1 G0/1</td><td>Copper Straight-Through</td><td>from 4.11</td></tr><tr><td>Shop-R1 G0/1</td><td>Godown-SW1 G0/1</td><td>Copper Straight-Through</td><td>from 4.11</td></tr><tr><td>Shop-R1 G0/2</td><td>Branch-R2 G0/0</td><td>Copper Cross-Over</td><td>from Part B</td></tr><tr><td>Branch-R2 G0/1</td><td>Branch-SW1 G0/1</td><td>Copper Straight-Through</td><td>from Part B</td></tr><tr><td>Branch-R2 G0/2</td><td>Packing-R3 G0/0</td><td>Copper Cross-Over</td><td>new</td></tr><tr><td>Packing-R3 G0/1</td><td>Packing-SW1 G0/1</td><td>Copper Straight-Through</td><td>new</td></tr><tr><td>PackingPC Fa0</td><td>Packing-SW1 Fa0/1</td><td>Copper Straight-Through</td><td>new</td></tr></tbody></table></div>
+  <div class="plain"><span class="who">If your lab uses serial links between routers</span>
+  <p>Older labs join routers with serial cables instead of Ethernet. This page uses Gigabit Ethernet cross-over cables, so you need none of this. If your teacher asks for serial:</p>
+  <ul><li>A 2911 has no serial port. Open the router, go to the <b>Physical</b> tab, switch the power off, drag an <b>HWIC-2T</b> card from the MODULES list into an empty slot, and switch the power on. The new ports are named like <b>Serial0/0/0</b> and <b>Serial0/0/1</b> (the numbers depend on the slot).</li><li>Use the <b>Serial DCE</b> cable. The router you click <b>first</b> gets the DCE end; the other gets the DTE end. A small clock symbol on the link shows the DCE end.</li><li>On a real long-distance line, the provider's modem (the DCE, data circuit-terminating equipment) sends the clock that times every bit. In the lab there is no modem, so the router on the DCE end must make the clock: under that serial interface type <code>clock rate 64000</code> (bits per second), with the ip address and no shutdown as usual. The DTE router needs no clock rate.</li><li>To see which end is the DCE, type <code>show controllers serial 0/0/0</code>: one line says DCE or DTE, and on the DCE end it shows the clock rate. Without a clock rate the link stays <b>up down</b> (line protocol down).</li><li>RIP works the same over serial links: use the serial link's network in the <code>network</code> command.</li></ul></div>
+  <h3 class="howto-part" id="c-add">Part C1 · Add the third router and its LAN</h3>
+  <ol class="howto" data-key="rip-add">
+    <li>
+      <p class="do">Open your Part B file: <b class="ui">File</b>, <b class="ui">Open</b>, <b>4.12-branch.pkt</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"menu:File","topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"}]}}</script><figcaption>The network from Part B.</figcaption></figure>
+      <p class="see">The shop, godown and branch networks, with all links green.</p>
+      <p class="fix">You have no Part B file: do Stage 7 Part B first (it needs Part A and 4.11). Every command is listed there.</p>
+      <p class="why">We add the third site to a network that already works, so that any new fault can only be in the new part.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Network Devices</b>, <b class="ui">Routers</b>, and drag a <b>2911</b> to the right of Branch-R2. Rename it <b>Packing-R3</b> (click its name, type, <kbd>Enter</kbd>).</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","tip":"Drag","cat":"Network Devices","sub":"Routers","models":["1941","2901","2911","ISR4321","Router-PT"],"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"}]}}</script><figcaption>The third router.</figcaption></figure>
+      <p class="see">A third router labelled <b>Packing-R3</b>.</p>
+      <p class="why">Meera's new packing unit for online orders gets its own LAN and its own router, joined to the branch.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Switches</b> and drag a <b>2960</b> under Packing-R3. Rename it <b>Packing-SW1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","tip":"Drag","cat":"Network Devices","sub":"Switches","models":["2960-24TT","3560-24PS","3650-24PS","Switch-PT"],"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"}]}}</script><figcaption>The packing switch.</figcaption></figure>
+      <p class="see">A switch labelled <b>Packing-SW1</b>.</p>
+      <p class="why">The switch is the packing unit's LAN.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">End Devices</b>, <b class="ui">End Devices</b>, and drag a <b>PC</b> under Packing-SW1. Rename it <b>PackingPC</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","tip":"Drag","cat":"End Devices","sub":"End Devices","models":["PC","Laptop","Server","Printer"],"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"}]}}</script><figcaption>The packing PC.</figcaption></figure>
+      <p class="see">A PC labelled <b>PackingPC</b>.</p>
+      <p class="why">One PC is enough to test the new LAN from the shop.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Connections</b>, then <b class="ui">Copper Cross-Over</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"}]}}</script><figcaption>Copper Cross-Over.</figcaption></figure>
+      <p class="see">The plug pointer.</p>
+      <p class="why">Router to router: like devices, so a cross-over cable, the same as between Shop-R1 and Branch-R2.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Branch-R2</b> and choose <b class="ui">GigabitEthernet0/2</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Branch-R2 ports","body":[{"list":["Console","AUX","GigabitEthernet0/0","GigabitEthernet0/1","GigabitEthernet0/2"],"hi":4}]}</script><figcaption>Branch-R2's free port.</figcaption></figure>
+      <p class="see">A line follows the mouse from Branch-R2.</p>
+      <p class="why">G0/0 of Branch-R2 already goes to the shop and G0/1 to the branch LAN, so its third port, G0/2, faces the packing unit.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Packing-R3</b> and choose <b class="ui">GigabitEthernet0/0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"down","pa":"G0/2","pb":"G0/0"}]}}</script><figcaption>The new router link, red for now.</figcaption></figure>
+      <p class="see">A dashed line from Branch-R2 to Packing-R3 with <b>red</b> dots.</p>
+      <p class="why">Red, because both router ports are still shut down. They turn green after no shutdown in Part C2.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Straight-Through</b>. Click Packing-R3, choose <b class="ui">GigabitEthernet0/1</b>; click Packing-SW1, choose <b class="ui">GigabitEthernet0/1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"down","pa":"G0/2","pb":"G0/0"},{"a":"Packing-R3","b":"Packing-SW1","kind":"straight","state":"down"}]}}</script><figcaption>Router to its switch.</figcaption></figure>
+      <p class="see">A solid line from Packing-R3 to Packing-SW1, red at both ends for now.</p>
+      <p class="why">Router to switch: unlike devices, straight-through cable.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Straight-Through</b> again. Click PackingPC, choose <b class="ui">FastEthernet0</b>; click Packing-SW1, choose <b class="ui">FastEthernet0/1</b>. Then click <b class="ui">Fast Forward Time</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","fastforward":true,"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"down","pa":"G0/2","pb":"G0/0"},{"a":"Packing-R3","b":"Packing-SW1","kind":"straight","state":"down"},{"a":"PackingPC","b":"Packing-SW1","kind":"straight","state":"up"}]}}</script><figcaption>Only the router links are red.</figcaption></figure>
+      <p class="see">The PC link is green. The two links of Packing-R3 are still red.</p>
+      <p class="why">The PC and switch work by themselves; only the router waits for its commands.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PackingPC</b>, <b class="ui">Desktop</b>, <b class="ui">IP Configuration</b>, Static: <code class="typ">192.168.40.11</code>, mask <code class="typ">255.255.255.0</code>, gateway <code class="typ">192.168.40.1</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PackingPC","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1},{"field":"IPv4 Address","v":"192.168.40.11"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Default Gateway","v":"192.168.40.1","hi":true}]}</script><figcaption>PackingPC's settings.</figcaption></figure>
+      <p class="see">The three boxes filled.</p>
+      <p class="why">A new network, 192.168.40.0/24, with the router's address .1 as the gateway, like every other LAN in our plan.</p>
+      <p class="tip rec">PackingPC: ______ / ______, gateway ______.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part" id="c-addr">Part C2 · Address the new link</h3>
+  <ol class="howto" data-key="rip-addr">
+    <li>
+      <p class="do">Click <b>Branch-R2</b>, then the <b class="ui">CLI</b> tab, and press <kbd>Enter</kbd> until you see <b>Branch-R2&gt;</b> or <b>Branch-R2#</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Branch-R2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"","p":"Branch-R2>","hi":true}]}]}</script><figcaption>Branch-R2's CLI.</figcaption></figure>
+      <p class="see">The Branch-R2 prompt.</p>
+      <p class="fix">The console asks for a password: you set one in Part B or 4.11. Type it (the lab password is cisco).</p>
+      <p class="why">Branch-R2 was set up in Part B; we only add its third port.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines, pressing <kbd>Enter</kbd> after each one.</p>
+      <pre class="type"><code>enable
+configure terminal
+interface GigabitEthernet0/2
+description Link to packing
+ip address 10.0.0.5 255.255.255.252
+no shutdown
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Branch-R2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/2","p":"Branch-R2(config)#"},{"c":"description Link to packing","p":"Branch-R2(config-if)#"},{"c":"ip address 10.0.0.5 255.255.255.252","p":"Branch-R2(config-if)#"},{"c":"no shutdown","p":"Branch-R2(config-if)#"},"","%LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to up"]}]}</script><figcaption>Branch-R2's new port.</figcaption></figure>
+      <p class="see">After no shutdown: <b>GigabitEthernet0/2, changed state to up</b>. The Branch-R2 end of the new link may stay red until Packing-R3 is set up too.</p>
+      <p class="fix">enable asks for a password: type the enable secret (class).</p>
+      <p class="why">10.0.0.4/30 is a new block of four addresses for the second router link: 10.0.0.4 network, <b>10.0.0.5</b> Branch-R2, <b>10.0.0.6</b> Packing-R3, 10.0.0.7 broadcast.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Packing-R3</b>, the <b class="ui">CLI</b> tab, type <code class="typ">no</code> at the initial configuration dialog and press <kbd>Enter</kbd> twice.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Packing-R3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"no","p":"Would you like to enter the initial configuration dialog? [yes/no]: "},"","Press RETURN to get started!","",{"c":"","p":"Router>","hi":true}]}]}</script><figcaption>Answer no.</figcaption></figure>
+      <p class="see"><b>Press RETURN to get started!</b>, then the prompt <b>Router&gt;</b>.</p>
+      <p class="why">A brand-new router asks the setup question once, exactly as Shop-R1 did in 4.11.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines, pressing <kbd>Enter</kbd> after each one.</p>
+      <pre class="type"><code>enable
+configure terminal
+hostname Packing-R3
+no ip domain-lookup
+interface GigabitEthernet0/0
+ip address 10.0.0.6 255.255.255.252
+no shutdown
+interface GigabitEthernet0/1
+ip address 192.168.40.1 255.255.255.0
+no shutdown
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"pt","topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Packing-R3","b":"Packing-SW1","kind":"straight","state":"up"},{"a":"PackingPC","b":"Packing-SW1","kind":"straight","state":"up"}]}}</script><figcaption>All links green.</figcaption></figure>
+      <p class="see">Two pairs of <b>changed state to up</b> messages. On the workspace both Packing-R3 links turn green.</p>
+      <p class="fix">A link stays red: run <code class="typ">show ip interface brief</code>. "administratively down" means a missing no shutdown.</p>
+      <p class="why">G0/0 gets the other usable address of the 10.0.0.4/30 link; G0/1 gets the first address of the packing LAN.</p>
+    </li>
+    <li>
+      <p class="do">On Packing-R3 type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>ping 10.0.0.5</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Packing-R3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"ping 10.0.0.5","p":"Packing-R3#"},"Sending 5, 100-byte ICMP Echos to 10.0.0.5, timeout is 2 seconds:",{"v":".!!!!","ok":true},"Success rate is 80 percent (4/5), round-trip min/avg/max = 0/0/1 ms"]}]}</script><figcaption>The new link works.</figcaption></figure>
+      <p class="see"><b>!!!!!</b> (or <b>.!!!!</b>) and <b>Success rate is 80</b> or <b>100 percent</b>.</p>
+      <p class="fix">0 percent: the two ends are not in the same /30. Check both masks are 255.255.255.252 and the addresses are .5 and .6.</p>
+      <p class="why">This tests only the new cable and the two addresses on it, before any routing. Always test the nearest thing first.</p>
+      <p class="tip rec">Packing-R3 to 10.0.0.5: success rate ______.</p>
+    </li>
+    <li>
+      <p class="do">On <b>Counter1</b>'s Command Prompt type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>ping 192.168.40.11</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.40.11"},"","Pinging 192.168.40.11 with 32 bytes of data:","",{"v":"Reply from 192.168.10.1: Destination host unreachable.","bad":true},{"v":"Reply from 192.168.10.1: Destination host unreachable.","bad":true},{"v":"Reply from 192.168.10.1: Destination host unreachable.","bad":true},{"v":"Reply from 192.168.10.1: Destination host unreachable.","bad":true}]}</script><figcaption>No route yet.</figcaption></figure>
+      <p class="see"><b>Reply from 192.168.10.1: Destination host unreachable.</b> four times.</p>
+      <p class="why">The cables and addresses are right, but Shop-R1 has no route to 192.168.40.0/24, so it answers "I do not know that network". We could type more static routes, but with three routers that becomes a lot of typing. Next, the routers will tell each other.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part" id="c-nostatic">Part C3 · Remove the static routes</h3>
+  <ol class="howto" data-key="rip-nostatic">
+    <li>
+      <p class="do">On <b>Shop-R1</b>'s CLI, at <b>Shop-R1#</b>, type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+no ip route 192.168.30.0 255.255.255.0 10.0.0.2
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"configure terminal","p":"Shop-R1#"},{"c":"no ip route 192.168.30.0 255.255.255.0 10.0.0.2","p":"Shop-R1(config)#"},{"c":"end","p":"Shop-R1(config)#"},{"c":"","p":"Shop-R1#","hi":true}]}]}</script><figcaption>The static route removed.</figcaption></figure>
+      <p class="see">No message, and the prompt back at <b>Shop-R1#</b>.</p>
+      <p class="why"><code class="typ">no</code> in front of a command removes it. We remove the static route from Part B so that RIP has to learn every remote network by itself. A static route would also win over RIP, because static routes are trusted more (administrative distance 1 against RIP's 120).</p>
+    </li>
+    <li>
+      <p class="do">On <b>Branch-R2</b>'s CLI type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+no ip route 0.0.0.0 0.0.0.0 10.0.0.1
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Branch-R2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"configure terminal","p":"Branch-R2#"},{"c":"no ip route 0.0.0.0 0.0.0.0 10.0.0.1","p":"Branch-R2(config)#"},{"c":"end","p":"Branch-R2(config)#"},{"c":"","p":"Branch-R2#","hi":true}]}]}</script><figcaption>The default route removed.</figcaption></figure>
+      <p class="see">The prompt back at <b>Branch-R2#</b>.</p>
+      <p class="why">The default route from Part B goes too. Now neither router has any route it was told by hand.</p>
+    </li>
+    <li>
+      <p class="do">On Shop-R1 type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>show ip route</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip route","p":"Shop-R1#"},"...","Gateway of last resort is not set","","C       10.0.0.0/30 is directly connected, GigabitEthernet0/2","C       192.168.10.0/24 is directly connected, GigabitEthernet0/0","C       192.168.20.0/24 is directly connected, GigabitEthernet0/1"]}]}</script><figcaption>Connected networks only (L lines left out).</figcaption></figure>
+      <p class="see">Only <b>C</b> and <b>L</b> lines: no <b>S</b> line any more.</p>
+      <p class="why">Shop-R1 now knows only its own three networks. The branch is unreachable again until RIP runs.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part" id="c-rip">Part C4 · Turn on RIP on all three routers</h3>
+  <ol class="howto" data-key="rip-on">
+    <li>
+      <p class="do">On <b>Shop-R1</b> type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>configure terminal</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"configure terminal","p":"Shop-R1#"},{"c":"","p":"Shop-R1(config)#","hi":true}]}]}</script><figcaption>Global configuration.</figcaption></figure>
+      <p class="see"><b>Shop-R1(config)#</b>.</p>
+      <p class="why">Routing protocols are set in global configuration mode.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>router rip</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router rip","p":"Shop-R1(config)#"},{"c":"","p":"Shop-R1(config-router)#","hi":true}]}]}</script><figcaption>Router configuration mode.</figcaption></figure>
+      <p class="see">The prompt changes to <b>Shop-R1(config-router)#</b>.</p>
+      <p class="why"><b>RIP</b> (Routing Information Protocol) is a distance-vector protocol: every 30 seconds each router tells its neighbours which networks it can reach and how many routers away they are (the hop count).</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>version 2</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"version 2","p":"Shop-R1(config-router)#"},{"c":"","p":"Shop-R1(config-router)#","hi":true}]}]}</script><figcaption>Version 2.</figcaption></figure>
+      <p class="see">The next prompt.</p>
+      <p class="why">RIP version 2 sends the subnet mask with each network. Version 1 does not, and cannot handle our /30 links properly.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>no auto-summary</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"no auto-summary","p":"Shop-R1(config-router)#"},{"c":"","p":"Shop-R1(config-router)#","hi":true}]}]}</script><figcaption>No summarising.</figcaption></figure>
+      <p class="see">The next prompt.</p>
+      <p class="why">Without it, RIP rounds networks up to their old class size before advertising them (all of 10.x.x.x as 10.0.0.0/8). With our two /30 links, that hides which link is which.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>network 192.168.10.0</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"network 192.168.10.0","p":"Shop-R1(config-router)#"},{"c":"","p":"Shop-R1(config-router)#","hi":true}]}]}</script><figcaption>The shop LAN.</figcaption></figure>
+      <p class="see">The next prompt.</p>
+      <p class="why">The <code class="typ">network</code> command says: "run RIP on my ports in this network, and advertise it". 192.168.10.0 is the shop LAN on G0/0.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>network 192.168.20.0</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"network 192.168.20.0","p":"Shop-R1(config-router)#"},{"c":"","p":"Shop-R1(config-router)#","hi":true}]}]}</script><figcaption>The godown LAN.</figcaption></figure>
+      <p class="see">The next prompt.</p>
+      <p class="why">The godown LAN on G0/1.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>network 10.0.0.0</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"network 10.0.0.0","p":"Shop-R1(config-router)#"},{"c":"","p":"Shop-R1(config-router)#","hi":true}]}]}</script><figcaption>The link to the branch.</figcaption></figure>
+      <p class="see">The next prompt.</p>
+      <p class="why">One command covers the 10.0.0.0/30 link on G0/2. RIP's network command takes the whole old class A network 10.0.0.0, so it matches every 10.x.x.x port on this router.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"end","p":"Shop-R1(config-router)#"},{"c":"","p":"Shop-R1#","hi":true}]}]}</script><figcaption>Back to privileged mode.</figcaption></figure>
+      <p class="see"><b>Shop-R1#</b>.</p>
+      <p class="why">RIP is now running on Shop-R1. It has nobody to talk to yet: the other routers must run RIP too.</p>
+    </li>
+    <li>
+      <p class="do">On <b>Branch-R2</b> type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+router rip
+version 2
+no auto-summary
+network 10.0.0.0
+network 192.168.30.0
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Branch-R2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router rip","p":"Branch-R2(config)#"},{"c":"version 2","p":"Branch-R2(config-router)#"},{"c":"no auto-summary","p":"Branch-R2(config-router)#"},{"c":"network 10.0.0.0","p":"Branch-R2(config-router)#"},{"c":"network 192.168.30.0","p":"Branch-R2(config-router)#"},{"c":"end","p":"Branch-R2(config-router)#"}]}]}</script><figcaption>RIP on Branch-R2.</figcaption></figure>
+      <p class="see">The prompt ends at <b>Branch-R2#</b>.</p>
+      <p class="why">Branch-R2's own networks: both 10.0.0.x links (one network command) and the branch LAN 192.168.30.0.</p>
+    </li>
+    <li>
+      <p class="do">On <b>Packing-R3</b> type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+router rip
+version 2
+no auto-summary
+network 10.0.0.0
+network 192.168.40.0
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Packing-R3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router rip","p":"Packing-R3(config)#"},{"c":"version 2","p":"Packing-R3(config-router)#"},{"c":"no auto-summary","p":"Packing-R3(config-router)#"},{"c":"network 10.0.0.0","p":"Packing-R3(config-router)#"},{"c":"network 192.168.40.0","p":"Packing-R3(config-router)#"},{"c":"end","p":"Packing-R3(config-router)#"}]}]}</script><figcaption>RIP on Packing-R3.</figcaption></figure>
+      <p class="see">The prompt ends at <b>Packing-R3#</b>.</p>
+      <p class="why">Packing-R3's own networks: its 10.0.0.x link and the packing LAN 192.168.40.0. Each router lists only the networks it is directly connected to; RIP brings in the rest.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Fast Forward Time</b> three or four times (or wait about one minute).</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"fastforward","fastforward":true,"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Packing-R3","b":"Packing-SW1","kind":"straight","state":"up"},{"a":"PackingPC","b":"Packing-SW1","kind":"straight","state":"up"}]}}</script><figcaption>Let RIP talk.</figcaption></figure>
+      <p class="see">Nothing changes on the workspace: all links stay green.</p>
+      <p class="why">RIP sends its updates every 30 seconds. News of the packing LAN needs two updates to cross two routers to Shop-R1. Fast Forward makes that time pass at once.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part" id="c-route">Part C5 · Read the routing tables</h3>
+  <ol class="howto" data-key="rip-route">
+    <li>
+      <p class="do">On <b>Shop-R1</b> type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>show ip route</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip route","p":"Shop-R1#"},"Codes: L - local, C - connected, S - static, R - RIP, ...","","Gateway of last resort is not set","","     10.0.0.0/8 is variably subnetted, 3 subnets, 2 masks","C       10.0.0.0/30 is directly connected, GigabitEthernet0/2","L       10.0.0.1/32 is directly connected, GigabitEthernet0/2",{"v":"R       10.0.0.4/30 [120/1] via 10.0.0.2, 00:00:12, GigabitEthernet0/2","ok":true},"...",{"v":"R    192.168.30.0/24 [120/1] via 10.0.0.2, 00:00:12, GigabitEthernet0/2","ok":true},{"v":"R    192.168.40.0/24 [120/2] via 10.0.0.2, 00:00:05, GigabitEthernet0/2","ok":true}]}]}</script><figcaption>Shop-R1 learns three networks by RIP (the C and L lines of the LANs left out).</figcaption></figure>
+      <p class="see">Three new lines that start with <b>R</b>: 10.0.0.4/30 <b>[120/1]</b>, 192.168.30.0/24 <b>[120/1]</b> and 192.168.40.0/24 <b>[120/2]</b>, all <b>via 10.0.0.2</b>.</p>
+      <p class="fix">No R lines: wait 30 more seconds and type it again. Still none: check <code class="typ">show running-config</code> on each router for the router rip block and the network lines.</p>
+      <p class="why">R means "learnt from RIP". Shop-R1 was never told about these networks by you: Branch-R2 told it. The table below explains every part of an R line.</p>
+      <p class="tip rec">Shop-R1 R lines: ______.</p>
+    </li>
+    <li>
+      <p class="do">On <b>Packing-R3</b> type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>show ip route</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Packing-R3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip route","p":"Packing-R3#"},"...",{"v":"R       10.0.0.0/30 [120/1] via 10.0.0.5, 00:00:20, GigabitEthernet0/0","ok":true},{"v":"R    192.168.10.0/24 [120/2] via 10.0.0.5, 00:00:20, GigabitEthernet0/0","ok":true},{"v":"R    192.168.20.0/24 [120/2] via 10.0.0.5, 00:00:20, GigabitEthernet0/0","ok":true},{"v":"R    192.168.30.0/24 [120/1] via 10.0.0.5, 00:00:20, GigabitEthernet0/0","ok":true}]}]}</script><figcaption>Packing-R3's view.</figcaption></figure>
+      <p class="see">R lines for <b>192.168.10.0/24 [120/2]</b>, <b>192.168.20.0/24 [120/2]</b>, <b>192.168.30.0/24 [120/1]</b> and <b>10.0.0.0/30 [120/1]</b>, all via <b>10.0.0.5</b>.</p>
+      <p class="why">From the far end the picture is a mirror image: the shop and godown are two routers away, the branch one. Every router built its own table from its neighbours' updates.</p>
+      <p class="tip rec">Packing-R3 R lines and their hop counts: ______.</p>
+    </li>
+    <li>
+      <p class="do">On any router type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>show ip protocols</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Branch-R2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip protocols","p":"Branch-R2#"},"Routing Protocol is \"rip\"","Sending updates every 30 seconds, next due in 12 seconds","...","Routing for Networks:","        10.0.0.0","        192.168.30.0","Routing Information Sources:","        Gateway         Distance      Last Update","        10.0.0.1             120      00:00:08","        10.0.0.6             120      00:00:21"]}]}</script><figcaption>Branch-R2 hears both neighbours.</figcaption></figure>
+      <p class="see"><b>Routing Protocol is "rip"</b>, <b>Sending updates every 30 seconds</b>, the networks it routes for, and the neighbours it hears from under Routing Information Sources.</p>
+      <p class="fix">Your version prints the lines in a different order: look for the words "rip", "30 seconds" and your network numbers.</p>
+      <p class="why">show ip protocols is the check for the routing protocol itself: are the right networks listed, and is the neighbour heard?</p>
+    </li>
+  </ol>
+  <div class="tablewrap"><table class="t" id="rip-routes"><caption>Reading Shop-R1's routing table after RIP</caption><thead><tr><th>Line or part</th><th>What it means</th></tr></thead><tbody><tr><td><code>C 10.0.0.0/30 ... GigabitEthernet0/2</code></td><td>Connected: the link to Branch-R2, on Shop-R1's own port G0/2. You typed its address, so no protocol is needed.</td></tr><tr><td><code>L 10.0.0.1/32</code></td><td>Local: Shop-R1's own address on that link.</td></tr><tr><td><code>R</code></td><td>Learnt from RIP: another router advertised this network.</td></tr><tr><td><code>10.0.0.4/30</code></td><td>The destination network: the link between Branch-R2 and Packing-R3.</td></tr><tr><td><code>[120/1]</code></td><td>120 is the <b>administrative distance</b> of RIP (how much the router trusts this source: lower is trusted more; connected 0, static 1). 1 is the <b>metric</b>: the hop count, the number of routers between Shop-R1 and that network.</td></tr><tr><td><code>via 10.0.0.2</code></td><td>The <b>next hop</b>: send packets for this network to Branch-R2's address.</td></tr><tr><td><code>00:00:12</code></td><td>Time since the last RIP update about this route. It goes back to zero about every 30 seconds.</td></tr><tr><td><code>GigabitEthernet0/2</code></td><td>The exit port Shop-R1 uses to reach the next hop.</td></tr><tr><td><code>R 192.168.30.0/24 [120/1] via 10.0.0.2</code></td><td>The branch LAN: one router (Branch-R2) away.</td></tr><tr><td><code>R 192.168.40.0/24 [120/2] via 10.0.0.2</code></td><td>The packing LAN: two routers away (Branch-R2, then Packing-R3), but Shop-R1 only needs the first step: hand it to 10.0.0.2.</td></tr><tr><td><code>10.0.0.0/8 is variably subnetted, 3 subnets, 2 masks</code></td><td>A heading: three entries inside 10.0.0.0 (two /30 links and one /32), with two different masks.</td></tr></tbody></table></div>
+  <h3 class="howto-part" id="c-test">Part C6 · Test across three routers, then break and heal a link</h3>
+  <ol class="howto" data-key="rip-test">
+    <li>
+      <p class="do">On <b>Counter1</b>'s Command Prompt type this and press <kbd>Enter</kbd>. Then type it again.</p>
+      <pre class="type"><code>ping 192.168.40.11</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.40.11"},"","Pinging 192.168.40.11 with 32 bytes of data:","",{"v":"Reply from 192.168.40.11: bytes=32 time<1ms TTL=125","ok":true},{"v":"Reply from 192.168.40.11: bytes=32 time<1ms TTL=125","ok":true},{"v":"Reply from 192.168.40.11: bytes=32 time<1ms TTL=125","ok":true},{"v":"Reply from 192.168.40.11: bytes=32 time<1ms TTL=125","ok":true},"","    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),"]}</script><figcaption>The second ping: TTL 125, three routers.</figcaption></figure>
+      <p class="see">The first time, one or two echoes may time out. The second time: four lines of <b>Reply from 192.168.40.11: bytes=32 time&lt;1ms TTL=125</b>.</p>
+      <p class="fix">Destination host unreachable from 192.168.10.1: Shop-R1 still has no R line for 192.168.40.0. Fast Forward Time again, then check C5.</p>
+      <p class="why">The echo crosses three routers, each of which may first have to find the next MAC address with ARP. TTL starts at 128 on the PackingPC and each of the three routers takes 1 off: 128 minus 3 is 125.</p>
+      <p class="tip rec">Ping Counter1 to PackingPC: replies ______, TTL ______.</p>
+    </li>
+    <li>
+      <p class="do">On Counter1 type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>tracert 192.168.40.11</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"tracert 192.168.40.11"},"","Tracing route to 192.168.40.11 over a maximum of 30 hops:","","  1   0 ms      0 ms      0 ms      192.168.10.1","  2   0 ms      0 ms      0 ms      10.0.0.2","  3   0 ms      0 ms      0 ms      10.0.0.6",{"v":"  4   0 ms      0 ms      0 ms      192.168.40.11","ok":true},"","Trace complete."]}</script><figcaption>The path across three routers.</figcaption></figure>
+      <p class="see">Four numbered lines: <b>192.168.10.1</b>, <b>10.0.0.2</b>, <b>10.0.0.6</b> and <b>192.168.40.11</b>, then <b>Trace complete.</b></p>
+      <p class="fix">A line shows <b>*   *   *</b> (no answer) the first time: run tracert again; the routers were still learning MAC addresses.</p>
+      <p class="why">tracert sends packets with TTL 1, 2, 3 and so on. Each router that brings a TTL to 0 sends back a "time exceeded" message from the port facing Counter1, so you see one router per line, in order. Three routers, then the PC itself.</p>
+      <p class="tip rec">tracert hops: 1 ______, 2 ______, 3 ______, 4 ______.</p>
+    </li>
+    <li>
+      <p class="do">On <b>PackingPC</b>'s Command Prompt type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>ping 192.168.20.11</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.20.11"},"",{"v":"Reply from 192.168.20.11: bytes=32 time<1ms TTL=125","ok":true},{"v":"Reply from 192.168.20.11: bytes=32 time<1ms TTL=125","ok":true}]}</script><figcaption>From the packing unit to the godown.</figcaption></figure>
+      <p class="see">Replies from 192.168.20.11 with <b>TTL=125</b>.</p>
+      <p class="why">RIP gave every router a route to every network, so traffic works in both directions with no extra typing. With static routes you would have needed one route per remote network on every router.</p>
+    </li>
+    <li>
+      <p class="do">Break a link: on <b>Branch-R2</b> type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+interface GigabitEthernet0/2
+shutdown
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"pt","topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"down","pa":"G0/2","pb":"G0/0","cut":true},{"a":"Packing-R3","b":"Packing-SW1","kind":"straight","state":"up"},{"a":"PackingPC","b":"Packing-SW1","kind":"straight","state":"up"}]}}</script><figcaption>The link to the packing unit is down.</figcaption></figure>
+      <p class="see">GigabitEthernet0/2 <b>changed state to administratively down</b>, and the Branch-R2 to Packing-R3 link turns red.</p>
+      <p class="why">A routing protocol must also notice when a path disappears. We cut the only road to the packing unit.</p>
+    </li>
+    <li>
+      <p class="do">Wait a minute (or Fast Forward Time a few times), then on Shop-R1 type <code class="typ">show ip route</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Shop-R1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip route","p":"Shop-R1#"},"...","R    192.168.30.0/24 [120/1] via 10.0.0.2, 00:00:03, GigabitEthernet0/2",{"v":"R    192.168.40.0/24 is possibly down, routing via 10.0.0.2, GigabitEthernet0/2","bad":true}]}]}</script><figcaption>The packing LAN is no longer reachable.</figcaption></figure>
+      <p class="see">The R line for <b>192.168.40.0/24</b> has gone, or reads <b>is possibly down</b>. A ping from Counter1 to 192.168.40.11 now fails.</p>
+      <p class="why">Branch-R2 stopped advertising the packing networks, and told Shop-R1 they are unreachable. RIP keeps every table up to date without you typing anything.</p>
+      <p class="tip rec">After the shutdown, Shop-R1's line for 192.168.40.0: ______.</p>
+    </li>
+    <li>
+      <p class="do">Heal it: on Branch-R2 type these lines, pressing <kbd>Enter</kbd> after each. Then Fast Forward Time and ping 192.168.40.11 from Counter1 again.</p>
+      <pre class="type"><code>configure terminal
+interface GigabitEthernet0/2
+no shutdown
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"pt","fastforward":true,"topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Packing-R3","b":"Packing-SW1","kind":"straight","state":"up"},{"a":"PackingPC","b":"Packing-SW1","kind":"straight","state":"up"}]}}</script><figcaption>Healed.</figcaption></figure>
+      <p class="see">The link turns green, the R line comes back with [120/2], and the ping gets replies again.</p>
+      <p class="fix">The R line does not come back at once: RIP waits a while (the hold-down time, up to three minutes) before it trusts a route that has just failed. Press Fast Forward Time several more times and look again.</p>
+      <p class="why">The routers learn the road again by themselves. This is why real networks use routing protocols instead of only static routes.</p>
+    </li>
+    <li>
+      <p class="do">On each of the three routers type <code class="typ">copy running-config startup-config</code> and press <kbd>Enter</kbd> twice. Then in Packet Tracer click <b class="ui">File</b>, <b class="ui">Save As</b>: <code class="typ">4.12-rip-yourname.pkt</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"menu:File","topo":{"w":470,"h":232,"nodes":[{"id":"Shop-R1","type":"router","x":115,"y":45},{"id":"Branch-R2","type":"router","x":270,"y":45},{"id":"Packing-R3","type":"router","x":415,"y":45},{"id":"Shop-SW1","type":"switch","x":50,"y":125},{"id":"Godown-SW1","type":"switch","x":170,"y":125},{"id":"Branch-SW1","type":"switch","x":270,"y":125},{"id":"Packing-SW1","type":"switch","x":415,"y":125},{"id":"Counter1","type":"pc","x":50,"y":200,"sub":"192.168.10.11"},{"id":"GodownPC","type":"pc","x":170,"y":200,"sub":"192.168.20.11"},{"id":"BranchPC","type":"pc","x":270,"y":200,"sub":"192.168.30.11"},{"id":"PackingPC","type":"pc","x":415,"y":200,"sub":"192.168.40.11"}],"links":[{"a":"Shop-R1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"Shop-R1","b":"Branch-R2","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Branch-R2","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Counter1","b":"Shop-SW1","kind":"straight","state":"up"},{"a":"GodownPC","b":"Godown-SW1","kind":"straight","state":"up"},{"a":"BranchPC","b":"Branch-SW1","kind":"straight","state":"up"},{"a":"Branch-R2","b":"Packing-R3","kind":"cross","state":"up","pa":"G0/2","pb":"G0/0"},{"a":"Packing-R3","b":"Packing-SW1","kind":"straight","state":"up"},{"a":"PackingPC","b":"Packing-SW1","kind":"straight","state":"up"}]}}</script><figcaption>Save the routers and the file.</figcaption></figure>
+      <p class="see"><b>[OK]</b> on each router, and your file name in the window title.</p>
+      <p class="why">The RIP settings are part of each router's running-config and are lost on a restart unless saved.</p>
+    </li>
+  </ol>
+  <aside class="tnote"><span class="who">Say this to the class</span><ul>
+    <li>Say: "Static routes are like writing directions on paper for each driver. RIP is drivers telling each other at every crossing which roads are open."</li>
+    <li>Most common problems: a missing network line on one router (its LAN is unknown to the others), no auto-summary left out, and the static routes not removed (an S line where an R line was expected).</li>
+    <li>Ten-second check: show ip route on the student's Shop-R1 must show R 192.168.40.0/24 [120/2] via 10.0.0.2.</li>
+    <li>Ask: "Why is the hop count to the packing LAN 2 and not 3?" (Shop-R1 does not count itself: Branch-R2 and Packing-R3.)</li>
+    <li>If time is short, do C1 to C5 in class and give C6 as the record-book extension.</li>
+  </ul></aside>
+</section>
+
 <!-- 8. EXPECTED OUTPUT -->
 <section class="part tp" id="s-output" data-label="Expected output" data-goal="Read ping, tracert, ARP tables, the routing table and the event list line by line.">
-  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Expected output</span></div>
   <h2>What you should see, line by line</h2>
   <p>Sample outputs for this page's addressing plan. MAC addresses and times will differ on your screen, and spacing can differ a little between Packet Tracer releases. Tap a marked line to read what it means.</p>
 
@@ -545,7 +909,7 @@ L       192.168.20.1/32 is directly connected, GigabitEthernet0/1</span><span cl
 
 <!-- 9. SOLVE IT -->
 <section class="part tp" id="s-solve" data-label="Solve it" data-goal="Hops, TTL, MAC addresses on each link and the missing route: watch one, finish one, do one.">
-  <div class="part-head"><span class="part-num">Stage 9 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
   <h2>Watch one, finish one, do one</h2>
 
   <div class="wex" data-reveal>
@@ -599,7 +963,7 @@ Reply from 192.168.10.1: Destination host unreachable.</code></pre>
 
 <!-- 10. VIVA -->
 <section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
-  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
   <h2>Viva questions</h2>
   <p>Say your answer aloud before you open the model answer.</p>
   <div class="exam viva">
@@ -609,12 +973,12 @@ Reply from 192.168.10.1: Destination host unreachable.</code></pre>
     <div class="eq"><span class="mk">Viva Q4</span><p>Why is the first ping across a router often missing one reply?</p><button class="reveal">Model answer</button><div class="ans">The router does not yet know the destination's MAC address. It sends an ARP request and drops the packet that is waiting. Later echoes find the MAC in the ARP table and go through.</div></div>
     <div class="eq"><span class="mk">Viva Q5</span><p>Which addresses change when a packet crosses a router, and which stay the same?</p><button class="reveal">Model answer</button><div class="ans">The source and destination MAC addresses change on every link (the router builds a new frame). The source and destination IP addresses stay the same end to end (when there is no NAT). TTL drops by 1 and the IP header checksum is recomputed.</div></div>
     <div class="eq"><span class="mk">Viva Q6</span><p>A reply shows TTL=126. What does that tell you?</p><button class="reveal">Model answer</button><div class="ans">If the replying host started at 128 (as Windows and Packet Tracer PCs do), the reply crossed 128 − 126 = 2 routers.</div></div>
-    <div class="eq"><span class="mk">Viva Q7</span><p>What does the Event List show in simulation mode, and how do you see a PDU's headers?</p><button class="reveal">Model answer</button><div class="ans">One row each time a PDU reaches a device: time, last device, at device and type (ARP, ICMP and so on). Clicking an envelope or a row opens the PDU Information window, with the OSI Model view and the inbound and outbound PDU details.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What do router rip, version 2, network and no auto-summary do?</p><button class="reveal">Model answer</button><div class="ans"><b>router rip</b> starts RIP and enters router configuration mode. <b>version 2</b> makes RIP send the subnet mask with each route (version 1 does not). <b>network 192.168.30.0</b> runs RIP on the router's ports in that classful network and advertises it; each router lists only its directly connected networks. <b>no auto-summary</b> stops RIP from rounding subnets up to their class (10.0.0.0/8), so the /30 links stay separate.</div></div>
     <div class="eq"><span class="mk">Viva Q8</span><p>What is a static route? Write one.</p><button class="reveal">Model answer</button><div class="ans">A route typed by the administrator, shown as S in the routing table. Example: <code>ip route 192.168.30.0 255.255.255.0 10.0.0.2</code>: to reach 192.168.30.0/24, send to the next router at 10.0.0.2.</div></div>
     <div class="eq"><span class="mk">Viva Q9</span><p>Why did the ping fail after adding the route on Shop-R1 only?</p><button class="reveal">Model answer</button><div class="ans">The echo request reached BranchPC, but the reply is a new packet to 192.168.10.11, and Branch-R2 had no route to 192.168.10.0/24. Routes must exist in both directions; a default route on Branch-R2 fixes it.</div></div>
     <div class="eq"><span class="mk">Viva Q10</span><p>Differentiate "Request timed out" and "Destination host unreachable".</p><button class="reveal">Model answer</button><div class="ans">Request timed out: no answer of any kind came back in time. Destination host unreachable: a router (named in the "Reply from" address) answered with an ICMP error saying it could not deliver the packet, for example because it has no route.</div></div>
     <div class="eq"><span class="mk">Viva Q11</span><p>How does tracert find the routers on the path?</p><button class="reveal">Model answer</button><div class="ans">It sends probes with TTL 1, 2, 3 and so on. The router where TTL reaches 0 drops the probe and returns an ICMP time-exceeded message, which reveals its address. The destination itself answers the last probe.</div></div>
-    <div class="eq"><span class="mk">Viva Q12</span><p>What is the difference between what a switch and a router do with the ping's frame?</p><button class="reveal">Model answer</button><div class="ans">The switch forwards the frame unchanged inside one LAN, using the destination MAC. The router ends the frame, routes the packet by destination IP to another network, lowers TTL and builds a new frame with new MAC addresses.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>Explain the routing-table line R 192.168.40.0/24 [120/2] via 10.0.0.2, 00:00:05, GigabitEthernet0/2.</p><button class="reveal">Model answer</button><div class="ans"><b>R</b>: learnt from RIP. <b>192.168.40.0/24</b>: the destination network. <b>120</b>: administrative distance of RIP. <b>2</b>: metric, the hop count (two routers away). <b>via 10.0.0.2</b>: the next-hop router. <b>00:00:05</b>: time since the last update for this route (updates come every 30 seconds). <b>GigabitEthernet0/2</b>: the exit interface.</div></div>
   </div>
   <aside class="tnote"><span class="who">Talking points · 8 min</span><ul>
     <li>Ask Q4, Q5 and Q9 at each student's own screen: they must point to the evidence in their Event List or ping output.</li>
@@ -623,12 +987,12 @@ Reply from 192.168.10.1: Destination host unreachable.</code></pre>
 
 <!-- 11. RECORD BOOK -->
 <section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
-  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
   <h2>Record-book write-up</h2>
   <div class="plain"><span class="who">Copy this structure into your record book</span>
     <p><b>Aim:</b> To establish communication between devices in two (and then three) networks joined by routers in Cisco Packet Tracer, and to follow the packets in simulation mode.</p>
-    <p><b>Apparatus:</b> PC with Cisco Packet Tracer (write the version); routers 2911 (two for Part B), switches 2960, PCs, one Server-PT; copper straight-through and cross-over cables.</p>
-    <p><b>Theory (half a page):</b> default gateway and the same-network test; ARP; what a router changes in a packet (MAC addresses, TTL) and what it keeps (IP addresses); static and default routes.</p>
+    <p><b>Apparatus:</b> PC with Cisco Packet Tracer (write the version); routers 2911 (two for Part B, three for Part C), switches 2960, PCs, one Server-PT; copper straight-through and cross-over cables.</p>
+    <p><b>Theory (half a page):</b> default gateway and the same-network test; ARP; what a router changes in a packet (MAC addresses, TTL) and what it keeps (IP addresses); static and default routes; dynamic routing with RIP version 2 (hop count, updates every 30 seconds, administrative distance 120).</p>
     <p><b>Procedure:</b> the topology diagram with addresses, then the commands and settings in order.</p>
     <p><b>Observations:</b> fill this table from your own Packet Tracer file.</p>
   </div>
@@ -645,10 +1009,14 @@ Reply from 192.168.10.1: Destination host unreachable.</code></pre>
       <tr><td>Part B: ping output before routes, after one route, after both</td><td class="blank"></td><td>Counter1 Command Prompt</td></tr>
       <tr><td>Part B: tracert to BranchPC</td><td class="blank"></td><td>Counter1 Command Prompt</td></tr>
       <tr><td>Part B: S and S* lines</td><td class="blank"></td><td>show ip route on both routers</td></tr>
+      <tr><td>Part C: R lines on Shop-R1 with [distance/hops]</td><td class="blank"></td><td>show ip route on Shop-R1</td></tr>
+      <tr><td>Part C: R lines on Packing-R3</td><td class="blank"></td><td>show ip route on Packing-R3</td></tr>
+      <tr><td>Part C: ping Counter1 to PackingPC (TTL) and tracert hops</td><td class="blank"></td><td>Counter1 Command Prompt</td></tr>
+      <tr><td>Part C: Shop-R1 line for 192.168.40.0 after the link was shut</td><td class="blank"></td><td>show ip route</td></tr>
     </tbody></table></div>
   <div class="plain"><span class="who">Result and precautions</span>
-    <p><b>Result:</b> Hosts in 192.168.10.0/24 and 192.168.20.0/24 communicated through router Shop-R1 (reply TTL ______). In simulation mode the MAC addresses changed at the router while the IP addresses stayed the same. After static routes were added in both directions, 192.168.30.0/24 was also reachable (reply TTL ______).</p>
-    <p><b>Precautions:</b> set the default gateway on every host; ping from near to far; ping twice before deciding a path is broken; add routes for both directions; use a cross-over cable between the two routers; save the configuration and the .pkt file.</p>
+    <p><b>Result:</b> Hosts in 192.168.10.0/24 and 192.168.20.0/24 communicated through router Shop-R1 (reply TTL ______). In simulation mode the MAC addresses changed at the router while the IP addresses stayed the same. After static routes were added in both directions, 192.168.30.0/24 was also reachable (reply TTL ______). With RIP version 2 on three routers, every router learnt every network (R lines), Counter1 reached 192.168.40.11 (TTL ______) through ______ routers, and the route was removed and relearnt when a link was shut and opened.</p>
+    <p><b>Precautions:</b> set the default gateway on every host; ping from near to far; ping twice before deciding a path is broken; add routes for both directions; use a cross-over cable between routers; type no auto-summary and a network line for every directly connected network; save the configuration and the .pkt file.</p>
   </div>
   <aside class="tnote"><span class="who">Talking points · 5 min</span><ul>
     <li>The inbound and outbound rows at Shop-R1 are the heart of the record. Check them in every book.</li>
@@ -657,7 +1025,7 @@ Reply from 192.168.10.1: Destination host unreachable.</code></pre>
 
 <!-- 12. NEXT -->
 <section class="part tp" id="s-next" data-label="What's next" data-goal="Book chapters, sources, linked practicals and the next story beat.">
-  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
   <h2>Read more, and where this leads</h2>
   <ul>
     <li>Forouzan 5e, ch 9 Introduction to Data-Link Layer (link-layer addressing and ARP); ch 18 Introduction to Network Layer (forwarding); ch 19 Network-Layer Protocols (IPv4, ICMPv4); ch 20 Unicast Routing.</li>
