@@ -194,7 +194,7 @@ The approved plan is `plans/PT-PLAN.md` (read it first, all of it). The teacher'
 
 In the `<head>` of every practical page you touch, after `path.css`:
 ```
-<link rel="stylesheet" href="../../../../assets/css/steps.css?v=1">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
 ```
 and after `path.js`:
 ```
