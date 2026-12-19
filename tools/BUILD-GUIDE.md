@@ -185,3 +185,108 @@ A privately owned network ...
 
 Rules: no multiple-choice questions. Number questions A1, A2 ... G8. Tag each with its lecture, e.g. [L5]. Numericals may also appear inside 5, 6 or 7 mark questions; tag those [num]. Every answer is a model answer a student could write in the exam: 1 mark one or two sentences; 2 marks two or three points; 3 marks three points or a short working; 5 to 7 marks a structured answer with headings, the diagram to draw described in words, and all working for numericals. Every syllabus phrase of the unit must be asked at least once. Use the lecture pages and `ROOT/notes/src/<subject>/L*.md` of the unit as the content source so the bank matches what was taught; where they disagree with the textbook, follow the textbook and say so in your report. Recompute every numerical in `ROOT/tools/verify/qb-<subject>-u<N>.py` (it must parse your Markdown, find each numerical's stated final answer and assert it).
 Target counts per unit: A 25, B 20, C 15, D 20 (at least 80% [direct]), E 10, F 8, G 8.
+
+## 13. Beginner step guides (Dec 18 rework of the DCN practicals)
+
+The approved plan is `plans/PT-PLAN.md` (read it first, all of it). The teacher's bar, in their words: "it should be like in a way so that if I can also watch it for the first time, who doesn't know anything about that software, that installation and all, nothing about it, can also easily explain to the people and easily understand it." Students start with no software installed and use only free software. The teacher has never used Packet Tracer, VirtualBox, Wireshark or Code::Blocks. Write for someone who has never installed a program.
+
+### 13.1 Files to load
+
+In the `<head>` of every practical page you touch, after `path.css`:
+```
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=1">
+```
+and after `path.js`:
+```
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+```
+`steps.js` draws every picture and sets up every step list by itself; you write no JS for them. In jsdom tests, eval `assets/js/steps.js` after `core.js` and `path.js`, then dispatch `DOMContentLoaded`.
+
+### 13.2 A step list
+
+```html
+<ol class="howto" data-key="pt-install">
+  <li>
+    <p class="do">Double-click the file <b>CiscoPacketTracer_822_Windows_64bit.exe</b> in your Downloads folder.</p>
+    <figure class="shot"><script type="application/json">{ ...picture, see 13.4... }</script>
+      <figcaption>The setup window that opens.</figcaption></figure>
+    <p class="see">A window titled Cisco Packet Tracer Setup opens with a <b class="ui">Next</b> button.</p>
+    <p class="fix">A blue box says Windows protected your PC: click <b class="ui">More info</b>, then <b class="ui">Run anyway</b>. Only do this for a file you downloaded from the official site.</p>
+    <p class="why">This file is the installer: a small program whose only job is to copy Packet Tracer onto the computer.</p>
+  </li>
+</ol>
+```
+Rules for every step:
+- ONE action per step (one click, one thing typed, one key). "Click Next, then Install" is two steps.
+- `.do`: the action. Name the exact words on the screen in `<b class="ui">Words</b>`; keys in `<kbd>Enter</kbd>`; short things to type in `<code class="typ">192.168.1.1</code>`; commands of one line or more in a `<pre class="type"><code>...</code></pre>` block (it gets a Copy button and a "Type this" label; one command per line; nothing else inside).
+- `.see` (green) on EVERY step: what is on the screen when the step worked.
+- `.why` (purple) on EVERY step: one or two plain sentences the teacher can say aloud. Explain the idea, not the click.
+- `.fix` (red) wherever something commonly goes wrong (wrong cable, typo, red link light, "Request timed out", permission prompt, a window hidden behind another one).
+- `.tip` (blue) optional.
+- A picture (`figure.shot`) on every step where a new window, screen or diagram appears, and on any step where the place to click is not obvious. Most steps should have one.
+- Split long procedures into several `<ol class="howto">` lists with `<h3 class="howto-part">` headings ("Part A · Install", "Part B · Build the network"). Each list needs its own unique `data-key`. Aim for 6 to 20 steps per list.
+- Explain every new word the first time it appears (in the step or a `.defn` box above the list).
+- Steps must be correct for the free software as it is today. If you are not sure of an exact label, describe the thing by what it looks like and where it is ("the envelope icon in the tool bar; point at it and its name, Add Simple PDU, appears"), and add a `.fix` saying what to do if the screen looks different. Never invent a menu path. List anything you are unsure of in your report.
+
+### 13.3 Before-you-start box and teacher notes
+
+Start each hands-on section with:
+```html
+<div class="plain"><span class="who">Before you start</span>
+<ul><li>You need: ...</li><li>Time: ...</li><li>Finish first: <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a></li></ul></div>
+```
+Add `<aside class="tnote"><span class="who">Say this to the class</span>...</aside>` with what to say, what students get wrong, and how to check a student's screen in ten seconds.
+
+### 13.4 Pictures: `figure.shot` JSON
+
+Every picture is a simplified drawing made from JSON (the page caption starts with "Drawing, simplified."). The thing to click gets a blue ring and a small blue label (`tip`, default "Click"). Keep JSON on one line or a few lines; it must be valid JSON (double quotes, no trailing commas; write a backslash as `\\`).
+
+**Window** `{"kind":"win","title":"...","menu":["File","Edit"],"hiMenu":0,"url":"www.netacad.com","hiUrl":true,"tip":"Click","body":[rows]}` (`menu`, `url` optional). Rows:
+- `{"h":"Heading"}`, `{"p":"text"}` (add `"ok":true` or `"bad":true` for green or red text), `{"note":"small grey text"}`
+- `{"field":"IPv4 Address","v":"192.168.1.10","hi":true,"tip":"Type"}`
+- `{"radio":["DHCP","Static"],"on":1,"hi":1}`, `{"check":"I accept the agreement","on":true,"hi":true}`
+- `{"btns":["< Back","Next >","Cancel"],"def":1,"hi":1}` (right-aligned; `"end":false` for left)
+- `{"tabs":["Physical","Config","Desktop"],"on":2,"hi":2}`
+- `{"icons":["IP Configuration","Command Prompt","Web Browser"],"hi":1}` (app tiles)
+- `{"list":["FastEthernet0","Console"],"sel":0,"hi":0}`
+- `{"term":[lines]}` (terminal inside a window, lines as below), `{"prog":60,"label":"Installing..."}`
+- `{"split":[[rows],[rows]]}` (two columns), `{"topo":{diagram}}` (a diagram inside the window)
+
+**Terminal** `{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.1.2"},{"v":"Reply from 192.168.1.2: bytes=32 time<1ms TTL=128","ok":true},{"v":"Request timed out.","bad":true},{"c":"show ip route","p":"Router#","hi":true},"plain line"]}`. A `c` line is what the student types (prompt `p`, default `C:\>`); `hi` rings a line.
+
+**Windows desktop** `{"kind":"desk","icons":["Recycle Bin","Cisco Packet Tracer"],"hi":1,"search":"cmd","hiSearch":true,"results":["Command Prompt","Settings"],"hiResult":0,"hiStart":false,"tip":"Click"}`.
+
+**Packet Tracer screen** `{"kind":"pt","mode":"realtime","hi":"...","tip":"Click","cat":"Network Devices","sub":"Switches","models":["2960-24TT","3560-24PS"],"fastforward":true,"events":[["0.000","PC0","Switch0","ARP"]],"topo":{diagram}}`. `hi` is one of `tool:select|inspect|delete|resize|note|draw|pdu|cpdu`, `cat:<category>`, `sub:<sub-type>`, `model:<index>`, `mode:realtime|simulation`, `fastforward`, `menu:File`, `sim:play|capture|filters`. Categories drawn: Network Devices, End Devices, Components, Connections, Miscellaneous, Multiuser. Simulation mode draws the Simulation Panel with the Event List (`events`). To ring a device in the workspace, set `"hi":"PC0"` inside `topo`. Add `"key":false` to hide the colour key.
+
+**Network diagram** `{"kind":"topo","w":360,"h":200,"hi":"PC0","nodes":[{"id":"PC0","type":"pc","x":50,"y":60,"label":"PC0","sub":"192.168.1.1","lpos":"up"}],"links":[{"a":"PC0","b":"S0","kind":"straight","state":"up","la":"up","lb":"block","pa":"Fa0","pb":"Fa0/1","cut":true}],"pdus":[{"a":"PC0","b":"S0","at":0.5,"label":"ARP"}],"areas":[{"x":10,"y":10,"w":120,"h":90,"label":"Floor 1"}],"key":true}`.
+- Node types: `pc laptop server switch hub router printer cloud ap phone box`. Keep nodes at least 70 apart and 25 from the edges; labels go under the node (`"lpos":"up"` puts them above).
+- Wire kinds and their fixed colours (the colour key is added under the picture by itself): `straight` Copper Straight-Through (blue, solid), `cross` Copper Cross-Over (orange, dashed), `console` (purple, dotted), `serial` Serial DCE/DTE (pink), `fiber`, `usb`, `wireless`, `phone`. Never draw or recommend the lightning-bolt "Automatically Choose Connection Type" cable: students must pick the cable themselves.
+- Link lights `state` (both ends) or `la`/`lb` (each end): `up` green, `down` red, `block` amber (switch port held back by STP, or still starting up). `cut:true` draws a red cross on the wire.
+
+### 13.5 Packet Tracer facts to keep consistent across pages
+
+- Free software: Cisco Packet Tracer 8.2 or newer, downloaded after signing up for a free Cisco Networking Academy account; it asks you to sign in with that account the first time it opens. The install steps live ONLY in practical 3.17 at `dcn/practicals/unit-3/p17-packet-tracer/#s-install`; every other PT page links there in its Before-you-start box. The topology lab lives in 3.17 at `#s-topo`.
+- Screen: menu bar at the top; a tool bar with Select, Inspect, Delete, Place Note, Add Simple PDU (closed envelope) and Add Complex PDU (open envelope); the big white workspace in the middle; the device box at the bottom left (choose a category, then a sub-type, then drag a model onto the workspace); Realtime and Simulation tabs at the bottom right. Positions can differ a little between versions: tell students to point at an icon and wait for its name.
+- Cables are under Connections (the lightning-bolt category). Click a cable type, click the first device, choose the port from the list that pops up, then click the second device and choose its port.
+- Link lights: green = working; amber/orange = a switch port waiting (about 30 seconds after connecting while STP checks for loops; press Fast Forward Time to skip); red = down (wrong cable, port shut down, or nothing set up on a router port). Router ports stay red until you type `no shutdown`.
+- Click a device to open its window. PC/laptop/server tabs: Physical, Config, Desktop (plus Services on a Server, Programming, Attributes). Desktop holds IP Configuration, Command Prompt, Web Browser, Terminal and more. Router/switch tabs: Physical, Config, CLI, Attributes.
+- Router CLI first question: `Would you like to enter the initial configuration dialog? [yes/no]:` type `no` and press Enter. Then `Press RETURN to get started`. Prompts: `Router>` (user), `Router#` after `enable`, `Router(config)#` after `configure terminal`, `Router(config-if)#` after `interface ...`; `exit` goes up one level, `end` goes back to `Router#`; `copy running-config startup-config` (or `write memory`) saves. The Config tab can do some settings by clicking; we teach typed commands as the main way and show the Config tab once (in 4.11).
+- Console: a Console cable from the PC's RS-232 port to the router's Console port, then PC, Desktop, Terminal: 9600 bits per second, 8 data bits, None parity, 1 stop bit, None flow control, OK.
+- Simulation mode: click Simulation (bottom right), then in the Simulation Panel use Edit Filters / Show All or Show None to choose protocols, then Capture / Forward to move one step or Play to run. Each envelope is a PDU; click it (or the coloured square in the Event List) to open PDU Information with the OSI Model and Inbound/Outbound PDU Details tabs.
+- Save with File, Save As, name like `3.17-yourname.pkt`, into a folder you made for the lab.
+
+### 13.6 C practicals
+
+Install steps for Code::Blocks (with the MinGW compiler) on Windows, and gcc on Ubuntu, live ONLY on the Start here page: `dcn/practicals/start-here/#codeblocks`, `#first-c` and `#gcc-ubuntu`. Every C practical gets a "Run the program" step list: open Code::Blocks, File, New, Empty file, paste the program, File, Save file as `p01.c` in your lab folder, Build and run (`F9`), type the sample input, read the output, what common compiler errors mean. Then the Ubuntu gcc way in a short second list. Keep the C code as the main work; Packet Tracer is "Part 2" after it, on the same page.
+
+### 13.7 Start here page anchors (link to these)
+
+`dcn/practicals/start-here/index.html` has: `#mouse` (click, double-click, right-click, drag), `#keys`, `#download`, `#downloads-folder`, `#installer`, `#yes-prompt` (the "Do you want to allow this app" box), `#64bit`, `#lab-folder`, `#cmd` (open Command Prompt), `#terminal` (open Terminal on Ubuntu), `#copy-paste`, `#save`, `#zip`, `#codeblocks`, `#first-c`, `#gcc-ubuntu`, `#troubles`.
+Free-software install steps live in one place each: VirtualBox and Ubuntu in 3.15 (`unit-3/p15-linux-install/#s-vbox`, `#s-ubuntu`), Wireshark in 3.16 (`unit-3/p16-wireshark/#s-install`). Other pages link there.
+
+### 13.8 Checks before you report (in addition to section 9)
+
+- Every `figure.shot` JSON parses (`python3 -c json.loads`), every picture draws in jsdom (`.shot-in` count equals `figure.shot` count, no "could not be drawn").
+- Every `ol.howto` `li` has a `.do`, a `.see` and a `.why`.
+- No `gradient`, no em or en dashes, no emoji, one h1, no broken internal links, existing interactive parts still work.
+- Every `data-key` is unique on its page.
