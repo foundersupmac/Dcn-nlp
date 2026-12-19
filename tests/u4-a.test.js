@@ -88,7 +88,7 @@ function common(P, name, vid, cfg) {
   shots.forEach((f, i) => {
     let j = null; try { j = JSON.parse(f.querySelector('script[type="application/json"]').textContent); } catch (e) { j = null; }
     ok(j !== null, tag + 'picture ' + i + ' JSON parses');
-    ok(f.querySelector('figcaption') && f.querySelector('figcaption').textContent.length > 8, tag + 'picture ' + i + ' has a caption');
+    ok(f.querySelector('figcaption') && !/^\s*Drawing, simplified/.test(f.querySelector('figcaption').textContent), tag + 'picture ' + i + ' has a caption without a doubled label');
     if (!j) return;
     if (j.models) ok(j.models.indexOf('Automatic') < 0, tag + 'picture ' + i + ' does not show the Automatic cable');
     const t = j.kind === 'topo' ? j : j.topo;

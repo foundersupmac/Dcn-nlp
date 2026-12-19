@@ -139,7 +139,7 @@ for (const P of PAGES) {
   shots.forEach((f, i) => {
     let j = null; try { j = JSON.parse(f.querySelector('script[type="application/json"]').textContent); } catch (e) { j = null; }
     ok(j !== null, n + 'picture ' + i + ' JSON parses');
-    ok(f.querySelector('figcaption') && /^Drawing, simplified/.test(f.querySelector('figcaption').textContent), n + 'picture ' + i + ' caption starts "Drawing, simplified"');
+    ok(f.querySelector('figcaption') && !/^\s*Drawing, simplified/.test(f.querySelector('figcaption').textContent), n + 'picture ' + i + ' caption has no doubled label (CSS adds it)');
     if (!j) return;
     if (j.models) ok(j.models.indexOf('Automatic') < 0, n + 'picture ' + i + ' does not show the Automatic cable');
     const t = j.kind === 'topo' ? j : j.topo;
