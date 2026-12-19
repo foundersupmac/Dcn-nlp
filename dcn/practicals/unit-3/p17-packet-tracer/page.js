@@ -1,4 +1,5 @@
-/* Practical 3.17: Cisco Packet Tracer. Interface tour, cable picker, simulation-mode scene, two-PC set-up checker. */
+/* Practical 3.17: Cisco Packet Tracer. Interface tour, cable picker, simulation-mode scene, two-PC set-up checker,
+   Spanning Tree explorer for the topology lab (ring and mesh of four switches). */
 (function () {
   'use strict';
 
@@ -17,10 +18,75 @@
   ];
   const CABLES = { straight: 'Copper straight-through', cross: 'Copper cross-over', console: 'Console', serial: 'Serial DCE', fiber: 'Fiber', auto: 'Automatic' };
 
+  /* ---------- Spanning Tree (IEEE 802.1D rules, as run by the 2960 in PVST+ for VLAN 1) ----------
+     Switch n has bridge ID n (we pretend Switch0 has the lowest MAC address). Every FastEthernet link costs 19.
+     Ring:  S0 Fa0/23 - S1 Fa0/24, S1 Fa0/23 - S2 Fa0/24, S2 Fa0/23 - S3 Fa0/24, S3 Fa0/23 - S0 Fa0/24.
+     Mesh:  the ring plus S0 Fa0/22 - S2 Fa0/22 and S1 Fa0/22 - S3 Fa0/22. */
+  const RING = [[0, 23, 1, 24], [1, 23, 2, 24], [2, 23, 3, 24], [3, 23, 0, 24]];
+  const MESH = RING.concat([[0, 22, 2, 22], [1, 22, 3, 22]]);
+  const lt = (x, y) => { for (let i = 0; i < x.length; i++) { if (x[i] !== y[i]) return x[i] < y[i]; } return false; };
+  function stp(n, links, down) {
+    down = down || [];
+    const up = links.map((l, i) => down.indexOf(i) < 0);
+    /* each connected group of switches elects its own root: the lowest bridge ID */
+    const comp = Array(n).fill(-1);
+    for (let s = 0; s < n; s++) {
+      if (comp[s] >= 0) continue;
+      const q = [s]; comp[s] = s;
+      while (q.length) { const x = q.shift(); links.forEach((l, i) => { if (!up[i]) return; const y = l[0] === x ? l[2] : l[2] === x ? l[0] : -1; if (y >= 0 && comp[y] < 0) { comp[y] = s; q.push(y); } }); }
+    }
+    const isRoot = Array.from({ length: n }, (_, s) => comp[s] === s);
+    /* root path cost: 19 per hop from the root */
+    const cost = Array(n).fill(Infinity);
+    isRoot.forEach((r, s) => { if (r) cost[s] = 0; });
+    for (let k = 0; k < n; k++) links.forEach((l, i) => { if (!up[i]) return; const [a, , b] = l; cost[b] = Math.min(cost[b], cost[a] + 19); cost[a] = Math.min(cost[a], cost[b] + 19); });
+    /* root port: best (cost via neighbour, neighbour ID, neighbour port, own port) */
+    const rootPort = Array(n).fill(null);
+    for (let s = 0; s < n; s++) {
+      if (isRoot[s]) continue;
+      let best = null;
+      links.forEach((l, i) => {
+        if (!up[i]) return;
+        let own, nb, nbp;
+        if (l[0] === s) { own = l[1]; nb = l[2]; nbp = l[3]; } else if (l[2] === s) { own = l[3]; nb = l[0]; nbp = l[1]; } else return;
+        const v = [cost[nb] + 19, nb, nbp, own];
+        if (!best || lt(v, best.v)) best = { v, link: i, port: own };
+      });
+      rootPort[s] = best;
+    }
+    /* each link end: Root, Desg (designated) or Altn (blocked) */
+    const ends = links.map((l, i) => {
+      const [a, pa, b, pb] = l;
+      if (!up[i]) return [{ sw: a, port: pa, role: 'down' }, { sw: b, port: pb, role: 'down' }];
+      const aDes = lt([cost[a], a, pa], [cost[b], b, pb]);
+      const role = (s, p, des) => des ? 'Desg' : (rootPort[s] && rootPort[s].link === i ? 'Root' : 'Altn');
+      return [{ sw: a, port: pa, role: role(a, pa, aDes) }, { sw: b, port: pb, role: role(b, pb, !aDes) }];
+    });
+    const blocked = [];
+    ends.forEach(e => e.forEach(x => { if (x.role === 'Altn') blocked.push('Switch' + x.sw + ' Fa0/' + x.port); }));
+    const carrying = ends.filter(e => e[0].role !== 'down' && e[0].role !== 'Altn' && e[1].role !== 'Altn').length;
+    return { roots: isRoot.map((r, s) => r ? s : -1).filter(s => s >= 0), cost, rootPort, ends, blocked, carrying, up: up.filter(Boolean).length };
+  }
+  /* a simplified "show spanning-tree" for one switch */
+  function showStp(r, s) {
+    const lines = ['Switch' + s + '#show spanning-tree', 'VLAN0001', '  Spanning tree enabled protocol ieee'];
+    const rp = r.rootPort[s];
+    if (!rp) lines.push('  Root ID    Priority    32769', '             This bridge is the root');
+    else lines.push('  Root ID    Priority    32769', '             Cost        ' + r.cost[s], '             Port        ' + rp.port + '(FastEthernet0/' + rp.port + ')');
+    lines.push('', 'Interface        Role Sts Cost      Prio.Nbr Type', '---------------- ---- --- --------- -------- ----');
+    const rows = [[1, 'Desg']];
+    r.ends.forEach(e => e.forEach(x => { if (x.sw === s && x.role !== 'down') rows.push([x.port, x.role]); }));
+    rows.sort((a, b) => a[0] - b[0]).forEach(([p, role]) => {
+      const name = ('Fa0/' + p).padEnd(17), sts = role === 'Altn' ? 'BLK' : 'FWD';
+      lines.push(name + role + ' ' + sts + ' 19        ' + ('128.' + p).padEnd(9) + 'P2p');
+    });
+    return lines.join('\n');
+  }
+
   const ip2n = s => { const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s).trim()); return m && m.slice(1).every(x => +x < 256) ? m.slice(1).reduce((a, x) => a * 256 + +x, 0) : null; };
   const maskBits = m => { const n = ip2n(m); if (n === null) return -1; let p = 0; while (p < 32 && Math.floor(n / 2 ** (31 - p)) % 2 === 1) p++; return (2 ** 32 - 2 ** (32 - p)) === n || (p === 0 && n === 0) ? p : -1; };
   const core = {
-    CASES, CABLES, GROUP,
+    CASES, CABLES, GROUP, RING, MESH, stp, showStp,
     cableFor: (a, b, port) => /Console/.test(port) ? 'console' : /Serial/.test(port) ? 'serial' : GROUP[a] === GROUP[b] ? 'cross' : 'straight',
     /* PC0 is 192.168.1.1/24. Does a ping from PC0 to PC1 succeed? */
     ping(ip1, mask1, cable) {
@@ -216,6 +282,64 @@
     $('#cfg-mask').addEventListener('input', upd);
     $('#cfg-go').addEventListener('click', upd);
     upd();
+  }
+
+  /* ---------- Spanning Tree explorer (topology lab) ---------- */
+  const SX = $('#stp');
+  if (SX) {
+    const pic = $('#stp-svg');
+    const POS = [[80, 55], [280, 55], [280, 175], [80, 175]];
+    let topo = 'ring', down = [], sel = 2;
+    const links = () => topo === 'ring' ? RING : MESH;
+    const draw = () => {
+      const L = links(), r = stp(4, L, down);
+      pic.innerHTML = '';
+      L.forEach((l, i) => {
+        const [a, pa, b, pb] = l, A = POS[a], B = POS[b];
+        const dx = B[0] - A[0], dy = B[1] - A[1], d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
+        const x1 = A[0] + ux * 28, y1 = A[1] + uy * 28, x2 = B[0] - ux * 28, y2 = B[1] - uy * 28;
+        const g = svg('g', { class: 'stp-l', 'data-l': i, tabindex: 0, role: 'button', 'aria-label': 'Link Switch' + a + ' Fa0/' + pa + ' to Switch' + b + ' Fa0/' + pb + (r.ends[i][0].role === 'down' ? ', shut down. Tap to bring it back.' : '. Tap to shut it down.') }, pic);
+        svg('line', { class: 'lk w-cross', x1, y1, x2, y2 }, g);
+        svg('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 22 }, g);
+        r.ends[i].forEach((e, j) => {
+          const s = j === 0 ? 1 : -1, bx = j === 0 ? x1 : x2, by = j === 0 ? y1 : y2;
+          const cls = e.role === 'down' ? 'li-down' : e.role === 'Altn' ? 'li-block' : 'li-up';
+          svg('circle', { class: cls, cx: bx + s * ux * 5, cy: by + s * uy * 5, r: 5 }, g);
+          svg('text', { class: 'pl', x: bx + s * ux * 20 - uy * 9, y: by + s * uy * 20 + ux * 9 + 3, 'text-anchor': 'middle' }, g).textContent = (e.role === 'Altn' ? 'BLK ' : '') + 'Fa0/' + e.port;
+        });
+        if (r.ends[i][0].role === 'down') { const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; svg('path', { class: 'cut', d: 'M' + (mx - 6) + ' ' + (my - 6) + ' L' + (mx + 6) + ' ' + (my + 6) + ' M' + (mx + 6) + ' ' + (my - 6) + ' L' + (mx - 6) + ' ' + (my + 6) }, g); }
+      });
+      POS.forEach(([x, y], s) => {
+        const g = svg('g', { class: 'stp-s', 'data-s': s, tabindex: 0, role: 'button', 'aria-label': 'Show spanning-tree on Switch' + s }, pic);
+        svg('rect', { class: 'dv', x: x - 24, y: y - 11, width: 48, height: 22, rx: 3 }, g);
+        svg('text', { class: 'dv-l', x, y: y + 4 }, g).textContent = 'Switch' + s;
+        if (r.roots.indexOf(s) >= 0) svg('text', { class: 'dv-s', x, y: y - 17 }, g).textContent = 'root bridge';
+        if (s === sel) svg('rect', { class: 'hi-ring', x: x - 29, y: y - 16, width: 58, height: 32, rx: 6 }, g);
+      });
+      const nDown = down.length, n = L.length;
+      const m = $('#stp-out');
+      m.className = 'msg ' + (r.roots.length > 1 ? 'bad' : 'ok');
+      m.textContent = (r.roots.length > 1 ? 'The switches are split into ' + r.roots.length + ' groups that cannot reach each other. ' : 'All four switches can reach each other. ') +
+        (r.blocked.length ? 'Blocked (amber): ' + r.blocked.join(', ') + '. ' : 'No port is blocked: there is no loop left. ') +
+        'Links carrying traffic: ' + r.carrying + ' of ' + n + (nDown ? ' (' + nDown + ' shut down)' : '') + '.';
+      $('#stp-show').textContent = showStp(r, sel);
+      $('#stp-key').innerHTML = '<span><svg viewBox="0 0 30 10" aria-hidden="true"><line class="lk w-cross" x1="2" y1="5" x2="28" y2="5"/></svg><b>Copper Cross-Over</b> (switch to switch)</span>' +
+        '<span><svg viewBox="0 0 30 10" aria-hidden="true"><circle class="li-up" cx="15" cy="5" r="4"/></svg>Green: port forwarding</span>' +
+        (r.blocked.length ? '<span><svg viewBox="0 0 30 10" aria-hidden="true"><circle class="li-block" cx="15" cy="5" r="4"/></svg>Amber: port blocked by STP (BLK)</span>' : '') +
+        (nDown ? '<span><svg viewBox="0 0 30 10" aria-hidden="true"><circle class="li-down" cx="15" cy="5" r="4"/></svg>Red with a cross: link shut down</span>' : '');
+      $$('g.stp-l', pic).forEach(g => {
+        const go = () => { const i = +g.dataset.l, k = down.indexOf(i); if (k >= 0) down.splice(k, 1); else down.push(i); draw(); };
+        g.addEventListener('click', go);
+        g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+      });
+      $$('g.stp-s', pic).forEach(g => {
+        const go = () => { sel = +g.dataset.s; draw(); };
+        g.addEventListener('click', go);
+        g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+      });
+    };
+    seg($('#stp-topo'), v => { topo = v; down = []; draw(); })('ring');
+    $('#stp-reset').addEventListener('click', () => { down = []; draw(); });
   }
 
   /* ---------- checklist ---------- */
