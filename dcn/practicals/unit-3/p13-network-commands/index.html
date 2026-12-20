@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.13 · Network commands · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.13: ping, ipconfig, ip, tracert, traceroute, nslookup, netstat, ss and arp on Windows and Linux, with tap-to-explain sample outputs, a traceroute scene and a troubleshooting tree.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=2" defer></script>
+<style>
+.pin-card,.lineout{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--rule);font-size:.93rem;min-height:3em}
+.pin-card b{color:var(--signal)}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:10px 0;font-family:var(--mono);font-size:.78rem;line-height:1.45;overflow-x:auto}
+.term .os{display:block;padding:0 12px 6px;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--code-ink) 62%,var(--code-bg))}
+.term button.ln{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;white-space:pre;padding:1px 12px;cursor:pointer;min-height:22px}
+.term button.ln:hover{background:color-mix(in srgb,var(--code-ink) 8%,transparent)}
+.term button.ln.on{background:color-mix(in srgb,var(--code-ink) 18%,transparent);outline:1px solid var(--code-ink)}
+.term .cmd{color:var(--code-ink);font-weight:700}
+.samp{display:inline-block;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--story);border:1px solid var(--story);border-radius:999px;padding:1px 8px;margin-bottom:6px}
+.vtable td,.vtable th{font-size:.86rem}
+.cklist{list-style:none;padding:0;margin:10px 0}
+.cklist li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed var(--rule)}
+.cklist input{width:22px;height:22px;flex:none;accent-color:var(--ok);margin-top:3px}
+.cklist li.done span{color:var(--muted);text-decoration:line-through}
+.tree{display:grid;gap:8px;margin-top:10px}
+.tree .q{font-weight:700}
+.tree .opts{display:flex;gap:8px;flex-wrap:wrap}
+.copybtn{min-height:36px;padding:4px 14px;font-size:.8rem}
+.recbook{white-space:pre-wrap;font-family:var(--mono);font-size:.8rem;background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;padding:12px;max-height:340px;overflow:auto}
+.bitrow{display:flex;flex-wrap:wrap;gap:3px;font-family:var(--mono);margin:8px 0}
+.bitrow .bit{width:26px;height:32px;font-size:.9rem}
+.bit.nb{background:var(--signal-soft);border-color:var(--w1);color:var(--ink)}
+.bit.hb{background:var(--story-soft);border-color:var(--w2);color:var(--ink)}
+.bit.sep{border:0;width:8px;background:none}
+svg .tlab{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .tval{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--ink)}
+svg .cell{fill:var(--panel-2);stroke:var(--rule-hard);stroke-width:1}
+svg .cell.hl{fill:var(--signal-soft);stroke:var(--signal);stroke-width:1.6}
+svg .mark{stroke:var(--story);stroke-width:1.4;stroke-dasharray:3 3}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .pinc{fill:var(--panel);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.5;cursor:pointer;transition:fill .25s,stroke .25s}
+svg .pinc.on{fill:var(--signal);stroke:var(--signal)}
+svg .shell{fill:var(--panel-2);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.6}
+svg .zone-ok{fill:var(--signal-soft)}
+svg .zone-bad{fill:var(--bad-soft)}
+svg .tap{cursor:pointer}
+svg .tap:hover .n-body{stroke:var(--signal)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.13 · Network commands</b>">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.13</div>
+  <h1>Ask the network what is wrong</h1>
+  <p class="lede">Build a small shop network in Packet Tracer and run the everyday network commands on it: ping, ipconfig, tracert, arp, nslookup and netstat. Read every line of their output, find a fault with them, then run the same commands on your own Windows PC.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>To study and execute the basic network commands ping, ipconfig, tracert, arp, nslookup and netstat, and to interpret their output.</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-02.html">L2 Network software</a>, <a href="../../../unit-2/lecture-11.html">L11 Network layer</a>, <a href="../../../unit-2/lecture-16.html">L16 Application layer</a></dd></div><div><dt>Lab time</dt><dd>3.5 hours (two lab slots)</dd></div><div><dt>Submit</dt><dd>Your .pkt file, Packet Tracer and real Windows outputs of 7 commands, each with 2 lines explained, and the DNS fault traced</dd></div></dl>
+  <ol class="lpath" aria-label="The path of this practical"><li><a href="#s-aim">Aim</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch TTL</a></li><li><a href="#s-explore">Read outputs</a></li><li><a href="#s-table">Side by side</a></li><li><a href="#s-pt-build">Build the shop network</a></li><li><a href="#s-pt-cmd">Commands in Packet Tracer</a></li><li><a href="#s-lab">On your own PC</a></li><li><a href="#s-tree">Find the fault</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook and aim; what the commands are for.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>The internet is not working</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.13</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>Monday morning. The billing PC says "No internet". The UPI payment page will not load, and customers are waiting. Meera calls her nephew. He does not restart everything. He opens a command prompt and types four short commands, and in two minutes he knows the problem is the DNS setting, not the cable.</p>
+    <p class="ask">By the end of this practical you will know those commands, what every line of their output means, and the order to run them in.</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To study and execute the basic network commands ping, ipconfig, tracert, arp, nslookup and netstat, and to interpret their output.</p>
+  </div>
+  <div class="plain"><span class="who">About the outputs on this page</span>
+    <p><span class="samp">Sample output</span> Every output on this page is a <b>sample</b>, edited for teaching. Addresses come from private ranges (192.168.x.x, 10.x.x.x) and from ranges kept for documentation (198.51.100.x, 203.0.113.x, 2001:db8::), and the web server is example.com. Your own outputs will show your own addresses and times.</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: the words that appear in command outputs.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words in every output</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>IP address</b><span>Tap to flip</span></span><span class="b">The <b>network-layer address</b> of a device, such as 192.168.1.10. Routers use it to deliver packets.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>MAC address</b><span>Tap to flip</span></span><span class="b">The <b>48-bit hardware address</b> of a network card, such as 00-00-5E-00-53-0A. Used only on the local network.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Default gateway</b><span>Tap to flip</span></span><span class="b">The <b>router</b> your PC sends packets to when the destination is not on its own network.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>DNS server</b><span>Tap to flip</span></span><span class="b">The server that turns a <b>name</b> (example.com) into an <b>IP address</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>ICMP</b><span>Tap to flip</span></span><span class="b">Internet Control Message Protocol: <b>error and test messages</b> for IP, such as echo request, echo reply, time exceeded.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>TTL</b><span>Tap to flip</span></span><span class="b">Time To Live: a counter in every IP packet. <b>Each router takes 1 off</b>; at 0 the packet is dropped.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>RTT</b><span>Tap to flip</span></span><span class="b">Round-trip time: how long a packet takes to <b>go and come back</b>, in milliseconds.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Port</b><span>Tap to flip</span></span><span class="b">A <b>number (0 to 65535)</b> that picks the program on a host: 80 web, 443 secure web, 53 DNS, 22 SSH.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="Definitions: ICMP, TTL, DNS lookup, ARP, sockets and ports; traps.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>What the commands measure</h2>
+  <div class="defn" id="d-icmp" data-term="ICMP" data-short="Network-layer protocol that carries error reports and test messages for IP.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Internet Control Message Protocol (ICMP)</span><span class="defn-src">RFC 792; Forouzan 5e, Network Layer chapters</span></div>
+    <p class="defn-body">IP itself has no way to report problems. ICMP fills the gap. Its messages travel inside IP packets. The two test messages are <b>echo request</b> (type 8) and <b>echo reply</b> (type 0), used by ping. Error messages include <b>destination unreachable</b> (type 3) and <b>time exceeded</b> (type 11), used by traceroute.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which ICMP messages does ping use?</p><button class="reveal">Show answer</button><div class="ans">Echo request and echo reply.</div></div>
+      <div class="check"><p class="q">2. Which ICMP message tells traceroute about a router on the path?</p><button class="reveal">Show answer</button><div class="ans">Time exceeded (TTL reached 0).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ttl" data-term="TTL" data-short="An 8-bit field in the IPv4 header that each router lowers by 1; the packet is dropped at 0.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Time To Live (TTL)</span><span class="defn-src">RFC 791; Tanenbaum 4e, The Network Layer</span></div>
+    <p class="defn-body">The sender sets TTL to a starting value: commonly <b>64</b> on Linux and <b>128</b> on Windows. Each router takes 1 off. A router that brings TTL to 0 drops the packet and sends ICMP time exceeded to the sender. So a packet caught in a routing loop dies instead of circling forever. The TTL left in a reply tells you roughly how many routers it crossed.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A reply from a Linux server arrives with TTL 58. How many routers did it cross?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">64 − 58 = 6</span>.</div></div>
+      <div class="check"><p class="q">2. Why is TTL needed at all?</p><button class="reveal">Show answer</button><div class="ans">To stop packets looping forever when routes are wrong.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dns" data-term="DNS lookup" data-short="Asking a DNS server for the record that matches a name, such as the A record (IPv4 address) of example.com.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">DNS name resolution</span><span class="defn-src">Forouzan 5e, Application Layer chapters</span></div>
+    <p class="defn-body">People use names; IP uses numbers. Before ping or a browser can send a packet to example.com, the PC asks its <b>DNS server</b> (from DHCP or set by hand) over UDP port 53. The answer holds records: <b>A</b> for IPv4, <b>AAAA</b> for IPv6, <b>MX</b> for mail. An answer from a cache is called <b>non-authoritative</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which port and transport protocol does a normal DNS query use?</p><button class="reveal">Show answer</button><div class="ans">UDP port <b>53</b>.</div></div>
+      <div class="check"><p class="q">2. Which record type holds an IPv4 address?</p><button class="reveal">Show answer</button><div class="ans">The <b>A</b> record.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-arp" data-term="ARP" data-short="Protocol that finds the MAC address belonging to an IP address on the same network.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Address Resolution Protocol (ARP)</span><span class="defn-src">RFC 826; Forouzan 5e</span></div>
+    <p class="defn-body">To send a frame on Ethernet, the PC needs the next hop's <b>MAC</b> address. It broadcasts "Who has 192.168.1.1?"; the owner answers with its MAC. The PC keeps the pair in its <b>ARP cache</b> for a while. For a destination on another network the next hop is the gateway, so the cache holds the gateway's MAC, not the far server's.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Will the ARP cache of a PC in Surat hold the MAC of example.com's server?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Only devices on its own network: for outside addresses it holds the gateway's MAC.</div></div>
+      <div class="check"><p class="q">2. Is the ARP request sent as unicast or broadcast?</p><button class="reveal">Show answer</button><div class="ans">Broadcast (to ff:ff:ff:ff:ff:ff). The reply is unicast.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-port" data-term="Socket and port" data-short="A port number picks a program on a host; an IP address plus a port is a socket address.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Port and socket address</span><span class="defn-src">Forouzan 5e, Transport Layer chapters</span></div>
+    <p class="defn-body">Many programs on one PC share one IP address. The transport layer uses <b>port numbers</b> to deliver data to the right one. Servers use <b>well-known ports</b> (80, 443, 53, 22); clients get a temporary <b>ephemeral port</b> such as 50512. A TCP connection is named by four values: local address:port and remote address:port. netstat and ss list them.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which port does a web server use for HTTPS?</p><button class="reveal">Show answer</button><div class="ans"><b>443</b> (HTTP is 80).</div></div>
+      <div class="check"><p class="q">2. Why does your browser's side of a connection show a port like 50512?</p><button class="reveal">Show answer</button><div class="ans">It is an ephemeral port picked by the OS for this one connection.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Many servers and firewalls block ping. "Request timed out" does not always mean the host is down.</li>
+    <li>Linux ping runs <b>forever</b> unless you give -c 4. Stop it with Ctrl+C.</li>
+    <li>* * * in traceroute is a silent router, not always a break. A break shows as * * * on every hop after it.</li>
+    <li>ifconfig and arp may be missing on new Linux systems. Use <code>ip addr</code> and <code>ip neigh</code>.</li>
+    <li>On Ubuntu, nslookup shows server 127.0.0.53. That is the local resolver, not your router. <code>resolvectl status</code> shows the real one.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch TTL" data-goal="Scroll scene: ping, the TTL rule, and how traceroute finds each hop.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>How traceroute finds every router</h2>
+  <p class="dim">Scroll slowly. The picture stays put and changes with each card.</p>
+  <div class="scrolly" id="trace-scrolly">
+    <figure class="sfig" aria-label="A PC, three routers and a server, with ping and traceroute probes">
+      <svg id="trace" viewBox="0 0 360 200" role="img" aria-label="A PC, three routers and a server, with ping and traceroute probes"></svg>
+      <div class="wkey" id="trace-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="trace-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The path</span><p>Meera's PC, three routers (R1 is the shop's own router), and the server of example.com. Every packet crosses all of them.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">ping</span><p>ping sends an ICMP <b>echo request</b>. The server answers with an <b>echo reply</b>. ping measures the time between the two: the <b>RTT</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-ttl"><span class="k">Guess first</span>
+        <p>The server's reply left with TTL 64 and arrived with TTL 61. How many routers did it cross?</p>
+        <div class="gopts"><button>1</button><button data-right="1">3</button><button>61</button><button>64</button></div>
+        <div class="gfb">Each router takes 1 off. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The TTL rule</span><p>Each router subtracts 1. A router that makes TTL <b>0</b> drops the packet and sends ICMP <b>time exceeded</b> back to the sender, with its own address as the source. traceroute uses exactly this.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Probe with TTL 1</span><p>traceroute sends a probe with TTL = 1. R1 makes it 0, drops it, and answers with time exceeded. Now we know <b>hop 1 = R1</b> and its RTT.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-r3"><span class="k">Guess first</span>
+        <p>Which TTL must a probe carry so that R3 is the router that drops it?</p>
+        <div class="gopts"><button>1</button><button>2</button><button data-right="1">3</button><button>4</button></div>
+        <div class="gfb">R1 takes it to 2, R2 to 1, R3 to 0. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Probe with TTL 2</span><p>TTL 2 survives R1 (now 1) and dies at R2. <b>Hop 2 = R2.</b></p></div></div>
+      <div class="step"><div class="scard"><span class="k">Probe with TTL 3</span><p>TTL 3 dies at R3. <b>Hop 3 = R3.</b> In real use traceroute sends three probes per TTL, which is why each line shows three times.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Arrived</span><p>TTL 4 reaches the server with 1 left. The server does not send time exceeded: Windows tracert gets an echo reply, Linux traceroute (UDP) gets port unreachable. Either way the trace is complete at <b>hop 4</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A silent router</span><p>If R2 never sends time exceeded, hop 2 shows <b>* * *</b>. Probes with TTL 3 and 4 still pass through R2 and answer, so the path works. A real break shows * * * on every line after it.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-explore" data-label="Read outputs" data-goal="Command explorer: pick a command, tap any line of the Windows or Linux sample output to see what it means.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Tap a line, learn a line</h2>
+  <div class="lab" id="cmd-ex">
+    <div class="lab-title"><span class="pill">Explore</span> Command explorer</div>
+    <p class="lab-sub">Pick a command. Both outputs are <b>samples</b> from the same small network: Windows PC 192.168.1.10, Linux PC 192.168.1.20, router 192.168.1.1, web server example.com at 203.0.113.10.</p>
+    <div class="seg" id="cmd-pick"><button data-v="ping">ping</button><button data-v="ip">ipconfig / ip</button><button data-v="trace">tracert</button><button data-v="dns">nslookup</button><button data-v="net">netstat / ss</button><button data-v="arp">arp</button><button data-v="host">hostname</button></div>
+    <div class="pin-card" id="cmd-what" aria-live="polite"></div>
+    <div class="cols2" style="margin-top:10px">
+      <div class="term" id="term-win" aria-label="Windows sample output"></div>
+      <div class="term" id="term-lin" aria-label="Linux sample output"></div>
+    </div>
+    <div class="pin-card" id="cmd-line" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-table" data-label="Side by side" data-goal="Quick reference: the Windows and Linux form of each command.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Quick reference</span></div>
+  <h2>Windows and Linux side by side</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Job</th><th>Windows (cmd)</th><th>Linux (terminal)</th></tr></thead>
+    <tbody>
+      <tr><td>Is a host reachable?</td><td><code>ping example.com</code></td><td><code>ping -c 4 example.com</code></td></tr>
+      <tr><td>My address, mask, gateway</td><td><code>ipconfig</code>, <code>ipconfig /all</code></td><td><code>ip addr</code>, <code>ip route</code> (older: <code>ifconfig</code>)</td></tr>
+      <tr><td>Get a new DHCP address</td><td><code>ipconfig /release</code> then <code>/renew</code></td><td>Depends on the system; on Ubuntu desktop switch the connection off and on</td></tr>
+      <tr><td>Path to a host</td><td><code>tracert example.com</code></td><td><code>traceroute example.com</code> or <code>tracepath example.com</code></td></tr>
+      <tr><td>Look up a name</td><td><code>nslookup example.com</code></td><td><code>nslookup</code>, <code>dig</code>, <code>host</code></td></tr>
+      <tr><td>Connections and ports</td><td><code>netstat -an</code></td><td><code>ss -tan</code> (older: <code>netstat -tan</code>)</td></tr>
+      <tr><td>IP to MAC table</td><td><code>arp -a</code></td><td><code>ip neigh</code> (older: <code>arp -n</code>)</td></tr>
+      <tr><td>Computer name</td><td><code>hostname</code></td><td><code>hostname</code></td></tr>
+      <tr><td>Clear DNS cache</td><td><code>ipconfig /flushdns</code></td><td><code>resolvectl flush-caches</code> (systemd systems)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="dim">On Linux, <code>man ping</code> shows every option of a command. On Windows, add <code>/?</code>: <code>ping /?</code>.</p>
+</section>
+
+<section class="part tp" id="s-pt-build" data-label="Build the shop network" data-goal="Main lab, part 1: build a small shop network in Packet Tracer (two PCs, a switch, a router, a server with DNS), click by click.">
+  <div class="part-head"><span class="part-num">Stage 7 · 45 min</span><span class="part-tag">Main lab: build it</span></div>
+  <h2>Build Meera's shop network in Packet Tracer</h2>
+  <p>To run the commands safely, and to see exactly what each one does, we first build a small copy of Meera's shop network inside Packet Tracer. Two billing PCs share a switch. A router joins the shop to a second network, where a server keeps the shop's name list (DNS). Then in Stage 8 you run every command on it.</p>
+  <figure class="shot"><script type="application/json">{"kind":"topo","w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50,"sub":"192.168.1.10"},{"id":"PC1","type":"pc","x":50,"y":150,"sub":"192.168.1.11"},{"id":"Switch0","type":"switch","x":150,"y":100,"sub":"2960"},{"id":"Router0","type":"router","x":240,"y":100,"sub":"2911"},{"id":"Server0","type":"server","x":320,"y":100,"sub":"192.168.2.10"}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","la":"up","lb":"up"},{"a":"Switch0","b":"Router0","kind":"straight","pa":"Gi0/1","pb":"Gi0/0","la":"up","lb":"up"},{"a":"Router0","b":"Server0","kind":"cross","pa":"Gi0/1","pb":"Fa0","la":"up","lb":"up"}]}</script><figcaption>What you will build. Shop network 192.168.1.0/24 on the left, server network 192.168.2.0/24 on the right.</figcaption></figure>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Device</th><th>Port</th><th>Cable</th><th>To</th><th>Address / mask</th><th>Gateway</th><th>DNS server</th></tr></thead>
+    <tbody>
+      <tr><td>PC0</td><td>FastEthernet0</td><td>Copper Straight-Through</td><td>Switch0 Fa0/1</td><td>192.168.1.10 / 255.255.255.0</td><td>192.168.1.1</td><td>192.168.2.10</td></tr>
+      <tr><td>PC1</td><td>FastEthernet0</td><td>Copper Straight-Through</td><td>Switch0 Fa0/2</td><td>192.168.1.11 / 255.255.255.0</td><td>192.168.1.1</td><td>192.168.2.10</td></tr>
+      <tr><td>Switch0</td><td>GigabitEthernet0/1</td><td>Copper Straight-Through</td><td>Router0 Gi0/0</td><td>none needed</td><td></td><td></td></tr>
+      <tr><td>Router0</td><td>GigabitEthernet0/0</td><td>(above)</td><td>Switch0</td><td>192.168.1.1 / 255.255.255.0</td><td></td><td></td></tr>
+      <tr><td>Router0</td><td>GigabitEthernet0/1</td><td>Copper Cross-Over</td><td>Server0 Fa0</td><td>192.168.2.1 / 255.255.255.0</td><td></td><td></td></tr>
+      <tr><td>Server0</td><td>FastEthernet0</td><td>(above)</td><td>Router0</td><td>192.168.2.10 / 255.255.255.0</td><td>192.168.2.1</td><td>name shop.local = 192.168.2.10</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: Cisco Packet Tracer 8.2 or newer, installed and signed in. Not yet? Do <a href="../p17-packet-tracer/#s-install">practical 3.17: install Packet Tracer</a>.</li><li>Do <a href="../p17-packet-tracer/#s-build">3.17: your first network</a> once before this. Here each step names the clicks, but assumes you have placed a device and laid a cable before.</li><li>Time: about 45 minutes. Students can work in pairs.</li><li>Tip: point at any icon and wait one second. Its name appears.</li></ul></div>
+  <h3 class="howto-part">Part A · Place the five devices</h3>
+  <ol class="howto" data-key="p13-place">
+    <li>
+      <p class="do">At the bottom left click <b class="ui">Network Devices</b>, then <b class="ui">Routers</b>, and drag a <b>2911</b> to the middle right of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","tip":"Drag","cat":"Network Devices","sub":"Routers","models":["1941","2901","2911","4321","4331"],"topo":{"w":360,"h":200,"nodes":[{"id":"Router0","type":"router","x":240,"y":100,"sub":"2911"}],"links":[]}}</script><figcaption>Routers group; your list may have more models.</figcaption></figure>
+      <p class="see">A router labelled <b>Router0</b>.</p>
+      <p class="fix">No 2911 in the row: point at each model to read its name, or scroll the row.</p>
+      <p class="why">The router joins two networks: the shop's and the server's. Without it the PCs could not reach the server.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Switches</b> and drag a <b>2960</b> to the left of the router.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","tip":"Drag","cat":"Network Devices","sub":"Switches","models":["2960-24TT","3560-24PS","3650-24PS","Switch-PT"],"topo":{"w":360,"h":200,"nodes":[{"id":"Switch0","type":"switch","x":150,"y":100,"sub":"2960"},{"id":"Router0","type":"router","x":240,"y":100,"sub":"2911"}],"links":[]}}</script><figcaption>Switches group.</figcaption></figure>
+      <p class="see">A switch labelled <b>Switch0</b>.</p>
+      <p class="why">The switch joins all the devices of the shop network, like a multi-plug for network cables.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">End Devices</b>, then the <b class="ui">End Devices</b> group, and drag a <b>PC</b> to the top left. Drag a second <b>PC</b> to the bottom left.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","tip":"Drag","cat":"End Devices","sub":"End Devices","models":["PC","Laptop","Server","Printer"],"topo":{"w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50},{"id":"PC1","type":"pc","x":50,"y":150},{"id":"Switch0","type":"switch","x":150,"y":100},{"id":"Router0","type":"router","x":240,"y":100}],"links":[]}}</script><figcaption>PC0 and PC1 placed.</figcaption></figure>
+      <p class="see"><b>PC0</b> and <b>PC1</b> on the left.</p>
+      <p class="why">These are the two billing PCs at Meera's counter.</p>
+    </li>
+    <li>
+      <p class="do">In the same group, drag a <b>Server</b> to the right of the router.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","tip":"Drag","cat":"End Devices","sub":"End Devices","models":["PC","Laptop","Server","Printer"],"topo":{"w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50},{"id":"PC1","type":"pc","x":50,"y":150},{"id":"Switch0","type":"switch","x":150,"y":100},{"id":"Router0","type":"router","x":240,"y":100},{"id":"Server0","type":"server","x":320,"y":100}],"links":[]}}</script><figcaption>All five devices placed.</figcaption></figure>
+      <p class="see">A server labelled <b>Server0</b> on the right.</p>
+      <p class="why">A server is a computer that offers a service to others. Ours will answer DNS questions: "what is the address of shop.local?"</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Lay the four cables</h3>
+  <ol class="howto" data-key="p13-cables">
+    <li>
+      <p class="do">Click <b class="ui">Connections</b> (lightning bolt), click <b class="ui">Copper Straight-Through</b>, click <b>PC0</b> and choose <b class="ui">FastEthernet0</b>, then click <b>Switch0</b> and choose <b class="ui">FastEthernet0/1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:1","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50},{"id":"PC1","type":"pc","x":50,"y":150},{"id":"Switch0","type":"switch","x":150,"y":100},{"id":"Router0","type":"router","x":240,"y":100},{"id":"Server0","type":"server","x":320,"y":100}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"block"}]}}</script><figcaption>The first cable. Do not use the Automatic cable.</figcaption></figure>
+      <p class="see">A cable from PC0 to Switch0: green at the PC, amber at the switch for now.</p>
+      <p class="fix">You picked a wrong port: choose the <b class="ui">Delete</b> tool (the X), click the cable, and lay it again.</p>
+      <p class="why">A PC and a switch are different kinds of device, so they use a straight-through cable. Amber means the switch is checking the port for loops (about 30 seconds).</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Straight-Through</b> again, then <b>PC1</b> <b class="ui">FastEthernet0</b> to <b>Switch0</b> <b class="ui">FastEthernet0/2</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:1","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50},{"id":"PC1","type":"pc","x":50,"y":150},{"id":"Switch0","type":"switch","x":150,"y":100},{"id":"Router0","type":"router","x":240,"y":100},{"id":"Server0","type":"server","x":320,"y":100}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"block"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","la":"up","lb":"block"}]}}</script><figcaption>Two PCs on the switch.</figcaption></figure>
+      <p class="see">A second cable, green at PC1, amber at the switch.</p>
+      <p class="why">Packet Tracer forgets the cable type after each cable, so pick it every time.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Straight-Through</b> again, then <b>Switch0</b> <b class="ui">GigabitEthernet0/1</b> to <b>Router0</b> <b class="ui">GigabitEthernet0/0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:1","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50},{"id":"PC1","type":"pc","x":50,"y":150},{"id":"Switch0","type":"switch","x":150,"y":100},{"id":"Router0","type":"router","x":240,"y":100},{"id":"Server0","type":"server","x":320,"y":100}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"block"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","la":"up","lb":"block"},{"a":"Switch0","b":"Router0","kind":"straight","pa":"Gi0/1","pb":"Gi0/0","la":"block","lb":"down"}]}}</script><figcaption>The router end is red: that is expected for now.</figcaption></figure>
+      <p class="see">A cable from the switch to the router. The router end is <b>red</b>.</p>
+      <p class="fix">No GigabitEthernet0/1 on your switch: use any free FastEthernet port, such as Fa0/24, and note it.</p>
+      <p class="why">A switch and a router are different kinds of device: straight-through. The router end is red because a Cisco router keeps every port switched off until you set it up. We fix that in Part C.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Cross-Over</b> (a dashed line), then <b>Router0</b> <b class="ui">GigabitEthernet0/1</b> to <b>Server0</b> <b class="ui">FastEthernet0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50},{"id":"PC1","type":"pc","x":50,"y":150},{"id":"Switch0","type":"switch","x":150,"y":100},{"id":"Router0","type":"router","x":240,"y":100},{"id":"Server0","type":"server","x":320,"y":100}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"block"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","la":"up","lb":"block"},{"a":"Switch0","b":"Router0","kind":"straight","pa":"Gi0/1","pb":"Gi0/0","la":"block","lb":"down"},{"a":"Router0","b":"Server0","kind":"cross","pa":"Gi0/1","pb":"Fa0","la":"down","lb":"up"}]}}</script><figcaption>All four cables. The orange dashed line is the cross-over cable.</figcaption></figure>
+      <p class="see">A cable from the router to the server, red at the router end.</p>
+      <p class="fix">The server end is also red: you used straight-through. Delete it and lay a Copper Cross-Over.</p>
+      <p class="why">A router port and a server's network card both send on the same pair of wires, like two PCs. A cross-over cable swaps the pairs so each one's transmit meets the other's receive.</p>
+    </li>
+    <li>
+      <p class="do">At the bottom right, click <b class="ui">Fast Forward Time</b> two or three times.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"fastforward","fastforward":true,"topo":{"w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50},{"id":"PC1","type":"pc","x":50,"y":150},{"id":"Switch0","type":"switch","x":150,"y":100},{"id":"Router0","type":"router","x":240,"y":100},{"id":"Server0","type":"server","x":320,"y":100}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","la":"up","lb":"up"},{"a":"Switch0","b":"Router0","kind":"straight","pa":"Gi0/1","pb":"Gi0/0","la":"up","lb":"down"},{"a":"Router0","b":"Server0","kind":"cross","pa":"Gi0/1","pb":"Fa0","la":"down","lb":"up"}]}}</script><figcaption>Switch ports green; the two router ports still red.</figcaption></figure>
+      <p class="see">The switch ends turn green. The two router ends stay <b>red</b>.</p>
+      <p class="why">Fast Forward skips the switch's 30-second loop check. The router ports wait for our commands.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part C · Give the router its two addresses</h3>
+  <ol class="howto" data-key="p13-router">
+    <li>
+      <p class="do">Click <b>Router0</b>, then its <b class="ui">CLI</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2,"hi":2},{"term":["Would you like to enter the initial configuration dialog? [yes/no]: "]}]}</script><figcaption>The router's command line.</figcaption></figure>
+      <p class="see">Black text that ends with <b>Would you like to enter the initial configuration dialog? [yes/no]:</b></p>
+      <p class="fix">The text is still scrolling: wait until it stops. If you see <b>Router&gt;</b> already, skip the next step.</p>
+      <p class="why">CLI means command-line interface: you set up the router by typing, as on a real Cisco router.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">no</code>, press <kbd>Enter</kbd>, then press <kbd>Enter</kbd> once more.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":[{"c":"no","p":"... [yes/no]: "},"Press RETURN to get started!","",{"c":"","p":"Router>","hi":true}]}</script><figcaption>The user prompt.</figcaption></figure>
+      <p class="see">The prompt <b>Router&gt;</b>.</p>
+      <p class="why">We skip the question-and-answer set-up and type the commands ourselves.</p>
+    </li>
+    <li>
+      <p class="do">Type these two lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>enable
+configure terminal</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":[{"c":"enable","p":"Router>"},{"c":"configure terminal","p":"Router#"},"Enter configuration commands, one per line.  End with CNTL/Z.",{"c":"","p":"Router(config)#","hi":true}]}</script><figcaption>Configuration mode.</figcaption></figure>
+      <p class="see">The prompt becomes <b>Router(config)#</b>.</p>
+      <p class="fix"><b>% Invalid input detected at '^' marker</b>: a typing mistake. The ^ points at the wrong letter. Type the line again.</p>
+      <p class="why"><b>enable</b> gives you full rights (the # prompt). <b>configure terminal</b> means "I will now change settings, typed at this terminal".</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/0
+ip address 192.168.1.1 255.255.255.0
+no shutdown</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":[{"c":"interface GigabitEthernet0/0","p":"Router(config)#"},{"c":"ip address 192.168.1.1 255.255.255.0","p":"Router(config-if)#"},{"c":"no shutdown","p":"Router(config-if)#"},{"v":"%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up","ok":true,"hi":true}]}</script><figcaption>The port comes up. Extra messages may appear.</figcaption></figure>
+      <p class="see">A message that GigabitEthernet0/0 <b>changed state to up</b>. On the workspace the router end of the switch cable turns green.</p>
+      <p class="why">This port faces the shop network, so it gets an address from 192.168.1.0/24: .1, the gateway address the PCs will use. <b>no shutdown</b> switches the port on.</p>
+    </li>
+    <li>
+      <p class="do">Type these four lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>exit
+interface GigabitEthernet0/1
+ip address 192.168.2.1 255.255.255.0
+no shutdown</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":[{"c":"exit","p":"Router(config-if)#"},{"c":"interface GigabitEthernet0/1","p":"Router(config)#"},{"c":"ip address 192.168.2.1 255.255.255.0","p":"Router(config-if)#"},{"c":"no shutdown","p":"Router(config-if)#"},{"v":"%LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to up","ok":true,"hi":true}]}</script><figcaption>The second port comes up.</figcaption></figure>
+      <p class="see"><b>GigabitEthernet0/1, changed state to up</b>, and the router end of the server cable turns green.</p>
+      <p class="fix">It says <b>changed state to down</b> or stays red: the server cable is a straight-through. Replace it with a Copper Cross-Over.</p>
+      <p class="why"><b>exit</b> leaves the first port. This second port faces the server network, 192.168.2.0/24. A router needs one address in every network it joins.</p>
+    </li>
+    <li>
+      <p class="do">Type these two lines, pressing <kbd>Enter</kbd> after each, and press <kbd>Enter</kbd> once more if it asks for a file name.</p>
+      <pre class="type"><code>end
+copy running-config startup-config</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":[{"c":"end","p":"Router(config-if)#"},{"c":"copy running-config startup-config","p":"Router#"},"Destination filename [startup-config]? ","Building configuration...",{"v":"[OK]","ok":true,"hi":true}]}</script><figcaption>Saving the settings.</figcaption></figure>
+      <p class="see"><b>Building configuration...</b> and <b>[OK]</b>.</p>
+      <p class="why"><b>end</b> goes back to Router#. The copy command saves today's settings so they survive a restart. All four lights on the workspace should now be green.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part D · Set up the server: address and DNS</h3>
+  <ol class="howto" data-key="p13-server">
+    <li>
+      <p class="do">Close the router window. Click <b>Server0</b>, the <b class="ui">Desktop</b> tab, then <b class="ui">IP Configuration</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":3},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1},{"field":"IPv4 Address","v":"192.168.2.10","hi":true},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Default Gateway","v":"192.168.2.1"},{"field":"DNS Server","v":""}]}</script><figcaption>The server's address settings, filled in.</figcaption></figure>
+      <p class="see">The IP Configuration form with Static chosen.</p>
+      <p class="why">A server needs a fixed (static) address, so that everyone always finds it at the same place.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">192.168.2.10</code> in IPv4 Address, click the Subnet Mask box, and type <code class="typ">192.168.2.1</code> in Default Gateway.</p>
+      <p class="see">IPv4 Address 192.168.2.10, Subnet Mask 255.255.255.0 (filled in by itself), Default Gateway 192.168.2.1.</p>
+      <p class="fix">The mask stays empty: type <code class="typ">255.255.255.0</code> yourself.</p>
+      <p class="why">The gateway is the router's address in the server's own network. The server sends its replies to the PCs through it.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Services</b> tab, then <b class="ui">DNS</b> in the list on the left.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP"],"sel":4,"hi":4}],[{"h":"DNS"},{"radio":["On","Off"],"on":1},{"field":"Name","v":""},{"field":"Type","v":"A Record"},{"field":"Address","v":""}]]}]}</script><figcaption>The server's services; DNS selected.</figcaption></figure>
+      <p class="see">The DNS page, with <b>DNS Service</b> On and Off choices, and boxes for Name, Type and Address.</p>
+      <p class="fix">The list of services is in a different order: find DNS by its name.</p>
+      <p class="why">A Packet Tracer server can run many services. We need only DNS.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">On</b> next to DNS Service.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"h":"DNS"},{"radio":["On","Off"],"on":0,"hi":0}]}</script><figcaption>DNS Service turned on.</figcaption></figure>
+      <p class="see">The On circle is filled.</p>
+      <p class="why">The server will now answer DNS questions from the PCs.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">shop.local</code> in Name and <code class="typ">192.168.2.10</code> in Address. Leave Type as <b>A Record</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"h":"DNS"},{"radio":["On","Off"],"on":0},{"field":"Name","v":"shop.local"},{"field":"Type","v":"A Record"},{"field":"Address","v":"192.168.2.10"},{"btns":["Add","Save","Remove"],"def":0,"hi":0,"end":false,"tip":"Next: Add"}]}</script><figcaption>One name and its address.</figcaption></figure>
+      <p class="see">The two boxes filled in.</p>
+      <p class="why">An <b>A record</b> is one line of the name list: a name and its IPv4 address. Here the server lists its own name.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Add</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"h":"DNS"},{"list":["No.  Name        Type      Detail","0    shop.local  A Record  192.168.2.10"],"hi":1,"tip":"Added"}]}</script><figcaption>The record in the table.</figcaption></figure>
+      <p class="see">A row in the table below: <b>shop.local</b>, A Record, <b>192.168.2.10</b>.</p>
+      <p class="fix">Nothing appears in the table: check both boxes are filled and press Add again.</p>
+      <p class="why">This is the whole DNS database of our shop. nslookup will read it in Stage 8.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part E · Give both PCs their settings</h3>
+  <ol class="howto" data-key="p13-pcs">
+    <li>
+      <p class="do">Close the server window. Click <b>PC0</b>, the <b class="ui">Desktop</b> tab, then <b class="ui">IP Configuration</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1},{"field":"IPv4 Address","v":"192.168.1.10"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Default Gateway","v":"192.168.1.1"},{"field":"DNS Server","v":"192.168.2.10","hi":true}]}</script><figcaption>PC0's four settings, filled in.</figcaption></figure>
+      <p class="see">The IP Configuration form, with Static chosen.</p>
+      <p class="why">Each PC needs four facts: its address, its mask, the gateway (the way out of its network) and the DNS server (who to ask for names).</p>
+    </li>
+    <li>
+      <p class="do">Fill in IPv4 Address <code class="typ">192.168.1.10</code>, click the Subnet Mask box, Default Gateway <code class="typ">192.168.1.1</code>, DNS Server <code class="typ">192.168.2.10</code>.</p>
+      <p class="see">All four boxes filled as in the picture above.</p>
+      <p class="why">The gateway 192.168.1.1 is the router's port in the shop network. The DNS server is in the other network, so DNS questions also go through the router.</p>
+    </li>
+    <li>
+      <p class="do">Close PC0's window. Click <b>PC1</b> and do the same with IPv4 Address <code class="typ">192.168.1.11</code> (same mask, gateway and DNS server).</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","topo":{"w":360,"h":200,"nodes":[{"id":"PC0","type":"pc","x":50,"y":50,"sub":"192.168.1.10"},{"id":"PC1","type":"pc","x":50,"y":150,"sub":"192.168.1.11"},{"id":"Switch0","type":"switch","x":150,"y":100,"sub":"2960"},{"id":"Router0","type":"router","x":240,"y":100,"sub":"2911"},{"id":"Server0","type":"server","x":320,"y":100,"sub":"192.168.2.10"}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","la":"up","lb":"up"},{"a":"Switch0","b":"Router0","kind":"straight","pa":"Gi0/1","pb":"Gi0/0","la":"up","lb":"up"},{"a":"Router0","b":"Server0","kind":"cross","pa":"Gi0/1","pb":"Fa0","la":"up","lb":"up"}]}}</script><figcaption>The finished network, all lights green.</figcaption></figure>
+      <p class="see">PC1 has 192.168.1.11. All lights on the workspace are green.</p>
+      <p class="fix">A light is still red: check the cable type and port against the table at the top of this stage.</p>
+      <p class="why">Two PCs on one network need different host numbers (.10 and .11) and the same network part (192.168.1).</p>
+    </li>
+    <li>
+      <p class="do">Save: <b class="ui">File</b>, <b class="ui">Save As</b>, <code class="typ">3.13-yourname.pkt</code> in your lab folder.</p>
+      <p class="see">Your file name in the window title.</p>
+      <p class="why">Stage 8 uses this network. If anything goes wrong later, reopen this file.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="part tp" id="s-pt-cmd" data-label="Commands in Packet Tracer" data-goal="Main lab, part 2: ping, ipconfig, ipconfig /all, tracert, arp -a, nslookup and netstat in the Packet Tracer Command Prompt, with the output read line by line; then a DNS fault found with the commands.">
+  <div class="part-head"><span class="part-num">Stage 8 · 40 min</span><span class="part-tag">Main lab: run the commands</span></div>
+  <h2>Run every command on the shop network</h2>
+  <p>Now open PC0's Command Prompt and ask the network questions. Because you built the network yourself, you know every right answer before the command prints it.</p>
+  <div class="plain guess" id="g-ttl127"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>PC0 pings PC1 and the reply shows <b>TTL=128</b>. Then PC0 pings Server0, which is one router away. What TTL will Server0's reply show?</p>
+    <div class="gopts"><button>128</button><button data-right="1">127</button><button>126</button><button>64</button></div>
+    <div class="gfb">Right: the server starts its reply at 128 like PC1, and the router takes 1 off on the way. You will see it in step 3.</div>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: the network from Stage 7, all lights green (open <b>3.13-yourname.pkt</b>).</li><li>Time: about 40 minutes.</li><li>All outputs below are drawn from Packet Tracer and shortened. Your MAC addresses and times will differ; the addresses will match if you used the table.</li></ul></div>
+  <h3 class="howto-part">Part A · Is it reachable? ping</h3>
+  <ol class="howto" data-key="p13-ping">
+    <li>
+      <p class="do">Click <b>PC0</b>, the <b class="ui">Desktop</b> tab, then <b class="ui">Command Prompt</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"icons":["IP Configuration","Command Prompt","Web Browser","Terminal","Text Editor"],"hi":1}]}</script><figcaption>The Command Prompt tile.</figcaption></figure>
+      <p class="see">A black window with the prompt <b>C:\&gt;</b>.</p>
+      <p class="why">This works like the Command Prompt on a real Windows PC, but it understands only the common commands and a few options.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping 192.168.1.11</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.1.11"},"","Pinging 192.168.1.11 with 32 bytes of data:","",{"v":"Reply from 192.168.1.11: bytes=32 time<1ms TTL=128","ok":true,"hi":true},{"v":"Reply from 192.168.1.11: bytes=32 time<1ms TTL=128","ok":true},{"v":"Reply from 192.168.1.11: bytes=32 time<1ms TTL=128","ok":true},{"v":"Reply from 192.168.1.11: bytes=32 time<1ms TTL=128","ok":true},"","Ping statistics for 192.168.1.11:",{"v":"    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),","ok":true},"Approximate round trip times in milli-seconds:","    Minimum = 0ms, Maximum = 0ms, Average = 0ms"]}</script><figcaption>Ping to PC1 on the same network.</figcaption></figure>
+      <p class="see">Line by line: <b>Pinging ... with 32 bytes of data</b> (four test messages of 32 bytes each will go); four lines <b>Reply from 192.168.1.11</b>, each with <b>bytes=32</b> (the size), <b>time&lt;1ms</b> (round-trip time) and <b>TTL=128</b>; then <b>Sent = 4, Received = 4, Lost = 0</b>; then the minimum, maximum and average round-trip time.</p>
+      <p class="fix"><b>Request timed out</b> on the first line only: normal. PC0 first had to find PC1's MAC address with ARP.</p>
+      <p class="why">ping sends ICMP echo requests and waits for echo replies. TTL=128 means the reply crossed no router: PC1 started it at 128 and nobody took anything off.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping 192.168.2.10</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.2.10"},"","Pinging 192.168.2.10 with 32 bytes of data:","",{"v":"Request timed out.","bad":true},{"v":"Reply from 192.168.2.10: bytes=32 time<1ms TTL=127","ok":true,"hi":true},{"v":"Reply from 192.168.2.10: bytes=32 time<1ms TTL=127","ok":true},{"v":"Reply from 192.168.2.10: bytes=32 time<1ms TTL=127","ok":true},"",{"v":"    Packets: Sent = 4, Received = 3, Lost = 1 (25% loss),","ok":true}]}</script><figcaption>Ping to the server, one router away. The first line often times out.</figcaption></figure>
+      <p class="see">Replies from <b>192.168.2.10</b> with <b>TTL=127</b>. The first line may say <b>Request timed out</b>.</p>
+      <p class="fix">All four time out: check PC0's Default Gateway (192.168.1.1), the server's Default Gateway (192.168.2.1), and that both router lights are green.</p>
+      <p class="why">One router between PC0 and the server took 1 off the TTL: 128 − 1 = 127. The first message is lost while the router finds the server's MAC address with ARP. Run the ping again: now all four reply.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · My settings and the way out: ipconfig, tracert, arp -a</h3>
+  <ol class="howto" data-key="p13-ipconfig">
+    <li>
+      <p class="do">Type <code class="typ">ipconfig</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ipconfig"},"","FastEthernet0 Connection:(default port)","","   Connection-specific DNS Suffix..: ","   Link-local IPv6 Address.........: FE80::...",{"v":"   IPv4 Address....................: 192.168.1.10","hi":true},"   Subnet Mask.....................: 255.255.255.0","   Default Gateway.................: ::","                                     192.168.1.1"]}</script><figcaption>Shortened. Your version may print more lines, for example for Bluetooth.</figcaption></figure>
+      <p class="see">Line by line: <b>FastEthernet0 Connection</b> (which network card); <b>IPv4 Address 192.168.1.10</b> (this PC); <b>Subnet Mask 255.255.255.0</b> (the first three numbers are the network); <b>Default Gateway 192.168.1.1</b> (the router). The IPv6 lines and <b>::</b> are IPv6 settings, which we do not use today.</p>
+      <p class="why">ipconfig shows the settings the PC is really using. It is always the first command when something is wrong: a typing mistake in the address shows up here at once.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ipconfig /all</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ipconfig /all"},"","FastEthernet0 Connection:(default port)","",{"v":"   Physical Address................: 0001.4318.A9B2","hi":true},"   IPv4 Address....................: 192.168.1.10","   Subnet Mask.....................: 255.255.255.0","   Default Gateway.................: 192.168.1.1","   DHCP Servers....................: 0.0.0.0",{"v":"   DNS Servers.....................: 192.168.2.10","hi":true}]}</script><figcaption>Shortened. Your Physical Address will be different.</figcaption></figure>
+      <p class="see">Two extra lines that matter: <b>Physical Address</b> (the MAC address of the network card, written in Cisco style as three groups of four hex digits) and <b>DNS Servers 192.168.2.10</b>. <b>DHCP Servers 0.0.0.0</b> means no DHCP server gave this address: we typed it.</p>
+      <p class="why">/all adds the hardware address and the DNS server. When names fail but addresses work, the DNS Servers line is the first place to look.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">tracert 192.168.2.10</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"tracert 192.168.2.10"},"","Tracing route to 192.168.2.10 over a maximum of 30 hops:","",{"v":"  1   0 ms      0 ms      0 ms      192.168.1.1","hi":true},{"v":"  2   0 ms      0 ms      0 ms      192.168.2.10","ok":true},"","Trace complete."]}</script><figcaption>Two hops: the router, then the server. Your times may differ.</figcaption></figure>
+      <p class="see">Line by line: <b>over a maximum of 30 hops</b> (it gives up after 30 routers); line <b>1</b>: 192.168.1.1, the router; line <b>2</b>: 192.168.2.10, the server itself; three times per line, one for each of three test packets; then <b>Trace complete</b>.</p>
+      <p class="why">tracert sends packets with TTL 1, then 2, and so on. The router answers the TTL 1 packet ("time exceeded"), so we learn its address; the server answers the TTL 2 packet. Two lines = one router on the way, which matches TTL 127 from ping.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">arp -a</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"arp -a"},"  Internet Address      Physical Address      Type",{"v":"  192.168.1.1           0060.5c2a.1b01        dynamic","hi":true},"  192.168.1.11          000c.85d4.7e03        dynamic"]}</script><figcaption>Your MAC addresses will be different.</figcaption></figure>
+      <p class="see">Two lines: <b>192.168.1.1</b> (the router) and <b>192.168.1.11</b> (PC1), each with a Physical Address and the word <b>dynamic</b>. The server 192.168.2.10 is <b>not</b> in the list.</p>
+      <p class="why">ARP works only inside one network. For the server, PC0 sends every frame to the router's MAC address, and the router does the rest. "dynamic" means learned by itself, not typed in.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part C · Names: nslookup, then the web page and netstat</h3>
+  <ol class="howto" data-key="p13-dns">
+    <li>
+      <p class="do">Type <code class="typ">nslookup shop.local</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"nslookup shop.local"},"",{"v":"Server: [192.168.2.10]","hi":true},"Address:  192.168.2.10","","Non-authoritative answer:","Name:   shop.local",{"v":"Address:  192.168.2.10","ok":true}]}</script><figcaption>The exact layout may differ a little by version.</figcaption></figure>
+      <p class="see">Line by line: <b>Server</b> and the first <b>Address</b>: which DNS server answered (ours, 192.168.2.10); <b>Name: shop.local</b> and the second <b>Address: 192.168.2.10</b>: the answer, the A record you added.</p>
+      <p class="fix">A timeout or an error instead of an answer: PC0's DNS Server box is empty or wrong, or DNS Service is Off on the server. Check both.</p>
+      <p class="why">nslookup asks the DNS server one question directly: "what is the address of this name?" It is how you test DNS on its own.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping shop.local</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping shop.local"},"",{"v":"Pinging 192.168.2.10 with 32 bytes of data:","hi":true},"",{"v":"Reply from 192.168.2.10: bytes=32 time<1ms TTL=127","ok":true}]}</script><figcaption>Shortened.</figcaption></figure>
+      <p class="see"><b>Pinging 192.168.2.10</b>: ping turned the name into the address first, then replies came.</p>
+      <p class="why">Every program that uses a name asks DNS first. If this works, the whole chain works: PC, switch, router, server, DNS.</p>
+    </li>
+    <li>
+      <p class="do">Close the Command Prompt. On PC0's Desktop click <b class="ui">Web Browser</b>, type <code class="typ">http://shop.local</code> in the URL box and click <b class="ui">Go</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Web Browser","body":[{"field":"URL","v":"http://shop.local","hi":true,"tip":"Type, then Go"},{"h":"Cisco Packet Tracer"},{"p":"Welcome to Cisco Packet Tracer..."}]}</script><figcaption>The server's default web page.</figcaption></figure>
+      <p class="see">A simple web page from the server. By default it welcomes you to Cisco Packet Tracer.</p>
+      <p class="fix">"Request Timeout" or "Host Name Unresolved": check nslookup again. If the page is blank, open Server0, Services, HTTP, and check HTTP is On.</p>
+      <p class="why">The browser asked DNS for shop.local, then opened a TCP connection to port 80 of 192.168.2.10. That connection is what netstat shows next.</p>
+    </li>
+    <li>
+      <p class="do">At once, open <b class="ui">Command Prompt</b> again, type <code class="typ">netstat</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"netstat"},"","Active Connections","","  Proto  Local Address          Foreign Address        State",{"v":"  TCP    192.168.1.10:1025      192.168.2.10:80        ESTABLISHED","hi":true}]}</script><figcaption>A sample: your local port number will differ, and the list may already be empty.</figcaption></figure>
+      <p class="see">A table with <b>Proto</b>, <b>Local Address</b>, <b>Foreign Address</b> and <b>State</b>. You may see one TCP line to <b>192.168.2.10:80</b>; it may also be empty if the connection has already closed.</p>
+      <p class="fix">The list is empty: open the web page again and run netstat quickly. <b>Invalid Command</b>: your version does not offer netstat; do it on your real Windows PC in Stage 9 instead.</p>
+      <p class="why">netstat lists this PC's network connections. Each one is a pair of sockets: an address and a port at each end. Port 80 is the web server; the PC's own port is a temporary number.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part D · Break it on purpose: Meera's Monday fault</h3>
+  <ol class="howto" data-key="p13-fault">
+    <li>
+      <p class="do">Open PC0's <b class="ui">IP Configuration</b> and change <b>DNS Server</b> to <code class="typ">192.168.2.99</code> (an address where no server lives).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"h":"IP Configuration"},{"field":"IPv4 Address","v":"192.168.1.10"},{"field":"Default Gateway","v":"192.168.1.1"},{"field":"DNS Server","v":"192.168.2.99","hi":true,"tip":"Wrong on purpose"}]}</script><figcaption>A wrong DNS server, on purpose.</figcaption></figure>
+      <p class="see">DNS Server shows 192.168.2.99.</p>
+      <p class="why">This copies the story: everything is fine except the DNS setting.</p>
+    </li>
+    <li>
+      <p class="do">In Command Prompt, type <code class="typ">ping shop.local</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping shop.local"},{"v":"Ping request could not find host shop.local. Please check the name and try again.","bad":true,"hi":true}]}</script><figcaption>The exact words may differ by version.</figcaption></figure>
+      <p class="see">An error that the host <b>shop.local</b> could not be found, and no replies.</p>
+      <p class="why">ping cannot even start: it never got an address for the name.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping 192.168.2.10</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">Four replies with TTL=127, as before.</p>
+      <p class="why">The address works but the name does not, so the cables, the router and the server are fine: the fault is DNS. This is exactly the order of the troubleshooting tree in Stage 10.</p>
+    </li>
+    <li>
+      <p class="do">Set PC0's DNS Server back to <code class="typ">192.168.2.10</code> and run <code class="typ">ping shop.local</code> once more.</p>
+      <p class="see">Replies from 192.168.2.10 again.</p>
+      <p class="why">Fix one thing, then test again. Write the fault, the commands you used and the fix in your record book.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="part tp" id="s-lab" data-label="On your own PC" data-goal="The same commands on the student's real Windows PC, step by step, with the differences from Packet Tracer; checklist and saving outputs.">
+  <div class="part-head"><span class="part-num">Stage 9 · 25 min</span><span class="part-tag">Your turn: real Windows</span></div>
+  <h2>Run them on your real Windows PC</h2>
+  <p>Now the same commands on a real computer, connected to the real lab network or your home Wi-Fi. The commands are the same; the answers are your own. Real Windows understands many more options than Packet Tracer: type a command followed by <code class="typ">/?</code>, for example <code class="typ">ping /?</code>, to see them all.</p>
+  <div class="plain guess" id="g-169"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Your ipconfig shows IPv4 Address 169.254.37.12 and no default gateway. What happened?</p>
+    <div class="gopts"><button>The PC is on the internet</button><button data-right="1">DHCP failed, the PC gave itself an address</button><button>The DNS server is wrong</button><button>The router is a 169 model</button></div>
+    <div class="gfb">169.254.x.x is a link-local address: the PC could not reach a DHCP server.</div>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: a Windows 10 or 11 PC on a network. Ubuntu users: use the Linux column of the table in Stage 6.</li><li>Finish first: <a href="../../start-here/#cmd">Start here: open Command Prompt</a> and <a href="../../start-here/#lab-folder">make your lab folder</a>.</li><li>Time: about 25 minutes. Every output below is a <b>sample</b>; your addresses and times will differ.</li></ul></div>
+  <ol class="howto" data-key="p13-win">
+    <li>
+      <p class="do">Press the <kbd>Windows</kbd> key, type <code class="typ">cmd</code>, and click <b class="ui">Command Prompt</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"desk","icons":["Recycle Bin"],"search":"cmd","results":["Command Prompt","Run as administrator","Open file location"],"hiResult":0}</script><figcaption>Start search finds Command Prompt.</figcaption></figure>
+      <p class="see">A black window ending with a prompt like <b>C:\Users\Asha&gt;</b>.</p>
+      <p class="fix">It opens inside a window called Terminal (Windows 11): that is the same Command Prompt.</p>
+      <p class="why">No administrator rights are needed for any command in this practical.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">hostname</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"hostname","p":"C:\\Users\\Asha>"},{"v":"LAB-PC-07","hi":true}]}</script><figcaption>A sample computer name.</figcaption></figure>
+      <p class="see">One line: the name of this computer.</p>
+      <p class="why">Write it at the top of your record, so the teacher knows which PC the outputs came from.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ipconfig /all</code> and press <kbd>Enter</kbd>. Scroll up to the part for the adapter that has an IPv4 Address.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ipconfig /all","p":"C:\\Users\\Asha>"},"Wireless LAN adapter Wi-Fi:","   Physical Address. . . . . . . . . : 00-00-5E-00-53-0A","   DHCP Enabled. . . . . . . . . . . : Yes",{"v":"   IPv4 Address. . . . . . . . . . . : 192.168.1.23(Preferred)","hi":true},"   Subnet Mask . . . . . . . . . . . : 255.255.255.0","   Default Gateway . . . . . . . . . : 192.168.1.1","   DHCP Server . . . . . . . . . . . : 192.168.1.1","   DNS Servers . . . . . . . . . . . : 192.168.1.1"]}</script><figcaption>Shortened. Real output has many more lines and adapters.</figcaption></figure>
+      <p class="see">For your network adapter (often called Wi-Fi or Ethernet): Physical Address, <b>DHCP Enabled</b>, IPv4 Address, Subnet Mask, Default Gateway, DHCP Server, DNS Servers.</p>
+      <p class="fix">Several adapters are listed: use the one that has an IPv4 Address and a Default Gateway. The others say "Media disconnected".</p>
+      <p class="why">Same lines as in Packet Tracer, with dots instead of a solid line of periods. Real Windows writes the MAC with dashes; Packet Tracer uses Cisco style with dots. <b>DHCP Enabled: Yes</b> means a DHCP server gave this address, unlike our typed addresses in Packet Tracer.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping</code>, a space, your own Default Gateway from the last step (for example <code class="typ">ping 192.168.1.1</code>), and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.1.1","p":"C:\\Users\\Asha>"},"Pinging 192.168.1.1 with 32 bytes of data:",{"v":"Reply from 192.168.1.1: bytes=32 time=2ms TTL=64","ok":true,"hi":true},{"v":"Reply from 192.168.1.1: bytes=32 time=1ms TTL=64","ok":true},"...",{"v":"    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),","ok":true}]}</script><figcaption>A sample; your times and TTL may differ.</figcaption></figure>
+      <p class="see">Four replies from your gateway, with times of a few milliseconds.</p>
+      <p class="fix"><b>Request timed out</b> four times: some lab routers ignore ping. Try another lab PC's address instead and note "gateway does not answer ping".</p>
+      <p class="why">Real times are not 0 ms like in Packet Tracer: real signals take real time. A home router often starts its replies at TTL 64, a Windows PC at 128.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping example.com</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">Either four replies, or <b>Request timed out</b> if the college firewall blocks ping to the internet.</p>
+      <p class="why">This tests the internet and DNS together: the name must be turned into an address first. Note the TTL.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">tracert example.com</code> and press <kbd>Enter</kbd>. Wait until it says Trace complete.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"tracert example.com","p":"C:\\Users\\Asha>"},"Tracing route to example.com [203.0.113.10]","over a maximum of 30 hops:","",{"v":"  1     2 ms     1 ms     1 ms  192.168.1.1","hi":true},"  2    11 ms     9 ms    10 ms  10.20.0.1",{"v":"  3     *        *        *     Request timed out.","bad":true},"  4    24 ms    23 ms    25 ms  198.51.100.9","...","Trace complete."]}</script><figcaption>A sample with documentation addresses.</figcaption></figure>
+      <p class="see">One numbered line per router on the way. Lines of <b>* * *</b> mean that router did not answer; that is common and not an error.</p>
+      <p class="fix">It takes several minutes, or every line is * * *: the firewall blocks it. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop, and trace another lab PC instead.</p>
+      <p class="why">On the real internet there are many more hops than in our two-hop shop. Line 1 is always your own gateway.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">arp -a</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"arp -a","p":"C:\\Users\\Asha>"},"Interface: 192.168.1.23 --- 0x7","  Internet Address      Physical Address      Type",{"v":"  192.168.1.1           00-00-5e-00-53-01     dynamic","hi":true},"  192.168.1.255         ff-ff-ff-ff-ff-ff     static","  224.0.0.22            01-00-5e-00-00-16     static"]}</script><figcaption>A sample; the static rows are broadcast and multicast addresses.</figcaption></figure>
+      <p class="see">Your gateway with its MAC address and <b>dynamic</b>, plus some <b>static</b> rows.</p>
+      <p class="why">Real Windows also lists fixed (static) entries for broadcast and multicast addresses. Packet Tracer shows only the learned ones.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">nslookup example.com</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"nslookup example.com","p":"C:\\Users\\Asha>"},{"v":"Server:  UnKnown","hi":true},"Address:  192.168.1.1","","Non-authoritative answer:","Name:    example.com",{"v":"Address:  203.0.113.10","ok":true}]}</script><figcaption>A sample with a documentation address.</figcaption></figure>
+      <p class="see">The DNS server that answered (often your router, shown as "UnKnown" because it has no name of its own), then the name and its address.</p>
+      <p class="why"><b>Non-authoritative</b> means the answer came from a server's memory (cache), not from the server in charge of that name.</p>
+    </li>
+    <li>
+      <p class="do">Open any web page in your browser. Then type <code class="typ">netstat -an</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"netstat -an","p":"C:\\Users\\Asha>"},"Active Connections","  Proto  Local Address          Foreign Address        State","  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING",{"v":"  TCP    192.168.1.23:52311     203.0.113.10:443       ESTABLISHED","hi":true}]}</script><figcaption>A sample; the real list is long.</figcaption></figure>
+      <p class="see">A long table. Find one line with <b>:443</b> under Foreign Address and <b>ESTABLISHED</b>.</p>
+      <p class="why"><b>-a</b> shows all connections and listening ports; <b>-n</b> shows numbers instead of names, which is faster. Port 443 is secure web (HTTPS). Packet Tracer's netstat is much simpler and has no options like these.</p>
+    </li>
+    <li>
+      <p class="do">Save one output to a file: type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>ipconfig /all &gt; %USERPROFILE%\Documents\DCN-Lab\ipconfig.txt</code></pre>
+      <p class="see">Nothing is printed. The file <b>ipconfig.txt</b> appears in your DCN-Lab folder.</p>
+      <p class="fix"><b>The system cannot find the path specified</b>: your lab folder is elsewhere (for example in OneDrive). Use <code class="typ">ipconfig /all &gt; ipconfig.txt</code> to save it in the current folder.</p>
+      <p class="why">The <b>&gt;</b> sends a command's output into a file instead of the screen. Do the same for each command you need in your record book.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Checklist for your record book</h3>
+  <ul class="cklist">
+    <li><input type="checkbox" id="ck1"><span><label for="ck1"><b>hostname</b>: note the PC name at the top of your record.</label></span></li>
+    <li><input type="checkbox" id="ck2"><span><label for="ck2"><b>ipconfig /all</b> (or <code>ip addr</code> and <code>ip route</code>): write your IP, mask, gateway, DNS server, MAC.</label></span></li>
+    <li><input type="checkbox" id="ck3"><span><label for="ck3"><b>ping</b> your gateway, then a lab PC, then example.com. Note the RTTs and TTLs.</label></span></li>
+    <li><input type="checkbox" id="ck4"><span><label for="ck4"><b>arp -a</b> (or <code>ip neigh</code>) right after the pings. Find the gateway and the lab PC in the table.</label></span></li>
+    <li><input type="checkbox" id="ck5"><span><label for="ck5"><b>tracert</b> (or <code>traceroute</code>) to example.com. Count the hops. Compare with the TTL from ping.</label></span></li>
+    <li><input type="checkbox" id="ck6"><span><label for="ck6"><b>nslookup</b> example.com. Note which server answered and whether the answer was authoritative.</label></span></li>
+    <li><input type="checkbox" id="ck7"><span><label for="ck7">Open a web page, then <b>netstat -an</b> (or <code>ss -tan</code>). Find one ESTABLISHED connection to port 443.</label></span></li>
+    <li><input type="checkbox" id="ck8"><span><label for="ck8">Save every output: <code>ipconfig /all &gt; ipconfig.txt</code> works the same way on Linux with <code>&gt;</code>.</label></span></li>
+  </ul>
+  <p class="dim" id="ck-count" aria-live="polite"></p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Command</th><th>Packet Tracer PC</th><th>Real Windows</th></tr></thead>
+    <tbody>
+      <tr><td>ping</td><td>Yes, basic form</td><td>Yes, with many options (<code>-n</code>, <code>-t</code>, <code>-l</code> and more)</td></tr>
+      <tr><td>ipconfig, ipconfig /all</td><td>Yes</td><td>Yes, plus <code>/release</code>, <code>/renew</code>, <code>/flushdns</code></td></tr>
+      <tr><td>tracert</td><td>Yes</td><td>Yes, plus <code>-d</code> (no names) and more</td></tr>
+      <tr><td>arp -a</td><td>Yes, learned entries only</td><td>Yes, learned and static entries</td></tr>
+      <tr><td>nslookup</td><td>Yes, simple form</td><td>Yes, also an interactive mode</td></tr>
+      <tr><td>netstat</td><td>Simple list, no options</td><td><code>-a</code>, <code>-n</code>, <code>-o</code> and more</td></tr>
+    </tbody>
+  </table></div>
+  <p class="dim">The Packet Tracer column describes what this page's steps use; your Packet Tracer version may accept a few more options. Type <code>?</code> in its Command Prompt to see its list of commands.</p>
+  <div class="plain"><span class="who">If the lab blocks outside traffic</span><p>Many college labs block ping and traceroute to the internet. Then ping and trace the gateway and other lab PCs instead, and note "blocked by firewall" in your record. That is a correct, useful observation.</p></div>
+</section>
+
+<section class="part tp" id="s-tree" data-label="Find the fault" data-goal="Interactive troubleshooting: run the commands in order and follow the answers to the faulty layer.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Use them together</span></div>
+  <h2>Find the fault in four commands</h2>
+  <p>This is the order Meera's nephew used. Each answer sends you down one branch. Work from your own PC outward: PC, then local network, then internet, then names.</p>
+  <div class="lab"><div class="lab-title"><span class="pill">Decide</span> Troubleshooting tree</div>
+    <div class="tree" id="tree" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Ping statistics and TTL numericals: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 11 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Linux ping gave times 24.3, 23.1, 25.8 and 23.2 ms. Find min, avg, max and mdev.</h3>
+    <ol>
+      <li>Min = <b>23.1</b> ms, max = <b>25.8</b> ms.</li>
+      <li>Average = <span class="math">(24.3 + 23.1 + 25.8 + 23.2) / 4 = 96.4 / 4 = 24.1 ms</span>.</li>
+      <li>Mean of squares = <span class="math">(590.49 + 533.61 + 665.64 + 538.24) / 4 = 581.995</span>.</li>
+      <li>mdev = <span class="math">√(581.995 − 24.1²) = √(581.995 − 580.81) = √1.185 ≈ 1.089 ms</span>.</li>
+      <li>This matches the sample line <code>rtt min/avg/max/mdev = 23.100/24.100/25.800/1.089 ms</code>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>ping -c 20 to the stock-room PC: 17 replies came back.</h3>
+    <ol>
+      <li>Lost = <span class="math">20 − 17 = 3</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Packet loss in percent?
+        <div class="ans-in" data-ans="15|15%" data-why="3 / 20 × 100 = 15%."><input aria-label="Packet loss in percent?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-13a">Show a hint</button><div class="hint" id="h-13a">Lost divided by sent, times 100.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>A reply shows TTL=116 and the server is known to run Windows.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Routers</span><br>How many routers did the reply cross?
+        <div class="ans-in" data-ans="12" data-why="Windows starts at 128; 128 − 116 = 12."><input aria-label="How many routers did the reply cross?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-13b">Show a hint</button><div class="hint" id="h-13b">Windows default starting TTL is 128.</div></li>
+      <li class="yours"><span class="tag">Hops</span><br>On which tracert hop number would the server itself appear?
+        <div class="ans-in" data-ans="13" data-why="12 routers, then the server on the next line: hop 13."><input aria-label="On which tracert hop number would the server itself appear?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Average</span><br>Windows times 4, 5, 3 and 8 ms. Average in ms?
+        <div class="ans-in" data-ans="5|5ms" data-why="(4 + 5 + 3 + 8) / 4 = 20 / 4 = 5 ms."><input aria-label="Windows times 4, 5, 3 and 8 ms. Average in ms?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 12 · 8 min</span><span class="part-tag">Viva questions</span></div>
+  <h2>Questions the examiner may ask</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What does ping use, and what two message types does it send and receive?</p><button class="reveal">Answer</button><div class="ans">ICMP. It sends <b>echo request</b> messages and waits for <b>echo reply</b> messages.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>ping by IP address works but ping by name fails. Where is the fault?</p><button class="reveal">Answer</button><div class="ans">In <b>DNS</b> (name lookup). The network path is fine. Check the DNS server in <code>ipconfig /all</code> and test with <code>nslookup</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What is TTL, and why does every IP packet carry it?</p><button class="reveal">Answer</button><div class="ans">Time To Live: a counter in the IP header. Each router takes 1 off; at 0 the packet is dropped and an ICMP Time Exceeded message is sent back. It stops packets from looping forever.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>How does traceroute find the routers on a path?</p><button class="reveal">Answer</button><div class="ans">It sends probes with TTL 1, 2, 3 and so on. The router where TTL reaches 0 drops the probe and answers with ICMP Time Exceeded, which reveals its address. The destination answers differently, so traceroute knows it has arrived.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>How does Windows tracert differ from Linux traceroute?</p><button class="reveal">Answer</button><div class="ans">tracert sends ICMP echo requests; Linux traceroute sends UDP probes to high ports by default (option -I switches to ICMP). Both rely on TTL and Time Exceeded.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>traceroute shows * * * at one hop but later hops answer. Is the path broken?</p><button class="reveal">Answer</button><div class="ans">No. That router simply does not send Time Exceeded messages (often on purpose). Packets still pass through it.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>Which command shows the MAC address of your PC on Windows and on Linux?</p><button class="reveal">Answer</button><div class="ans">Windows: <code>ipconfig /all</code> (Physical Address). Linux: <code>ip link</code> or <code>ip addr</code> (link/ether).</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Your PC shows the address 169.254.20.7. What does that tell you?</p><button class="reveal">Answer</button><div class="ans">It is a link-local address the PC gave itself because <b>DHCP failed</b>. Check the cable or Wi-Fi and the DHCP server, then <code>ipconfig /renew</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>What does the ARP cache hold, and which command shows it?</p><button class="reveal">Answer</button><div class="ans">IP-address to MAC-address pairs for devices on the local network. Windows and older Linux: <code>arp -a</code>; Linux: <code>ip neigh</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>What do LISTENING and ESTABLISHED mean in netstat output?</p><button class="reveal">Answer</button><div class="ans">LISTENING: a server program waits for connections on that port. ESTABLISHED: an open TCP connection between two address:port pairs.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>In your Packet Tracer network, PC0's arp -a listed the router and PC1 but not the server, even after pinging the server. Why?</p><button class="reveal">Answer</button><div class="ans">ARP works only inside one network. The server is in 192.168.2.0/24, a different network, so PC0 sends those packets to its <b>default gateway</b> (the router, 192.168.1.1) and needs only the router's MAC address. The router finds the server's MAC address itself.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>A reply arrives with TTL=116. The server is a Windows machine. How many routers did it cross?</p><button class="reveal">Answer</button><div class="ans">Windows starts at 128, so <span class="math">128 − 116 = 12</span> routers. (Linux usually starts at 64.)</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Record-book write-up template.">
+  <div class="part-head"><span class="part-num">Stage 13 · 10 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up</h2>
+  <p>Copy this outline into your record book. Fill the blanks from your own lab work, in your own words.</p>
+  <div class="codebar"><span>Record-book template</span><button class="btn alt copybtn" type="button" data-copy="rec-text">Copy template</button></div>
+  <div class="recbook" id="rec-text">Practical 3.13: Study and execution of network commands
+Date: ____________    Roll no: ____________
+
+AIM
+To study and execute network commands (ping, ipconfig / ip, tracert / traceroute, nslookup, netstat / ss, arp, hostname) and interpret their output.
+
+APPARATUS
+PC with Cisco Packet Tracer (write the version); a PC running Windows and / or Linux, connected to the lab network.
+
+THEORY
+For each command: what it does, which protocol it uses (ICMP, DNS, ARP, TCP/UDP ports), and its main options. Draw the TTL / traceroute diagram.
+
+NETWORK BUILT IN PACKET TRACER
+Draw it: PC0 192.168.1.10 and PC1 192.168.1.11 - Switch0 - Router0 (Gi0/0 192.168.1.1, Gi0/1 192.168.2.1) - Server0 192.168.2.10 (DNS: shop.local).
+Cables: straight-through PC-switch and switch-router; cross-over router-server.
+
+PROCEDURE AND OUTPUT
+Packet Tracer (PC0): ping 192.168.1.11 (TTL ____), ping 192.168.2.10 (TTL ____), ipconfig, ipconfig /all, tracert 192.168.2.10 (hops ____), arp -a (entries ____), nslookup shop.local, netstat.
+Real Windows PC: the same commands on your own network.
+For each command: the exact command typed, your output (or the important part), and two lines of it explained in your own words.
+
+OBSERVATIONS
+Your IP, mask, gateway, DNS, MAC. RTT to gateway and to example.com. Number of hops. Any blocked command.
+
+FAULT TRACED
+Packet Tracer: DNS Server set to 192.168.2.99. ping shop.local: ____   ping 192.168.2.10: ____   Conclusion: ____
+
+RESULT
+The network commands were executed and their outputs interpreted.</div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What next" data-goal="Links to theory and the next practicals.">
+  <div class="part-head"><span class="part-num">Stage 14 · 2 min</span><span class="part-tag">What next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p12-serial-transfer/index.html"><span class="tag">Before this</span><b>3.12 Serial byte transfer</b><span>One cable between two PCs.</span></a>
+    <a href="../../../unit-1/lecture-02.html"><span class="tag">Theory · Lecture 2</span><b>Network software</b><span>Services, protocols and connectionless messages like ICMP echo.</span></a>
+    <a href="../../../unit-2/lecture-11.html"><span class="tag">Theory · Lecture 11</span><b>The network layer</b><span>IP, TTL and ICMP in depth.</span></a>
+    <a href="../../../unit-2/lecture-16.html"><span class="tag">Theory · Lecture 16</span><b>The application layer</b><span>DNS and the web, which nslookup and netstat show.</span></a>
+    <a href="../p14-ip-details/index.html"><span class="tag">Next practical</span><b>3.14 Network details from an IP address</b><span>Work out network, broadcast and host range from the address ipconfig showed you.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Forouzan, Data Communications and Networking 5e: chapters on the network layer (IPv4, ICMP) and the application layer (DNS).</li>
+    <li>Tanenbaum, Computer Networks 4e: The Network Layer (Internet control protocols).</li>
+  </ul>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

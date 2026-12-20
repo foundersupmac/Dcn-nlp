@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L4 · Scaled dot-product attention · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L4&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · Notes for lecture 4</div>
+  <div class="dl"><a class="pdf" href="L04.pdf">PDF</a><a class="word" href="L04.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-1/lecture-04.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l4-scaled-dot-product-attention">L4 · Scaled dot-product attention</h1>
+<p><em>Unit 1 · Syllabus: Scaled dot-product attention</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>A review in Meera’s saree store says “The blouse that came with the saree was torn.” The nearest noun to “torn” is “saree”, but the torn thing is the blouse, six words back. Attention lets “torn” look at every word at once. Each word makes a <strong>query</strong> (what it looks for), a <strong>key</strong> (what it offers) and a <strong>value</strong> (what it hands over). The query of “torn” is compared with every key by a <strong>dot product</strong>, the <strong>scores</strong> are divided by <strong>√dₖ</strong>, a <strong>softmax</strong> turns them into <strong>attention weights</strong> that add up to 1, and the output is the <strong>weighted sum</strong> of the values. In one line: Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V. In the toy example “blouse” gets weight 0.388 and “saree” only 0.143.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="from-lecture-3-to-one-formula">From Lecture 3 to one formula</h3>
+<ul>
+<li>Lecture 3 ended with attention as a fix for the RNN: keep all states, score them, softmax, take a weighted sum.</li>
+<li>Scaled dot-product attention (Vaswani et al. 2017) is the form used inside every Transformer. It needs no recurrence: all words are handled at the same time, and every word is one step away from every other.</li>
+</ul>
+<h3 id="query-key-and-value">Query, key and value</h3>
+<ul>
+<li>Every word vector x (an embedding from Lecture 2, or the output of the layer below) is multiplied by three learned matrices: q = x W_Q, k = x W_K, v = x W_V.</li>
+<li>The <strong>query</strong> says what this word is looking for. The <strong>key</strong> says what this word offers to be found by. The <strong>value</strong> is the information it passes on.</li>
+<li>A shop analogy: you walk into a Lajpat Nagar saree shop with a request (query), every shelf has a label (key), and what you take home is the cloth on the shelves (values), more from the shelves whose labels best match your request.</li>
+<li>Keys and values are separate because what makes a word easy to find need not be what it should pass on.</li>
+<li>Query and key must have the same length, dₖ; values have length dᵥ.</li>
+</ul>
+<h3 id="the-score-a-dot-product">The score: a dot product</h3>
+<ul>
+<li>The score of query q against key k is q · k = Σ qₘ kₘ. A large positive score means the two point the same way: a good match.</li>
+<li>Toy features: [clothing item, does the action, small grammar word, action word]. The query of “torn” is q = [2, 2, 0, 0]: it looks for a clothing item that is the doer. The key of “blouse” is [1, 1, 0, 0], so the score is 2 + 2 = 4. “saree” has key [1, 0, 0, 0] and scores 2. “came”, “was” and “torn” score 1 and the four small words score 0.</li>
+<li>One query against n keys gives n scores. A word also scores itself.</li>
+</ul>
+<h3 id="scaling-by-dₖ">Scaling by √dₖ</h3>
+<ul>
+<li>For random q and k whose entries have mean 0 and variance 1, the dot product q · k has variance dₖ, so its typical size (standard deviation) is √dₖ: 2 for dₖ = 4, 8 for dₖ = 64 and about 22.6 for dₖ = 512.</li>
+<li>Large scores push softmax towards one-hot weights: one word gets almost 1 and the rest almost 0. There the slope of softmax is tiny, so the gradient almost vanishes and learning stalls.</li>
+<li>Dividing every score by √dₖ brings them back to a typical size of about 1. In the toy, dₖ = 4, so we divide by 2: blouse 2, saree 1, came, was and torn 0.5, the rest 0.</li>
+<li>Scaling never changes which word ranks first. It only keeps the weights soft.</li>
+</ul>
+<h3 id="softmax-and-attention-weights">Softmax and attention weights</h3>
+<ul>
+<li>weightᵢ = e^sᵢ / Σⱼ e^sⱼ. Every weight is between 0 and 1 and they add up to 1. Only differences between scores matter: adding 5 to every score changes nothing.</li>
+<li>Toy: e² ≈ 7.389, e¹ ≈ 2.718, e^0.5 ≈ 1.649, e⁰ = 1. The sum is 7.389 + 2.718 + 3 × 1.649 + 4 × 1 ≈ 19.054. Weights: blouse <strong>0.388</strong>, saree 0.143, came, was and torn 0.087 each, the other four 0.052 each.</li>
+<li>Without scaling (raw scores 4, 2, 1, 0) the blouse weight is already 0.736. If the same match came from vectors of length 64, the unscaled weight would be 1.000 and every other word would get nothing.</li>
+</ul>
+<h3 id="the-weighted-sum">The weighted sum</h3>
+<ul>
+<li>Each value here has three slots: [blouse information, saree information, everything else]. Blouse has value [1, 0, 0], saree [0, 1, 0] and every other word [0, 0, 1].</li>
+<li>Output of “torn” = Σ weightⱼ × vⱼ = [0.388, 0.143, 0.470]. The three parts add up to 1 (1.001 shown only because of rounding). “torn” now carries far more blouse than saree, which is what Meera needs: replace the ₹350 blouse piece, not refund the ₹4,500 saree.</li>
+</ul>
+<h3 id="the-matrix-form">The matrix form</h3>
+<ul>
+<li>Stack the queries of all n words as rows of Q (n × dₖ), the keys as K (n × dₖ) and the values as V (n × dᵥ).</li>
+<li>QKᵀ is n × n: entry (i, j) is query i · key j. Divide by √dₖ, apply softmax to <strong>each row</strong> (one query at a time), then multiply by V. The output is n × dᵥ: a new vector for every word, all computed together on a GPU.</li>
+<li>The five boxes of the original paper’s figure: MatMul, Scale, Mask (optional), SoftMax, MatMul. The mask puts −∞ on positions a word must not see, such as future words when generating text; e^−∞ = 0, so those weights become 0.</li>
+<li>Cost: n × n scores. A 100-token message gives 10,000 weights and a 512-token one 262,144.</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Query.</strong> The vector qᵢ = xᵢ W_Q that word i uses to look for relevant words; it is compared with the keys of all words. (Source: SLP3, Transformer chapter; Vaswani et al. 2017)</p>
+<p><strong>Key.</strong> The vector kⱼ = xⱼ W_K that word j offers to be matched; it has the same length dₖ as the query. (Source: SLP3, Transformer chapter; Vaswani et al. 2017)</p>
+<p><strong>Value.</strong> The vector vⱼ = xⱼ W_V (length dᵥ) that word j contributes to the output, in proportion to its attention weight. (Source: SLP3, Transformer chapter; Vaswani et al. 2017)</p>
+<p><strong>Dot product and attention score.</strong> q · k = Σ qₘ kₘ; the score of query i for key j is qᵢ · kⱼ / √dₖ. Larger means a better match. (Source: SLP3, Transformer chapter)</p>
+<p><strong>Softmax.</strong> pᵢ = e^sᵢ / Σⱼ e^sⱼ: maps scores to positive numbers that add up to 1, larger scores getting larger shares. (Source: SLP3, Logistic regression and Transformer chapters)</p>
+<p><strong>Scaling by √dₖ.</strong> Dividing the scores by the square root of the key length, because q · k has variance dₖ for unit-variance entries; this keeps softmax out of its flat, nearly one-hot region. (Source: Vaswani et al. 2017, section 3.2.1)</p>
+<p><strong>Attention weights.</strong> αᵢⱼ = softmaxⱼ(qᵢ · kⱼ / √dₖ): the share of word i’s attention given to word j. They fill an n × n matrix whose rows each add up to 1. (Source: SLP3, Transformer chapter)</p>
+<p><strong>Weighted sum.</strong> The output for word i, oᵢ = Σⱼ αᵢⱼ vⱼ: a mix of all value vectors in proportion to the weights. (Source: SLP3, Transformer chapter)</p>
+<p><strong>Scaled dot-product attention.</strong> Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V. (Source: Vaswani et al. 2017; SLP3, Transformer chapter)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Projections</td>
+<td>q = x W_Q, k = x W_K, v = x W_V</td>
+<td>x: word vector</td>
+</tr>
+<tr class="even">
+<td>Dot product</td>
+<td>q · k = Σ qₘ kₘ</td>
+<td>m runs over dₖ slots</td>
+</tr>
+<tr class="odd">
+<td>Scaled score</td>
+<td>sᵢⱼ = qᵢ · kⱼ / √dₖ</td>
+<td>dₖ: key length</td>
+</tr>
+<tr class="even">
+<td>Softmax</td>
+<td>αᵢⱼ = e^sᵢⱼ / Σₗ e^sᵢₗ</td>
+<td>each row adds up to 1</td>
+</tr>
+<tr class="odd">
+<td>Output</td>
+<td>oᵢ = Σⱼ αᵢⱼ vⱼ</td>
+<td>vⱼ: value of word j</td>
+</tr>
+<tr class="even">
+<td>Matrix form</td>
+<td>softmax(QKᵀ / √dₖ) V</td>
+<td>Q, K: n × dₖ; V: n × dᵥ</td>
+</tr>
+<tr class="odd">
+<td>Shapes</td>
+<td>QKᵀ: n × n; output: n × dᵥ</td>
+<td>n: number of words</td>
+</tr>
+<tr class="even">
+<td>Two-word shortcut</td>
+<td>larger weight = 1 / (1 + e^−d)</td>
+<td>d: difference of scaled scores</td>
+</tr>
+<tr class="odd">
+<td>Softmax slope</td>
+<td>p(1 − p)</td>
+<td>near 0 when p is near 1</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-one-query-three-keys">Example 1 · One query, three keys</h3>
+<p>q = [1, 1]; k₁ = [2, 0], k₂ = [0, 1], k₃ = [1, 1]; v₁ = [1, 0], v₂ = [0, 1], v₃ = [1, 1]; dₖ = 2.</p>
+<ol type="1">
+<li>Scores: 2, 1, 2. Divide by √2 ≈ 1.414: [1.414, 0.707, 1.414].</li>
+<li>e^1.414 ≈ 4.113, e^0.707 ≈ 2.028; sum ≈ 10.255.</li>
+<li>Weights [0.401, 0.198, 0.401], adding up to 1.</li>
+<li>Output 0.401 × [1, 0] + 0.198 × [0, 1] + 0.401 × [1, 1] = <strong>[0.802, 0.599]</strong>.</li>
+</ol>
+<h3 id="example-2-two-keys-quick">Example 2 · Two keys, quick</h3>
+<p>q = [1, 2]; k₁ = [1, 0], k₂ = [1, 1]; dₖ = 2.</p>
+<ol type="1">
+<li>Scores 1 and 3; scaled 0.707 and 2.121; difference 1.414.</li>
+<li>Weight of k₂ = 1 / (1 + e^−1.414) = 4.113 / 5.113 ≈ <strong>0.804</strong>.</li>
+</ol>
+<h3 id="example-3-the-plans-numerical">Example 3 · The plan’s numerical</h3>
+<p>Q = K = [[1, 0], [0, 1]], V = [[1, 2], [3, 4]], dₖ = 2.</p>
+<ol type="1">
+<li>QKᵀ = [[1, 0], [0, 1]]. Divide by √2: [[0.707, 0], [0, 0.707]].</li>
+<li>Row 1: e^0.707 ≈ 2.028, e⁰ = 1, sum 3.028. Weights 2.028 / 3.028 ≈ 0.67 and 1 / 3.028 ≈ 0.33. Row 2 is the mirror image: weights <strong>[[0.67, 0.33], [0.33, 0.67]]</strong>.</li>
+<li>Output row 1: 0.67 × [1, 2] + 0.33 × [3, 4] = <strong>[1.66, 2.66]</strong>.</li>
+<li>Output row 2: 0.33 × [1, 2] + 0.67 × [3, 4] = <strong>[2.34, 3.34]</strong>.</li>
+<li>With V = [[2, 0], [0, 2]] the weights stay the same and row 1 becomes [1.34, 0.66]: values never change the weights.</li>
+</ol>
+<h3 id="example-4-scores-and-a-different-dₖ">Example 4 · Scores and a different dₖ</h3>
+<p>Scores [3, 1], dₖ = 4, v₁ = [10, 0], v₂ = [0, 10].</p>
+<ol type="1">
+<li>Divide by √4 = 2: [1.5, 0.5]. Difference 1.</li>
+<li>Weight of word 1 = 1 / (1 + e^−1) ≈ <strong>0.731</strong>; output [7.31, 2.69].</li>
+<li>A common mistake is to divide by dₖ = 4: [0.75, 0.25] gives 0.622, which is wrong.</li>
+</ol>
+<h3 id="example-5-why-scaling-matters">Example 5 · Why scaling matters</h3>
+<p>dₖ = 64, raw scores [16, 8, 0].</p>
+<ol type="1">
+<li>No scaling: p₁ = 1 / (1 + e⁻⁸ + e⁻¹⁶) ≈ 0.99966; the others are about 0.00034 and 0.0000001. Slope p₁(1 − p₁) ≈ <strong>0.00034</strong>: almost no learning signal.</li>
+<li>Divide by √64 = 8: [2, 1, 0], weights [0.665, 0.245, 0.090]. Slope 0.665 × 0.335 ≈ <strong>0.223</strong>, more than 600 times larger.</li>
+<li>The ranking is the same in both cases.</li>
+</ol>
+<h3 id="example-6-sizes">Example 6 · Sizes</h3>
+<ol type="1">
+<li>√512 ≈ 22.6, the typical size of an unscaled score when dₖ = 512.</li>
+<li>n = 100 tokens give 100 × 100 = 10,000 attention weights; n = 512 gives 262,144.</li>
+<li>Raw scores [6, 2] with dₖ = 16: scaled [1.5, 0.5], weight of word 1 ≈ 0.731.</li>
+<li>Homework from the toy: the query of “was”, q = [1, 2, 0, 0], scaled by √4. Blouse again gets the largest weight, <strong>0.305</strong>.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>The five boxes.</strong> From the bottom: Q and K enter MatMul, then Scale (÷ √dₖ), then a dashed Mask (optional), then SoftMax, then a second MatMul which V enters from the side. The output leaves from the top.</li>
+<li><strong>One query.</strong> The sentence in a row with lines from “torn” to every word; label the lines with weights (blouse 0.388, saree 0.143, the rest small) and note that they add up to 1.</li>
+<li><strong>Shapes.</strong> Q (n × dₖ) times Kᵀ (dₖ × n) gives an n × n grid; shade one row and write “softmax along this row”; times V (n × dᵥ) gives the output (n × dᵥ).</li>
+<li><strong>Scaling.</strong> Two bar charts of the same scores: unscaled nearly one-hot (mark it red), scaled soft (mark it green).</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Formula (1 mark): Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V, with dₖ the key length.</li>
+<li>Why √dₖ (2 marks): q · k has variance dₖ; large scores make softmax nearly one-hot with tiny gradients; dividing by √dₖ brings the variance back to about 1.</li>
+<li>Query, key, value (2 marks): their roles and q = xW_Q, k = xW_K, v = xW_V.</li>
+<li>Numerical (3 marks): the plan’s example, weights [[0.67, 0.33], [0.33, 0.67]] and outputs [[1.66, 2.66], [2.34, 3.34]]. Show QKᵀ, the scaled matrix, softmax by rows and the product with V.</li>
+<li>Step by step (5 marks): projections, scores QKᵀ, scaling with the reason, optional mask, row softmax, weighted sum of values; formula, shapes and the five-box diagram.</li>
+<li>Traps: divide by √dₖ, not by dₖ or n; softmax runs over each row, not each column or the whole matrix; it is K transposed; values do not affect the weights; scaling does not change the ranking.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, SLP3: the Transformer chapter (listed as ch 7 in the course plan; chapter numbers change between drafts): attention with queries, keys and values, and the matrix form.</li>
+<li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 3, Transformer Anatomy, which codes scaled dot-product attention step by step.</li>
+<li>Raschka, Build a Large Language Model (From Scratch): chapter 3, on coding attention mechanisms.</li>
+<li>Hugging Face LLM Course, chapter 1 (Transformer models): what attention layers do.</li>
+<li>Vaswani et al. (2017), “Attention Is All You Need”, section 3.2.1; Bahdanau, Cho and Bengio (2014), “Neural Machine Translation by Jointly Learning to Align and Translate”; Luong, Pham and Manning (2015), “Effective Approaches to Attention-based Neural Machine Translation”.</li>
+<li>Practical 1.7, Inspecting model outputs and attention (Colab notebook 1.7-inspecting-outputs): print a real model’s attention weights for the blouse sentence and check that each row adds up to 1. Practical 1.5, Question answering systems (Colab notebook 1.5-question-answering), uses the same mechanism to point the answer back to the right words.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

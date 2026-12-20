@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.2 · Bit stuffing and destuffing · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.2: bit stuffing and destuffing with the flag 01111110. Step-by-step sender and receiver simulator with noise, a C program with real output, viva questions and a record-book template.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical pages 3.1 to 3.5: byte and bit cells, colour meanings from theme.css */
+.bits.sm .bit{width:26px;height:32px;font-size:.88rem}
+.bit.fl{border-color:var(--w1);color:var(--w1);border-width:2.5px}
+.bit.es{border-color:var(--w2);color:var(--w2);border-width:2.5px}
+.bit.pb{border-color:var(--w3);color:var(--w3);border-width:2.5px}
+.bit.sp{border-style:dashed}
+.bit.cur{outline:3px solid var(--signal);outline-offset:2px}
+.bit.gone{opacity:.4;text-decoration:line-through}
+.bit.no{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.bit.yes{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.brow{margin:10px 0}
+.brow .lb{display:block;font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.phase{display:inline-block;font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--signal);border:1px solid var(--signal);border-radius:999px;padding:2px 10px;margin-top:8px}
+.cl rect{fill:var(--panel);stroke:var(--wbase);stroke-width:1.3}
+.cl text{font-family:var(--mono);font-size:13px;font-weight:700;fill:var(--ink)}
+.cl.fl rect{stroke:var(--w1);stroke-width:2.6}.cl.fl text{fill:var(--w1)}
+.cl.es rect{stroke:var(--w2);stroke-width:2.6}.cl.es text{fill:var(--w2)}
+.cl.pb rect{stroke:var(--w3);stroke-width:2.6}.cl.pb text{fill:var(--w3)}
+.cl.cur rect{stroke:var(--signal);stroke-width:3}
+.cl.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2}.cl.bad text{fill:var(--bad)}
+.cl.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}.cl.good text{fill:var(--ok)}
+.cl.gone{opacity:.45}.cl .strike{stroke:var(--w2);stroke-width:2}
+.cl-note{font-size:10px}.cl-note.bad{fill:var(--bad)}.cl-note.good{fill:var(--ok)}
+.sfig .msgline{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+.rec{font-size:.95rem}
+.rec p{margin:0 0 10px}
+.rec .blank{color:var(--muted)}
+.runlbl{font-family:var(--mono);font-size:.74rem;color:var(--muted);margin:16px 0 -6px}
+.checklist{margin:8px 0 0;padding-left:20px}
+.checklist li{margin-bottom:6px}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.2 · Bit stuffing</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.2</div>
+  <h1>Five 1s, then a 0: keeping the flag unique</h1>
+  <p class="lede">Bit stuffing and destuffing. Type any bits, watch the sender slip in a 0 after every five 1s, then flip bits on the wire and see what the receiver makes of them.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To write and run a C program that performs bit stuffing at the sender and bit destuffing at the receiver, using the flag 01111110.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-07.html">Lecture 7: switching and framing</a></dd></div>
+    <div><dt>Lab time</dt><dd>3 hours: 2 for the C program, 1 for Part 2 in Packet Tracer (two lab slots)</dd></div>
+    <div><dt>Submit</dt><dd>Record write-up, program printout, output of three runs, Part 2 notes</dd></div>
+  </dl>
+  <p class="dim" style="font-size:.88rem">Note: the syllabus lists character stuffing twice, as 3.1 and 3.2. This site uses 3.2 for bit stuffing so that both framing methods are covered.</p>
+  <ol class="lpath" aria-label="The stages of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve by hand</a></li>
+    <li><a href="#s-code">The program</a></li>
+    <li><a href="#s-run">Run the program</a></li>
+    <li><a href="#s-output">Check your output</a></li>
+    <li><a href="#s-pt">Part 2 · Packet Tracer</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Story: price bits that look like the flag cut a frame. State the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>A price that looked like a fence</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.2</span>
+    <span class="who">Surat shop to Ahmedabad branch</span>
+    <p>Meera's shop now talks to her Ahmedabad branch over a leased line. The routers do not send characters; they send a stream of <b>bits</b>. Each frame starts and ends with the bit pattern <b>01111110</b>, the flag.</p>
+    <p>One morning a price code goes out whose bits happen to contain <b>01111110</b>. The branch router sees the pattern in the middle of the data, ends the frame there, and the rest of the price is thrown away.</p>
+    <p class="ask">How do we make sure the flag pattern can never appear inside the data?</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To write and run a C program that performs bit stuffing at the sender and bit destuffing at the receiver, using the flag 01111110.</p>
+  </div>
+  <div class="plain"><span class="who">What you will submit</span>
+    <ul class="checklist">
+      <li>The record-book write-up (template in Stage 10).</li>
+      <li>A printout of <code>bit_stuffing.c</code>.</li>
+      <li>The output of three runs: <code>0111111111110</code>, a bit string of your own with at least ten 1s in a row, and one receiver-only run on a damaged frame.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: six words needed before the scene.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Bit-oriented framing</b><span>Tap to flip</span></span><span class="b">The frame is a <b>stream of bits</b>, not characters. Its edges are marked by a bit pattern.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Flag</b><span>Tap to flip</span></span><span class="b">The 8-bit pattern <b>01111110</b> at the start and end of every frame, as in HDLC and PPP.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Bit stuffing</b><span>Tap to flip</span></span><span class="b">The sender inserts a <b>0 after every five 1s in a row</b> in the data.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Destuffing</b><span>Tap to flip</span></span><span class="b">The receiver <b>removes the 0</b> that comes after five 1s in a row, giving back the data.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>HDLC</b><span>Tap to flip</span></span><span class="b"><b>High-level Data Link Control</b>: a bit-oriented data link protocol that uses the 01111110 flag and bit stuffing.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Run of 1s</b><span>Tap to flip</span></span><span class="b">The count of <b>1s in a row</b>. The sender and the receiver both keep this counter; any 0 resets it.</span></span></button>
+  </div>
+</section>
+
+<!-- 3. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: bit-oriented framing, bit stuffing, destuffing; why five; byte vs bit stuffing.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Why the magic number is five</h2>
+  <p>The flag 01111110 has <b>six 1s in a row</b>. If the sender makes sure the data never has more than <b>five</b> 1s in a row, the flag pattern cannot appear inside the data. That is all bit stuffing does.</p>
+
+  <div class="defn" id="d-bitframe" data-term="Bit-oriented framing" data-short="Frame is a bit stream; the flag 01111110 marks each end.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bit-oriented framing</span><span class="defn-src">Forouzan 5e, ch 11 Data Link Control</span></div>
+    <p class="defn-body">In <b>bit-oriented framing</b>, the data section of a frame is a sequence of bits that upper layers may treat as text, pictures, audio or anything else. Most protocols use a special 8-bit pattern, the <b>flag 01111110</b>, as the delimiter at both ends of the frame.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write the flag used by HDLC.</p><button class="reveal">Show answer</button><div class="ans"><b>01111110</b> (0x7E).</div></div>
+      <div class="check"><p class="q">2. Must the data length be a whole number of bytes in bit-oriented framing?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> The frame is any number of bits. That is one advantage over character-oriented framing.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-bitstuff" data-term="Bit stuffing" data-short="Sender inserts a 0 after five consecutive 1s in the data.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bit stuffing</span><span class="defn-src">Forouzan 5e, ch 11 · Tanenbaum, ch 3 The Data Link Layer</span></div>
+    <p class="defn-body"><b>Bit stuffing</b> is the process of adding one extra <b>0</b> whenever five consecutive 1s follow a 0 in the data, so that the receiver does not mistake the pattern 01111110 for a flag. The 0 is added after five 1s <b>whatever the next bit is</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Stuff the data 11111.</p><button class="reveal">Show answer</button><div class="ans"><b>111110</b>. Five 1s, then the stuffed 0.</div></div>
+      <div class="check"><p class="q">2. Stuff 111110. Does the sender still add a 0, though the next bit is already 0?</p><button class="reveal">Show answer</button><div class="ans"><b>Yes</b>: 1111100. The receiver always removes the 0 after five 1s, so the sender must always add it.</div></div>
+      <div class="check"><p class="q">3. After inserting a 0, does the count of 1s restart?</p><button class="reveal">Show answer</button><div class="ans"><b>Yes.</b> The inserted 0 breaks the run, so the counter goes back to 0.</div></div>
+    </div>
+  </div>
+
+  <div class="plain guess" id="g-theory"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The data is exactly the flag pattern: <b>01111110</b>. What does the sender put between the two flags?</p>
+    <div class="gopts"><button>01111110</button><button data-right="1">011111010</button><button>0111110110</button></div>
+    <div class="gfb">After the five 1s a 0 goes in: 0 11111 <b>0</b> 1 0. The sixth 1 now comes after a 0, so no flag pattern remains.</div>
+  </div>
+
+  <div class="defn" id="d-bitdestuff" data-term="Bit destuffing" data-short="Receiver removes the 0 that follows five consecutive 1s.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bit destuffing (unstuffing)</span><span class="defn-src">Forouzan 5e, ch 11</span></div>
+    <p class="defn-body">The receiver finds the opening flag and then the closing flag. Between them, whenever it sees <b>five 1s in a row followed by a 0</b>, it <b>removes the 0</b>. A sixth 1 cannot happen inside stuffed data: six 1s mean a flag (if a 0 follows) or a broken, aborted frame.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Between the flags the receiver gets 1111101111100. What is the data?</p><button class="reveal">Show answer</button><div class="ans"><b>11111111110</b>. Remove the 0 after each run of five 1s.</div></div>
+      <div class="check"><p class="q">2. Can bit stuffing detect a bit changed by noise?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> It only keeps frame edges clear. A changed data bit is delivered wrong. Error detection needs parity, CRC or checksum (Practicals 3.3 to 3.5).</div></div>
+    </div>
+  </div>
+
+  <h3>Byte stuffing and bit stuffing side by side</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Point</th><th>Byte stuffing (3.1)</th><th>Bit stuffing (3.2)</th></tr></thead>
+    <tbody>
+      <tr><td>Unit of data</td><td>8-bit characters</td><td>Bits, any length</td></tr>
+      <tr><td>Frame edge</td><td>FLAG byte, for example ~ (0x7E)</td><td>Flag bit pattern 01111110</td></tr>
+      <tr><td>What is inserted</td><td>A whole ESC byte</td><td>A single 0 bit</td></tr>
+      <tr><td>When</td><td>Before a data byte equal to FLAG or ESC</td><td>After five 1s in a row</td></tr>
+      <tr><td>Worst-case size of n units</td><td>2n + 2 bytes</td><td>n + ⌊n/5⌋ bits, plus 16 flag bits</td></tr>
+      <tr><td>Used in</td><td>PPP</td><td>HDLC</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The 0 goes in after <b>five</b> 1s, not six. Six is the flag.</li>
+    <li>Count only consecutive 1s. A 0 in between resets the count.</li>
+    <li>The flags themselves are never stuffed.</li>
+    <li>Stuffing happens even if the data has no six 1s; it is triggered by five.</li>
+  </ol></div>
+
+</section>
+
+<!-- 4. SCROLL SCENE -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: a frame cut by a false flag, then stuffing, then the textbook example.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>From a cut frame to a clean one</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+
+  <div class="scrolly" id="bs-scrolly">
+    <figure class="sfig" aria-label="Sender data, the frame on the wire, and what the receiver gets">
+      <svg id="bs-svg" viewBox="0 0 360 244" role="img" aria-label="Bit boxes for the sender data, the frame on the wire and the receiver's output"></svg>
+      <div class="wkey" id="bs-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="bs-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The data</span>
+        <p>A price code from Meera's app, 10 bits: <b>1011111101</b>. Look at bits 2 to 9.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Add the flags</span>
+        <p>The sender puts the flag <b>01111110</b> before and after the data. The receiver will read until it meets the flag again.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-cut"><span class="k">Guess first</span>
+        <p>The receiver searches for the next 01111110 after the opening flag. How many data bits does it deliver?</p>
+        <div class="gopts"><button data-right="1">1</button><button>8</button><button>10</button></div>
+        <div class="gfb">Scroll on to see where it stops.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">A false flag</span>
+        <p>Bits 2 to 9 of the data are <b>01111110</b>. The receiver takes them as the closing flag and delivers just <b>1</b>. The rest is lost.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Stuff a 0</span>
+        <p>The rule: after <b>five 1s in a row</b>, the sender inserts a <b>0</b>. The data becomes <b>10111110101</b>: the sixth 1 now comes after a 0.</p>
+        <p>No six 1s in a row means no false flag.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-count"><span class="k">Guess first</span>
+        <p>Now the textbook example: <b>0111111111110</b> (one 0, eleven 1s, one 0). How many 0s will the sender stuff?</p>
+        <div class="gopts"><button>1</button><button data-right="1">2</button><button>3</button></div>
+        <div class="gfb">Count in fives: 11 ones give two full runs of five, and one 1 left over.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Two stuffed 0s</span>
+        <p>After the first five 1s, a 0. After the next five, another 0. The last 1 is alone.</p>
+        <p><span class="math">0111111111110 → 011111011111010</span></p>
+        <p>13 bits become 15.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Destuffing</span>
+        <p>The receiver finds both flags, then counts 1s between them. After five 1s it sees a 0, and <b>removes</b> it. It does this twice.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Delivered</span>
+        <p>The receiver delivers <b>0111111111110</b>, exactly the 13 bits that were sent. The 2 stuffed bits and the 16 flag bits were the price of transparency.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">No exceptions</span>
+        <p>Data <b>111110</b>: after five 1s the sender adds a 0 even though the next data bit is 0 anyway. It sends <b>1111100</b>.</p>
+        <p>If the sender skipped it, the receiver would remove the real data 0.</p></div></div>
+    </div>
+  </div>
+
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Type bits, step through stuffing with the run counter, flip bits on the wire, watch the receiver.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Simulator</span></div>
+  <h2>Stuff it, damage it, unstuff it</h2>
+
+  <div class="plain guess" id="g-sim"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The data is twenty 1s in a row. How many bits are between the two flags after stuffing?</p>
+    <div class="gopts"><button>20</button><button>23</button><button data-right="1">24</button><button>25</button></div>
+    <div class="gfb">20 ones give 4 runs of five, so 4 stuffed 0s: 20 + 4 = 24. Pick the "twenty 1s" example below and check.</div>
+  </div>
+
+  <div class="lab" id="lab-sim">
+    <div class="lab-title"><span class="pill">Step through</span> Sender, wire, receiver</div>
+    <p class="lab-sub">Type up to 24 bits. Press <b>Next</b> to watch the run-of-1s counter. When the frame is on the wire, <b>tap any bit to flip it</b>, as noise would, and step through the receiver.</p>
+    <div class="row">
+      <div class="field" style="flex:3 1 200px"><label for="sim-data">Data bits</label><input type="text" id="sim-data" value="0111111111110" maxlength="24" inputmode="numeric" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="sim-preset">Example</label><select id="sim-preset">
+        <option value="0111111111110">Textbook: 0111111111110</option>
+        <option value="1011111101">Story: 1011111101</option>
+        <option value="01111110">Data equal to the flag</option>
+        <option value="11111111111111111111">Twenty 1s</option>
+        <option value="111110">No exceptions: 111110</option>
+        <option value="1010101">Nothing to stuff: 1010101</option>
+      </select></div>
+    </div>
+    <div class="msg bad" id="sim-err" style="display:none"></div>
+    <span class="phase" id="sim-phase">Sender is stuffing</span>
+    <div class="brow"><span class="lb">Data to send · 1s in a row: <b id="sim-run">0</b></span><div class="bits sm" id="sim-drow"></div></div>
+    <div class="brow"><span class="lb">Frame on the wire</span><div class="bits sm" id="sim-frow"></div></div>
+    <div class="brow"><span class="lb">Receiver delivers</span><div class="bits sm" id="sim-rrow"></div></div>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue: flag bits</span><span><i style="--c:var(--w2)"></i>Orange: stuffed 0, struck out when removed</span><span><i style="--c:var(--signal)"></i>Outline: this step</span><span><i style="--c:var(--ok)"></i>Green: delivered right</span><span><i style="--c:var(--bad)"></i>Red: flipped by noise, or wrong</span></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div class="msg" id="sim-verdict" style="display:none"></div>
+    <div class="row" style="margin-top:10px"><button class="btn alt" type="button" id="sim-clear">Remove all noise</button></div>
+    <dl class="readout">
+      <div><dt>Data bits</dt><dd id="ro-d">13</dd></div>
+      <div><dt>Stuffed 0s</dt><dd id="ro-s">2</dd></div>
+      <div><dt>Frame bits</dt><dd id="ro-f">31</dd></div>
+      <div><dt>Bits flipped</dt><dd id="ro-n">0</dd></div>
+    </dl>
+  </div>
+
+  <div class="plain"><span class="who">Try these with noise</span>
+    <ul class="checklist">
+      <li>Flip one data bit in the middle: the frame is accepted, but the data is <b>wrong</b>. Stuffing does not detect errors.</li>
+      <li>On 0111111111110, flip a stuffed 0 (orange) to 1: the receiver sees six 1s and <b>discards</b> the frame.</li>
+      <li>Flip a bit of the opening flag: the receiver finds no frame start at all.</li>
+    </ul>
+  </div>
+
+</section>
+
+<!-- 6. SOLVE BY HAND -->
+<section class="part tp" id="s-solve" data-label="Solve by hand" data-goal="Watch one, finish one, do one: stuffing and destuffing by hand.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Stuff the data 0111111111110 and write the frame.</h3>
+    <ol>
+      <li>Count 1s in a row from the left: 0 (count 0), then 1, 1, 1, 1, 1 (count 5).</li>
+      <li>Five 1s: insert a 0. So far <code>011111 0</code>. Count back to 0.</li>
+      <li>Next five 1s: count reaches 5 again; insert a 0. So far <code>011111 0 11111 0</code>.</li>
+      <li>Then the last 1 and the final 0: stuffed data <code>011111011111010</code>, <b>15 bits</b>.</li>
+      <li>Frame: <code>01111110 011111011111010 01111110</code>, 8 + 15 + 8 = <b>31 bits</b>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Stuff the data 1111111111 (ten 1s).</h3>
+    <ol>
+      <li>The first five 1s reach count 5: insert a 0. So far <code>111110</code>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>How many 0s are stuffed in total?
+        <div class="ans-in" data-ans="2" data-why="Ten 1s make two runs of five."><input inputmode="numeric" aria-label="Number of stuffed zeros"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">After the first stuffed 0 the count restarts. Count the next five 1s.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Type the stuffed data (without flags).
+        <div class="ans-in" data-ans="111110111110" data-why="11111 0 11111 0: 12 bits."><input inputmode="numeric" aria-label="Stuffed data" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Between the flags the receiver gets 110111110011111010.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Receiver</span><br>Type the data it delivers.
+        <div class="ans-in" data-ans="1101111101111110" data-why="Remove the 0 after 11111 twice: 16 bits."><input inputmode="numeric" aria-label="Delivered data" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Count</span><br>How many stuffed 0s did it remove?
+        <div class="ans-in" data-ans="2" data-why="One after each run of five 1s."><input inputmode="numeric" aria-label="Stuffed zeros removed"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Worst case</span><br>The data is twenty 1s. How many bits does the whole frame have, flags included?
+        <div class="ans-in" data-ans="40" data-why="20 + 4 stuffed + 16 flag bits = 40."><input inputmode="numeric" aria-label="Frame bits"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-code" data-label="The program" data-goal="Algorithm, full C source, compile and run; outputs from real runs.">
+  <div class="part-head"><span class="part-num">Stage 7 · 20 min</span><span class="part-tag">The program</span></div>
+  <h2>Algorithm and C program</h2>
+
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Read the data bits and check that they are only 0 and 1.</li>
+    <li><b>Sender:</b> set count = 0. For each data bit, copy it to the output. If it is 1, add 1 to count, else set count = 0.</li>
+    <li>When count reaches 5, write an extra 0 and set count = 0.</li>
+    <li>Frame = 01111110 + stuffed bits + 01111110. Print it.</li>
+    <li><b>Receiver:</b> check that the frame starts with 01111110; if not, discard.</li>
+    <li>Find the next 01111110 after it: that is the closing flag. If there is none, discard.</li>
+    <li>Between the flags, with count = 0: if count is 5 and the bit is 0, skip it and set count = 0; if count is 5 and the bit is 1, discard the frame (six 1s); otherwise copy the bit and update count.</li>
+    <li>Print the delivered data and compare it with the original.</li>
+  </ol>
+
+  <div class="codebar"><span>bit_stuffing.c</span><span><a href="bit_stuffing.c" download>Download</a> · <button class="btn alt" type="button" data-copy="src" style="min-height:34px;padding:4px 12px">Copy</button></span></div>
+  <pre class="code" id="src"><code><span class="c">/*
+ * Practical 3.2 (Unit 3): Bit stuffing and destuffing
+ * Course: PG-C-DSC-422 Data Communication and Networking
+ * (The syllabus lists character stuffing twice, as 3.1 and 3.2.
+ *  We use 3.2 for bit stuffing so both framing methods are covered.)
+ *
+ * Flag    : 01111110 (as in HDLC and PPP)
+ * Sender  : after every five 1s in a row in the data, insert a 0.
+ *           Then put a flag before and after the stuffed data.
+ * Receiver: check the opening flag, find the closing flag, then remove
+ *           the 0 that follows every five 1s in a row.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 bit_stuffing.c -o bit_stuffing
+ * Run     : ./bit_stuffing                       (asks for the data)
+ *           ./bit_stuffing 0111111111110         (sender and receiver)
+ *           ./bit_stuffing -r 0111111001111101001111110
+ *                                                (receiver only)
+ */</span>
+<span class="k">#include &lt;stdio.h&gt;</span>
+<span class="k">#include &lt;string.h&gt;</span>
+
+<span class="k">#define MAX  256</span>
+<span class="k">#define FLAG "01111110"</span>
+
+<span class="c">/* Receiver results */</span>
+<span class="k">#define OK        0</span>
+<span class="k">#define NO_OPEN   1   /* frame does not start with the flag      */</span>
+<span class="k">#define NO_CLOSE  2   /* no closing flag found                   */</span>
+<span class="k">#define SIX_ONES  3   /* six 1s in a row inside the frame        */</span>
+
+<span class="c">/* Returns 1 if s is a string of only '0' and '1' (empty is allowed). */</span>
+<span class="k">int</span> is_binary(<span class="k">const</span> <span class="k">char</span> *s)
+{
+    <span class="k">for</span> (; *s; s++)
+        <span class="k">if</span> (*s != <span class="s">'0'</span> &amp;&amp; *s != <span class="s">'1'</span>)
+            <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">return</span> <span class="n">1</span>;
+}
+
+<span class="c">/* Sender: data -&gt; stuffed bits. Returns how many 0s were inserted. */</span>
+<span class="k">int</span> stuff(<span class="k">const</span> <span class="k">char</span> *data, <span class="k">char</span> *out)
+{
+    <span class="k">int</span> i, j = <span class="n">0</span>, ones = <span class="n">0</span>, added = <span class="n">0</span>;
+
+    <span class="k">for</span> (i = <span class="n">0</span>; data[i] != <span class="s">'\0'</span>; i++) {
+        out[j++] = data[i];
+        <span class="k">if</span> (data[i] == <span class="s">'1'</span>) {
+            ones++;
+            <span class="k">if</span> (ones == <span class="n">5</span>) {
+                out[j++] = <span class="s">'0'</span>;              <span class="c">/* the stuffed bit */</span>
+                added++;
+                printf(<span class="s">"  bit %2d: fifth 1 in a row, insert a 0\n"</span>, i + <span class="n">1</span>);
+                ones = <span class="n">0</span>;
+            }
+        } <span class="k">else</span> {
+            ones = <span class="n">0</span>;
+        }
+    }
+    out[j] = <span class="s">'\0'</span>;
+    <span class="k">return</span> added;
+}
+
+<span class="c">/* Receiver: frame -&gt; data. Returns OK, NO_OPEN, NO_CLOSE or SIX_ONES.
+   *removed gets how many stuffed 0s were taken out. */</span>
+<span class="k">int</span> destuff(<span class="k">const</span> <span class="k">char</span> *frame, <span class="k">char</span> *data, <span class="k">int</span> *removed)
+{
+    <span class="k">int</span> n = (<span class="k">int</span>)strlen(frame);
+    <span class="k">const</span> <span class="k">char</span> *end;
+    <span class="k">int</span> inner, i, j = <span class="n">0</span>, ones = <span class="n">0</span>;
+
+    data[<span class="n">0</span>] = <span class="s">'\0'</span>;
+    *removed = <span class="n">0</span>;
+    <span class="k">if</span> (n &lt; <span class="n">8</span> || strncmp(frame, FLAG, <span class="n">8</span>) != <span class="n">0</span>) {
+        printf(<span class="s">"  The frame does not start with the flag %s.\n"</span>, FLAG);
+        <span class="k">return</span> NO_OPEN;
+    }
+    end = strstr(frame + <span class="n">8</span>, FLAG);           <span class="c">/* first flag after the opening one */</span>
+    <span class="k">if</span> (end == <span class="k">NULL</span>) {
+        printf(<span class="s">"  No closing flag found.\n"</span>);
+        <span class="k">return</span> NO_CLOSE;
+    }
+    inner = (<span class="k">int</span>)(end - (frame + <span class="n">8</span>));
+    printf(<span class="s">"  Opening flag found. Closing flag found after %d bits.\n"</span>, inner);
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; inner; i++) {
+        <span class="k">char</span> b = frame[<span class="n">8</span> + i];
+        <span class="k">if</span> (ones == <span class="n">5</span>) {
+            <span class="k">if</span> (b == <span class="s">'0'</span>) {
+                (*removed)++;
+                printf(<span class="s">"  bit %2d: 0 after five 1s, remove it\n"</span>, i + <span class="n">1</span>);
+                ones = <span class="n">0</span>;
+                <span class="k">continue</span>;
+            }
+            printf(<span class="s">"  bit %2d: a sixth 1 in a row inside the frame\n"</span>, i + <span class="n">1</span>);
+            <span class="k">return</span> SIX_ONES;
+        }
+        data[j++] = b;
+        data[j] = <span class="s">'\0'</span>;
+        ones = (b == <span class="s">'1'</span>) ? ones + <span class="n">1</span> : <span class="n">0</span>;
+    }
+    <span class="k">return</span> OK;
+}
+
+<span class="k">int</span> main(<span class="k">int</span> argc, <span class="k">char</span> *argv[])
+{
+    <span class="k">char</span> data[MAX], stuffed[<span class="n">2</span> * MAX], frame[<span class="n">2</span> * MAX + <span class="n">20</span>], back[<span class="n">2</span> * MAX + <span class="n">20</span>];
+    <span class="k">int</span> receiver_only = <span class="n">0</span>, first = <span class="n">1</span>, added, removed, status;
+
+    <span class="k">if</span> (argc &gt;= <span class="n">2</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"-r"</span>) == <span class="n">0</span>) {
+        receiver_only = <span class="n">1</span>;
+        first = <span class="n">2</span>;
+    }
+    <span class="k">if</span> (argc &gt; first) {
+        strncpy(data, argv[first], MAX - <span class="n">1</span>);
+        data[MAX - <span class="n">1</span>] = <span class="s">'\0'</span>;
+    } <span class="k">else</span> {
+        printf(<span class="s">"Enter the bits (0 and 1 only, up to %d): "</span>, MAX - <span class="n">1</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%255s"</span>, data) != <span class="n">1</span>)
+            <span class="k">return</span> <span class="n">1</span>;
+    }
+    <span class="k">if</span> (!is_binary(data)) {
+        printf(<span class="s">"Invalid input: use only 0 and 1.\n"</span>);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+
+    <span class="k">if</span> (receiver_only) {
+        printf(<span class="s">"--- RECEIVER ---\n"</span>);
+        printf(<span class="s">"Frame received : %s\n"</span>, data);
+        status = destuff(data, back, &amp;removed);
+        <span class="k">if</span> (status == OK)
+            printf(<span class="s">"Data delivered : %s  (stuffed 0s removed: %d)\n"</span>, back, removed);
+        <span class="k">else</span>
+            printf(<span class="s">"Result         : Bad frame (%s). Frame discarded.\n"</span>,
+                   status == NO_OPEN ? <span class="s">"no opening flag"</span> :
+                   status == NO_CLOSE ? <span class="s">"no closing flag"</span> : <span class="s">"six 1s in a row"</span>);
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    printf(<span class="s">"--- SENDER ---\n"</span>);
+    printf(<span class="s">"Data           : %s  (%d bits)\n"</span>, data, (<span class="k">int</span>)strlen(data));
+    added = stuff(data, stuffed);
+    printf(<span class="s">"Stuffed data   : %s  (%d bits, stuffed 0s added: %d)\n"</span>, stuffed, (<span class="k">int</span>)strlen(stuffed), added);
+    strcpy(frame, FLAG);
+    strcat(frame, stuffed);
+    strcat(frame, FLAG);
+    printf(<span class="s">"Frame sent     : %s %s %s\n"</span>, FLAG, stuffed, FLAG);
+
+    printf(<span class="s">"\n--- RECEIVER ---\n"</span>);
+    status = destuff(frame, back, &amp;removed);
+    <span class="k">if</span> (status == OK)
+        printf(<span class="s">"Data delivered : %s  (stuffed 0s removed: %d)\n"</span>, back, removed);
+    <span class="k">if</span> (status == OK &amp;&amp; strcmp(back, data) == <span class="n">0</span>)
+        printf(<span class="s">"Result         : Delivered data matches the sent data.\n"</span>);
+    <span class="k">else</span>
+        printf(<span class="s">"Result         : MISMATCH.\n"</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre>
+
+  <h3>Compile and run</h3>
+  <p>Never run a C program before, or using Code::Blocks on Windows? <a href="#s-run">Stage 8</a> takes you through it one click at a time.</p>
+<pre class="code"><code>gcc -Wall -Wextra -std=c99 bit_stuffing.c -o bit_stuffing
+./bit_stuffing 0111111111110
+./bit_stuffing 01111110
+./bit_stuffing -r 0111111001111111111101001111110</code></pre>
+  <p class="dim">With no arguments the program asks you to type the bits. With <code>-r</code> it acts only as the receiver, so you can feed it a frame you damaged by hand.</p>
+
+  <h3>Real output</h3>
+  <p class="runlbl">Run 1: the textbook example (sender, then receiver)</p>
+<pre class="code"><code><span class="c">$ ./bit_stuffing 0111111111110</span>
+--- SENDER ---
+Data           : 0111111111110  (13 bits)
+  bit  6: fifth 1 in a row, insert a 0
+  bit 11: fifth 1 in a row, insert a 0
+Stuffed data   : 011111011111010  (15 bits, stuffed 0s added: 2)
+Frame sent     : 01111110 011111011111010 01111110
+
+--- RECEIVER ---
+  Opening flag found. Closing flag found after 15 bits.
+  bit  7: 0 after five 1s, remove it
+  bit 13: 0 after five 1s, remove it
+Data delivered : 0111111111110  (stuffed 0s removed: 2)
+Result         : Delivered data matches the sent data.</code></pre>
+  <p class="runlbl">Run 2: data that is exactly the flag pattern</p>
+<pre class="code"><code><span class="c">$ ./bit_stuffing 01111110</span>
+--- SENDER ---
+Data           : 01111110  (8 bits)
+  bit  6: fifth 1 in a row, insert a 0
+Stuffed data   : 011111010  (9 bits, stuffed 0s added: 1)
+Frame sent     : 01111110 011111010 01111110
+
+--- RECEIVER ---
+  Opening flag found. Closing flag found after 9 bits.
+  bit  7: 0 after five 1s, remove it
+Data delivered : 01111110  (stuffed 0s removed: 1)
+Result         : Delivered data matches the sent data.</code></pre>
+  <p class="runlbl">Run 3: receiver only; noise turned the first stuffed 0 into a 1</p>
+<pre class="code"><code><span class="c">$ ./bit_stuffing -r 0111111001111111111101001111110</span>
+--- RECEIVER ---
+Frame received : 0111111001111111111101001111110
+  Opening flag found. Closing flag found after 15 bits.
+  bit  7: a sixth 1 in a row inside the frame
+Result         : Bad frame (six 1s in a row). Frame discarded.</code></pre>
+
+  <div class="plain"><span class="who">No laptop at home?</span><p>Any online C compiler works: paste the program, and pass the bits as the input when it asks. The lab PCs have gcc installed.</p></div>
+
+</section>
+
+<!-- 8. RUN THE PROGRAM (beginner steps) -->
+<section class="part tp" id="s-run" data-label="Run the program" data-goal="Beginner steps: open Code::Blocks, new empty file, paste, save as bit_stuffing.c, F9, type the sample input, read the output line by line, three common errors; then gcc on Ubuntu.">
+  <div class="part-head"><span class="part-num">Stage 8 · 20 min</span><span class="part-tag">Run it, step by step</span></div>
+  <h2>Run the program in Code::Blocks, one click at a time</h2>
+  <p>Stage 7 showed the program and the gcc commands. This stage is for someone who has never run a C program. Lab PCs with Windows use <b>Code::Blocks</b> (Parts A to D). If your PC runs Ubuntu, go to <a href="#run-ubuntu">Part E</a>.</p>
+  <div class="plain"><span class="who">Before you start</span><ul><li>You need: a Windows PC with Code::Blocks (the version that includes the MinGW compiler).</li><li>Time: about 20 minutes.</li><li>Finish first: <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a> and <a href="../../start-here/#first-c">Start here: your first C program</a>. Make your <a href="../../start-here/#lab-folder">lab folder</a> (Documents, DCN-Lab) if you have not.</li></ul></div>
+  <h3 class="howto-part">Part A · Open Code::Blocks and make an empty file</h3>
+  <ol class="howto" data-key="run-a">
+    <li>
+      <p class="do">On the Windows desktop, double-click the <b class="ui">Code::Blocks</b> icon.</p>
+      <figure class="shot"><script type="application/json">{"kind": "desk", "icons": ["Recycle Bin", "Code::Blocks", "Cisco Packet Tracer"], "hi": 1, "tip": "Double-click"}</script><figcaption>The Windows desktop. Your icons will be in other places.</figcaption></figure>
+      <p class="see">The Code::Blocks window opens, with a <b>Start here</b> page in the middle.</p>
+      <p class="fix">There is no icon: click the Start button, type <code class="typ">codeblocks</code> and click <b>CodeBlocks</b> in the list.</p>
+      <p class="fix">A small <b>Tip of the Day</b> box opens: click <b class="ui">Close</b>.</p>
+      <p class="why">Code::Blocks is the program we type C in. It also runs the compiler (gcc, from MinGW) for us, so we never have to type a gcc command on Windows.</p>
+    </li>
+    <li>
+      <p class="do">In the menu bar at the top, click <b class="ui">File</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"list": ["New", "Open...      Ctrl+O", "Save file      Ctrl+S", "Save file as...", "Close file", "Quit      Ctrl+Q"]}], "hiMenu": 0}</script><figcaption>The File menu. Some menus are left out of this drawing.</figcaption></figure>
+      <p class="see">A list drops down. Its first line is <b>New</b>, with a small arrow.</p>
+      <p class="why">Every new program starts as a new, empty file. The File menu holds New, Open and Save.</p>
+    </li>
+    <li>
+      <p class="do">Point at <b class="ui">New</b> (do not click; just rest the mouse on it).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"split": [[{"list": ["New", "Open...      Ctrl+O", "Save file      Ctrl+S", "Save file as...", "Close file", "Quit      Ctrl+Q"], "sel": 0, "hi": 0, "tip": "Point"}], [{"list": ["Empty file      Ctrl+Shift+N", "File...", "Project..."]}]]}], "hiMenu": 0}</script><figcaption>File, New opens a second list.</figcaption></figure>
+      <p class="see">A second list opens to the right: <b>Empty file</b>, File..., Project... and more.</p>
+      <p class="why">Pointing opens a sub-menu. We need only one plain file, not a Code::Blocks project.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Empty file</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"split": [[{"list": ["New", "Open...      Ctrl+O", "Save file      Ctrl+S", "Save file as...", "Close file", "Quit      Ctrl+Q"], "sel": 0}], [{"list": ["Empty file      Ctrl+Shift+N", "File...", "Project..."], "hi": 0}]]}], "hiMenu": 0}</script><figcaption>Click Empty file.</figcaption></figure>
+      <p class="see">A new tab called <b>*Untitled1</b> (or similar) opens, with the line number 1 at its left.</p>
+      <p class="fix">A box asks whether to add the file to the active project: click <b class="ui">No</b>. A project was left open from an earlier class; we do not need it.</p>
+      <p class="tip">The shortcut <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> does the same in one go.</p>
+      <p class="why">This tab is an empty sheet for the program. The star in the name means "not saved yet".</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part B · Paste the program and save it</h3>
+  <ol class="howto" data-key="run-b">
+    <li>
+      <p class="do">Scroll up to <a href="#s-code">Stage 7</a>. On the dark bar above the program that says <b>bit_stuffing.c</b>, click <b class="ui">Copy</b>.</p>
+      <p class="see">The button changes to <b>Copied</b> for a moment.</p>
+      <p class="fix">The button says <b>Select and copy</b>: your browser blocked copying. Drag the mouse from the first line of the program to the last line, then press <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+      <p class="why">Copying the whole program avoids typing mistakes. You will still read it line by line in Stage 7.</p>
+    </li>
+    <li>
+      <p class="do">Click inside the empty <b>*Untitled1</b> tab in Code::Blocks.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["Start here", "*Untitled1"], "on": 1, "hi": 1, "tip": "Click inside this tab"}, {"p": "1  |"}, {"note": "An empty file. The cursor blinks on line 1."}]}</script><figcaption>The empty tab.</figcaption></figure>
+      <p class="see">A blinking cursor on line 1.</p>
+      <p class="why">Code::Blocks pastes wherever the cursor is, so put the cursor in the right place first.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["*Untitled1"], "on": 0}, {"p": "1  /*"}, {"p": "2   * Practical 3.2 (Unit 3): Bit stuffing and destuffing"}, {"p": "3   * Course: PG-C-DSC-422 Data Communication and Networking"}, {"note": "... 156 lines in all"}]}</script><figcaption>The pasted program, first lines only.</figcaption></figure>
+      <p class="see">The program fills the tab, about 156 lines. The last line is a single <b>}</b>.</p>
+      <p class="fix">Only part of the program arrived (the last line is not <b>}</b>): press <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, then copy and paste again.</p>
+      <p class="why">Ctrl+V is Paste. The whole C file is now in the editor.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">File</b> in the menu bar.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"list": ["New", "Open...      Ctrl+O", "Save file      Ctrl+S", "Save file as...", "Close file", "Quit      Ctrl+Q"], "hi": 3, "tip": "Next: Save file as..."}], "hiMenu": 0}</script><figcaption>The File menu again.</figcaption></figure>
+      <p class="see">The File menu drops down.</p>
+      <p class="why">A new program must be saved with a name before it can be built.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save file as...</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file", "body": [{"split": [[{"list": ["Desktop", "Downloads", "Documents"]}], [{"list": ["(folders appear here)"]}]]}, {"field": "File name", "v": "Untitled1"}, {"field": "Save as type", "v": "C/C++ files"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>The Save file window.</figcaption></figure>
+      <p class="see">A <b>Save file</b> window opens.</p>
+      <p class="why">"Save file as" lets us choose both the folder and the name.</p>
+    </li>
+    <li>
+      <p class="do">In the list on the left, click <b class="ui">Documents</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file", "body": [{"split": [[{"list": ["Desktop", "Downloads", "Documents"], "sel": 2, "hi": 2}], [{"list": ["DCN-Lab"]}]]}, {"field": "File name", "v": "Untitled1"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>Documents chosen.</figcaption></figure>
+      <p class="see">The right side shows the folders in Documents, including <b>DCN-Lab</b>.</p>
+      <p class="fix">There is no DCN-Lab folder: make it first, as in <a href="../../start-here/#lab-folder">Start here: a lab folder</a>, or save in Documents for today.</p>
+      <p class="why">We keep every lab file in one folder, so you can always find it again.</p>
+    </li>
+    <li>
+      <p class="do">Double-click the <b class="ui">DCN-Lab</b> folder.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file", "body": [{"split": [[{"list": ["Desktop", "Downloads", "Documents"], "sel": 2}], [{"list": ["DCN-Lab"], "hi": 0, "tip": "Double-click"}]]}, {"field": "File name", "v": "Untitled1"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>Open DCN-Lab.</figcaption></figure>
+      <p class="see">The window now shows the inside of DCN-Lab (it may be empty).</p>
+      <p class="why">Double-click opens a folder.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>File name</b> box, delete what is there, and type <code class="typ">bit_stuffing.c</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file", "body": [{"note": "Documents > DCN-Lab"}, {"field": "File name", "v": "bit_stuffing.c", "hi": true}, {"field": "Save as type", "v": "C/C++ files"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>Type the file name.</figcaption></figure>
+      <p class="see">The box shows <b>bit_stuffing.c</b>.</p>
+      <p class="fix">The Save as type box shows something else: leave it. The <b>.c</b> you typed is what matters.</p>
+      <p class="why">The ending <b>.c</b> tells Code::Blocks this is a C program, so it uses the C compiler. We use the same name as the Download link, so Stage 7 and this stage match.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["bit_stuffing.c"], "on": 0}, {"p": "1  /*"}, {"p": "2   * Practical 3.2 (Unit 3): Bit stuffing and destuffing"}, {"p": "3   * Course: PG-C-DSC-422 Data Communication and Networking"}]}</script><figcaption>Saved: the tab has the file name.</figcaption></figure>
+      <p class="see">The tab is now called <b>bit_stuffing.c</b> (no star), and the words of the program change colour.</p>
+      <p class="fix">No colours, or the tab says <b>bit_stuffing.c.txt</b>: the name lost its .c. Use File, Save file as again and type <code class="typ">bit_stuffing.c</code> exactly. See <a href="../../start-here/#save">Start here: save a file</a>.</p>
+      <p class="why">The colours (keywords, text in quotes, numbers) prove Code::Blocks knows this is C. This is called syntax highlighting.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part C · Build, run and type the sample input</h3>
+  <ol class="howto" data-key="run-c">
+    <li>
+      <p class="do">Press <kbd>F9</kbd> (Build and run).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"list": ["Build      Ctrl+F9", "Compile current file", "Run      Ctrl+F10", "Build and run      F9", "Rebuild      Ctrl+F11"], "hi": 3, "tip": "Same as F9"}, {"tabs": ["Build log", "Build messages"], "on": 0}, {"term": ["-------------- Build file: \"no target\" in \"no project\" --------------", "gcc.exe -c bit_stuffing.c -o bit_stuffing.o", "gcc.exe -o bit_stuffing.exe bit_stuffing.o", {"v": "Process terminated with status 0 (0 minute(s), 0 second(s))", "ok": true}, {"v": "0 error(s), 0 warning(s) (0 minute(s), 0 second(s))", "ok": true}]}], "hiMenu": 5}</script><figcaption>The Build menu and the Build log. Exact log lines vary a little between versions.</figcaption></figure>
+      <p class="see">The <b>Build log</b> at the bottom ends with <b>0 error(s), 0 warning(s)</b>, and a black window opens on top.</p>
+      <p class="fix">On some laptops F9 changes the brightness or volume: press <kbd>Fn</kbd>+<kbd>F9</kbd>, or click <b class="ui">Build</b> in the menu bar, then <b class="ui">Build and run</b>.</p>
+      <p class="fix">The log says Code::Blocks <b>can't find compiler executable</b>: Code::Blocks was installed without MinGW. Install the version that includes MinGW, as in <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a>.</p>
+      <p class="why"><b>Build</b> means the compiler turns bit_stuffing.c into bit_stuffing.exe, a program Windows can run. <b>Run</b> starts it. F9 does both.</p>
+    </li>
+    <li>
+      <p class="do">The black window asks <b>Enter the bits</b>. Click inside the black window, type <code class="typ">0111111111110</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\bit_stuffing.exe", "lines": [{"c": "0111111111110", "p": "Enter the bits (0 and 1 only, up to 255): ", "hi": true}]}</script><figcaption>Type the bits after the question, then press Enter.</figcaption></figure>
+      <p class="see">The sender's lines, then the receiver's lines, appear at once.</p>
+      <p class="fix">Nothing appears when you type: click inside the black window first, then type again.</p>
+      <p class="tip">Count as you type: 0, then eleven 1s, then 0. That is 13 bits.</p>
+      <p class="why">This is the textbook example: a 0, then eleven 1s, then a 0. The run of eleven 1s will need two stuffed 0s.</p>
+    </li>
+    <li>
+      <p class="do">Read the black window from top to bottom. The table under this list explains each line.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\bit_stuffing.exe", "lines": [{"c": "0111111111110", "p": "Enter the bits (0 and 1 only, up to 255): "}, "--- SENDER ---", "Data           : 0111111111110  (13 bits)", "  bit  6: fifth 1 in a row, insert a 0", "  bit 11: fifth 1 in a row, insert a 0", {"v": "Stuffed data   : 011111011111010  (15 bits, stuffed 0s added: 2)", "ok": true}, {"v": "Frame sent     : 01111110 011111011111010 01111110", "ok": true}, "", "--- RECEIVER ---", "  Opening flag found. Closing flag found after 15 bits.", "  bit  7: 0 after five 1s, remove it", "  bit 13: 0 after five 1s, remove it", {"v": "Data delivered : 0111111111110  (stuffed 0s removed: 2)", "ok": true}, {"v": "Result         : Delivered data matches the sent data.", "ok": true}, "", {"v": "Process returned 0 (0x0)   execution time : 25.140 s", "hi": true}, "Press any key to continue."]}</script><figcaption>The whole output. Your execution time will differ.</figcaption></figure>
+      <p class="see"><b>Stuffed data : 011111011111010</b> (15 bits, 2 stuffed 0s), the frame with a flag at each end, and <b>Delivered data matches the sent data.</b></p>
+      <p class="why">After every five 1s in a row the sender put in a 0, so the data can never show six 1s and be mistaken for the flag 01111110. The receiver removed each 0 that followed five 1s.</p>
+    </li>
+    <li>
+      <p class="do">Press any key, for example <kbd>Enter</kbd>, to close the black window.</p>
+      <p class="see">The black window closes. Code::Blocks stays open.</p>
+      <p class="why">Always close the black window before you press F9 again. Windows will not let the compiler replace bit_stuffing.exe while it is still running.</p>
+    </li>
+  </ol>
+
+  <h3>What each line of the output means</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Line on the screen</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td><code>Enter the bits (0 and 1 only, up to 255): 0111111111110</code></td><td>The program's question, and the 13 bits you typed.</td></tr>
+      <tr><td><code>Data           : 0111111111110  (13 bits)</code></td><td>Your data and its length.</td></tr>
+      <tr><td><code>  bit  6: fifth 1 in a row, insert a 0</code></td><td>The sender counted five 1s ending at bit 6, so it put a 0 after it. One line for each stuffed 0.</td></tr>
+      <tr><td><code>Stuffed data   : 011111011111010  (15 bits, stuffed 0s added: 2)</code></td><td>The data after stuffing: 13 bits plus 2 stuffed 0s.</td></tr>
+      <tr><td><code>Frame sent     : 01111110 011111011111010 01111110</code></td><td>The flag, the stuffed data, the flag. The spaces are only for reading; on the wire it is one stream of bits.</td></tr>
+      <tr><td><code>  Opening flag found. Closing flag found after 15 bits.</code></td><td>The receiver found both flags. The stuffed data has no six 1s, so the first flag it meets after the start is the real end.</td></tr>
+      <tr><td><code>  bit  7: 0 after five 1s, remove it</code></td><td>The receiver removed the 0 that followed five 1s. The bit numbers count the stuffed data.</td></tr>
+      <tr><td><code>Result         : Delivered data matches the sent data.</code></td><td>The 13 bits came back exactly. This line is your proof.</td></tr>
+      <tr><td><code>Process returned 0 (0x0)</code></td><td>Added by Code::Blocks, not by our program. 0 is the value of <code>return 0;</code>: the program ended normally. The execution time includes the time you took to type.</td></tr>
+    </tbody>
+  </table></div>
+  <h3 class="howto-part">Part D · Errors you may meet (try the first two on purpose)</h3>
+  <ol class="howto" data-key="run-d">
+    <li>
+      <p class="do">Press <kbd>F9</kbd> again and, at the question, type <code class="typ">0112</code> (a 2 by mistake), then press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\bit_stuffing.exe", "lines": [{"c": "0112", "p": "Enter the bits (0 and 1 only, up to 255): "}, {"v": "Invalid input: use only 0 and 1.", "bad": true}, "", {"v": "Process returned 1 (0x1)   execution time : 6.212 s", "hi": true}, "Press any key to continue."]}</script><figcaption>A wrong input. The program refuses it and returns 1.</figcaption></figure>
+      <p class="see"><b>Invalid input: use only 0 and 1.</b> and then <b>Process returned 1 (0x1)</b>.</p>
+      <p class="why">The program checks every character before it starts. Returning 1 instead of 0 is how a C program says "I stopped because of a problem". Press any key and run it again with correct bits.</p>
+    </li>
+    <li>
+      <p class="do">In the editor, click on the very last line, the one with only <b>}</b>, delete the <b>}</b>, and press <kbd>F9</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["Build log", "Build messages"], "on": 1, "hi": 1}, {"term": ["File              Line  Message", {"v": "bit_stuffing.c   155   error: expected declaration or statement at end of input", "bad": true, "hi": true}, "=== Build failed: 1 error(s), 0 warning(s) ==="]}]}</script><figcaption>The Build messages tab after the last } is deleted. Checked with gcc; the line number is the line just above the missing bracket.</figcaption></figure>
+      <p class="see">No black window. The <b>Build messages</b> tab at the bottom shows <b>error: expected declaration or statement at end of input</b> for line 155, and a red mark appears beside that line.</p>
+      <p class="why">Every <b>{</b> in C needs a matching <b>}</b>. When the last one is missing, gcc reaches the end of the file still waiting for it. This is what you see when a paste stops a few lines short.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</p>
+      <p class="see">The <b>}</b> comes back on the last line.</p>
+      <p class="why">Ctrl+Z is Undo. It is the fastest way back after a change you did not mean.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>F9</kbd>.</p>
+      <p class="see"><b>0 error(s), 0 warning(s)</b> and the black window opens again. Close it with <kbd>Enter</kbd> after you answer its questions.</p>
+      <p class="why">Fix, then build again: that is the whole debugging loop. Always read the first error message first; one mistake can cause several messages below it.</p>
+    </li>
+    <li>
+      <p class="do">If F9 ever shows <b>Permission denied</b> or <b>cannot open output file bit_stuffing.exe</b> in Build messages: find the old black window (it may be behind Code::Blocks) and close it.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["Build log", "Build messages"], "on": 1}, {"term": [{"v": "ld.exe: cannot open output file bit_stuffing.exe: Permission denied", "bad": true, "hi": true}, "=== Build failed: 1 error(s), 0 warning(s) ==="]}]}</script><figcaption>The message when an old black window is still open. The exact words can vary.</figcaption></figure>
+      <p class="see">After you close it, F9 builds and runs again.</p>
+      <p class="why">The old copy of bit_stuffing.exe was still running, and Windows does not let a running program be replaced.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part" id="run-ubuntu">Part E · The same program on Ubuntu with gcc</h3>
+  <ol class="howto" data-key="run-e">
+    <li>
+      <p class="do">On Ubuntu, open this page in Firefox, scroll to <a href="#s-code">Stage 7</a> and click <b class="ui">Download</b> on the dark bar above the program.</p>
+      <p class="see">Firefox shows that <b>bit_stuffing.c</b> was downloaded (a small arrow at the top right).</p>
+      <p class="fix">The program opens as text in a new tab instead: right-click <b class="ui">Download</b>, click <b class="ui">Save Link As...</b>, then <b class="ui">Save</b>.</p>
+      <p class="why">The file goes into your Downloads folder. We move it to the lab folder next.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> to open the Terminal.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Terminal", "lines": [{"c": "", "p": "asha@lab-pc:~$ "}]}</script><figcaption>An empty Terminal. Your user and computer names will differ.</figcaption></figure>
+      <p class="see">A window with a prompt that ends in <b>$</b>.</p>
+      <p class="why">The Terminal is where we type commands on Ubuntu. See <a href="../../start-here/#terminal">Start here: the Terminal</a>.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>mkdir -p ~/DCN-Lab</code></pre>
+      <p class="see">The $ prompt comes back with no message.</p>
+      <p class="why"><code class="typ">mkdir</code> makes a folder; <code class="typ">-p</code> means "no error if it already exists".</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>mv ~/Downloads/bit_stuffing.c ~/DCN-Lab/</code></pre>
+      <p class="see">The $ prompt comes back with no message.</p>
+      <p class="fix"><b>No such file or directory</b>: Firefox may have named it with a number, such as bit_stuffing(1).c. Type <code class="typ">ls ~/Downloads</code> to see the real name.</p>
+      <p class="why"><code class="typ">mv</code> moves the file from Downloads into the lab folder. <b>~</b> means your home folder.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>cd ~/DCN-Lab</code></pre>
+      <p class="see">The prompt now ends with <b>~/DCN-Lab$</b>.</p>
+      <p class="why"><code class="typ">cd</code> moves into a folder, so the next commands find the file.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>gcc -Wall -Wextra -std=c99 bit_stuffing.c -o bit_stuffing</code></pre>
+      <p class="see">Nothing is printed, and the $ prompt comes straight back. No news is good news.</p>
+      <p class="fix"><b>gcc: command not found</b>: install it first, as in <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</p>
+      <p class="why">This is the same compiler Code::Blocks uses. <code class="typ">-Wall -Wextra</code> turn on warnings, <code class="typ">-std=c99</code> picks the C version, and <code class="typ">-o bit_stuffing</code> names the program.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>./bit_stuffing</code></pre>
+      <p class="see">The same first question as on Windows: <b>Enter the bits (0 and 1 only, up to 255):</b></p>
+      <p class="why"><b>./</b> means "the program in this folder". Answer the questions exactly as in Part C; the output is the same, line for line.</p>
+    </li>
+    <li>
+      <p class="do">Answer the questions as in Part C, then try the shorter way from Stage 7: type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>./bit_stuffing 0111111111110</code></pre>
+      <p class="see">The same output as Part C, without the question.</p>
+      <p class="why">Words typed after the program name are called <b>arguments</b>. Code::Blocks starts the program with no arguments, which is why it asked you questions. Same program, same answer, two ways to give it the input.</p>
+    </li>
+  </ol>
+
+</section>
+
+<!-- 9. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Check your output" data-goal="Test table and checklist to verify a student's program.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to know your program is right</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Data</th><th>Stuffed data</th><th>Stuffed 0s</th><th>Frame bits</th></tr></thead>
+    <tbody>
+      <tr><td>0111111111110</td><td><code>011111011111010</code></td><td>2</td><td>31</td></tr>
+      <tr><td>01111110</td><td><code>011111010</code></td><td>1</td><td>25</td></tr>
+      <tr><td>1111111111</td><td><code>111110111110</code></td><td>2</td><td>28</td></tr>
+      <tr><td>111110</td><td><code>1111100</code></td><td>1</td><td>23</td></tr>
+      <tr><td>1010101</td><td><code>1010101</code></td><td>0</td><td>23</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="checklist">
+    <li>Frame bits = data bits + stuffed 0s + 16.</li>
+    <li>The stuffed data never contains six 1s in a row.</li>
+    <li>The receiver run on your own frame prints "Delivered data matches the sent data".</li>
+    <li>A receiver-only run on a frame with six 1s inside reports "six 1s in a row" and discards it.</li>
+  </ul>
+  <div class="trap"><span class="who">Common lab mistakes</span><ol>
+    <li>Resetting the count only on a 0 in the data, and forgetting to reset it after inserting the stuffed 0.</li>
+    <li>Inserting the 0 after six 1s instead of five.</li>
+    <li>Searching for the closing flag from the start of the frame, which finds the opening flag again.</li>
+  </ol></div>
+</section>
+
+<!-- 10. PART 2: PACKET TRACER -->
+<section class="part tp" id="s-pt" data-label="Part 2 · Packet Tracer" data-goal="Packet Tracer: build two PCs on a 2960 switch, stop one ping in Simulation mode, read the preamble and SFD bits, compare with the HDLC flag and bit stuffing; break the cable and see no frame at all.">
+  <div class="part-head"><span class="part-num">Stage 10 · 45 min</span><span class="part-tag">Part 2 · See it in Packet Tracer</span></div>
+  <h2>Part 2 · The bit pattern that starts every Ethernet frame</h2>
+  <p>Your program marks a frame with the flag 01111110 and protects it with bit stuffing, as HDLC does. Ethernet, the network in every office and lab, starts each frame with a different bit pattern. In this part you stop one frame inside a switch in Packet Tracer and read that pattern.</p>
+  <div class="plain"><span class="who">What Packet Tracer can and cannot show</span><ul>
+    <li>Packet Tracer shows each frame as labelled boxes. It does <b>not</b> show every bit of the data, so you cannot watch a stuffed 0 here.</li>
+    <li>Ethernet does <b>not</b> use bit stuffing. It starts each frame with a preamble and start frame delimiter, and the physical layer marks the end. Bit stuffing with the flag 01111110 is used by <b>HDLC</b> and protocols based on it.</li>
+    <li>Labels can differ a little between Packet Tracer versions. Where a step says "look for", find the box with that name.</li>
+  </ul></div>
+  <div class="plain"><span class="who">Before you start</span><ul><li>You need: Cisco Packet Tracer 8.2 or newer, installed and signed in. If not, do <a href="../p17-packet-tracer/#s-install">3.17: get Packet Tracer and install it</a> first.</li><li>Time: about 45 minutes (20 if you open a saved network).</li><li>Helpful: <a href="../p17-packet-tracer/#s-build">3.17: your first network</a> builds the same network with more explanation.</li><li>Tip: point at any icon and wait one second. Its name appears.</li></ul></div>
+  <figure class="shot"><script type="application/json">{"kind": "topo", "w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}</script><figcaption>What you will build: PC0 and PC1, each joined to Switch0 with a Copper Straight-Through cable. All lights green.</figcaption></figure>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Device</th><th>Port</th><th>Cable</th><th>To</th><th>IP address / mask</th></tr></thead>
+    <tbody>
+      <tr><td>PC0</td><td>FastEthernet0</td><td>Copper Straight-Through</td><td>Switch0 FastEthernet0/1</td><td>192.168.1.1 / 255.255.255.0</td></tr>
+      <tr><td>PC1</td><td>FastEthernet0</td><td>Copper Straight-Through</td><td>Switch0 FastEthernet0/2</td><td>192.168.1.2 / 255.255.255.0</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Built this network before?</span><p>If you saved it in 3.17 or another practical (for example <b>3.17-yourname.pkt</b>), open Packet Tracer, click <b class="ui">File</b>, <b class="ui">Open...</b>, choose the file in Documents, DCN-Lab, and go straight to <a href="#pt-sim">Part D</a>. Otherwise build it with Parts A to C.</p></div>
+  <h3 class="howto-part">Part A · Open Packet Tracer and place the devices</h3>
+  <ol class="howto" data-key="pt-place">
+    <li>
+      <p class="do">On the desktop, double-click <b class="ui">Cisco Packet Tracer</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "desk", "icons": ["Recycle Bin", "Code::Blocks", "Cisco Packet Tracer"], "hi": 2, "tip": "Double-click"}</script><figcaption>The desktop.</figcaption></figure>
+      <p class="see">Packet Tracer opens with a big empty white workspace in the middle.</p>
+      <p class="fix">It asks you to sign in: use your free Networking Academy account, as in <a href="../p17-packet-tracer/#s-install">3.17, Install, Part E</a>. Packet Tracer is not installed yet: do 3.17 Install first.</p>
+      <p class="why">Packet Tracer is Cisco's free network simulator: it builds a pretend network inside the computer, and lets us look inside every frame it sends.</p>
+    </li>
+    <li>
+      <p class="do">At the bottom left, in the device box, click <b class="ui">End Devices</b> (the icon that looks like a computer; its name appears when you point at it).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "cat:End Devices", "cat": "End Devices", "topo": {"w": 360, "h": 110, "nodes": [], "links": []}}</script><figcaption>The device box at the bottom left. In the real program these are icons; their names appear when you point at them.</figcaption></figure>
+      <p class="see">The row next to it changes to show End Devices, Home, Smart City and other groups.</p>
+      <p class="why">Packet Tracer sorts its devices into categories, like the sections of a shop.</p>
+    </li>
+    <li>
+      <p class="do">Click the first group, <b class="ui">End Devices</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sub:End Devices", "cat": "End Devices", "sub": "End Devices", "models": ["PC", "Laptop", "Server", "Printer"], "topo": {"w": 360, "h": 110, "nodes": [], "links": []}}</script><figcaption>The End Devices group.</figcaption></figure>
+      <p class="see">A row of models: <b>PC</b>, <b>Laptop</b>, <b>Server</b>, <b>Printer</b> and more.</p>
+      <p class="why">Each group holds the models you can drag out.</p>
+    </li>
+    <li>
+      <p class="do">Drag the <b>PC</b> onto the left part of the white workspace and let go.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:0", "tip": "Drag", "cat": "End Devices", "sub": "End Devices", "models": ["PC", "Laptop", "Server", "Printer"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}], "links": []}}</script><figcaption>Drag the PC into the workspace.</figcaption></figure>
+      <p class="see">A PC labelled <b>PC0</b> on the workspace.</p>
+      <p class="fix">Dragging is hard on a touchpad: click the PC once, then click on the workspace where you want it.</p>
+      <p class="why">Packet Tracer names devices by itself: the first PC is PC0, the next is PC1.</p>
+    </li>
+    <li>
+      <p class="do">Drag a second <b>PC</b> onto the right part of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:0", "tip": "Drag", "cat": "End Devices", "sub": "End Devices", "models": ["PC", "Laptop", "Server", "Printer"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>Two PCs placed.</figcaption></figure>
+      <p class="see">A second PC labelled <b>PC1</b>.</p>
+      <p class="why">Leave room in the middle for the switch.</p>
+    </li>
+    <li>
+      <p class="do">In the device box, click <b class="ui">Network Devices</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "cat:Network Devices", "cat": "Network Devices", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>Network Devices.</figcaption></figure>
+      <p class="see">The row shows Routers, Switches, Hubs and more.</p>
+      <p class="why">Network devices are the boxes that join end devices together.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Switches</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sub:Switches", "cat": "Network Devices", "sub": "Switches", "models": ["2960-24TT", "3560-24PS", "3650-24PS", "Switch-PT"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>The Switches group.</figcaption></figure>
+      <p class="see">A row of switch models, such as 2960, 3560 and others.</p>
+      <p class="why">A switch joins the devices of one network and passes each frame on towards its destination.</p>
+    </li>
+    <li>
+      <p class="do">Drag the <b>2960</b> switch (full name 2960-24TT) into the middle of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:0", "tip": "Drag", "cat": "Network Devices", "sub": "Switches", "models": ["2960-24TT", "3560-24PS", "3650-24PS", "Switch-PT"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>Three devices placed.</figcaption></figure>
+      <p class="see">A switch labelled <b>Switch0</b> between the two PCs.</p>
+      <p class="fix">You cannot see a 2960: point at each model and read its name, or scroll the row of models.</p>
+      <p class="why">The 2960 is the switch every lab on this site uses, so your screen matches the pictures.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part B · Join them with cables</h3>
+  <ol class="howto" data-key="pt-cable">
+    <li>
+      <p class="do">In the device box, click <b class="ui">Connections</b> (the lightning-bolt icon).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "cat:Connections", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>The cables. Do not use the lightning-bolt Automatic cable.</figcaption></figure>
+      <p class="see">A row of cable icons. Point at each one to read its name: Console, Copper Straight-Through, Copper Cross-Over and more.</p>
+      <p class="why">We pick the cable ourselves, never the "Automatic" one, so that we learn which cable fits.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Straight-Through</b> (a solid black line).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:1", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>Copper Straight-Through.</figcaption></figure>
+      <p class="see">The mouse pointer changes to a plug or cross shape.</p>
+      <p class="why">A PC and a switch are different kinds of device, so the wires inside the cable go straight through.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0 ports", "body": [{"list": ["RS 232", "FastEthernet0"]}]}</script><figcaption>The port list that pops up next to PC0. Other ports may also be listed.</figcaption></figure>
+      <p class="see">A small list of PC0's ports pops up next to it.</p>
+      <p class="why">A port is a socket on the device. Packet Tracer asks which socket the cable goes into.</p>
+    </li>
+    <li>
+      <p class="do">In the list, click <b class="ui">FastEthernet0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0 ports", "body": [{"list": ["RS 232", "FastEthernet0"], "hi": 1}]}</script><figcaption>Choose FastEthernet0.</figcaption></figure>
+      <p class="see">A line follows your mouse from PC0.</p>
+      <p class="why">FastEthernet0 is the PC's network socket. RS 232 is the serial socket used in practical 3.11.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Switch0</b>, and in its port list click <b class="ui">FastEthernet0/1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "la": "up", "lb": "block"}]}}</script><figcaption>First cable laid.</figcaption></figure>
+      <p class="see">A cable joins PC0 and Switch0, with a small dot at each end: green at the PC, amber at the switch for now.</p>
+      <p class="fix">You clicked the wrong port: click the <b class="ui">Delete</b> tool (the X in the tool bar), click the cable, and lay it again.</p>
+      <p class="why">Amber means the switch is checking the new port for loops before it lets frames through. It turns green by itself after about 30 seconds.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Straight-Through</b> again.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:1", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "la": "up", "lb": "block"}]}}</script><figcaption>Pick the same cable again.</figcaption></figure>
+      <p class="see">The pointer is a plug again.</p>
+      <p class="why">Packet Tracer forgets the cable type after each cable, so you pick it again each time.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b> and choose <b class="ui">FastEthernet0</b>.</p>
+      <p class="see">A line follows the mouse from PC1.</p>
+      <p class="why">Same as before, from the other PC.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Switch0</b> and choose <b class="ui">FastEthernet0/2</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "la": "up", "lb": "block"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "la": "block", "lb": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Both cables laid.</figcaption></figure>
+      <p class="see">A second cable: green at PC1, amber at the switch.</p>
+      <p class="why">Each device needs its own switch port. Port 0/1 is taken, so we use 0/2.</p>
+    </li>
+    <li>
+      <p class="do">At the bottom right, click <b class="ui">Fast Forward Time</b> two or three times (or simply wait 30 seconds).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "fastforward", "fastforward": true, "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>All lights green.</figcaption></figure>
+      <p class="see">All four dots turn <b>green</b>.</p>
+      <p class="fix">A dot is <b>red</b>: the wrong cable. Delete that cable and lay a Copper Straight-Through again.</p>
+      <p class="fix">You cannot find Fast Forward Time: point at the small icons next to the Realtime tab, or just wait.</p>
+      <p class="why">Fast Forward Time makes Packet Tracer's clock jump ahead, so the switch finishes its loop check at once.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part C · Give each PC an address and test it</h3>
+  <ol class="howto" data-key="pt-ip">
+    <li>
+      <p class="do">Click <b>PC0</b> once.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"tabs": ["Physical", "Config", "Desktop", "Programming", "Attributes"], "on": 0, "hi": 2, "tip": "Next: click Desktop"}]}</script><figcaption>PC0's window opens on the Physical tab.</figcaption></figure>
+      <p class="see">A window titled <b>PC0</b> opens, with tabs along the top: Physical, Config, Desktop and more.</p>
+      <p class="fix">The window opens behind the main window or very small: look for it on the taskbar, or drag its corner to make it bigger.</p>
+      <p class="why">Every device has its own window. Desktop holds the programs a user runs.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Desktop</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"tabs": ["Physical", "Config", "Desktop", "Programming", "Attributes"], "on": 2}, {"icons": ["IP Configuration", "Command Prompt", "Web Browser", "Terminal", "Text Editor"], "hi": 0}]}</script><figcaption>The Desktop tab.</figcaption></figure>
+      <p class="see">Program tiles: IP Configuration, Command Prompt, Web Browser and more.</p>
+      <p class="why">This is the PC's own desktop, like a small computer inside Packet Tracer.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">IP Configuration</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"h": "IP Configuration"}, {"radio": ["DHCP", "Static"], "on": 1}, {"field": "IPv4 Address", "v": ""}, {"field": "Subnet Mask", "v": ""}, {"field": "Default Gateway", "v": ""}]}</script><figcaption>The IP Configuration form.</figcaption></figure>
+      <p class="see">A form with <b>DHCP</b> and <b>Static</b> choices and boxes for IPv4 Address, Subnet Mask and Default Gateway.</p>
+      <p class="why">This form sets the PC's address, the same settings a real Windows PC has in its network settings.</p>
+    </li>
+    <li>
+      <p class="do">Check that <b class="ui">Static</b> is chosen. If DHCP is chosen, click <b class="ui">Static</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"h": "IP Configuration"}, {"radio": ["DHCP", "Static"], "on": 1, "hi": 1}]}</script><figcaption>Static chosen.</figcaption></figure>
+      <p class="see">The Static circle is filled.</p>
+      <p class="why">Static means we type the address ourselves. Our small network has no server to hand out addresses.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>IPv4 Address</b> box and type <code class="typ">192.168.1.1</code></p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"h": "IP Configuration"}, {"radio": ["DHCP", "Static"], "on": 1}, {"field": "IPv4 Address", "v": "192.168.1.1", "hi": true}, {"field": "Subnet Mask", "v": ""}]}</script><figcaption>Type the address.</figcaption></figure>
+      <p class="see">The address in the box.</p>
+      <p class="why">Every device on a network needs its own address, like every house on a street needs a door number.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>Subnet Mask</b> box.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"h": "IP Configuration"}, {"radio": ["DHCP", "Static"], "on": 1}, {"field": "IPv4 Address", "v": "192.168.1.1"}, {"field": "Subnet Mask", "v": "255.255.255.0", "hi": true, "tip": "Click: it fills itself"}]}</script><figcaption>The mask fills in.</figcaption></figure>
+      <p class="see"><b>255.255.255.0</b> fills in by itself.</p>
+      <p class="fix">The mask box stays empty: type <code class="typ">255.255.255.0</code> yourself.</p>
+      <p class="why">The mask says which part of the address is the network (192.168.1) and which part is the PC (.1).</p>
+    </li>
+    <li>
+      <p class="do">Close the PC0 window with the <b class="ui">X</b> at its top right.</p>
+      <p class="see">Back to the workspace.</p>
+      <p class="why">Packet Tracer saves each setting as soon as you type it. There is no OK button.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b> and do the same: <b class="ui">Desktop</b>, <b class="ui">IP Configuration</b>, Static, IPv4 Address <code class="typ">192.168.1.2</code>, click the Subnet Mask box, close the window.</p>
+      <figure class="shot"><script type="application/json">{"kind": "topo", "w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}</script><figcaption>Both PCs now have addresses.</figcaption></figure>
+      <p class="see">PC1 has 192.168.1.2 with mask 255.255.255.0.</p>
+      <p class="fix">You typed 192.168.1.1 again by mistake: open PC1 and correct it, or the ping will fail.</p>
+      <p class="why">Same network (192.168.1), different host number (.2). Two PCs with the same address would clash.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>, then the <b class="ui">Desktop</b> tab, then <b class="ui">Command Prompt</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"tabs": ["Physical", "Config", "Desktop", "Programming", "Attributes"], "on": 2}, {"icons": ["IP Configuration", "Command Prompt", "Web Browser", "Terminal", "Text Editor"], "hi": 1}]}</script><figcaption>Command Prompt is the second tile.</figcaption></figure>
+      <p class="see">A black window with the prompt <b>C:\&gt;</b>.</p>
+      <p class="why">This works like the Command Prompt on a real Windows PC.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping 192.168.1.2</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Command Prompt", "lines": [{"c": "ping 192.168.1.2"}, "", "Pinging 192.168.1.2 with 32 bytes of data:", "", {"v": "Reply from 192.168.1.2: bytes=32 time<1ms TTL=128", "ok": true}, {"v": "Reply from 192.168.1.2: bytes=32 time<1ms TTL=128", "ok": true}, "...", {"v": "    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),", "ok": true}]}</script><figcaption>Sample output, shortened. Your times may differ.</figcaption></figure>
+      <p class="see">Lines that start with <b>Reply from 192.168.1.2</b>, then <b>Sent = 4, Received = 4, Lost = 0</b>.</p>
+      <p class="fix"><b>Request timed out</b> on the first line only, then replies: normal. The PC was finding PC1's MAC address first.</p>
+      <p class="fix"><b>Request timed out</b> four times: check that all the lights are green and both addresses are typed correctly.</p>
+      <p class="why">Four replies prove the cables and addresses are right. Now we can slow the network down and look inside one frame.</p>
+    </li>
+    <li>
+      <p class="do">Close the Command Prompt and the PC0 window.</p>
+      <p class="see">Only the workspace with the three devices.</p>
+      <p class="why">Close windows you are not using, so the Simulation Panel has room.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part" id="pt-sim">Part D · Stop one ping inside the switch</h3>
+  <ol class="howto" data-key="pt-simmode">
+    <li>
+      <p class="do">At the bottom right, click the <b class="ui">Simulation</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "mode:simulation", "mode": "simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Simulation mode with its panel.</figcaption></figure>
+      <p class="see">A <b>Simulation Panel</b> opens with an <b>Event List</b> and buttons such as Play and Capture / Forward.</p>
+      <p class="why">In Simulation mode the clock stops. Frames move only when you press a button, so you can stop one and look inside it.</p>
+    </li>
+    <li>
+      <p class="do">In the Simulation Panel, click <b class="ui">Edit Filters</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sim:filters", "mode": "simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Edit Filters is in the Simulation Panel.</figcaption></figure>
+      <p class="see">A small list of protocol names with tick boxes (it may have tabs such as IPv4, IPv6 and Misc).</p>
+      <p class="why">Filters decide which kinds of message appear in the Event List. Fewer kinds means a shorter, clearer list.</p>
+    </li>
+    <li>
+      <p class="do">Make sure only <b>ICMP</b> is ticked: untick every other ticked box (look on each tab). Then close the list.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Event List Filters", "body": [{"tabs": ["IPv4", "IPv6", "Misc"], "on": 0}, {"check": "ARP", "on": false}, {"check": "ICMP", "on": true, "hi": true, "tip": "Ticked"}, {"check": "DHCP", "on": false}, {"check": "TCP", "on": false}]}</script><figcaption>Only ICMP ticked. The window title and layout vary by version.</figcaption></figure>
+      <p class="see">Under the filter button the panel says the visible event is ICMP.</p>
+      <p class="fix">There is a <b class="ui">Show All/None</b> button: click it until nothing is ticked, then tick ICMP.</p>
+      <p class="why">ICMP is the protocol ping uses. One ping is enough to show a whole frame.</p>
+    </li>
+    <li>
+      <p class="do">In the tool bar, click <b class="ui">Add Simple PDU</b> (the closed envelope; its name appears when you point at it).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "tool:pdu", "mode": "simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Add Simple PDU is the closed envelope.</figcaption></figure>
+      <p class="see">The mouse pointer shows a small envelope.</p>
+      <p class="why">A PDU (protocol data unit) is one message: here, one ping. "Simple" means Packet Tracer fills in all the details for us.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "mode": "simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "hi": "PC0"}}</script><figcaption>Click the sender, PC0.</figcaption></figure>
+      <p class="see">Nothing seems to happen yet. PC0 is now the sender.</p>
+      <p class="why">The first click chooses who sends the ping.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "mode": "simulation", "events": [["0.000", "--", "PC0", "ICMP"]], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "hi": "PC1", "pdus": [{"a": "PC0", "b": "Switch0", "at": 0.05, "label": "ICMP"}]}}</script><figcaption>The envelope waits at PC0.</figcaption></figure>
+      <p class="see">A small envelope appears on PC0, and a first row appears in the Event List with the type <b>ICMP</b>.</p>
+      <p class="why">The second click chooses who receives it. The envelope waits at PC0 because time is frozen.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> once.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sim:capture", "mode": "simulation", "events": [["0.000", "--", "PC0", "ICMP"], ["0.001", "PC0", "Switch0", "ICMP"]], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "pdus": [{"a": "PC0", "b": "Switch0", "at": 0.85, "label": "ICMP"}]}}</script><figcaption>The frame reaches the switch. Your times will differ.</figcaption></figure>
+      <p class="see">The envelope moves from PC0 to Switch0, and a new row appears in the Event List.</p>
+      <p class="fix">In newer versions the button may be called Capture then Forward, or shown as a play-step icon: point at the buttons to read their names.</p>
+      <p class="fix">The envelope is still on PC0: PC0 first had to find PC1's MAC address with ARP, which the filter hides. Press Capture / Forward again until the envelope reaches Switch0.</p>
+      <p class="why">One press moves the frame one hop. It is now inside the switch, so we can stop and read it there.</p>
+    </li>
+    <li>
+      <p class="do">Click the envelope sitting on <b>Switch0</b> (or the coloured square at the end of the second row in the Event List).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 0}, {"split": [[{"h": "In Layers"}, {"p": "Layer 2: Ethernet II Header 0001.C7A3.5B01 >> 0001.C7A3.5B02"}, {"p": "Layer 1: Port FastEthernet0/1"}], [{"h": "Out Layers"}, {"p": "Layer 2: Ethernet II Header 0001.C7A3.5B01 >> 0001.C7A3.5B02"}, {"p": "Layer 1: Port(s): FastEthernet0/2"}]]}]}</script><figcaption>OSI Model tab at the switch, simplified. Your MAC addresses will be different.</figcaption></figure>
+      <p class="see">A window titled <b>PDU Information at Device: Switch0</b> opens on the <b>OSI Model</b> tab, with In Layers and Out Layers. Only Layer 1 and Layer 2 have text.</p>
+      <p class="why">A switch works at Layer 1 (bits on the wire) and Layer 2 (frames and MAC addresses) only. That is exactly where framing and the frame's error check live.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Inbound PDU Details</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>Inbound PDU Details, simplified. Packet Tracer draws each header as rows of boxes. Numbers on your screen will differ.</figcaption></figure>
+      <p class="see">The frame drawn as rows of boxes, with a heading over each part: <b>Ethernet II</b>, then <b>IP</b>, then <b>ICMP</b>.</p>
+      <p class="fix">Your tab is called <b>PDU Details</b> or the boxes look different: look for the same labels. The pictures below draw each box as one row.</p>
+      <p class="why">This is the frame as it arrived on the wire: the Ethernet II frame on the outside, with the IP packet inside it, and the ICMP ping inside that.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part E · Read the start pattern of the frame</h3>
+  <ol class="howto" data-key="pt-read">
+    <li>
+      <p class="do">In the <b>Ethernet II</b> part, look at the first box, <b>PREAMBLE</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011", "hi": true, "tip": "Look here"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>Find PREAMBLE, the first box of the frame.</figcaption></figure>
+      <p class="see">A box like <b>PREAMBLE: 101010...1011</b>.</p>
+      <p class="fix">Your version shows no PREAMBLE box: then the frame drawing starts at DEST MAC. Real Ethernet still sends the preamble; Packet Tracer simply leaves it out of the drawing.</p>
+      <p class="why">The preamble is 7 bytes of 10101010 (56 bits), sent so the receiver's clock can lock on to the signal. Then comes the start frame delimiter (SFD), 10101011. Packet Tracer writes the long run of 1010 as "...".</p>
+    </li>
+    <li>
+      <p class="do">Look closely at the last four bits of the PREAMBLE box: <b>1011</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011", "hi": true, "tip": "Look here"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>The end of the preamble: 1011.</figcaption></figure>
+      <p class="see">The pattern goes 1010... and ends with <b>11</b>.</p>
+      <p class="why">Up to that point a 1 is never next to a 1. The two 1s side by side are the signal "the frame starts at the next bit". HDLC uses the flag 01111110 instead, six 1s in a row, and needs bit stuffing so the data never shows six 1s.</p>
+    </li>
+    <li>
+      <p class="do">Look at the next three boxes: <b>DEST MAC</b>, <b>SRC MAC</b> and <b>TYPE</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800", "hi": true, "tip": "Look here"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>The header: destination, source and type.</figcaption></figure>
+      <p class="see">Two MAC addresses (PC1's, then PC0's) and <b>TYPE: 0x0800</b> (or 0x800).</p>
+      <p class="why">This is the frame's header. The addresses say who the frame is for and who sent it. TYPE 0x0800 says "an IPv4 packet is inside". It tells the receiver what the data is, not how long it is.</p>
+    </li>
+    <li>
+      <p class="do">Look at the last box of the Ethernet II part, <b>FCS</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0", "hi": true, "tip": "Look here"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>FCS is the last box of the Ethernet frame.</figcaption></figure>
+      <p class="see">A box such as <b>FCS: 0x0</b> or <b>FCS: 0x00000000</b>.</p>
+      <p class="fix">There is no FCS box in your version: note that in your record. Real Ethernet frames always end with the 4-byte FCS.</p>
+      <p class="why">FCS (frame check sequence) is the last 4 bytes of the frame: an error check made with CRC-32 (practical 3.4). When the FCS has been read, the frame is over. Packet Tracer does not work out a real value, so it often shows zeros.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Outbound PDU Details</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 2}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>Outbound PDU Details: the frame going out towards PC1.</figcaption></figure>
+      <p class="see">The same Ethernet II boxes with the same two MAC addresses. This is the frame leaving the switch on port FastEthernet0/2.</p>
+      <p class="why">The switch passes the frame on unchanged. On the new cable it sends a fresh preamble first, because each cable is its own stream of bits and the next receiver must find the start again.</p>
+    </li>
+    <li>
+      <p class="do">Close the PDU window and click <b class="ui">Capture / Forward</b> once more.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sim:capture", "mode": "simulation", "events": [["0.000", "--", "PC0", "ICMP"], ["0.001", "PC0", "Switch0", "ICMP"], ["0.002", "Switch0", "PC1", "ICMP"]], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "pdus": [{"a": "Switch0", "b": "PC1", "at": 0.85, "label": "ICMP"}]}}</script><figcaption>The frame reaches PC1.</figcaption></figure>
+      <p class="see">The envelope moves from Switch0 to PC1.</p>
+      <p class="why">The frame has crossed its second cable.</p>
+    </li>
+    <li>
+      <p class="do">Click the envelope on <b>PC1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: PC1", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 0}, {"split": [[{"h": "In Layers"}, {"p": "Layer 3: IP Header Src. IP: 192.168.1.1, Dest. IP: 192.168.1.2 ICMP Message Type: 8"}, {"p": "Layer 2: Ethernet II Header 0001.C7A3.5B01 >> 0001.C7A3.5B02"}, {"p": "Layer 1: Port FastEthernet0"}], [{"h": "Out Layers"}, {"p": "Layer 3: ICMP Message Type: 0"}, {"p": "Layer 2: Ethernet II Header"}, {"p": "Layer 1: Port(s): FastEthernet0"}]]}, {"note": "Click a layer to read numbered notes about it under the layers, for example: the frame's destination MAC address matches the receiving port's MAC address."}]}</script><figcaption>OSI Model tab at PC1, simplified. Your MAC addresses will be different, and the notes may be worded differently.</figcaption></figure>
+      <p class="see">PDU Information at Device: PC1, on the OSI Model tab. This time Layer 3 has text too.</p>
+      <p class="fix">Packet Tracer shows notes under the layers that are worded differently from the picture: that is fine. Look for a note about the destination MAC address.</p>
+      <p class="why">PC1 is the receiver. Its network card found the start of the frame from the preamble, read to the end, checked the FCS and the destination address, and only then handed the packet up to Layer 3.</p>
+    </li>
+  </ol>
+  <div class="defn" id="d-pt-pre" data-term="Preamble and SFD" data-short="The 8 bytes sent before every Ethernet frame that tell the receiver a frame is starting.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Preamble and start frame delimiter (SFD)</span><span class="defn-src">Forouzan 5e, ch 13 Wired LANs: Ethernet</span></div>
+    <p class="defn-body">Every Ethernet frame is sent after a <b>preamble</b> of 7 bytes, each <b>10101010</b>, which lets the receiver's clock lock on to the signal, and a 1-byte <b>start frame delimiter (SFD)</b>, <b>10101011</b>. The two 1s at the end of the SFD say that the frame itself, starting with the destination address, begins at the next bit. The preamble and SFD are added by the physical layer and are not counted in the frame's length.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many bits do the preamble and SFD send together?</p><button class="reveal">Show answer</button><div class="ans"><b>64 bits</b> (8 bytes): 56 bits of 1010... and the 8-bit SFD.</div></div>
+      <div class="check"><p class="q">2. Why does Ethernet need no byte or bit stuffing?</p><button class="reveal">Show answer</button><div class="ans">Because it never hunts for a flag inside the frame. The start is found by the preamble and SFD while the line is quiet, and the end is a signal from the physical layer (the signal stops, or a special end code), not a byte. So the data may hold any bytes at all.</div></div>
+    </div>
+  </div>
+  <div class="plain guess" id="g-pt-false"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>By chance, the data inside an Ethernet frame contains 10101011. Does the receiver think a new frame starts there?</p>
+    <div class="gopts"><button>Yes, so Ethernet must stuff a bit</button><button data-right="1">No: it looks for the preamble only between frames, and reads on until the physical layer marks the end</button><button>Yes, and the frame is lost</button></div>
+    <div class="gfb">No. An Ethernet receiver looks for the preamble and SFD only when the line has been quiet. Inside a frame it simply keeps reading bits. HDLC is different: it watches for its flag all the time, so it must stuff.</div>
+  </div>
+  <h3>Three ways to mark the edges of a frame</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Frame type</th><th>Start mark</th><th>End mark</th><th>How data is kept from looking like a mark</th></tr></thead>
+    <tbody>
+      <tr><td>Ethernet II (this network)</td><td>Preamble 7 &times; 10101010, then SFD 10101011</td><td>The physical layer: the signal stops, or Fast Ethernet sends a special end code that data can never produce</td><td>Not needed. The receiver looks for the preamble only when the line is quiet, and the end is a signal, not a byte</td></tr>
+      <tr><td>PPP (serial and dial-up links)</td><td>Flag byte 0x7E (01111110)</td><td>Flag byte 0x7E</td><td><b>Byte stuffing</b> with the escape byte 0x7D (practical 3.1)</td></tr>
+      <tr><td>HDLC (serial links between routers)</td><td>Flag 01111110</td><td>Flag 01111110</td><td><b>Bit stuffing</b>: a 0 after every five 1s (practical 3.2)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="dim">Want to see HDLC itself? In practical <a href="../../unit-4/p12-pt-communication/">4.12</a> routers are joined by Serial cables. Cisco routers use HDLC on serial links unless told otherwise. Open a PDU on a serial link there and look at Layer 2: look for <b>HDLC</b> where this page shows Ethernet II. (Labels vary by version; if you see PPP, the link was set to PPP.)</p>
+
+  <h3 class="howto-part">Part F · Break it and see: a cable that carries no bits</h3>
+  <ol class="howto" data-key="pt-break">
+    <li>
+      <p class="do">Close the PDU window and click <b class="ui">Realtime</b> at the bottom right.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "mode:realtime", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Back to Realtime.</figcaption></figure>
+      <p class="see">The Simulation Panel closes.</p>
+      <p class="why">Always build and change the network in Realtime mode.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Delete</b> tool (the X in the tool bar).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "tool:delete", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>The Delete tool.</figcaption></figure>
+      <p class="see">The pointer changes to an X.</p>
+      <p class="why">The Delete tool removes whatever you click next.</p>
+    </li>
+    <li>
+      <p class="do">Click the cable between <b>Switch0</b> and <b>PC1</b>.</p>
+      <p class="see">That cable disappears.</p>
+      <p class="why">We will replace it with the wrong kind of cable on purpose.</p>
+    </li>
+    <li>
+      <p class="do">In the device box, click <b class="ui">Connections</b>, then <b class="ui">Copper Cross-Over</b> (the dashed line).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:2", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "la": "up", "lb": "block"}]}}</script><figcaption>Copper Cross-Over is the third cable.</figcaption></figure>
+      <p class="see">The pointer is a plug.</p>
+      <p class="why">A cross-over cable swaps the send and receive wires. It is meant for joining two devices of the same kind, such as two switches.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b> and choose <b class="ui">FastEthernet0</b>, then click <b>Switch0</b> and choose <b class="ui">FastEthernet0/2</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "cross", "state": "down", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>The wrong cable: red lights.</figcaption></figure>
+      <p class="see">A dashed cable with <b>red</b> dots at both ends.</p>
+      <p class="fix">Your dots turn green anyway: some versions and devices fix crossed wires by themselves (this is called auto-MDIX). The ping then works. Write that down in your record; it is a real feature of modern network cards.</p>
+      <p class="why">Red means the link is down: both ends try to send on the same pair of wires, so no bits get through. With no bits, there is no preamble to find and no frame at all. Framing (Layer 2) can only work on top of a working Layer 1.</p>
+    </li>
+    <li>
+      <p class="do">Open PC0's <b class="ui">Command Prompt</b> (click PC0, Desktop, Command Prompt), type <code class="typ">ping 192.168.1.2</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Command Prompt", "lines": [{"c": "ping 192.168.1.2"}, "", "Pinging 192.168.1.2 with 32 bytes of data:", "", {"v": "Request timed out.", "bad": true}, {"v": "Request timed out.", "bad": true}, "...", {"v": "    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),", "bad": true}]}</script><figcaption>The ping fails. Sample output, shortened.</figcaption></figure>
+      <p class="see"><b>Request timed out.</b> four times, and <b>Lost = 4 (100% loss)</b>.</p>
+      <p class="why">The frames never reach PC1. A dead cable looks the same to the user as a wrong address, which is why we check the lights first.</p>
+    </li>
+    <li>
+      <p class="do">Put it right: delete the cross-over cable and lay a <b class="ui">Copper Straight-Through</b> from PC1 FastEthernet0 to Switch0 FastEthernet0/2 again, then click <b class="ui">Fast Forward Time</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "fastforward", "fastforward": true, "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Fixed: all green.</figcaption></figure>
+      <p class="see">All four dots are green again, and the ping gets four replies.</p>
+      <p class="why">Leave the network working before you save it, so it is ready for the next practical.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part G · Save your network</h3>
+  <ol class="howto" data-key="pt-save">
+    <li>
+      <p class="do">Close any open windows and click <b class="ui">Realtime</b> at the bottom right.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "mode:realtime", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Back to Realtime.</figcaption></figure>
+      <p class="see">The Simulation Panel closes and the Realtime tab is highlighted.</p>
+      <p class="why">Always go back to Realtime before you save or change the network.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">File</b> in the menu bar.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "menu:File", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>The File menu.</figcaption></figure>
+      <p class="see">The File menu drops down, with Open, Save, Save As and more.</p>
+      <p class="why">The File menu works like the one in any Windows program.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save As...</b>.</p>
+      <p class="see">A Save window opens.</p>
+      <p class="why">Save As lets you choose the folder and the name.</p>
+    </li>
+    <li>
+      <p class="do">Go to Documents, DCN-Lab, type the name <code class="typ">3.2-yourname.pkt</code> (with your own name) and click <b class="ui">Save</b>.</p>
+      <p class="see">The title bar of Packet Tracer shows the file name.</p>
+      <p class="fix">Packet Tracer asks about saving in an older format or shows a note about the file: read it and click the button that saves in the current format.</p>
+      <p class="why">You can open this file in the next practical and skip the building steps. Show it to your teacher when your record is checked.</p>
+    </li>
+  </ol>
+
+  <div class="plain rec"><span class="who">Record book: Part 2 lines</span>
+    <p><b>Part 2 (Packet Tracer).</b> Network: PC0 (192.168.1.1) and PC1 (192.168.1.2) on a 2960 switch with Copper Straight-Through cables.</p>
+    <p>Preamble and SFD bits as shown: <span class="blank">________</span>. Total bits before the destination address: <span class="blank">____</span>.</p>
+    <p>The last two bits of the SFD are <span class="blank">____</span>; they mean <span class="blank">________</span>.</p>
+    <p>Compare: the HDLC flag is <span class="blank">________</span> and is protected by <span class="blank">________</span>; Ethernet needs no stuffing because <span class="blank">________</span>.</p>
+    <p>Break it: with a Copper Cross-Over cable the lights were <span class="blank">____</span> and the ping gave <span class="blank">________</span>.</p>
+  </div>
+</section>
+
+<!-- 11. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Questions the examiner asks</h2>
+  <p class="dim">Say your answer aloud first, then open the model answer.</p>
+  <div class="exam">
+<div class="eq"><span class="mk">Viva 1</span><p>What is the flag in bit-oriented protocols such as HDLC?</p><button class="reveal">Show answer</button><div class="ans">The 8-bit pattern <b>01111110</b> (0x7E), placed at the start and the end of every frame.</div></div>
+<div class="eq"><span class="mk">Viva 2</span><p>Why is a 0 stuffed after five 1s and not after six?</p><button class="reveal">Show answer</button><div class="ans">The flag has <b>six</b> 1s in a row. If the data never has more than five 1s in a row, the flag pattern can never appear inside the data.</div></div>
+<div class="eq"><span class="mk">Viva 3</span><p>State the bit stuffing rule.</p><button class="reveal">Show answer</button><div class="ans">Whenever the sender sees <b>five consecutive 1s</b> in the data, it inserts one <b>0</b> after them, whatever the next bit is. The run counter then restarts.</div></div>
+<div class="eq"><span class="mk">Viva 4</span><p>Why does the sender stuff a 0 even when the next data bit is already 0?</p><button class="reveal">Show answer</button><div class="ans">Because the receiver always removes the 0 that follows five 1s. If the sender skipped the stuffed 0, the receiver would delete a real data 0. The rule must have <b>no exceptions</b>.</div></div>
+<div class="eq"><span class="mk">Viva 5</span><p>How does the receiver destuff?</p><button class="reveal">Show answer</button><div class="ans">It finds the opening and closing flags. Between them it counts 1s; when it sees five 1s followed by a <b>0</b>, it removes that 0. If a sixth 1 follows, the frame is broken and is discarded.</div></div>
+<div class="eq"><span class="mk">Viva 6</span><p>Stuff the data 0111111111110.</p><button class="reveal">Show answer</button><div class="ans">Two 0s are stuffed: <b>011111011111010</b> (13 bits become 15). The frame is 01111110 011111011111010 01111110, 31 bits.</div></div>
+<div class="eq"><span class="mk">Viva 7</span><p>What is the worst-case overhead of bit stuffing?</p><button class="reveal">Show answer</button><div class="ans">When the data is all 1s: one extra bit for every five data bits, so n bits become <b>n + ⌊n/5⌋</b> bits, about 20% more, plus 16 flag bits.</div></div>
+<div class="eq"><span class="mk">Viva 8</span><p>Can bit stuffing detect transmission errors?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> It only keeps frame boundaries clear. A flipped data bit is delivered wrong. A flipped stuffed bit or flag bit may break the frame, but detecting changed data needs parity, CRC or checksum.</div></div>
+<div class="eq"><span class="mk">Viva 9</span><p>Give two differences between bit stuffing and byte stuffing.</p><button class="reveal">Show answer</button><div class="ans">Bit stuffing inserts a single <b>0 bit</b> after five 1s; byte stuffing inserts a whole <b>ESC byte</b> before a FLAG or ESC byte. Bit stuffing works on frames of any number of bits; byte stuffing needs whole 8-bit characters.</div></div>
+<div class="eq"><span class="mk">Viva 10</span><p>Name protocols that use bit stuffing.</p><button class="reveal">Show answer</button><div class="ans"><b>HDLC</b> (High-level Data Link Control) and the protocols based on it, which use the 01111110 flag.</div></div>
+<div class="eq"><span class="mk">Viva 11</span><p>In the program, how does the receiver find the closing flag?</p><button class="reveal">Show answer</button><div class="ans">It uses <b>strstr</b> to search for "01111110" starting after the first 8 bits. Stuffed data cannot contain six 1s, so the first match is the real closing flag.</div></div>
+<div class="eq"><span class="mk">Viva 12</span><p>In Packet Tracer, what does the PREAMBLE box show, and why does Ethernet need no bit stuffing?</p><button class="reveal">Show answer</button><div class="ans">It shows 101010...1011: 7 bytes of 10101010 and the start frame delimiter 10101011. The receiver looks for this pattern only when the line is quiet, and the physical layer marks the end of the frame, so a pattern inside the data does no harm. HDLC, in contrast, watches for its flag 01111110 all the time, so it must stuff a 0 after five 1s.</div></div>
+</div>
+</section>
+
+<!-- 12. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, algorithm, program, output, result.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up in your record book</h2>
+  <div class="plain rec">
+    <span class="who">Record-book template</span>
+    <p><b>Practical 3.2: Bit stuffing and destuffing.</b> <span class="blank">Date: ________</span></p>
+    <p><b>Aim:</b> To write and run a C program that performs bit stuffing at the sender and bit destuffing at the receiver, using the flag 01111110.</p>
+    <p><b>Software:</b> Windows PC with Code::Blocks (MinGW gcc compiler) or Ubuntu with gcc (C99); Cisco Packet Tracer 8.2 or newer for Part 2.</p>
+    <p><b>Theory</b> (about one page): bit-oriented framing and the flag 01111110; why the flag must not appear in the data; the stuffing rule (a 0 after five consecutive 1s, with no exceptions); destuffing at the receiver; why six 1s inside a frame mean an error; overhead; a comparison with byte stuffing. Draw the frame for 0111111111110 with the stuffed 0s circled.</p>
+    <p><b>Algorithm:</b> copy the eight steps from Stage 7.</p>
+    <p><b>Program:</b> attach the printout of bit_stuffing.c.</p>
+    <p><b>Output:</b> paste the output of (1) <code>./bit_stuffing 0111111111110</code>, (2) a bit string of your own with at least ten 1s in a row, (3) one <code>-r</code> run on a frame you damaged.</p>
+    <p><b>Part 2 (Packet Tracer):</b> copy and fill the Part 2 lines from <a href="#s-pt">Stage 10</a>.</p>
+    <p><b>Result:</b> Bit stuffing and destuffing were implemented in C. The data 0111111111110 (13 bits) was stuffed to 011111011111010 (15 bits) and framed as 31 bits; the receiver removed the 2 stuffed 0s and recovered the original data.</p>
+  </div>
+  <pre id="rec-plain" hidden>Practical 3.2: Bit stuffing and destuffing        Date: ________
+
+Aim: To write and run a C program that performs bit stuffing at the sender and bit destuffing at the receiver, using the flag 01111110.
+
+Software: Windows PC with Code::Blocks (MinGW gcc compiler) or Ubuntu with gcc (C99); Cisco Packet Tracer 8.2 or newer for Part 2.
+
+Theory: Bit-oriented framing and the flag 01111110. Why the flag must not appear in the data. Stuffing rule: a 0 after five consecutive 1s, with no exceptions. Destuffing at the receiver. Six 1s inside a frame mean an error. Overhead. Comparison with byte stuffing. Diagram of the frame for 0111111111110.
+
+Algorithm:
+1. Read the data bits; check they are 0 and 1.
+2. Sender: count = 0; copy each bit; a 1 adds 1 to count, a 0 sets count = 0.
+3. When count reaches 5, write an extra 0 and set count = 0.
+4. Frame = 01111110 + stuffed bits + 01111110.
+5. Receiver: check the opening flag.
+6. Find the closing flag after it.
+7. Between the flags: after five 1s, skip a 0 (or discard on a 1); copy other bits.
+8. Print the delivered data and compare.
+
+Program: (attach printout of bit_stuffing.c)
+
+Output: (paste three runs)
+
+Part 2 (Packet Tracer): network used, the fields found, the break-it result (see Stage 10).
+
+Result: Bit stuffing and destuffing were implemented in C. The data 0111111111110 (13 bits) was stuffed to 011111011111010 (15 bits) and framed as 31 bits; the receiver removed the 2 stuffed 0s and recovered the original data.</pre>
+  <button class="btn alt" type="button" data-copy="rec-plain">Copy template as text</button>
+</section>
+
+<!-- 13. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to the next practical, the theory lecture and the practical list.">
+  <div class="part-head"><span class="part-num">Stage 13</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p17-packet-tracer/index.html"><span class="tag">Packet Tracer · 3.17</span><b>The full Packet Tracer tour</b><span>Install, the screen, cables, simulation mode and the topology lab.</span></a>
+    <a href="../p03-parity/index.html"><span class="tag">Next practical · 3.3</span><b>Parity checker</b><span>Framing keeps edges. Now catch a flipped bit with one extra bit.</span></a>
+    <a href="../p01-char-stuffing/index.html"><span class="tag">Previous · 3.1</span><b>Character stuffing</b><span>The same problem for bytes: FLAG and ESC.</span></a>
+    <a href="../../../unit-1/lecture-07.html"><span class="tag">Theory · Lecture 7</span><b>Switching and the data link layer</b><span>Framing as a data link layer service.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Unit 3 and Unit 4 practicals in order.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan 5e, ch 11 Data Link Control (bit-oriented framing, bit stuffing, HDLC). Tanenbaum, ch 3 The Data Link Layer (framing with flag bits).</p>
+</section>
+
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NLP Unit 2 question bank (student copy)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../" data-crumb="&lt;a href=&#x27;../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../index.html&#x27;&gt;Question banks&lt;/a&gt; / &lt;b&gt;Unit 2&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 2 · Question bank · Student copy</div>
+  <div class="dl"><a class="pdf" href="nlp-u2-student.pdf">PDF</a><a class="word" href="nlp-u2-student.docx">Word (DOCX)</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="advanced-nlp-unit-2-large-language-models-and-efficient-adaptation-student-copy">Advanced NLP · Unit 2 · Large language models and efficient adaptation · Student copy</h1>
+<p><em>DSC-M-AIML-484T · Lectures 9 to 16 · Exam is theory only. Student copy: questions only. Your teacher has the copy with model answers.</em></p>
+<h2 id="conventions-used-in-this-unit">Conventions used in this unit</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Convention</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Sizes</td>
+<td>1 M = 10⁶ and 1 B = 10⁹ parameters; 1 T = 10¹² tokens; 1 GB = 10⁹ bytes.</td>
+</tr>
+<tr class="even">
+<td>Bytes per parameter</td>
+<td>fp32 4 bytes, fp16 or bf16 2 bytes, int8 1 byte, 4-bit 0.5 byte. “Memory” means the weights only unless the question says otherwise (no activations, no KV cache).</td>
+</tr>
+<tr class="odd">
+<td>Training memory</td>
+<td>Full training with Adam in fp32: about 16 bytes per trained weight (weight 4, gradient 4, two Adam averages 8); a frozen weight needs 4 bytes in fp32. A rule of thumb: activations and mixed precision change it.</td>
+</tr>
+<tr class="even">
+<td>Parameter estimates</td>
+<td>One encoder block or decoder-only block ≈ 12d² (attention 4d², feed-forward 8d² with d_ff = 4d); a decoder block with cross-attention ≈ 16d²; token embeddings V × d. Biases, layer norms, position embeddings and task heads are left out of an estimate.</td>
+</tr>
+<tr class="odd">
+<td>Compute</td>
+<td>Training compute C ≈ 6ND FLOPs; Chinchilla’s rule D ≈ 20N. FLOPs is a count, FLOP/s a speed.</td>
+</tr>
+<tr class="even">
+<td>Scaling exponent</td>
+<td>Kaplan et al.: L ∝ N^(−0.076) when data is not the bottleneck.</td>
+</tr>
+<tr class="odd">
+<td>Logarithms</td>
+<td>Natural log ln for losses and softmax; e ≈ 2.71828.</td>
+</tr>
+<tr class="even">
+<td>Rates</td>
+<td>A difference of two percentages is given in percentage points; a relative change is (old − new) ÷ old.</td>
+</tr>
+<tr class="odd">
+<td>LoRA</td>
+<td>A frozen d × k matrix gets ΔW = (α ÷ r) × BA, with B of size d × r and A of size r × k: r(d + k) trainable numbers per adapted matrix.</td>
+</tr>
+<tr class="even">
+<td>Prefix and prompt tuning</td>
+<td>Prompt tuning trains l × d numbers (l virtual tokens at the input only). Prefix tuning trains a key prefix and a value prefix of l vectors at every layer: 2 × L × l × d (the reparameterisation network used during training is not counted).</td>
+</tr>
+<tr class="odd">
+<td>Quantization</td>
+<td>Absmax (symmetric) int8: s = max|w| ÷ 127, q = round(w ÷ s). Affine (asymmetric) uint8: s = (max − min) ÷ 255, z = round(−min ÷ s), q = round(w ÷ s) + z. Dequantize with ŵ = (q − z) × s (z = 0 for absmax).</td>
+</tr>
+<tr class="even">
+<td>Distillation</td>
+<td>Soft targets pᵢ = e^(zᵢ/T) ÷ Σⱼ e^(zⱼ/T), with z the teacher’s logits and T the temperature.</td>
+</tr>
+<tr class="odd">
+<td>Money</td>
+<td>Prices in rupees are illustrative values given in the question, not real price lists. 1 month = 30 days.</td>
+</tr>
+<tr class="even">
+<td>Rounding</td>
+<td>Keep full precision in the working. Round probabilities, scores and losses to 3 decimal places, percentages to 1 decimal place and parameter estimates to whole numbers, unless the question says otherwise.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="contents-of-this-unit">Contents of this unit</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Section</th>
+<th>Marks each</th>
+<th>Questions</th>
+<th>Marks</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A · Very short answers</td>
+<td>1</td>
+<td>10</td>
+<td>10</td>
+</tr>
+<tr class="even">
+<td>B · Short answers</td>
+<td>2</td>
+<td>9</td>
+<td>18</td>
+</tr>
+<tr class="odd">
+<td>C · Short answers</td>
+<td>3</td>
+<td>7</td>
+<td>21</td>
+</tr>
+<tr class="even">
+<td>D · Numericals (8 direct, 2 multi-step)</td>
+<td>3</td>
+<td>10</td>
+<td>30</td>
+</tr>
+<tr class="odd">
+<td>E · Long answers</td>
+<td>5</td>
+<td>5</td>
+<td>25</td>
+</tr>
+<tr class="even">
+<td>F · Long answers</td>
+<td>6</td>
+<td>4</td>
+<td>24</td>
+</tr>
+<tr class="odd">
+<td>G · Long answers</td>
+<td>7</td>
+<td>4</td>
+<td>28</td>
+</tr>
+<tr class="even">
+<td>Total</td>
+<td></td>
+<td>49</td>
+<td>156</td>
+</tr>
+</tbody>
+</table>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Lecture</th>
+<th>Topic</th>
+<th>Questions</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>L9</td>
+<td>Evolution of BERT, GPT and T5; encoder-only, decoder-only and encoder-decoder</td>
+<td>A1, A2, B1, C1, D1, E1, G1</td>
+</tr>
+<tr class="even">
+<td>L10</td>
+<td>Scaling laws and emergent abilities</td>
+<td>A3, A4, B2, C2, D2, F1</td>
+</tr>
+<tr class="odd">
+<td>L11</td>
+<td>Limitations of LLMs: bias and hallucination</td>
+<td>A5, B3, B4, D3, E2, F2</td>
+</tr>
+<tr class="even">
+<td>L12</td>
+<td>Fine-tuning approaches, instruction tuning and RLHF</td>
+<td>A6, B5, C3, D4, D5, F3</td>
+</tr>
+<tr class="odd">
+<td>L13</td>
+<td>Parameter-efficient fine-tuning: adapters, LoRA, prefix and prompt tuning</td>
+<td>A7, B6, C4, D6, D7, F4</td>
+</tr>
+<tr class="even">
+<td>L14</td>
+<td>Small language models, quantization and model compression</td>
+<td>A8, B7, C5, D8, E3, G2</td>
+</tr>
+<tr class="odd">
+<td>L15</td>
+<td>Knowledge distillation; API-based use and local deployment</td>
+<td>A9, B8, C6, D9, E4, G3</td>
+</tr>
+<tr class="even">
+<td>L16</td>
+<td>Ethical and responsible LLMs: bias, transparency, responsible use, safeguarding</td>
+<td>A10, B9, C7, D10, E5, G4</td>
+</tr>
+</tbody>
+</table>
+<p>Lectures 13 to 16 follow the approved course plan and the syllabus; check them against those lecture pages once they are published.</p>
+<h2 id="formula-sheet">Formula sheet</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Encoder-only or decoder-only model</td>
+<td>≈ 12 × L × d² + V × d</td>
+<td>L layers, d width, V vocabulary</td>
+</tr>
+<tr class="even">
+<td>Encoder-decoder model</td>
+<td>≈ 12 × L × d² + 16 × L × d² + V × d</td>
+<td>L layers in each stack, shared embeddings</td>
+</tr>
+<tr class="odd">
+<td>Attention pairs</td>
+<td>full mask n²; causal mask n(n + 1)/2</td>
+<td>n tokens</td>
+</tr>
+<tr class="even">
+<td>Training compute</td>
+<td>C ≈ 6ND</td>
+<td>N parameters, D training tokens</td>
+</tr>
+<tr class="odd">
+<td>Tokens per parameter</td>
+<td>D ÷ N</td>
+<td>Chinchilla ≈ 20</td>
+</tr>
+<tr class="even">
+<td>Compute-optimal size</td>
+<td>N = √(C ÷ 120), D = 20N</td>
+<td>from C = 6N × 20N</td>
+</tr>
+<tr class="odd">
+<td>Power law</td>
+<td>L(kN) ÷ L(N) = k^(−α)</td>
+<td>α ≈ 0.076</td>
+</tr>
+<tr class="even">
+<td>Exact match</td>
+<td>p^k</td>
+<td>p per-token accuracy, k tokens</td>
+</tr>
+<tr class="odd">
+<td>Perplexity</td>
+<td>e^loss</td>
+<td>loss in nats per token</td>
+</tr>
+<tr class="even">
+<td>Hallucination rate</td>
+<td>answers (or claims) with an unsupported claim ÷ answers (or claims) checked</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Relative change</td>
+<td>(old − new) ÷ old</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Greedy share</td>
+<td>1 if p &gt; 0.5</td>
+<td>p share in the data</td>
+</tr>
+<tr class="odd">
+<td>Sampled share at temperature T</td>
+<td>p^(1/T) ÷ (p^(1/T) + (1 − p)^(1/T))</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Accuracy</td>
+<td>(TP + TN) ÷ all</td>
+<td>TP, FP, FN, TN from the confusion matrix</td>
+</tr>
+<tr class="odd">
+<td>Precision, recall</td>
+<td>P = TP ÷ (TP + FP); R = TP ÷ (TP + FN)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>F1</td>
+<td>2PR ÷ (P + R)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>ROUGE-1</td>
+<td>recall = overlapping words ÷ words in the reference; precision = overlapping words ÷ words in the output; F1 as above</td>
+<td>unigrams, clipped counts</td>
+</tr>
+<tr class="even">
+<td>Classification head</td>
+<td>d × k + k</td>
+<td>d hidden size, k classes</td>
+</tr>
+<tr class="odd">
+<td>Training memory</td>
+<td>16 bytes × trained weights + 4 bytes × frozen weights</td>
+<td>fp32 with Adam</td>
+</tr>
+<tr class="even">
+<td>Sigmoid</td>
+<td>σ(x) = 1 ÷ (1 + e^(−x))</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Reward model loss</td>
+<td>−ln σ(r_chosen − r_rejected)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>RLHF objective</td>
+<td>r − β × KL</td>
+<td>β strength of the KL penalty</td>
+</tr>
+<tr class="odd">
+<td>LoRA trainable</td>
+<td>r(d + k) per matrix</td>
+<td>rank r</td>
+</tr>
+<tr class="even">
+<td>LoRA merge</td>
+<td>W = W₀ + (α ÷ r) BA</td>
+<td>B: d × r, A: r × k</td>
+</tr>
+<tr class="odd">
+<td>Adapter</td>
+<td>2 × d × m + m + d per adapter</td>
+<td>m bottleneck size</td>
+</tr>
+<tr class="even">
+<td>Prompt tuning</td>
+<td>l × d</td>
+<td>l virtual tokens</td>
+</tr>
+<tr class="odd">
+<td>Prefix tuning</td>
+<td>2 × L × l × d</td>
+<td>L layers</td>
+</tr>
+<tr class="even">
+<td>Weight memory</td>
+<td>N × bytes per parameter</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Absmax quantization</td>
+<td>s = max|w| ÷ 127; q = round(w ÷ s); ŵ = q × s</td>
+<td>int8</td>
+</tr>
+<tr class="even">
+<td>Affine quantization</td>
+<td>s = (max − min) ÷ 255; z = round(−min ÷ s); q = round(w ÷ s) + z; ŵ = (q − z) × s</td>
+<td>uint8</td>
+</tr>
+<tr class="odd">
+<td>Softmax with temperature</td>
+<td>pᵢ = e^(zᵢ/T) ÷ Σⱼ e^(zⱼ/T)</td>
+<td>T temperature</td>
+</tr>
+<tr class="even">
+<td>Distillation loss</td>
+<td>α × CE(hard label) + (1 − α) × T² × CE(soft targets)</td>
+<td>CE cross-entropy</td>
+</tr>
+<tr class="odd">
+<td>Cross-entropy</td>
+<td>−Σ pᵢ ln qᵢ</td>
+<td>p target, q model</td>
+</tr>
+<tr class="even">
+<td>API cost</td>
+<td>tokens ÷ 1000 × price per 1,000 tokens, input and output priced separately</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Break-even</td>
+<td>one-time cost ÷ saving per month</td>
+<td>months</td>
+</tr>
+</tbody>
+</table>
+<h2 id="section-a-very-short-answers-1-mark">Section A · Very short answers (1 mark)</h2>
+<p><strong>A1.</strong> [L9] What does T5 mean by text-to-text?</p>
+<p><strong>A2.</strong> [L9] Name the pre-training objective of BERT and of GPT.</p>
+<p><strong>A3.</strong> [L10] What is an emergent ability?</p>
+<p><strong>A4.</strong> [L10] Write the rule of thumb for training compute and name the symbols.</p>
+<p><strong>A5.</strong> [L11] Define hallucination in LLMs.</p>
+<p><strong>A6.</strong> [L12] What is instruction tuning?</p>
+<p><strong>A7.</strong> [L13] What is the rank r in LoRA?</p>
+<p><strong>A8.</strong> [L14] Define quantization.</p>
+<p><strong>A9.</strong> [L15] What is a soft target in knowledge distillation?</p>
+<p><strong>A10.</strong> [L16] What is prompt injection?</p>
+<h2 id="section-b-short-answers-2-marks">Section B · Short answers (2 marks)</h2>
+<p><strong>B1.</strong> [L9] Differentiate encoder-only and decoder-only models.</p>
+<p><strong>B2.</strong> [L10] What did the Chinchilla study change?</p>
+<p><strong>B3.</strong> [L11] Give two sources of bias in LLMs.</p>
+<p><strong>B4.</strong> [L11] Differentiate intrinsic and extrinsic hallucination with an example.</p>
+<p><strong>B5.</strong> [L12] Differentiate full fine-tuning and feature extraction.</p>
+<p><strong>B6.</strong> [L13] Differentiate prefix tuning and prompt tuning.</p>
+<p><strong>B7.</strong> [L14] Compare small language models (SLMs) with LLMs.</p>
+<p><strong>B8.</strong> [L15] Give two reasons to run a model locally instead of through an API.</p>
+<p><strong>B9.</strong> [L16] Give two ways to make an LLM application more transparent.</p>
+<h2 id="section-c-short-answers-3-marks">Section C · Short answers (3 marks)</h2>
+<p><strong>C1.</strong> [L9] Which architecture would you choose for sorting customer messages, writing replies, and translating Gujarati to English? Justify each.</p>
+<p><strong>C2.</strong> [L10] Explain with numbers how the choice of metric can make an ability look emergent.</p>
+<p><strong>C3.</strong> [L12] Why does RLHF use a KL penalty in its third stage?</p>
+<p><strong>C4.</strong> [L13] Explain LoRA: the formula, the matrices A and B, the rank r and the scaling α.</p>
+<p><strong>C5.</strong> [L14] Explain how post-training quantization of weights to int8 works.</p>
+<p><strong>C6.</strong> [L15] Explain how DistilBERT was trained.</p>
+<p><strong>C7.</strong> [L16] Write a short model card for Riya’s store helper.</p>
+<h2 id="section-d-numericals-3-marks">Section D · Numericals (3 marks)</h2>
+<p>Each numerical is tagged [direct] (one substitution into the formula sheet) or [multi-step] (two or three linked steps). Eight of the ten are [direct].</p>
+<p><strong>D1.</strong> [L9] [direct] Estimate the parameters of BERT-base (12 layers, d = 768, vocabulary 30,522). State what your estimate leaves out.</p>
+<p><strong>D2.</strong> [L10] [direct] A 7 B model is trained on 140 B tokens. Find the training compute and say whether it follows the Chinchilla rule.</p>
+<p><strong>D3.</strong> [L11] [direct] Riya checks 50 answers of the store helper; 7 contain at least one unsupported claim. With the policy page in the prompt, 2 of 50 do. Find both hallucination rates, the change in percentage points and the relative fall.</p>
+<p><strong>D4.</strong> [L12] [direct] A BERT-base model (hidden size 768, 109,482,240 weights) gets a linear classification head for 5 classes. Find the head’s trainable parameters and the total trainable under feature extraction and under full fine-tuning.</p>
+<p><strong>D5.</strong> [L12] [multi-step] A reward model scores a chosen reply 2.0 and a rejected reply 0.5. Find the reward-model loss. In the PPO stage a one-line reply has r = 2.0 and KL = 1.0, an essay has r = 2.6 and KL = 6.0. With β = 0.2, which scores higher under r − β × KL, and at what β are they equal?</p>
+<p><strong>D6.</strong> [L13] [direct] LoRA with rank r = 8 is applied to a 4096 × 4096 weight matrix. Find the trainable parameters and their share of the matrix.</p>
+<p><strong>D7.</strong> [L13] [multi-step] LoRA with r = 16 is applied to W_Q and W_V (each 4096 × 4096) in all 32 layers of a 7 B model. Find the trainable parameters and their share of the model.</p>
+<p><strong>D8.</strong> [L14] [direct] How much memory do the weights of a 7 B model need in fp32, fp16, int8 and 4-bit?</p>
+<p><strong>D9.</strong> [L15] [direct] A teacher gives the logits [4, 1, 0] for the classes return, exchange and payment. Find the soft targets at T = 1 and at T = 4.</p>
+<p><strong>D10.</strong> [L16] [direct] A bias audit of 100 completions about the store’s tailor finds 72 that assume the tailor is a man. After the prompt is changed to use the tailor’s name, 18 of 100 do. Find both rates, the change in percentage points and the relative fall.</p>
+<h2 id="section-e-long-answers-5-marks">Section E · Long answers (5 marks)</h2>
+<p><strong>E1.</strong> [L9] Compare encoder-only, decoder-only and encoder-decoder architectures with a table and one example of each.</p>
+<p><strong>E2.</strong> [L11] Explain the limitations of LLMs (bias, hallucination) with examples.</p>
+<p><strong>E3.</strong> [L14] Explain model compression concepts: quantization and pruning.</p>
+<p><strong>E4.</strong> [L15] Compare API-based model usage and local deployment.</p>
+<p><strong>E5.</strong> [L16] Explain transparency and explainability of LLMs.</p>
+<h2 id="section-f-long-answers-6-marks">Section F · Long answers (6 marks)</h2>
+<p><strong>F1.</strong> [L10] [num] Explain in-context learning, emergent abilities and how test loss is measured. A model gives the true next tokens the probabilities 0.5, 0.1, 0.9 and 0.25; find the average loss. What perplexity matches a loss of 2.0? For a 5-token answer, find the exact-match score when the per-token accuracy is 0.5, 0.8 and 0.9.</p>
+<p><strong>F2.</strong> [L11] [num] Explain bias in LLMs: where it comes from, how decoding can amplify it and how it is measured. In a counterfactual test, 46 of 50 English reviews and 34 of the same 50 in Hinglish are labelled positive; find the gap. A pattern has data share p = 0.6; find its output share with greedy decoding and at T = 0.5.</p>
+<p><strong>F3.</strong> [L12] [num] Explain full fine-tuning, feature extraction and training only the top layers, with their memory needs. BERT-base has 109,482,240 weights and each of its layers 7,087,872. For a 2-class head find the trainable parameters and their share under feature extraction, top-2-layers training and full fine-tuning, and the training memory of full fine-tuning.</p>
+<p><strong>F4.</strong> [L13] [num] Explain how LoRA works, how its update is merged and why it saves memory. Take W₀ = [[1, 0], [0, 1]], B = [[1], [2]], A = [[0.5, −0.5]], r = 1 and α = 2. Find the merged W and the output for x = [2, 1]. How many parameters does r = 16 train on a 4096 × 4096 matrix?</p>
+<h2 id="section-g-long-answers-7-marks">Section G · Long answers (7 marks)</h2>
+<p><strong>G1.</strong> [L9] Trace the evolution of transformer-based models (the BERT, GPT and T5 families) and compare the three architectures.</p>
+<p><strong>G2.</strong> [L14] [num] Explain small language models versus LLMs, and quantization and model compression concepts. Find the weight memory of 1 B, 3 B and 7 B models in fp16, int8 and 4-bit, and say which fit a laptop with 6 GB free for the model.</p>
+<p><strong>G3.</strong> [L15] [num] Riya must choose between a hosted API and a model on the shop’s own machine. Compare API-based model usage and local deployment on cost, privacy, latency, quality and upkeep. The API costs ₹720 a month at 300 messages a day (₹24 a day). A local machine costs ₹30,000 once and ₹300 a month to run. Find the break-even time at 300 and at 3,000 messages a day, and recommend.</p>
+<p><strong>G4.</strong> [L16] Explain ethical and responsible LLMs for Meera’s store helper: understanding biases in LLMs, transparency and explainability of LLMs, responsible use of LLMs and safeguarding your language model.</p>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

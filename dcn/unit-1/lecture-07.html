@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L7 · Switching, and the data link layer begins · DCN</title>
+<meta name="description" content="DCN Unit 1, Lecture 7: circuit-switched, datagram and virtual-circuit networks with their delays; introduction to the data link layer and its services: framing (character count, byte stuffing, bit stuffing), flow control and error control.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.lab .row{margin-bottom:6px}
+.field output{font-family:var(--mono)}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.readout dd small{font-size:.7rem;color:var(--muted);font-family:var(--mono)}
+.n-tiny{font-family:var(--mono);font-size:8px;fill:var(--muted)}
+.sig{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.axis{stroke:var(--rule-hard);stroke-width:1}
+.thr{stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4}
+.seg+.seg{margin-left:6px}
+.bits .bit.ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.bits .bit.bad{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.bits .bit.p{background:var(--def-soft);border-color:var(--def);color:var(--def)}
+.bitlbl{font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:10px 0 4px}
+.ctable td,.ctable th{text-align:center}
+
+.labsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.modef[hidden],.field[hidden]{display:none}
+.tok{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:32px;padding:0 7px;border:1.5px solid var(--rule-hard);border-radius:8px;background:var(--panel);font-family:var(--mono);font-size:.8rem;font-weight:700}
+.tok.f{background:var(--signal-soft);border-color:var(--signal);color:var(--signal)}
+.tok.e{background:var(--story-soft);border-color:var(--story);color:var(--story)}
+.toks{display:flex;flex-wrap:wrap;gap:4px}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.ldbar{display:flex;height:20px;border-radius:7px;overflow:hidden;border:1px solid var(--rule-hard);background:var(--panel-2);margin:4px 0 2px}
+.ldbar span{display:block;height:100%;transition:width .4s var(--ease)}
+.racerow{margin:10px 0 4px}
+.bit.f{background:var(--signal-soft);border-color:var(--signal);color:var(--signal)}
+.bits .bit.sm{width:22px;height:30px;font-size:.85rem}
+.racerow .hd{display:flex;justify-content:space-between;font-size:.88rem;font-weight:700}
+.racerow .hd b{font-family:var(--display)}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-07.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 1 / <b>Lecture 7</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 1 · Lecture 7 of 16</div>
+  <h1>Switching, and the data link layer begins</h1>
+  <p class="lede">Data rarely travels on one wire from end to end. It crosses many switches. We compare three ways of switching, work out their delays, then move up one floor to the data link layer, which packs bits into frames and keeps each hop honest.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Switching: circuit switched, datagram and virtual circuit networks. Data link layer: introduction, data link control services</dd></div><div><dt>Time</dt><dd>About 56 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>Forouzan 5e ch 8 Switching, ch 9 Introduction to Data-Link Layer, ch 11 Data Link Control; Tanenbaum 4e ch 3</dd></div><div><dt>You will be able to</dt><dd>Compare the three switching methods with delays, and frame data by count, byte stuffing and bit stuffing</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-switch">Switching</a></li><li><a href="#s-race">Switching race</a></li><li><a href="#s-dll">Data link layer</a></li><li><a href="#s-stuff">Stuffing machine</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: a phone call, a courier, and a fixed courier route.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Three ways to reach Varanasi</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>7</span>
+    <span class="who">Meera's orders to the silk supplier</span>
+    <p>Meera reaches her silk supplier in Varanasi in three ways. She <b>phones</b> him: the line is hers until she hangs up. She sends <b>courier parcels</b>: each parcel finds its own way, and they sometimes arrive out of order. For repeat orders the courier now uses a <b>fixed route</b> agreed in advance, with a short route code on every parcel.</p><p>Inside the shop, her billing PC sends bills to the printer as one long stream of bits. The printer needs to know where one bill ends and the next begins.</p>
+    <p class="ask">Which way of switching suits which job, and how does the receiver find the start and end of each frame?</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 7 joins the physical layer (L4 to L6) to the data link layer (L7, L8).">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Meera's shop grows a little in every lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Three billing PCs share one printer, then a second shop opens" data-topic="Uses of networks; LAN, MAN, WAN; topologies" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Why connect?</span></button>
+      <button class="unode" data-n="2" data-story="A Gujarati order reaches a Hindi-reading supplier through layers" data-topic="Protocol hierarchies, design issues, services" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Agreeing on rules</span></button>
+      <button class="unode" data-n="3" data-story="An email order goes down seven floors and up seven more" data-topic="OSI model, TCP/IP model, comparison" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">OSI or TCP/IP</span></button>
+      <button class="unode" data-n="4" data-story="A phone call and a WhatsApp photo share one wire" data-topic="Data and signals, analog and digital signals" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Signals</span></button>
+      <button class="unode" data-n="5" data-story="Bills from the far counter arrive garbled" data-topic="Impairment, Nyquist, Shannon, performance" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Limits</span></button>
+      <button class="unode" data-n="6" data-story="One ISP cable for every floor on sale day" data-topic="Multiplexing, spread spectrum, guided media" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Sharing</span></button>
+      <button class="unode here" data-n="7" data-story="A phone call, a courier, and a fixed courier route" data-topic="Switching; data link layer, framing, DLC services" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Switching and frames</span></button>
+      <button class="unode" data-n="8" data-story="A bill for 1,250 rupees arrives as 9,250" data-topic="Error detection and correction; data link protocols" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Errors</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Switch</b><span>Tap to flip</span></span><span class="b">A device that connects inputs to outputs, so that many devices share links without a full mesh.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Circuit switching</b><span>Tap to flip</span></span><span class="b">A <b>dedicated path</b> is reserved for the whole call: set up, transfer, tear down. Like a phone call.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Datagram</b><span>Tap to flip</span></span><span class="b">An independent packet. Each one carries the full destination address and may take its <b>own route</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Virtual circuit</b><span>Tap to flip</span></span><span class="b">A <b>route fixed at setup</b>; packets carry a short <b>VCI</b> (virtual-circuit identifier) instead of the full address.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Frame</b><span>Tap to flip</span></span><span class="b">The data link layer's unit: the packet from above wrapped in a <b>header</b> and a <b>trailer</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Flag</b><span>Tap to flip</span></span><span class="b">A special byte or bit pattern that marks the <b>start and end</b> of a frame, such as 01111110.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Byte stuffing</b><span>Tap to flip</span></span><span class="b">Adding an <b>ESC</b> byte before any FLAG or ESC that appears inside the data.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Bit stuffing</b><span>Tap to flip</span></span><span class="b">Adding a <b>0</b> after every five 1s in the data, so the flag 01111110 never appears by accident.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-switch" data-label="Switching" data-goal="Scroll scene: circuit switching in three phases, datagrams with reordering and loss, virtual circuits with VCI tables, delay formulas; two guesses.">
+  <div class="part-head"><span class="part-num">Stage 4 · 11 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One message, three ways</h2>
+  <p class="dim">Scroll slowly. The same network carries Meera's message three ways. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="sw-scrolly">
+    <figure class="sfig" aria-label="Meera&#x27;s message crossing a network of four switches">
+      <svg id="swv" viewBox="0 0 360 240" role="img" aria-label="Meera&#x27;s message crossing a network of four switches"></svg>
+      <div class="wkey" id="swv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="swv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Switched network</span>
+        <p>A full mesh of every shop and supplier in India is impossible. Instead, devices connect through <b>switches</b>. Here Meera (A) in Surat reaches her supplier (B) in Varanasi through four switches.</p><p>There are three ways to use the switches: <b>circuit switching</b>, <b>datagram</b> packet switching and <b>virtual-circuit</b> packet switching.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Circuit: setup</span>
+        <p>In <b>circuit switching</b>, before any data moves, a <b>setup request</b> travels hop by hop. Each switch reserves a channel (a time slot or a frequency band) on its outgoing link. B sends back an acknowledgement.</p><p>Now a dedicated path A to S1 to S3 to B exists. Resources are reserved in the <b>physical layer</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Circuit: transfer</span>
+        <p>Data flows as a <b>continuous stream</b> along the reserved path. There is no packet header and no waiting in queues, because nobody else uses this channel.</p><p>Delay is low and steady once the call is up. That is why phone calls used circuits.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Circuit: teardown</span>
+        <p>When Meera hangs up, a <b>teardown</b> signal releases the channels on each link. Three phases in all: <b>setup, data transfer, teardown</b>.</p><p>Total delay = setup time + transmission time + propagation time (+ teardown).</p></div></div>
+      <div class="step"><div class="scard guess" id="g-idle"><span class="k">Guess first</span>
+        <p>During a circuit-switched call Meera is silent for half the time. Can other users use her reserved channel during the silences?</p>
+        <div class="gopts"><button>Yes, automatically</button><button data-right="1">No, it stays reserved</button><button>Only the next switch</button></div>
+        <div class="gfb">The channel belongs to her call until teardown, used or not. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Datagram</span>
+        <p>In a <b>datagram</b> network the message is cut into packets. Each packet carries the <b>full destination address</b> and is routed on its own. Each switch looks up the destination in its <b>routing table</b> and picks an output port.</p><p>Here packet 1 goes via S1 and S3, packet 2 via S2 and S4, packet 3 via S1 and S4. No setup, no teardown. The Internet's network layer (IP) works this way.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Out of order, or lost</span>
+        <p>Packets take different paths with different queues, so they can arrive <b>out of order</b>: here 3 arrives before 1.</p><p>A switch whose buffer is full simply <b>drops</b> a packet (packet 2, in red). The datagram network does not fix this; a higher layer (such as TCP) must reorder and resend.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Virtual circuit: setup</span>
+        <p>A <b>virtual-circuit</b> network mixes the two. A setup phase picks <b>one route</b>, and each switch writes an entry in its <b>switching table</b>: incoming port and VCI, outgoing port and VCI.</p><p>The <b>VCI</b> (virtual-circuit identifier) is a small number with only <b>local</b> meaning, on one link. Here it is 14 on the first link, 22 on the next and 77 on the last.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-vci"><span class="k">Guess first</span>
+        <p>After setup, what does each packet in a virtual-circuit network carry to find its way?</p>
+        <div class="gopts"><button>The full address of B</button><button data-right="1">A small VCI</button><button>Nothing at all</button></div>
+        <div class="gfb">Only the VCI. Each switch swaps it for the next link's VCI using its table.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Virtual circuit: transfer</span>
+        <p>Every packet follows the <b>same path</b>, so packets arrive <b>in order</b>. Each switch reads the VCI, looks up the table, swaps the VCI (14 becomes 22, then 77) and forwards the packet.</p><p>Resources can be reserved at setup, as in circuits, but the data still moves as packets that share links. Frame Relay and ATM used virtual circuits.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Delay compared</span>
+        <p>For an x-bit message over k hops at b bps, with propagation d per hop and setup time s:</p><p><span class="math">Circuit = s + x/b + k·d</span>. <span class="math">Datagram = x/b + (k − 1)·p/b + k·d</span>, where p is the packet size: each switch must receive a whole packet before forwarding it (<b>store and forward</b>). The packet network wins when <span class="math">s > (k − 1)·p/b</span>.</p></div></div>
+    </div>
+  </div>
+  <div class="plain"><span class="who">The three methods side by side</span>
+  <div class="tablewrap"><table class="t"><thead><tr><th>Feature</th><th>Circuit switched</th><th>Datagram</th><th>Virtual circuit</th></tr></thead><tbody><tr><td>Setup and teardown</td><td>Yes</td><td>No</td><td>Yes</td></tr><tr><td>Path</td><td>Fixed for the call</td><td>Chosen per packet</td><td>Fixed for the connection</td></tr><tr><td>Address in each unit</td><td>None (stream)</td><td>Full destination address</td><td>Short VCI, local to a link</td></tr><tr><td>Resources reserved</td><td>Yes, at setup</td><td>No, on demand</td><td>Can be, at setup</td></tr><tr><td>Order of arrival</td><td>In order</td><td>May be out of order</td><td>In order</td></tr><tr><td>Effect of a switch failure</td><td>Call is lost</td><td>Others route around it</td><td>Connection is lost</td></tr><tr><td>Idle capacity</td><td>Wasted</td><td>Shared</td><td>Shared, unless reserved</td></tr><tr><td>Layer (Forouzan)</td><td>Physical</td><td>Network</td><td>Network (also data link)</td></tr><tr><td>Example</td><td>Telephone network</td><td>Internet (IP)</td><td>Frame Relay, ATM</td></tr></tbody></table></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-race" data-label="Switching race" data-goal="Explorable: change setup time, hops, packet size and rate; watch circuit, datagram and virtual circuit race.">
+  <div class="part-head"><span class="part-num">Stage 5 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Who delivers first?</h2>
+  <div class="plain guess" id="g-race"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A 10 KB message, 4 hops, 1 Mbps, 2 ms per hop, setup 100 ms, packets of 1000 bits. Which arrives first?</p>
+    <div class="gopts"><button>Circuit switching</button><button data-right="1">Datagram</button><button>They tie</button></div>
+    <div class="gfb">Setup costs 100 ms, while store-and-forward costs only 3 × 1 ms. Check it below.</div>
+  </div>
+  <div class="lab" id="lab-race">
+    <div class="lab-title"><span class="pill">Explore</span> Switching race</div>
+    <p class="lab-sub">The bars show each method's delay, split into its parts. Lightly loaded network: no queues.</p>
+    <div class="row">
+      <div class="field"><label for="rc-x">Message: <b id="rc-xv">10 KB</b></label><input type="range" id="rc-x" min="1" max="200" step="1" value="10"></div>
+      <div class="field"><label for="rc-k">Hops k: <b id="rc-kv">4</b></label><input type="range" id="rc-k" min="1" max="10" step="1" value="4"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="rc-s">Setup time s: <b id="rc-sv">100 ms</b></label><input type="range" id="rc-s" min="0" max="300" step="1" value="100"></div>
+      <div class="field"><label for="rc-d">Propagation per hop d: <b id="rc-dv">2 ms</b></label><input type="range" id="rc-d" min="0" max="20" step="1" value="2"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Packet size p</label><div class="seg" id="rc-p"><button data-v="1000">1000 bits</button><button data-v="8000">8000 bits</button><button data-v="12000">12,000 bits</button></div></div>
+      <div class="field"><label>Data rate b</label><div class="seg" id="rc-b"><button data-v="1e6">1 Mbps</button><button data-v="1e7">10 Mbps</button></div></div>
+    </div>
+    <div class="racerow"><div class="hd"><span>Circuit switched</span><b id="rc-c"></b></div><div class="ldbar" id="rc-cb"></div></div>
+    <div class="racerow"><div class="hd"><span>Datagram</span><b id="rc-g"></b></div><div class="ldbar" id="rc-gb"></div></div>
+    <div class="racerow"><div class="hd"><span>Virtual circuit</span><b id="rc-v"></b></div><div class="ldbar" id="rc-vb"></div></div>
+    <div class="wkey"><span><i style="--c:var(--w3)"></i>Setup</span><span><i style="--c:var(--w2)"></i>Transmission x/b</span><span><i style="--c:var(--w4)"></i>Store and forward (k − 1)p/b</span><span><i style="--c:var(--w1)"></i>Propagation k·d</span></div>
+    <div class="insight" id="rc-insight"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-dll" data-label="Data link layer" data-goal="Scroll scene: the data link layer and its services, framing by count, byte stuffing and bit stuffing, then flow and error control; three guesses.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Packing bits into frames</h2>
+  <div class="scrolly" id="dll-scrolly">
+    <figure class="sfig" aria-label="Frames on a link and the framing methods">
+      <svg id="dllv" viewBox="0 0 360 240" role="img" aria-label="Frames on a link and the framing methods"></svg>
+      <div class="wkey" id="dllv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="dllv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Node to node</span>
+        <p>The <b>data link layer</b> moves a packet across <b>one link</b>, from one node to the next. Meera's packet to Varanasi crosses several links; on each one, a different data link layer takes care of it.</p><p>It sits just above the physical layer. Forouzan splits it into two sublayers: <b>data link control</b> (DLC), for all links, and <b>media access control</b> (MAC), for shared links (Unit 2).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Services</span>
+        <p>The data link layer's services: <b>framing</b>, <b>flow control</b>, <b>error control</b> and, on some links, congestion control. It also adds link-layer <b>addresses</b> of the two nodes.</p><p>Tanenbaum lists the services it offers the network layer: <b>unacknowledged connectionless</b> (Ethernet), <b>acknowledged connectionless</b> (Wi-Fi) and <b>acknowledged connection-oriented</b> (numbered frames, delivered once and in order).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Framing</span>
+        <p>The physical layer only moves bits. The data link layer packs them into <b>frames</b>: a header with the addresses, the data, and a trailer with error-check bits.</p><p>Frames can be <b>fixed-size</b> (no boundaries needed; ATM cells) or <b>variable-size</b>, which need a way to mark where each frame ends. Three ways: a <b>character count</b>, <b>byte stuffing</b> with flags, and <b>bit stuffing</b> with flags.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Character count</span>
+        <p>The first field of each frame is a <b>count</b> of the bytes in the frame, the count byte included.</p><p>The receiver reads the count and knows where the frame ends. Here: 5 bytes, 5 bytes, 8 bytes, 8 bytes.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">One bad count</span>
+        <p>Now noise changes the second count from 5 to 7. The receiver takes 7 bytes as frame 2, then reads a data byte as the next count, and every frame after that is wrong.</p><p>Worse, it cannot even find the start of the next frame to recover. That is why the count method is rarely used alone.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Byte stuffing</span>
+        <p>In <b>byte-oriented</b> framing, a special <b>FLAG</b> byte marks the start and end of each frame.</p><p>But what if the FLAG byte appears inside the data, say in a photo? The sender puts an <b>ESC</b> (escape) byte before it. The receiver removes the ESC and keeps the next byte as data. Data A FLAG B becomes A ESC FLAG B.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-esc"><span class="k">Guess first</span>
+        <p>The data is FLAG ESC FLAG. How many ESC bytes does the sender add?</p>
+        <div class="gopts"><button>1</button><button>2</button><button data-right="1">3</button><button>4</button></div>
+        <div class="gfb">An ESC goes before every FLAG and before every ESC in the data, so 3. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Stuffed bytes</span>
+        <p>FLAG ESC FLAG becomes <b>ESC FLAG ESC ESC ESC FLAG</b>, then the frame gets its own FLAG at each end.</p><p>An ESC in the data is itself escaped, otherwise the receiver would think it escapes the byte after it. The receiver reads ESC, drops it, and takes the next byte as plain data.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-bit"><span class="k">Guess first</span>
+        <p>Bit-oriented framing uses the flag 01111110. How many 0s does the sender stuff into the data 0111111111110?</p>
+        <div class="gopts"><button>0</button><button>1</button><button data-right="1">2</button><button>3</button></div>
+        <div class="gfb">There are eleven 1s in a row: a 0 goes after the first five and after the next five.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Bit stuffing</span>
+        <p>Rule: after <b>five consecutive 1s</b> in the data, the sender inserts a <b>0</b>, whatever bit comes next.</p><p><span class="math">0 11111 1111110 → 0 11111 0 11111 0 1 0</span>, so 0111111111110 becomes <b>011111011111010</b>. Six 1s in a row can now appear only in a flag. HDLC uses this method.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Destuffing</span>
+        <p>The receiver counts 1s. After five 1s, if the next bit is <b>0</b>, it removes it. If the next bit is <b>1</b>, it is looking at a flag (or an error).</p><p>Bit stuffing works for data of any length in bits, not just whole bytes, and adds at most one bit per five.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Flow and error control</span>
+        <p><b>Flow control</b>: a fast sender must not flood a slow receiver. Here the printer's buffer fills up and frames are lost (red). The receiver must be able to tell the sender to wait.</p><p><b>Error control</b>: detect damaged or lost frames and get them sent again, usually by <b>acknowledgements</b>, <b>timers</b> and <b>sequence numbers</b>. That is Lecture 8.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-stuff" data-label="Stuffing machine" data-goal="Explorable: type data, watch the sender stuff and the receiver destuff, by bytes or by bits.">
+  <div class="part-head"><span class="part-num">Stage 7 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Run the stuffing machine</h2>
+  <div class="plain guess" id="g-flagin"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The data itself is 01111110, the flag pattern. After bit stuffing, how many bits does the sender put on the wire for it (flags not counted)?</p>
+    <div class="gopts"><button>8</button><button data-right="1">9</button><button>10</button></div>
+    <div class="gfb">9: one 0 goes in after the first five 1s, giving 011111010. Type it into the machine below.</div>
+  </div>
+  <div class="lab" id="lab-stuff">
+    <div class="lab-title"><span class="pill">Explore</span> Stuffing machine</div>
+    <p class="lab-sub">Pick a method and type data. The sender adds flags and stuffing; the receiver removes them. Green means the receiver got back exactly what was sent.</p>
+    <div class="seg" id="st-mode"><button data-v="byte">Byte stuffing</button><button data-v="bit">Bit stuffing</button></div>
+    <div class="field modef" id="st-bytef" style="margin-top:8px"><label for="st-bytes">Data bytes, separated by spaces (use FLAG and ESC)</label><input type="text" id="st-bytes" value="A FLAG B ESC C" autocomplete="off" spellcheck="false"></div>
+    <div class="field modef" id="st-bitf" style="margin-top:8px"><label for="st-bits">Data bits</label><input type="text" id="st-bits" value="0111111111110" inputmode="numeric" autocomplete="off"></div>
+    <div class="bitlbl">Data from the network layer</div><div class="toks" id="st-in"></div>
+    <div class="bitlbl">Frame on the wire (sender output)</div><div class="toks" id="st-out"></div>
+    <div class="bitlbl">Data handed up by the receiver</div><div class="toks" id="st-back"></div>
+    <div class="wkey"><span><i style="--c:var(--signal)"></i>Blue: flag</span><span><i style="--c:var(--story)"></i>Orange: stuffed byte or bit</span></div>
+    <div class="verdict" id="st-verdict" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples: switching delay, bit stuffing, byte stuffing, character count.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · switching delay</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Send an 80,000-bit message over 4 hops at 1 Mbps; propagation 2 ms per hop; circuit setup 100 ms; packets of 1000 bits. Compare circuit switching and datagram switching.</h3>
+    <ol>
+      <li>Transmission of the message: <span class="math">x/b = 80,000 / 10⁶ = 80 ms</span>. Propagation: <span class="math">k·d = 4 × 2 = 8 ms</span>.</li>
+      <li>Circuit: <span class="math">s + x/b + k·d = 100 + 80 + 8 = 188 ms</span>.</li>
+      <li>Datagram: each of the 3 switches stores a whole packet first: <span class="math">(k − 1)·p/b = 3 × 1000 / 10⁶ = 3 ms</span>.</li>
+      <li>Datagram total: <span class="math">80 + 3 + 8 = 91 ms</span>.</li>
+      <li>The packet network wins because <span class="math">s = 100 ms > (k − 1)p/b = 3 ms</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Same network, but the circuit setup now takes only 2 ms.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Circuit delay in ms?
+        <div class="ans-in" data-ans="90" data-why="2 + 80 + 8 = 90 ms."><input inputmode="decimal" aria-label="Circuit delay ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">s + x/b + k·d with s = 2.</div></li>
+      <li>Datagram delay is still 91 ms.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Which one is faster now? (type circuit or datagram)
+        <div class="ans-in" data-ans="circuit|circuitswitching" data-why="90 ms against 91 ms: setup (2 ms) is now less than the store-and-forward cost (3 ms)."><input autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Faster method"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>One packet of 1000 bits crosses 3 links of 1 Mbps, each with 2 ms propagation, with no waiting in the switches (a datagram network).</h3>
+    <ol>
+      <li class="yours"><span class="tag">Transmission</span><br>Transmission time of the packet on one link, in ms?
+        <div class="ans-in" data-ans="1" data-why="1000 / 10⁶ = 1 ms."><input inputmode="decimal" aria-label="T in ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Total</span><br>Total delay in ms? (Forouzan: 3T + 3τ)
+        <div class="ans-in" data-ans="9" data-why="3 × 1 + 3 × 2 = 9 ms. The packet is transmitted again on each link."><input inputmode="decimal" aria-label="Total delay ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">The packet is sent 3 times and propagates 3 times.</div></li>
+    </ol>
+  </div>
+  <h3>Set B · framing</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Bit-stuff the data 0111111111110 and add HDLC flags.</h3>
+    <ol>
+      <li>Scan left to right and count 1s: <span class="math">0</span> resets the count.</li>
+      <li>After the next five 1s, insert a 0: <span class="math">0 11111 0</span>.</li>
+      <li>The count restarts. Five more 1s, insert a 0: <span class="math">0 11111 0 11111 0</span>.</li>
+      <li>Copy the rest: <span class="math">1 0</span>. Stuffed data: <b>011111011111010</b> (15 bits, 2 stuffed).</li>
+      <li>Add a flag at each end: <span class="math">01111110 011111011111010 01111110</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>Byte-stuff the data FLAG ESC FLAG and frame it.</h3>
+    <ol>
+      <li>ESC before each FLAG and each ESC: <span class="math">ESC FLAG ESC ESC ESC FLAG</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>How many bytes in the stuffed data?
+        <div class="ans-in" data-ans="6" data-why="3 data bytes + 3 ESC bytes."><input inputmode="decimal" aria-label="Stuffed bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many bytes in the whole frame, counting the two flags (ignore header and trailer)?
+        <div class="ans-in" data-ans="8" data-why="6 + 2 flags = 8 bytes."><input inputmode="decimal" aria-label="Frame bytes"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>Bit stuffing in both directions.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Stuff</span><br>Stuff the data 01111110 (it looks like a flag). Write the result.
+        <div class="ans-in" data-ans="011111010" data-why="After five 1s insert 0: 0 11111 0 1 0."><input autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Stuffed bits"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Count five 1s, insert a 0, then copy the remaining bits.</div></li>
+      <li class="yours"><span class="tag">Destuff</span><br>The receiver gets the stuffed data 1111101111101. What was the original?
+        <div class="ans-in" data-ans="11111111111" data-why="Remove the 0 after each run of five 1s: eleven 1s."><input autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Original bits"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">Every 0 that follows five 1s was added by the sender.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 7 · on your own</span>
+    <h3>Character count. The receiver gets the bytes 5 1 2 3 4 5 6 7 8 9 8 0 1 2 3 4 5 6.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Frames</span><br>How many frames are there?
+        <div class="ans-in" data-ans="3" data-why="5 bytes (5 1 2 3 4), 5 bytes (5 6 7 8 9), 8 bytes (8 0 1 2 3 4 5 6)."><input inputmode="decimal" aria-label="Number of frames"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5">Show a hint</button><div class="hint" id="h-5">Read a count, skip that many bytes including the count, read the next count.</div></li>
+      <li class="yours"><span class="tag">Data</span><br>How many data bytes does the third frame carry?
+        <div class="ans-in" data-ans="7" data-why="The count 8 includes itself, so 7 data bytes: 0 1 2 3 4 5 6."><input inputmode="decimal" aria-label="Data bytes in frame 3"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-switch" data-term="Switched network" data-short="Nodes connected through switches, which link inputs to outputs as needed instead of a full mesh.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Switched network</span><span class="defn-src">Forouzan 5e ch 8</span></div>
+    <p class="defn-body">A <b>switched network</b> consists of a series of interlinked nodes called <b>switches</b>, devices that create temporary connections between two or more devices linked to them. It avoids a full mesh. The three methods are circuit switching, packet switching (datagram and virtual circuit) and, historically, message switching.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why not connect every device to every other one?</p><button class="reveal">Show answer</button><div class="ans">A full mesh needs n(n − 1)/2 links (Lecture 1); for a city or a country that is impossible.</div></div>
+      <div class="check"><p class="q">2. Name the two kinds of packet-switched networks.</p><button class="reveal">Show answer</button><div class="ans">Datagram networks and virtual-circuit networks.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-circ" data-term="Circuit switching" data-short="A dedicated path is set up for the whole connection: setup, data transfer, teardown.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Circuit switching</span><span class="defn-src">Forouzan 5e ch 8 · Tanenbaum 4e ch 2</span></div>
+    <p class="defn-body">A <b>circuit-switched network</b> consists of switches connected by physical links, where each connection uses a <b>dedicated path</b> made of one channel on each link. It has three phases: <b>connection setup</b>, <b>data transfer</b> and <b>teardown</b>. Resources are reserved during setup and stay reserved for the whole call.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the three phases.</p><button class="reveal">Show answer</button><div class="ans">Setup, data transfer, teardown.</div></div>
+      <div class="check"><p class="q">2. Give one advantage and one disadvantage.</p><button class="reveal">Show answer</button><div class="ans">Advantage: guaranteed, steady delay with no queuing once set up. Disadvantage: reserved capacity is wasted when the users are silent, and setup takes time.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dgram" data-term="Datagram network" data-short="Packets routed independently, each with the full destination address; no setup.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Datagram network</span><span class="defn-src">Forouzan 5e ch 8 · Tanenbaum 4e ch 5</span></div>
+    <p class="defn-body">In a <b>datagram network</b>, each packet is treated independently of all others, even packets of the same message. Packets are called <b>datagrams</b>; each carries the full destination address, and switches forward them using a <b>routing table</b>. There is no setup or teardown, no resource reservation, and packets may arrive out of order or be lost.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can datagrams arrive out of order?</p><button class="reveal">Show answer</button><div class="ans">Each may take a different path with different queue lengths and delays.</div></div>
+      <div class="check"><p class="q">2. Which layer of the Internet works as a datagram network?</p><button class="reveal">Show answer</button><div class="ans">The network layer: IP.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-vc" data-term="Virtual-circuit network" data-short="Route fixed at setup; packets carry a local VCI and arrive in order.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Virtual-circuit network</span><span class="defn-src">Forouzan 5e ch 8 · Tanenbaum 4e ch 5</span></div>
+    <p class="defn-body">A <b>virtual-circuit network</b> is a cross between a circuit-switched and a datagram network. It has setup and teardown phases; resources can be reserved at setup; data is sent as packets, each carrying a short <b>virtual-circuit identifier</b>; and all packets of a connection follow the same path, so they arrive in order.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How does a switch forward a packet in a virtual-circuit network?</p><button class="reveal">Show answer</button><div class="ans">It looks up the incoming port and VCI in its switching table, swaps the VCI for the outgoing one, and sends the packet out of the listed port.</div></div>
+      <div class="check"><p class="q">2. Name two technologies that used virtual circuits.</p><button class="reveal">Show answer</button><div class="ans">Frame Relay and ATM.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-vci" data-term="VCI" data-short="Virtual-circuit identifier: a small number with local meaning on one link, changed at each switch.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Virtual-circuit identifier (VCI)</span><span class="defn-src">Forouzan 5e ch 8</span></div>
+    <p class="defn-body">A <b>VCI</b> is a small number carried in each packet of a virtual-circuit network. It has only <b>local scope</b>: it identifies the connection on one link between two switches, and each switch replaces it with the VCI of the next link.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Can two different links use the same VCI value?</p><button class="reveal">Show answer</button><div class="ans">Yes. A VCI is local to one link, so the same number can mean different connections on different links.</div></div>
+      <div class="check"><p class="q">2. Why is a VCI shorter than a full address?</p><button class="reveal">Show answer</button><div class="ans">It only has to tell apart the connections on one link, not every host in the world.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dll" data-term="Data link layer" data-short="Moves frames across one link, node to node; sublayers DLC and MAC.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Data link layer</span><span class="defn-src">Forouzan 5e ch 9 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">The <b>data link layer</b> is responsible for <b>node-to-node</b> (hop-to-hop) delivery of frames across a single link. It receives a packet from the network layer, encapsulates it in a frame, and hands bits to the physical layer. Forouzan divides it into the <b>data link control</b> (DLC) and <b>media access control</b> (MAC) sublayers.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the services of the data link layer.</p><button class="reveal">Show answer</button><div class="ans">Framing, flow control, error control, and (on some links) congestion control; link-layer addressing too.</div></div>
+      <div class="check"><p class="q">2. Name Tanenbaum's three kinds of service to the network layer.</p><button class="reveal">Show answer</button><div class="ans">Unacknowledged connectionless, acknowledged connectionless, acknowledged connection-oriented.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-frame" data-term="Framing" data-short="Packing bits into frames with a header and trailer so each frame can be found and checked.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Framing</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body"><b>Framing</b> separates a message from one source to a destination by adding a sender address and a destination address, and marks where each frame begins and ends. Frames may be <b>fixed-size</b> (no boundary marks needed) or <b>variable-size</b> (boundaries marked by a count, by flag bytes with byte stuffing, or by flag bits with bit stuffing).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does a fixed-size frame need no delimiter?</p><button class="reveal">Show answer</button><div class="ans">The size itself tells the receiver where each frame ends. ATM cells work this way.</div></div>
+      <div class="check"><p class="q">2. Name Tanenbaum's framing methods.</p><button class="reveal">Show answer</button><div class="ans">Character count; flag bytes with byte stuffing; starting and ending flags with bit stuffing; and physical-layer coding violations.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-count" data-term="Character count" data-short="First field of a frame gives the number of bytes in it; one damaged count desynchronises everything after it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Character count</span><span class="defn-src">Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body">In the <b>character count</b> method, a field in the header gives the number of characters (bytes) in the frame. The receiver reads it to know where the frame ends. If a count is garbled, the receiver loses synchronisation and cannot find the start of the next frame.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Does the count include the count byte itself?</p><button class="reveal">Show answer</button><div class="ans">Yes, in Tanenbaum's example: a count of 5 means the count byte plus 4 data bytes.</div></div>
+      <div class="check"><p class="q">2. Why is this method rarely used alone?</p><button class="reveal">Show answer</button><div class="ans">One transmission error in a count makes every following frame boundary wrong, with no way to resynchronise.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-bytes" data-term="Byte stuffing" data-short="Adding an ESC byte before every FLAG or ESC byte in the data, so the data never looks like a frame boundary.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Byte stuffing</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body"><b>Byte stuffing</b> (character stuffing) is the process of adding one extra byte whenever there is a flag or escape character in the text. The sender puts an <b>ESC</b> byte before each FLAG or ESC in the data; the receiver removes each ESC and treats the next byte as data.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why must an ESC in the data also be escaped?</p><button class="reveal">Show answer</button><div class="ans">Otherwise the receiver would take it as an escape and treat the following byte wrongly, perhaps removing a real flag's meaning.</div></div>
+      <div class="check"><p class="q">2. Which link protocol uses byte stuffing?</p><button class="reveal">Show answer</button><div class="ans">PPP, with FLAG 0x7E and ESC 0x7D.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-bits" data-term="Bit stuffing" data-short="Inserting a 0 after five consecutive 1s in the data so that the flag 01111110 cannot appear inside it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bit stuffing</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body"><b>Bit stuffing</b> is the process of adding one extra 0 whenever five consecutive 1s follow a 0 in the data, so that the receiver does not mistake the pattern 0111110 for a flag. The receiver removes a 0 that follows five 1s.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Stuff 11111111.</p><button class="reveal">Show answer</button><div class="ans"><span class="math">11111 0 111</span> → <b>111110111</b>.</div></div>
+      <div class="check"><p class="q">2. Is a 0 stuffed after five 1s even if the next data bit is 0?</p><button class="reveal">Show answer</button><div class="ans">Yes. The rule does not look ahead; the receiver always removes a 0 after five 1s.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-flow" data-term="Flow control" data-short="Making the sender slow down or wait so a slower receiver is not flooded.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Flow control</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body"><b>Flow control</b> is a set of procedures that tells the sender how much data it can send before it must wait for an acknowledgement from the receiver, so that the receiver's buffer does not overflow.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What happens without flow control when the sender is faster?</p><button class="reveal">Show answer</button><div class="ans">The receiver's buffer fills and frames are discarded.</div></div>
+      <div class="check"><p class="q">2. Name a simple flow control method.</p><button class="reveal">Show answer</button><div class="ans">Stop-and-Wait: send one frame, then wait for permission (an acknowledgement) before the next. Lecture 8.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-err" data-term="Error control" data-short="Detecting damaged or lost frames and getting them sent again (ARQ).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Error control</span><span class="defn-src">Forouzan 5e ch 11 · Tanenbaum 4e ch 3</span></div>
+    <p class="defn-body"><b>Error control</b> in the data link layer means both error detection and retransmission. Any time an error is detected, or a frame or acknowledgement is lost, the frame is sent again. This is called <b>automatic repeat request</b> (ARQ). It uses acknowledgements, timers and sequence numbers.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the three tools that error control uses.</p><button class="reveal">Show answer</button><div class="ans">Acknowledgements, timers (timeouts) and sequence numbers.</div></div>
+      <div class="check"><p class="q">2. Why are sequence numbers needed?</p><button class="reveal">Show answer</button><div class="ans">To detect duplicate frames when an acknowledgement is lost and the frame is resent.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Circuit switching reserves resources at the <b>physical layer</b>; datagram switching reserves nothing.</li>
+    <li>A VCI is <b>local</b> to one link, not a global address. It changes at every switch.</li>
+    <li>Virtual circuits keep packets <b>in order</b>; datagrams may not.</li>
+    <li>Bit stuffing: insert a 0 after <b>every</b> run of five 1s, even if a 0 comes next anyway. Restart the count after the stuffed 0.</li>
+    <li>Byte stuffing: escape both FLAG <b>and</b> ESC bytes in the data.</li>
+    <li>In the character count method the count usually includes the count byte itself; say which convention you use.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including three numericals.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Define bit stuffing.</p><button class="reveal">Model answer</button><div class="ans">Bit stuffing is adding an extra 0 after every five consecutive 1s in the data, so that the flag pattern 01111110 never appears inside the data. The receiver removes it.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is a VCI?</p><button class="reveal">Model answer</button><div class="ans">A virtual-circuit identifier: a small number in each packet of a virtual-circuit network that identifies the connection on one link; it has local meaning and is changed at each switch.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate datagram and virtual-circuit networks.</p><button class="reveal">Model answer</button><div class="ans">Datagram: no setup; each packet carries the full destination address; routed independently; may arrive out of order; no reservation. Virtual circuit: setup and teardown; packets carry a short VCI; all follow the same path; arrive in order; resources can be reserved.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>List the services of the data link layer.</p><button class="reveal">Model answer</button><div class="ans">Framing, flow control, error control and (on some links) congestion control, with link-layer addressing. To the network layer: unacknowledged connectionless, acknowledged connectionless, acknowledged connection-oriented service.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Stuff the bit string 0111111111110 and show the frame with HDLC flags.</p><button class="reveal">Model answer</button><div class="ans">Insert a 0 after each five 1s: 0 11111 <b>0</b> 11111 <b>0</b> 1 0 = <b>011111011111010</b>. Frame: 01111110 011111011111010 01111110.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Byte-stuff the data A FLAG ESC B and give the frame.</p><button class="reveal">Model answer</button><div class="ans">Each FLAG or ESC gets an ESC before it: A ESC FLAG ESC ESC B. Frame: FLAG A ESC FLAG ESC ESC B FLAG (header and trailer omitted).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>An 80,000-bit message crosses 4 hops at 1 Mbps with 2 ms propagation per hop. Circuit setup takes 100 ms; packets are 1000 bits. Which network delivers first?</p><button class="reveal">Model answer</button><div class="ans">Circuit: 100 + 80 + 8 = <b>188 ms</b>. Datagram: 80 + 3 × 1 + 8 = <b>91 ms</b>. Datagram is faster since s (100 ms) > (k − 1)p/b (3 ms).</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Explain the character count method with an example, and its problem.</p><button class="reveal">Model answer</button><div class="ans">The first byte of each frame gives the number of bytes in the frame. Example: 5 1 2 3 4 | 5 6 7 8 9 | 8 0 1 2 3 4 5 6. If the second count is damaged to 7, the receiver reads a wrong frame and takes a data byte as the next count; it loses synchronisation and cannot recover the frame boundaries.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the three phases of circuit switching, with a delay diagram.</p><button class="reveal">Answer outline</button><div class="ans">Setup: request travels hop by hop, each switch reserves a channel, acknowledgement returns. Data transfer: continuous stream on the dedicated path, no headers or queuing. Teardown: release signal frees resources. Delay diagram with time downward: setup request and ack (propagation plus signal time), then data (transmission plus propagation), then teardown. Delay = setup + transmission + propagation. Note the waste of idle reserved capacity.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the framing methods: character count, byte stuffing and bit stuffing, with an example of each.</p><button class="reveal">Answer outline</button><div class="ans">Character count: count field, example, synchronisation problem. Byte stuffing: FLAG and ESC bytes, ESC before FLAG and ESC in data, example A FLAG B → A ESC FLAG B, used by PPP. Bit stuffing: flag 01111110, 0 after five 1s, example 0111111111110 → 011111011111010, used by HDLC; works for any number of bits.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Compare circuit switching, datagram switching and virtual-circuit switching with diagrams. Which suits voice calls and which suits web browsing?</p><button class="reveal">Answer outline</button><div class="ans">Draw the same network three times. Compare: setup and teardown, path, address in each unit, reservation, order of arrival, effect of a failure, use of idle capacity, delay formula (s + x/b + kd against x/b + (k − 1)p/b + kd), layer, examples. Voice: circuit (or virtual circuit) for steady delay. Web: datagram for bursty traffic and robustness.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, linked practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Forouzan 5e, ch 8 Switching (circuit-switched networks, packet switching: datagram and virtual-circuit networks).</li>
+      <li>Forouzan 5e, ch 9 Introduction to Data-Link Layer, and ch 11 Data Link Control (DLC services: framing, flow and error control).</li>
+      <li>Tanenbaum 4e, ch 3 The Data Link Layer (data link layer design issues: services, framing, error control, flow control); ch 5 for virtual circuits and datagrams.</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p01-char-stuffing/index.html"><span class="tag">Practical · Unit 3</span><b>3.1 Character stuffing</b><span>Write the sender and receiver for byte stuffing in C.</span></a>
+    <a href="../practicals/unit-3/p02-bit-stuffing/index.html"><span class="tag">Practical · Unit 3</span><b>3.2 Bit stuffing</b><span>Write bit stuffing and destuffing in C.</span></a>
+    <a href="lecture-08.html"><span class="tag">Next story beat</span><b>1,250 rupees becomes 9,250</b><span>Catching and fixing errors, then the protocols that resend lost frames.</span></a>
+    <a href="lecture-06.html"><span class="tag">Back</span><b>Lecture 6 · Sharing</b><span>Multiplexing, spread spectrum, guided media.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>DCN home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>DCN · PG-C-DSC-422 · Unit 1. Built for teaching from a phone and a projector. Read with Forouzan 5e and Tanenbaum 4e.</p></footer>
+</div>
+</body>
+</html>

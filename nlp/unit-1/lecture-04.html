@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L4 · Scaled dot-product attention · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 1, Lecture 4: queries, keys and values, dot-product scores, scaling by the square root of dk, softmax attention weights, the weighted sum of values, and the matrix formula softmax(QKᵀ/√dk)V worked by hand.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.n-tiny{font-family:var(--mono);font-size:8px;fill:var(--muted)}
+.cell{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1}
+.cell.on{fill:var(--signal-soft);stroke:var(--signal)}
+.cell.zero{fill:var(--bad-soft);stroke:var(--bad)}
+.cell.good{fill:var(--ok-soft);stroke:var(--ok)}
+.chip{fill:var(--panel-2);stroke:var(--rule-hard)}
+.axis{stroke:var(--rule-hard);stroke-width:1}
+.lab .row{margin-bottom:6px}
+.lab svg.map{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;max-width:420px;height:auto;display:block;margin:8px auto}
+.seg{flex-wrap:wrap}
+.vtab{border-collapse:collapse;font-family:var(--mono);font-size:.85rem;margin:6px 0}
+.vtab th,.vtab td{border:1px solid var(--rule-hard);padding:4px 8px;text-align:center;min-width:44px}
+.vtab th{background:var(--panel-2);font-weight:600}
+.vtab td.hi{background:var(--signal-soft);color:var(--signal);font-weight:700}
+.vtab td.zero{background:var(--bad-soft);color:var(--bad);font-weight:700}
+.vtab td.lbl{text-align:left;color:var(--muted)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0}
+.mgrid .mbox{border:1px solid var(--rule);border-radius:10px;padding:6px 8px;background:var(--panel-2)}
+.mgrid .mbox b{font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+.mgrid input{width:52px;font-family:var(--mono);margin:2px}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-04.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 1 / <b>Lecture 4</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 1 · Lecture 4 of 16</div>
+  <h1>Scaled dot-product attention</h1>
+  <p class="lede">Lecture 3 ended with an idea: let each word look straight back at every other word and take what it needs. Today we write that idea as one formula, the heart of every Transformer. Each word asks a question (a query), every word offers a label (a key) and some content (a value). Dot products score the match, a division by √dₖ keeps the scores calm, softmax turns them into weights, and the answer is a weighted sum of values.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Scaled dot-product attention</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3, the Transformer chapter (ch 7 in the course plan's list; chapter numbers change between drafts); Vaswani et al. 2017, section 3.2.1</dd></div><div><dt>You will be able to</dt><dd>Compute attention scores, weights and outputs by hand, write softmax(QKᵀ/√dₖ)V with the shape of every matrix, and explain why we divide by √dₖ</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-qkv">Query, key, value</a></li><li><a href="#s-calc">Attention calculator</a></li><li><a href="#s-scale">Matrices and √dₖ</a></li><li><a href="#s-mat">Matrix lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: in a review, which word should &quot;torn&quot; look at?">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>What exactly was torn?</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>4</span>
+    <span class="who">Meera's online saree store</span>
+    <p>A review arrives: "<b>The blouse that came with the saree was torn.</b>" Meera must know what to replace: the blouse piece or the whole saree. A refund for the saree would cost her ₹4,500; a new blouse piece costs ₹350.</p>
+    <p>Riya's keyword tagger links "torn" to the nearest noun, "saree". Wrong. A reader knows that "torn" belongs to "blouse", six words back. Riya wants the word "torn" to <b>look at</b> every other word and decide for itself which one matters.</p>
+    <p class="ask">How can one word score every other word, turn the scores into attention, and collect what it needs?</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 4 builds the attention that Lecture 3 motivated.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya builds a helper for Meera's store, one idea per lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Riya's word counter scores &quot;Not good, not at all&quot; as positive" data-topic="Limitations of bag-of-words and n-gram models" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Counting words</span></button>
+      <button class="unode" data-n="2" data-story="&quot;saree&quot;, &quot;sari&quot; and &quot;lehenga&quot; should sit close together" data-topic="Word embeddings overview" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Embeddings</span></button>
+      <button class="unode" data-n="3" data-story="A long complaint: the key word was in the first line" data-topic="RNN, LSTM, GRU limitations; attention motivation" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">RNN to attention</span></button>
+      <button class="unode here" data-n="4" data-story="Which word should &quot;torn&quot; look at?" data-topic="Scaled dot-product attention" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Attention</span></button>
+      <button class="unode" data-n="5" data-story="Read a Gujarati message, write an English reply" data-topic="Self-attention, cross-attention, multi-head attention" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Many heads</span></button>
+      <button class="unode" data-n="6" data-story="&quot;Dog bites man&quot; or &quot;man bites dog&quot;?" data-topic="Transformer encoder-decoder, positional encoding" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Transformer</span></button>
+      <button class="unode" data-n="7" data-story="Twelve blocks stacked, and training breaks" data-topic="Feed-forward networks, residual connections, layer normalization" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Inside a block</span></button>
+      <button class="unode" data-n="8" data-story="&quot;sareeee&quot;, &quot;saari&quot; and Gujarati words" data-topic="Tokenization (BPE, WordPiece, SentencePiece), MLM and CLM" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Tokens</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Query (q)</b><span>Tap to flip</span></span><span class="b">The vector a word uses to <b>ask</b>: "what am I looking for?" "torn" asks for the thing that was damaged.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Key (k)</b><span>Tap to flip</span></span><span class="b">The vector each word shows as its <b>label</b>: "this is what I am". Queries are matched against keys.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Value (v)</b><span>Tap to flip</span></span><span class="b">The <b>content</b> a word hands over when it is chosen. Keys decide who is chosen; values are what is taken.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Dot product score</b><span>Tap to flip</span></span><span class="b"><span class="math">q · k = Σ qᵢkᵢ</span>: multiply matching numbers and add. A <b>large score</b> means the key matches the query well.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Scaling by √dₖ</b><span>Tap to flip</span></span><span class="b">Divide every score by the square root of the key length dₖ, so long vectors do not give huge scores.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Softmax</b><span>Tap to flip</span></span><span class="b"><span class="math">eˢⁱ / Σ eˢʲ</span>: turns any list of scores into <b>positive weights that add up to 1</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Attention weights</b><span>Tap to flip</span></span><span class="b">The softmax outputs: what <b>share</b> of its attention a query gives to each word.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Weighted sum</b><span>Tap to flip</span></span><span class="b">The output: <span class="math">Σ weightᵢ × vᵢ</span>, a blend of the values, mostly from the words with big weights.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-qkv" data-label="Query, key, value" data-goal="Scroll scene: one query scores every key, scaling, softmax weights, the weighted sum of values, the matrix formula.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>One word looks at every word</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The numbers are a toy with 4 features per word; a real model learns its numbers.</p>
+  <div class="scrolly" id="qk-scrolly">
+    <figure class="sfig" aria-label="The word torn scoring every word of the review">
+      <svg id="qk" viewBox="0 0 360 250" role="img" aria-label="The word torn scoring every word of the review"></svg>
+      <div class="wkey" id="qk-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="qk-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The question</span>
+        <p>Nine words: "the blouse that came with the saree was torn". The last word, <b>torn</b>, needs to know <b>what</b> was torn.</p><p>Instead of reading in order like an RNN, "torn" will look at all nine words at once and decide how much each one matters.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Three vectors per word</span>
+        <p>Each word's embedding x is multiplied by three learned matrices: <span class="math">q = x W_Q</span>, <span class="math">k = x W_K</span>, <span class="math">v = x W_V</span>.</p><p>The <b>query</b> says what the word is looking for, the <b>key</b> says what the word offers to be found by, and the <b>value</b> is the content it hands over. Every word makes all three.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Score: a dot product</span>
+        <p>Our toy features are: [clothing item, does the action, small grammar word, action word]. The query of "torn" is <span class="math">q = [2, 2, 0, 0]</span>: it looks for a clothing item that is the doer.</p><p>The key of "blouse" is <span class="math">[1, 1, 0, 0]</span>. Score: <span class="math">2×1 + 2×1 + 0×0 + 0×0 = 4</span>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-top"><span class="k">Guess first</span>
+        <p>"saree" has key [1, 0, 0, 0] and "was" has key [0, 0.5, 0.5, 1]. Which word gets the highest score with q = [2, 2, 0, 0]?</p>
+        <div class="gopts"><button>saree, the nearest noun</button><button data-right="1">blouse</button><button>was, the next word</button></div>
+        <div class="gfb">blouse scores 4, saree only 2 (one matching feature), was only 1. The score does not care how far away the word is.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">All nine scores</span>
+        <p>Scores of "torn" with every key: the 0, <b>blouse 4</b>, that 0, came 1, with 0, the 0, <b>saree 2</b>, was 1, torn 1.</p><p>One query against n keys gives n scores. "torn" even scores itself.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Scale by √dₖ</span>
+        <p>The key length is <span class="math">dₖ = 4</span>, so we divide every score by <span class="math">√4 = 2</span>: blouse 2, saree 1, came, was and torn 0.5, the rest 0.</p><p>Why divide at all? Stage 6 shows that without it, long vectors make softmax far too sharp.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Softmax: weights</span>
+        <p><span class="math">weightᵢ = e^sᵢ / Σ e^sⱼ</span>. Here <span class="math">e² = 7.389</span>, <span class="math">e¹ = 2.718</span>, <span class="math">e^0.5 = 1.649</span>, <span class="math">e⁰ = 1</span>, and the sum is 19.054.</p><p>blouse <b>0.388</b>, saree 0.143, came, was and torn 0.087 each, the other four 0.052 each. All positive, total 1.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-out"><span class="k">Guess first</span>
+        <p>Each value has three slots: [blouse information, saree information, everything else]. What share of the output of "torn" is blouse information?</p>
+        <div class="gopts"><button>All of it, 1.0</button><button data-right="1">About 0.39, its weight</button><button>One ninth, 0.11</button></div>
+        <div class="gfb">The output is the weighted sum of values, so blouse contributes exactly its weight, 0.388. Saree gives 0.143 and the rest 0.470.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Weighted sum of values</span>
+        <p><span class="math">output = Σ weightᵢ × vᵢ = [0.388, 0.143, 0.470]</span>. The three parts add up to 1 (1.001 here only because of rounding).</p><p>The new vector for "torn" now carries much more of "blouse" than of "saree". Every later layer reads this blended vector, so the model "knows" what was torn.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">All words at once</span>
+        <p>Every word does the same, in parallel. Stack the queries as rows of Q (n × dₖ), keys as rows of K (n × dₖ), values as rows of V (n × dᵥ):</p><p class="formula">Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V</p><p>QKᵀ is n × n: every query against every key. Softmax works on each row. The output is n × dᵥ: one new vector per word. No word waits for another.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-calc" data-label="Attention calculator" data-goal="Explorable: pick a query word, see its scores, softmax weights and output; switch scaling off and grow dₖ to see softmax become too sharp.">
+  <div class="part-head"><span class="part-num">Stage 5 · 6 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The attention calculator</h2>
+  <div class="plain guess" id="g-calc"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>We make every vector much longer (dₖ = 512) with the same kind of numbers, and we forget to divide by √dₖ. What happens to the weight of "blouse"?</p>
+    <div class="gopts"><button>It stays at 0.388</button><button data-right="1">It jumps to almost 1, and every other word gets almost 0</button><button>It falls to 0</button></div>
+    <div class="gfb">Longer vectors give bigger scores, and softmax of big scores is nearly all-or-nothing. With scaling the weights stay at 0.388. Try both below.</div>
+  </div>
+  <div class="lab" id="lab-calc">
+    <div class="lab-title"><span class="pill">Explore</span> softmax(q · k / √dₖ) and the blend of values</div>
+    <p class="lab-sub">Choose the word that asks. Bars show its attention weights over the nine words. The slider pretends every vector is made longer with the same kind of numbers, so raw scores grow like √dₖ.</p>
+    <div class="field"><label>Query word</label><div class="seg" id="ac-q"><button data-v="torn">torn</button><button data-v="was">was</button><button data-v="saree">saree</button></div></div>
+    <div class="field"><label>Divide by √dₖ</label><div class="seg" id="ac-scale"><button data-v="on">Scaling on</button><button data-v="off">Scaling off</button></div></div>
+    <div class="field"><label for="ac-dk">Key length dₖ: <b id="ac-dkv">4</b></label><input type="range" id="ac-dk" min="2" max="9" step="1" value="2"></div>
+    <svg class="map" id="ac-svg" viewBox="0 0 340 200" role="img" aria-label="Attention weights of the chosen word over the nine words"></svg>
+    <div class="wkey" id="ac-key"></div>
+    <dl class="readout">
+      <div><dt>Most attended word</dt><dd id="ac-top"></dd></div>
+      <div><dt>Its weight</dt><dd id="ac-w"></dd></div>
+      <div><dt>Sum of weights</dt><dd id="ac-sum"></dd></div>
+      <div><dt>Output [blouse, saree, rest]</dt><dd id="ac-out"></dd></div>
+    </dl>
+    <div class="verdict" id="ac-verdict" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-scale" data-label="Matrices and √dₖ" data-goal="Scroll scene: the plan's 2 × 2 example step by step, why dot products grow with dₖ, softmax saturation and small gradients, the optional mask.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>The formula by hand, and why √dₖ</h2>
+  <div class="scrolly" id="sc-scrolly">
+    <figure class="sfig" aria-label="Scaled dot-product attention with small matrices">
+      <svg id="sc" viewBox="0 0 360 250" role="img" aria-label="Scaled dot-product attention with small matrices"></svg>
+      <div class="wkey" id="sc-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="sc-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Two words, two numbers each</span>
+        <p><span class="math">Q = K = [[1, 0], [0, 1]]</span>, <span class="math">V = [[1, 2], [3, 4]]</span>, <span class="math">dₖ = 2</span>. Row 1 belongs to word 1, row 2 to word 2.</p><p>We follow the formula left to right: QKᵀ, divide by √dₖ, softmax each row, multiply by V.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">QKᵀ: every query with every key</span>
+        <p>Entry (i, j) is query i · key j. <span class="math">[1, 0] · [1, 0] = 1</span>, <span class="math">[1, 0] · [0, 1] = 0</span>, and so on.</p><p><span class="math">QKᵀ = [[1, 0], [0, 1]]</span>: each word matches itself only.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Divide by √dₖ</span>
+        <p><span class="math">√2 ≈ 1.414</span>, so the scaled scores are <span class="math">[[0.707, 0], [0, 0.707]]</span>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-row"><span class="k">Guess first</span>
+        <p>Softmax of row 1, [0.707, 0]. What are the two weights?</p>
+        <div class="gopts"><button>[0.50, 0.50]</button><button data-right="1">[0.67, 0.33]</button><button>[1.00, 0.00]</button></div>
+        <div class="gfb"><span class="math">e^0.707 ≈ 2.028</span>, <span class="math">e⁰ = 1</span>: 2.028 / 3.028 ≈ 0.67 and 1 / 3.028 ≈ 0.33.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Softmax, row by row</span>
+        <p>Weights <span class="math">A = [[0.67, 0.33], [0.33, 0.67]]</span>. Each row adds up to 1. Softmax is applied to each row separately, never down a column.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Multiply by V</span>
+        <p>Row 1: <span class="math">0.67 × [1, 2] + 0.33 × [3, 4] = [1.66, 2.66]</span>. Row 2: <span class="math">0.33 × [1, 2] + 0.67 × [3, 4] = [2.34, 3.34]</span>.</p><p>Each word's output is mostly its own value, with a third of the other word mixed in.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Scores grow with dₖ</span>
+        <p>If the numbers in q and k are random with mean 0 and variance 1, then q · k is a sum of dₖ such products. Its variance is dₖ, so its typical size (standard deviation) is <span class="math">√dₖ</span>.</p><p>dₖ = 4 gives about 2, dₖ = 64 gives 8, dₖ = 512 gives about 22.6 (Vaswani et al. 2017).</p></div></div>
+      <div class="step"><div class="scard guess" id="g-sharp"><span class="k">Guess first</span>
+        <p>With dₖ = 64, three scores come out as [16, 8, 0]. Without scaling, what weight does softmax give the first word?</p>
+        <div class="gopts"><button>About 0.67</button><button data-right="1">About 0.9997</button><button>Exactly 0.5</button></div>
+        <div class="gfb"><span class="math">1 / (1 + e⁻⁸ + e⁻¹⁶) ≈ 0.99966</span>. The other words get almost nothing: softmax has become a hard choice.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Too sharp: tiny gradients</span>
+        <p>The slope of a softmax weight p with respect to its own score is <span class="math">p(1 − p)</span>. At p = 0.99966 it is about <b>0.0003</b>, so learning almost stops. This is the reason given by Vaswani and colleagues.</p><p>Divide by <span class="math">√64 = 8</span>: scores [2, 1, 0], weights 0.665, 0.245, 0.090, slope <b>0.223</b>, over 600 times larger.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">An optional mask</span>
+        <p>Before softmax, a score can be set to −∞ so its weight becomes exactly 0 (<span class="math">e^−∞ = 0</span>). In a decoder this stops a word from looking at words that come after it. Lecture 6 uses this.</p><p>Full recipe: MatMul (QKᵀ), Scale (÷ √dₖ), optional Mask, SoftMax, MatMul (× V).</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-mat" data-label="Matrix lab" data-goal="Explorable: type the numbers of Q, K and V and watch every step of softmax(QKᵀ/√dₖ)V update.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The matrix lab</h2>
+  <div class="plain guess" id="g-mat"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Both keys are made the same, K = [[1, 1], [1, 1]]. What does each word's output become?</p>
+    <div class="gopts"><button>Its own value</button><button data-right="1">The plain average of the two values</button><button>Zero</button></div>
+    <div class="gfb">Equal keys give equal scores, softmax gives 0.5 and 0.5, and the output is the average [2, 3] for both words. Press "Equal keys" below.</div>
+  </div>
+  <div class="lab" id="lab-mat">
+    <div class="lab-title"><span class="pill">Explore</span> Two words, dₖ = dᵥ = 2</div>
+    <p class="lab-sub">Type any numbers. Each table updates at once: scores, scaled scores, weights (each row adds up to 1) and the output.</p>
+    <div class="field"><label>Start from</label><div class="seg" id="mx-preset"><button data-v="plan">Plan example</button><button data-v="equal">Equal keys</button><button data-v="cross">Look across</button></div></div>
+    <div class="field"><label>Divide by √dₖ</label><div class="seg" id="mx-scale"><button data-v="on">Scaling on</button><button data-v="off">Scaling off</button></div></div>
+    <div class="mgrid">
+      <div class="mbox"><b>Q</b><br><input id="mx-q00" type="number" step="0.1" aria-label="Q row 1 column 1"><input id="mx-q01" type="number" step="0.1" aria-label="Q row 1 column 2"><br><input id="mx-q10" type="number" step="0.1" aria-label="Q row 2 column 1"><input id="mx-q11" type="number" step="0.1" aria-label="Q row 2 column 2"></div>
+      <div class="mbox"><b>K</b><br><input id="mx-k00" type="number" step="0.1" aria-label="K row 1 column 1"><input id="mx-k01" type="number" step="0.1" aria-label="K row 1 column 2"><br><input id="mx-k10" type="number" step="0.1" aria-label="K row 2 column 1"><input id="mx-k11" type="number" step="0.1" aria-label="K row 2 column 2"></div>
+      <div class="mbox"><b>V</b><br><input id="mx-v00" type="number" step="0.1" aria-label="V row 1 column 1"><input id="mx-v01" type="number" step="0.1" aria-label="V row 1 column 2"><br><input id="mx-v10" type="number" step="0.1" aria-label="V row 2 column 1"><input id="mx-v11" type="number" step="0.1" aria-label="V row 2 column 2"></div>
+    </div>
+    <div class="tablewrap"><table class="vtab" id="mx-tab"></table></div>
+    <div class="wkey" id="mx-key"></div>
+    <dl class="readout">
+      <div><dt>Output row 1</dt><dd id="mx-o1"></dd></div>
+      <div><dt>Output row 2</dt><dd id="mx-o2"></dd></div>
+    </dl>
+    <p class="insight" id="mx-insight"></p>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in three sets (one query; matrices; scaling and sizes): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · one query</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>q = [1, 1]; keys k₁ = [2, 0], k₂ = [0, 1], k₃ = [1, 1]; values v₁ = [1, 0], v₂ = [0, 1], v₃ = [1, 1]; dₖ = 2.</h3>
+    <ol>
+      <li>Scores: <span class="math">q · k₁ = 2</span>, <span class="math">q · k₂ = 1</span>, <span class="math">q · k₃ = 2</span>.</li>
+      <li>Scale by <span class="math">√2 ≈ 1.414</span>: <span class="math">[1.414, 0.707, 1.414]</span>.</li>
+      <li>Exponentials: <span class="math">e^1.414 ≈ 4.113</span>, <span class="math">e^0.707 ≈ 2.028</span>; sum ≈ 10.255.</li>
+      <li>Weights: <span class="math">[0.401, 0.198, 0.401]</span>. Check: they add up to 1.</li>
+      <li>Output: <span class="math">0.401 × [1, 0] + 0.198 × [0, 1] + 0.401 × [1, 1] = [0.802, 0.599]</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>q = [1, 2]; keys k₁ = [1, 0], k₂ = [1, 1]; dₖ = 2.</h3>
+    <ol>
+      <li>Score with k₁: <span class="math">1 × 1 + 2 × 0 = 1</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Score with k₂?
+        <div class="ans-in" data-ans="3" data-why="1 × 1 + 2 × 1 = 3."><input inputmode="decimal" aria-label="Score with the second key"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Weight of k₂ after scaling and softmax (three decimals)?
+        <div class="ans-in" data-ans="0.804|.804|0.80" data-why="Scaled scores 0.707 and 2.121; e^2.121 / (e^0.707 + e^2.121) = 8.342 / 10.370 ≈ 0.804."><input inputmode="decimal" aria-label="Weight of the second key"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Divide both scores by 1.414 first. With two words, the larger weight is 1 / (1 + e^−(difference)).</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Scores [3, 1], dₖ = 4, values v₁ = [10, 0], v₂ = [0, 10].</h3>
+    <ol>
+      <li class="yours"><span class="tag">Weight</span><br>Weight of word 1 (three decimals)?
+        <div class="ans-in" data-ans="0.731|.731|0.73" data-why="Scaled [1.5, 0.5]; e^1.5 / (e^1.5 + e^0.5) = 1 / (1 + e⁻¹) ≈ 0.731."><input inputmode="decimal" aria-label="Weight of word 1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">√4 = 2. Divide, then use softmax.</div></li>
+      <li class="yours"><span class="tag">Output</span><br>First number of the output (two decimals)?
+        <div class="ans-in" data-ans="7.31|7.3" data-why="0.731 × 10 + 0.269 × 0 = 7.31. The output is [7.31, 2.69]."><input inputmode="decimal" aria-label="First number of the output"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set B · matrices (the plan's example)</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Q = K = [[1, 0], [0, 1]], V = [[1, 2], [3, 4]], dₖ = 2. Find softmax(QKᵀ / √dₖ) V.</h3>
+    <ol>
+      <li><span class="math">QKᵀ = [[1, 0], [0, 1]]</span>.</li>
+      <li>Divide by <span class="math">√2 ≈ 1.414</span>: <span class="math">[[0.707, 0], [0, 0.707]]</span>.</li>
+      <li>Softmax row 1: <span class="math">2.028 / 3.028 ≈ 0.67</span> and <span class="math">1 / 3.028 ≈ 0.33</span>. Weights <span class="math">[[0.67, 0.33], [0.33, 0.67]]</span>.</li>
+      <li>Output row 1: <span class="math">0.67 × [1, 2] + 0.33 × [3, 4] = [1.66, 2.66]</span>.</li>
+      <li>Output row 2: <span class="math">0.33 × [1, 2] + 0.67 × [3, 4] = [2.34, 3.34]</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>Same Q and K, but V = [[2, 0], [0, 2]].</h3>
+    <ol>
+      <li>The weights do not depend on V: still <span class="math">[[0.67, 0.33], [0.33, 0.67]]</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>First number of output row 1 (two decimals)?
+        <div class="ans-in" data-ans="1.34" data-why="0.67 × 2 + 0.33 × 0 = 1.34."><input inputmode="decimal" aria-label="Output row 1, first number"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Second number of output row 1 (two decimals)?
+        <div class="ans-in" data-ans="0.66|.66" data-why="0.67 × 0 + 0.33 × 2 = 0.66. Row 1 is [1.34, 0.66] and row 2 is [0.66, 1.34]."><input inputmode="decimal" aria-label="Output row 1, second number"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Multiply each weight by the second number of each value row, then add.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>K = [[1, 0], [0, 1]], V = [[1, 2], [3, 4]], dₖ = 2, and one query at a time.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Equal scores</span><br>q = [1, 1]. First number of the output?
+        <div class="ans-in" data-ans="2|2.0|2.00" data-why="Scores [1, 1], weights [0.5, 0.5], output the average [2, 3]."><input inputmode="decimal" aria-label="First number of the output for equal scores"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Unequal</span><br>q = [2, 0]. Weight of word 1 (three decimals)?
+        <div class="ans-in" data-ans="0.804|.804|0.80" data-why="Scores [2, 0], scaled [1.414, 0]; 4.113 / 5.113 ≈ 0.804."><input inputmode="decimal" aria-label="Weight of word 1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">e^1.414 ≈ 4.113.</div></li>
+    </ol>
+  </div>
+  <h3>Set C · scaling and sizes</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 7 · watch me</span>
+    <h3>dₖ = 64 and raw scores [16, 8, 0]. Compare softmax with and without scaling.</h3>
+    <ol>
+      <li>Without scaling: <span class="math">p₁ = 1 / (1 + e⁻⁸ + e⁻¹⁶) ≈ 0.99966</span>; the others ≈ 0.00034 and 0.0000001.</li>
+      <li>Slope of p₁: <span class="math">p₁(1 − p₁) ≈ 0.00034</span>. Almost no gradient.</li>
+      <li>With scaling: divide by <span class="math">√64 = 8</span>: <span class="math">[2, 1, 0]</span>.</li>
+      <li>Weights <span class="math">[0.665, 0.245, 0.090]</span>; slope <span class="math">0.665 × 0.335 ≈ 0.223</span>.</li>
+      <li>Read it: scaling keeps softmax in its soft region, so the model can still learn which word to attend to.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 8 · you finish it</span>
+    <h3>Sizes in one attention computation.</h3>
+    <ol>
+      <li>The base Transformer uses <span class="math">dₖ = 64</span>, so it divides by 8.</li>
+      <li class="yours"><span class="tag">Your step</span><br>What is √512, to one decimal?
+        <div class="ans-in" data-ans="22.6|22.63" data-why="√512 ≈ 22.63, the typical size of a dot product of random vectors of length 512."><input inputmode="decimal" aria-label="Square root of 512"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>A message has n = 100 tokens. How many attention weights does QKᵀ give?
+        <div class="ans-in" data-ans="10000|10,000" data-why="QKᵀ is n × n = 100 × 100 = 10,000 weights."><input inputmode="decimal" aria-label="Number of attention weights for 100 tokens"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5">Show a hint</button><div class="hint" id="h-5">Every query is scored against every key.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 9 · on your own</span>
+    <h3>Two quick ones.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Size</span><br>n = 512 tokens. How many scores in QKᵀ?
+        <div class="ans-in" data-ans="262144|262,144" data-why="512 × 512 = 262,144. The work grows with n², which is why long documents are expensive."><input inputmode="decimal" aria-label="Number of scores for 512 tokens"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Weight</span><br>Raw scores [6, 2] with dₖ = 16. Weight of word 1 (three decimals)?
+        <div class="ans-in" data-ans="0.731|.731|0.73" data-why="√16 = 4, scaled [1.5, 0.5], weight 1 / (1 + e⁻¹) ≈ 0.731."><input inputmode="decimal" aria-label="Weight of word 1 with dk 16"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-query" data-term="Query" data-short="The vector a word uses to ask what it is looking for; q = x W_Q.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Query</span><span class="defn-src">SLP3, Transformer chapter; Vaswani et al. 2017</span></div>
+    <p class="defn-body">A <b>query</b> is the vector <span class="math">qᵢ = xᵢ W_Q</span> that word i uses to look for relevant words. It is compared with the keys of all words.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Where does a query come from?</p><button class="reveal">Show answer</button><div class="ans">From the word's own embedding (or the previous layer's output), multiplied by a learned matrix W_Q.</div></div>
+      <div class="check"><p class="q">2. In "the blouse ... was torn", whose query decides what "torn" looks at?</p><button class="reveal">Show answer</button><div class="ans">The query of "torn" itself. Other words take part only through their keys and values.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-key" data-term="Key" data-short="The vector a word offers to be matched against queries; k = x W_K.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Key</span><span class="defn-src">SLP3, Transformer chapter; Vaswani et al. 2017</span></div>
+    <p class="defn-body">A <b>key</b> is the vector <span class="math">kⱼ = xⱼ W_K</span> that word j offers to be matched. The score between query i and key j is their dot product.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Must a key have the same length as the query?</p><button class="reveal">Show answer</button><div class="ans">Yes. Both have length dₖ, otherwise the dot product is not defined.</div></div>
+      <div class="check"><p class="q">2. If two keys are equal, what can you say about their weights for any query?</p><button class="reveal">Show answer</button><div class="ans">They get equal scores and so equal weights.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-value" data-term="Value" data-short="The content a word hands over when attended to; v = x W_V.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Value</span><span class="defn-src">SLP3, Transformer chapter; Vaswani et al. 2017</span></div>
+    <p class="defn-body">A <b>value</b> is the vector <span class="math">vⱼ = xⱼ W_V</span> (length dᵥ) that word j contributes to the output, in proportion to its attention weight.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Do the values change the attention weights?</p><button class="reveal">Show answer</button><div class="ans">No. Weights come from queries and keys only; values decide what is mixed.</div></div>
+      <div class="check"><p class="q">2. Why use separate keys and values?</p><button class="reveal">Show answer</button><div class="ans">What makes a word easy to find (key) need not be the same as the information it should pass on (value). Separate matrices let the model learn both.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-score" data-term="Attention score" data-short="The dot product of a query and a key, usually divided by √dₖ.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Attention score (dot product)</span><span class="defn-src">SLP3, Transformer chapter</span></div>
+    <p class="defn-body">The <b>score</b> of query i for key j is <span class="math">score(i, j) = qᵢ · kⱼ / √dₖ</span>, where <span class="math">q · k = Σ qₘkₘ</span>. A larger score means a better match.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. q = [2, 2, 0, 0], k = [1, 1, 0, 0]: raw score?</p><button class="reveal">Show answer</button><div class="ans"><b>4</b>; scaled by √4 it is 2.</div></div>
+      <div class="check"><p class="q">2. Can a score be negative?</p><button class="reveal">Show answer</button><div class="ans">Yes. Softmax still turns it into a small positive weight.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-softmax" data-term="Softmax" data-short="e^sᵢ / Σ e^sⱼ: turns scores into positive weights that add up to 1.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Softmax</span><span class="defn-src">SLP3, Logistic regression and Transformer chapters</span></div>
+    <p class="defn-body"><b>Softmax</b> maps a list of scores s₁ … sₙ to <span class="math">pᵢ = e^sᵢ / Σⱼ e^sⱼ</span>. Every pᵢ is between 0 and 1 and they add up to 1. Larger scores get larger shares.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Softmax of [0.707, 0]?</p><button class="reveal">Show answer</button><div class="ans">[0.67, 0.33].</div></div>
+      <div class="check"><p class="q">2. What happens if we add 5 to every score?</p><button class="reveal">Show answer</button><div class="ans">Nothing: e⁵ cancels top and bottom. Only the differences between scores matter.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-scale" data-term="Scaling by √dₖ" data-short="Dividing scores by √dₖ so softmax does not saturate for long vectors.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Scaling by √dₖ</span><span class="defn-src">Vaswani et al. 2017, section 3.2.1</span></div>
+    <p class="defn-body">For random q and k with entries of mean 0 and variance 1, q · k has variance dₖ. Large dₖ gives large scores, which push softmax towards one-hot weights with extremely small gradients. Dividing by <span class="math">√dₖ</span> brings the scores back to variance 1.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why √dₖ and not dₖ?</p><button class="reveal">Show answer</button><div class="ans">The standard deviation of the dot product grows like √dₖ, so dividing by √dₖ makes it about 1.</div></div>
+      <div class="check"><p class="q">2. What is the divisor in the base Transformer?</p><button class="reveal">Show answer</button><div class="ans">dₖ = 64, so √64 = <b>8</b>.</div></div>
+      <div class="check"><p class="q">3. Slope of a softmax weight p = 0.99966?</p><button class="reveal">Show answer</button><div class="ans">p(1 − p) ≈ 0.00034: learning almost stops.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-weights" data-term="Attention weights" data-short="Softmax of the scaled scores; each row adds up to 1.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Attention weights</span><span class="defn-src">SLP3, Transformer chapter</span></div>
+    <p class="defn-body">The <b>attention weights</b> <span class="math">αᵢⱼ = softmaxⱼ(qᵢ · kⱼ / √dₖ)</span> say what share of its attention word i gives to word j. In matrix form they fill an n × n matrix whose rows each add up to 1.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Do the columns of the weight matrix add up to 1?</p><button class="reveal">Show answer</button><div class="ans">Not in general. Softmax runs along each row (one query), so the rows add up to 1.</div></div>
+      <div class="check"><p class="q">2. Weight of "blouse" for the query "torn" in the toy?</p><button class="reveal">Show answer</button><div class="ans"><b>0.388</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sdpa" data-term="Scaled dot-product attention" data-short="softmax(QKᵀ/√dₖ)V: weighted sum of values, weights from scaled query-key dot products.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Scaled dot-product attention</span><span class="defn-src">Vaswani et al. 2017; SLP3, Transformer chapter</span></div>
+    <p class="defn-body"><span class="math">Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V</span>. Each output row is a <b>weighted sum</b> of the value vectors, with weights from the softmax of the scaled dot products of that row's query with all keys. Shapes: Q and K are n × dₖ, V is n × dᵥ, the output is n × dᵥ.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the five steps in order.</p><button class="reveal">Show answer</button><div class="ans">MatMul QKᵀ, scale by 1/√dₖ, optional mask, softmax by rows, MatMul with V.</div></div>
+      <div class="check"><p class="q">2. Q = K = I (2 × 2), V = [[1, 2], [3, 4]]: output row 1?</p><button class="reveal">Show answer</button><div class="ans"><b>[1.66, 2.66]</b>.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Divide by <b>√dₖ</b>, not by dₖ and not by n.</li>
+    <li>Softmax is applied to each <b>row</b> of QKᵀ / √dₖ (one query at a time), not to the whole matrix and not by columns.</li>
+    <li>Weights come from Q and K only. V is used after the softmax.</li>
+    <li>It is K <b>transposed</b>: Q (n × dₖ) times Kᵀ (dₖ × n) gives n × n. QK without the transpose does not even multiply when n ≠ dₖ.</li>
+    <li>Scaling does not change which word gets the largest weight; it only makes the weights less extreme.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Write the formula of scaled dot-product attention.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V</span>, where dₖ is the length of the key vectors.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What do the attention weights of one query add up to?</p><button class="reveal">Model answer</button><div class="ans">1, because they are the output of a softmax over that query's scores.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Why do we divide by √dₖ?</p><button class="reveal">Model answer</button><div class="ans">For random q and k with entries of variance 1, q · k has variance dₖ, so scores grow with the vector length. Large scores push softmax to nearly one-hot weights where its gradients are extremely small, so learning slows. Dividing by √dₖ brings the scores back to variance about 1.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>State the roles of query, key and value.</p><button class="reveal">Model answer</button><div class="ans">Query: what the current word is looking for. Key: what each word offers to be matched; query · key gives the score. Value: the content each word passes on, mixed by the attention weights. All three are learned linear maps of the word's vector: q = xW_Q, k = xW_K, v = xW_V.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Q = K = [[1, 0], [0, 1]], V = [[1, 2], [3, 4]], dₖ = 2. Find the attention weights and outputs.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">QKᵀ = I</span>; divided by √2: [[0.707, 0], [0, 0.707]]. Softmax by rows: <span class="math">[[0.67, 0.33], [0.33, 0.67]]</span>. Output: <span class="math">[[1.66, 2.66], [2.34, 3.34]]</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>q = [1, 1]; k₁ = [1, 1], k₂ = [1, −1]; v₁ = [4, 0], v₂ = [0, 4]; dₖ = 2. Find the weights and the output.</p><button class="reveal">Model answer</button><div class="ans">Scores 2 and 0; scaled 1.414 and 0. Weights <span class="math">4.113 / 5.113 ≈ 0.804</span> and 0.196. Output <span class="math">0.804 × [4, 0] + 0.196 × [0, 4] = [3.22, 0.78]</span>.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Give the shape of Q, K, V, QKᵀ and the output for n words, key length dₖ and value length dᵥ.</p><button class="reveal">Model answer</button><div class="ans">Q: n × dₖ; K: n × dₖ (so Kᵀ is dₖ × n); V: n × dᵥ; QKᵀ and the weight matrix: n × n; output: n × dᵥ, one new vector per word.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Compare additive and dot-product attention.</p><button class="reveal">Model answer</button><div class="ans">Additive attention (Bahdanau et al.) scores a query and key with a small feed-forward network with one hidden layer. Dot-product attention uses q · k, which for all pairs is one matrix multiplication, so it is faster and uses less memory in practice. Without scaling, dot-product attention does worse for large dₖ; the √dₖ scaling fixes this (Vaswani et al. 2017).</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain scaled dot-product attention step by step.</p><button class="reveal">Answer outline</button><div class="ans">(1) Each word's vector x gives q = xW_Q, k = xW_K, v = xW_V. (2) Scores: QKᵀ, every query against every key (n × n). (3) Scale by 1/√dₖ, with the variance reason. (4) Optional mask: −∞ for positions that must not be seen. (5) Softmax on each row: weights that are positive and add up to 1. (6) Multiply by V: each output row is a weighted sum of values. Give the formula softmax(QKᵀ/√dₖ)V, draw the MatMul, Scale, Mask, SoftMax, MatMul boxes, and give the "torn" example: blouse weight 0.388 against saree 0.143.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>With a numerical example, show what goes wrong without the √dₖ scaling.</p><button class="reveal">Answer outline</button><div class="ans">Variance argument: q · k has variance dₖ, standard deviation √dₖ (8 for dₖ = 64). Example: raw scores [16, 8, 0]: softmax ≈ [0.99966, 0.00034, 0.0000001], nearly one-hot; slope p(1 − p) ≈ 0.00034. Scaled by 8: [2, 1, 0] gives [0.665, 0.245, 0.090], slope ≈ 0.223. Conclude: scaling keeps softmax soft, gradients useful, and does not change which word is ranked first.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, the original paper, the linked practicals, the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft (SLP3): the Transformer chapter (listed as ch 7 in the course plan; chapter numbers change between drafts): attention as queries, keys and values, and the matrix form.</li>
+      <li>Tunstall, von Werra and Wolf, NLP with Transformers: ch 3, Transformer Anatomy, which codes scaled dot-product attention step by step.</li>
+      <li>Raschka, Build a Large Language Model (From Scratch): ch 3, Coding attention mechanisms.</li>
+      <li>Hugging Face LLM Course, chapter 1 (Transformer models): what attention layers do, and how to ask a model for its attention weights.</li>
+      <li>Original papers: Vaswani et al. (2017), "Attention Is All You Need", section 3.2.1 Scaled Dot-Product Attention; Bahdanau, Cho and Bengio (2014), "Neural Machine Translation by Jointly Learning to Align and Translate"; Luong, Pham and Manning (2015), "Effective Approaches to Attention-based Neural Machine Translation".</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-1/p1-7/index.html"><span class="tag">Practical 1.7</span><b>Inspecting model outputs and attention</b><span>The explainer page: attention weights as heat maps.</span></a>
+    <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.7-inspecting-outputs.ipynb"><span class="tag">Colab 1.7</span><b>Open the notebook in Colab</b><span>Print a real model's attention weights for "the blouse that came with the saree was torn" and check that each row adds up to 1.</span></a>
+    <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.5-question-answering.ipynb"><span class="tag">Colab 1.5</span><b>Question answering systems</b><span>Ask "What was torn?" about the store's policy text; attention lets the answer span point back to the right words.</span></a>
+    <a href="lecture-05.html"><span class="tag">Next story beat</span><b>Self-attention, cross-attention, many heads</b><span>Read a Gujarati message and write an English reply that looks back at it.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 1. Built for teaching from a phone and a projector. Read with SLP3.</p></footer>
+</div>
+</body>
+</html>

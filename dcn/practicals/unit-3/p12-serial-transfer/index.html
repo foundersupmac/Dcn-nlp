@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.12 · Byte transfer over a serial port in C · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.12: byte transfer between two PCs over a serial port in C with POSIX termios, two-PC simulator, socat and com0com set-up, viva and record book.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=2" defer></script>
+<style>
+.pin-card,.lineout{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--rule);font-size:.93rem;min-height:3em}
+.pin-card b{color:var(--signal)}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:10px 0;font-family:var(--mono);font-size:.78rem;line-height:1.45;overflow-x:auto}
+.term .os{display:block;padding:0 12px 6px;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--code-ink) 62%,var(--code-bg))}
+.term button.ln{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;white-space:pre;padding:1px 12px;cursor:pointer;min-height:22px}
+.term button.ln:hover{background:color-mix(in srgb,var(--code-ink) 8%,transparent)}
+.term button.ln.on{background:color-mix(in srgb,var(--code-ink) 18%,transparent);outline:1px solid var(--code-ink)}
+.term .cmd{color:var(--code-ink);font-weight:700}
+.samp{display:inline-block;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--story);border:1px solid var(--story);border-radius:999px;padding:1px 8px;margin-bottom:6px}
+.vtable td,.vtable th{font-size:.86rem}
+.cklist{list-style:none;padding:0;margin:10px 0}
+.cklist li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed var(--rule)}
+.cklist input{width:22px;height:22px;flex:none;accent-color:var(--ok);margin-top:3px}
+.cklist li.done span{color:var(--muted);text-decoration:line-through}
+.tree{display:grid;gap:8px;margin-top:10px}
+.tree .q{font-weight:700}
+.tree .opts{display:flex;gap:8px;flex-wrap:wrap}
+.copybtn{min-height:36px;padding:4px 14px;font-size:.8rem}
+.recbook{white-space:pre-wrap;font-family:var(--mono);font-size:.8rem;background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;padding:12px;max-height:340px;overflow:auto}
+.bitrow{display:flex;flex-wrap:wrap;gap:3px;font-family:var(--mono);margin:8px 0}
+.bitrow .bit{width:26px;height:32px;font-size:.9rem}
+.bit.nb{background:var(--signal-soft);border-color:var(--w1);color:var(--ink)}
+.bit.hb{background:var(--story-soft);border-color:var(--w2);color:var(--ink)}
+.bit.sep{border:0;width:8px;background:none}
+svg .tlab{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .tval{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--ink)}
+svg .cell{fill:var(--panel-2);stroke:var(--rule-hard);stroke-width:1}
+svg .cell.hl{fill:var(--signal-soft);stroke:var(--signal);stroke-width:1.6}
+svg .mark{stroke:var(--story);stroke-width:1.4;stroke-dasharray:3 3}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .pinc{fill:var(--panel);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.5;cursor:pointer;transition:fill .25s,stroke .25s}
+svg .pinc.on{fill:var(--signal);stroke:var(--signal)}
+svg .shell{fill:var(--panel-2);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.6}
+svg .zone-ok{fill:var(--signal-soft)}
+svg .zone-bad{fill:var(--bad-soft)}
+svg .tap{cursor:pointer}
+svg .tap:hover .n-body{stroke:var(--signal)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.12 · Serial byte transfer</b>">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.12</div>
+  <h1>Send a byte from one PC to another</h1>
+  <p class="lede">Write a C program that opens a serial port, sets it to 9600 baud 8N1, and sends a message byte by byte to a second PC, which prints every byte and checks a checksum. Run it on Ubuntu: first in test mode with no cable, then between two virtual ports made by socat. Then see the same serial settings on a Packet Tracer console cable.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>To write and run a C program that transfers bytes between two computers through a serial port and checks them with a checksum.</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-04.html">L4 Data and signals</a>, <a href="../../../unit-1/lecture-07.html">L7 Data link layer</a></dd></div><div><dt>Lab time</dt><dd>3 hours (two lab slots)</dd></div><div><dt>Submit</dt><dd>Program, test-mode outputs (clean and with noise), the socat transfer outputs, checksum result, your .pkt file</dd></div></dl>
+  <ol class="lpath" aria-label="The path of this practical"><li><a href="#s-aim">Aim</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch a byte</a></li><li><a href="#s-play">Two-PC lab</a></li><li><a href="#s-setup">Set up</a></li><li><a href="#s-code">Program</a></li><li><a href="#s-run">Run on Ubuntu</a></li><li><a href="#s-check">Output</a></li><li><a href="#s-pt">Packet Tracer</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook, aim, and the three ways to do this practical.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Two counters, one cable</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.12</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>The billing PC must send each day's sales total to the old stock-room PC, which has no network card, only a serial port. Meera's nephew has one null-modem cable and wants a small program that sends the text and proves it arrived unchanged.</p>
+    <p class="ask">By the end of this practical you will have written that program, run it, and broken it on purpose.</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To write and run a C program that transfers bytes between two computers through a serial port and checks them with a checksum.</p>
+    <p><b>This program needs Linux</b> (for example the Ubuntu from practical 3.15): <code>termios.h</code> does not exist in Windows C compilers such as the one in Code::Blocks.</p>
+  </div>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Lab set-up</th><th>What you need</th></tr></thead>
+    <tbody>
+      <tr><td>A. Two PCs with serial ports</td><td>A DB-9 null-modem cable. Ports are /dev/ttyS0 on Linux.</td></tr>
+      <tr><td>B. Two PCs without ports</td><td>Two USB-to-serial adapters and a null-modem cable (or one adapter with a null-modem lead). Ports are /dev/ttyUSB0.</td></tr>
+      <tr><td>C. One PC, no hardware</td><td>A virtual null-modem pair made by socat on Ubuntu. Good for every student in a large class. Steps in <a href="#s-run">Stage 8</a>.</td></tr>
+      <tr><td>D. One PC, nothing at all</td><td>The program's own <b>test mode</b>: <code>./serial_xfer test "HELLO MEERA"</code>. Linux makes a virtual port pair inside the program. The safety net if C does not work.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: words used in the program and the set-up.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Device file</b><span>Tap to flip</span></span><span class="b">On Linux a serial port is a file such as <b>/dev/ttyS0</b> or <b>/dev/ttyUSB0</b>. You open, read and write it like a file.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>termios</b><span>Tap to flip</span></span><span class="b">The POSIX structure and functions that set a terminal or serial port: <b>baud rate, data bits, parity, stop bits, raw mode</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Raw mode</b><span>Tap to flip</span></span><span class="b">Every byte passes <b>unchanged</b>: no echo, no line editing, no newline changes.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Null modem</b><span>Tap to flip</span></span><span class="b">A cable that <b>crosses TxD and RxD</b> so two PCs (two DTEs) can talk directly.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>USB-to-serial</b><span>Tap to flip</span></span><span class="b">An adapter whose chip makes a <b>virtual COM port</b> over USB. Linux names it /dev/ttyUSB0.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Virtual pair</b><span>Tap to flip</span></span><span class="b">Two software ports joined inside one PC (<b>socat</b>, <b>com0com</b>). Bytes written to one appear on the other.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>VMIN / VTIME</b><span>Tap to flip</span></span><span class="b">Settings that decide when <b>read()</b> returns: after VMIN bytes, or after VTIME tenths of a second.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Checksum</b><span>Tap to flip</span></span><span class="b">The <b>sum of all bytes modulo 256</b>, sent at the end so the receiver can check nothing changed.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="Definitions: device file, termios settings, null modem, virtual null modem; traps.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>What the program relies on</h2>
+  <div class="defn" id="d-dev" data-term="Serial device file" data-short="A file under /dev that stands for a serial port; open, read, write and close work on it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Serial device file</span><span class="defn-src">Linux man pages: termios(3), ttyS(4)</span></div>
+    <p class="defn-body">Unix treats devices as files. A built-in serial port is <b>/dev/ttyS0</b> (COM1), <b>/dev/ttyS1</b> (COM2) and so on; a USB adapter is <b>/dev/ttyUSB0</b> or <b>/dev/ttyACM0</b>; a pseudo-terminal is <b>/dev/pts/N</b>. A program opens the port with <code>open()</code>, sends with <code>write()</code>, receives with <code>read()</code> and closes it with <code>close()</code>. On Ubuntu, ordinary users need to be in the <b>dialout</b> group to open serial ports.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which device file does a USB-to-serial adapter usually get on Linux?</p><button class="reveal">Show answer</button><div class="ans"><b>/dev/ttyUSB0</b> (some adapters appear as /dev/ttyACM0).</div></div>
+      <div class="check"><p class="q">2. open() fails with "Permission denied". What is the usual fix?</p><button class="reveal">Show answer</button><div class="ans">Run with sudo, or add the user to the <b>dialout</b> group (<code>sudo usermod -aG dialout $USER</code>) and log in again.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-termios" data-term="termios" data-short="POSIX structure that holds a serial port's settings: input, output, control and local flags, speed, VMIN and VTIME.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">struct termios</span><span class="defn-src">POSIX; Linux man page termios(3)</span></div>
+    <p class="defn-body"><code>struct termios</code> holds four groups of flags and the special settings: <b>c_iflag</b> (input processing, such as software flow control XON/XOFF), <b>c_oflag</b> (output processing), <b>c_cflag</b> (hardware: CSIZE data bits, PARENB parity, CSTOPB two stop bits, CREAD receiver on, CLOCAL ignore modem lines), <b>c_lflag</b> (line editing, echo, signals) and <b>c_cc[]</b> (VMIN, VTIME). The program reads the current settings with <code>tcgetattr()</code>, changes them, sets the speed with <code>cfsetispeed()</code> and <code>cfsetospeed()</code>, and applies them with <code>tcsetattr()</code>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which flag must be cleared to stop the driver collecting a whole line before read() returns?</p><button class="reveal">Show answer</button><div class="ans"><b>ICANON</b> in c_lflag (canonical, line-by-line mode).</div></div>
+      <div class="check"><p class="q">2. Which c_cflag bits give 8N1?</p><button class="reveal">Show answer</button><div class="ans">CS8 set; PARENB and CSTOPB cleared.</div></div>
+      <div class="check"><p class="q">3. What does CLOCAL do?</p><button class="reveal">Show answer</button><div class="ans">Ignores modem control lines such as DCD, so the port works on a 3-wire null-modem cable.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-null" data-term="Null-modem connection" data-short="Direct DTE-to-DTE serial link with TxD and RxD crossed and ground straight.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Null-modem connection</span><span class="defn-src">Practical 3.11; EIA-232</span></div>
+    <p class="defn-body">Two PCs are both <b>DTEs</b>, so each transmits on pin 3 and receives on pin 2 (DB-9). A <b>null-modem</b> cable crosses these: pin 3 of PC A goes to pin 2 of PC B and the other way round, and pin 5 (ground) goes straight across. A full null modem also crosses the handshake lines. Our program turns flow control off (CLOCAL, no RTS/CTS), so a <b>3-wire</b> null modem is enough.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which three DB-9 pins does a 3-wire null modem use?</p><button class="reveal">Show answer</button><div class="ans">Pins <b>2, 3 and 5</b> (RxD, TxD, ground).</div></div>
+      <div class="check"><p class="q">2. Why is ground needed if no data travels on it?</p><button class="reveal">Show answer</button><div class="ans">Voltages on TxD are measured against ground. Without a common ground the receiver cannot tell +12 V from −12 V reliably.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-virt" data-term="Virtual null-modem pair" data-short="Two software serial ports joined in one PC; what is written to one is read from the other.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Virtual null-modem pair</span><span class="defn-src">socat and com0com documentation</span></div>
+    <p class="defn-body">When there is no serial hardware, software can make two ports that behave like a null-modem cable. On Linux, <b>socat</b> creates two pseudo-terminals (for example /dev/pts/3 and /dev/pts/4) and copies bytes between them. On Windows, <b>com0com</b> installs a driver that creates pairs of virtual COM ports. Programs cannot tell the difference, so the same C code runs. Baud rate does not limit a virtual pair: bytes move as fast as the PC can copy them.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Can a virtual pair show a baud-rate mismatch error?</p><button class="reveal">Show answer</button><div class="ans">Usually <b>no</b>. Bytes are copied, not sent as voltages and sampled, so wrong-baud junk only appears on real hardware. The two-PC lab on this page models it instead.</div></div>
+      <div class="check"><p class="q">2. Name the Linux tool that makes a virtual pair.</p><button class="reveal">Show answer</button><div class="ans"><b>socat</b>: <code>socat -d -d pty,raw,echo=0 pty,raw,echo=0</code>.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>write() returning does not mean the byte left the PC: it is only in the kernel buffer. Call <b>tcdrain()</b> before close().</li>
+    <li>Both ends must use the <b>same</b> baud rate and frame. The port does not tell you when they differ; you just get junk or nothing.</li>
+    <li>Forgetting raw mode: the default terminal mode waits for Enter and may change 0x0D into 0x0A.</li>
+    <li>Ports are opened with O_NOCTTY, or a hang-up on the line can stop your program.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch a byte" data-goal="Scroll scene: one byte from write() on PC A to read() on PC B.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>The journey of one byte</h2>
+  <p class="dim">Scroll slowly. The picture stays put and changes with each card.</p>
+  <div class="scrolly" id="byte-scrolly">
+    <figure class="sfig" aria-label="Two PCs joined by a null-modem cable">
+      <svg id="trip" viewBox="0 0 360 230" role="img" aria-label="Two PCs joined by a null-modem cable"></svg>
+      <div class="wkey" id="trip-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="trip-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The set-up</span><p>PC A (billing) and PC B (stock room), joined by a null-modem cable. Both run our program: A in <b>send</b> mode, B in <b>recv</b> mode.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">open()</span><p>Each program opens its port: <span class="math">fd = open("/dev/ttyS0", O_RDWR | O_NOCTTY)</span>. The kernel gives back a <b>file descriptor</b>, a small number that stands for the port.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">tcsetattr()</span><p>Both programs switch the port to <b>raw mode</b>, <b>9600 baud</b>, <b>8N1</b>, no flow control. The two ends must match exactly: the cable carries no settings.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-pin"><span class="k">Guess first</span>
+        <p>PC A transmits on its pin 3 (TxD). Which pin of PC B must that wire reach?</p>
+        <div class="gopts"><button>Pin 3</button><button data-right="1">Pin 2</button><button>Pin 5</button><button>Pin 7</button></div>
+        <div class="gfb">Scroll on to watch the byte cross the cable.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">write()</span><p>PC A calls <span class="math">write(fd, &amp;b, 1)</span> with b = 'H' (0x48). The byte goes into the kernel's <b>output buffer</b>, then into the UART.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">On the wire</span><p>The UART sends the 8N1 frame: start 0, the bits of 0x48 LSB first (0 0 0 1 0 0 1 0), stop 1. That is 10 bits, <span class="math">10/9600 s ≈ 1.04 ms</span>. The null modem takes it from A's pin 3 to B's pin 2.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The receiving UART</span><p>PC B's UART sees the start edge, samples the 8 bits, checks the stop bit and puts 0x48 into the kernel's <b>input buffer</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-read"><span class="k">Guess first</span>
+        <p>Suppose PC B called read() before the byte arrived. With VMIN = 0 and VTIME = 50, what does read() do?</p>
+        <div class="gopts"><button>Returns 0 at once</button><button data-right="1">Waits for 1 byte, or 5 s of silence</button><button>Returns junk</button><button>Crashes the program</button></div>
+        <div class="gfb">Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">read()</span><p>read() was waiting. The byte arrives, so read() returns 1 and b = 'H'. The program prints it as character, hex and binary, and adds it to its running sum.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The end and the check</span><p>After the last letter, A sends <b>EOT</b> (0x04) and then the <b>checksum</b> (sum of all bytes mod 256). B stops at EOT, reads the checksum and compares. <b>MATCH</b> means every byte arrived unchanged.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-play" data-label="Two-PC lab" data-goal="Simulator: send a message, change either baud rate or the cable, and watch the receiver sample the line.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Break it on purpose</h2>
+  <div class="plain guess" id="g-baud"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>PC A sends "HELLO" at 9600 baud. PC B listens at 4800 baud. What does PC B print?</p>
+    <div class="gopts"><button>HELLO, but slowly</button><button data-right="1">Wrong and missing characters</button><button>Nothing at all</button><button>HELLO twice</button></div>
+    <div class="gfb">Set the receiver to 4800 below and press Send.</div>
+  </div>
+  <div class="lab" id="lab-xfer">
+    <div class="lab-title"><span class="pill">Simulate</span> PC A to PC B</div>
+    <p class="lab-sub">This models a real wire: the sender's bits as voltages, and the receiver sampling them in the middle of each bit at <i>its own</i> baud rate.</p>
+    <div class="row">
+      <div class="field"><label for="x-msg">Message (up to 16 characters)</label><input type="text" id="x-msg" value="HELLO" maxlength="16" autocomplete="off"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div class="field"><label>Sender baud</label><div class="seg" id="x-tx"><button data-v="4800">4800</button><button data-v="9600">9600</button><button data-v="19200">19200</button></div></div>
+      <div class="field"><label>Receiver baud</label><div class="seg" id="x-rx"><button data-v="4800">4800</button><button data-v="9600">9600</button><button data-v="19200">19200</button></div></div>
+      <div class="field"><label>Cable</label><div class="seg" id="x-cab"><button data-v="null">Null modem</button><button data-v="straight">Straight</button></div></div>
+    </div>
+    <div class="controls"><button class="btn sig" type="button" id="x-send">Send</button></div>
+    <div class="stage" style="margin-top:12px"><svg id="x-svg" viewBox="0 0 360 170" role="img" aria-label="Line voltage and receiver sampling points for the first byte"></svg></div>
+    <div class="wkey" id="x-key"></div>
+    <div class="cols2" style="margin-top:8px">
+      <div><b>PC A printed</b><pre class="code" id="x-out-a" style="margin:6px 0;font-size:.74rem"></pre></div>
+      <div><b>PC B printed</b><pre class="code" id="x-out-b" style="margin:6px 0;font-size:.74rem"></pre></div>
+    </div>
+    <div class="msg" id="x-verdict" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-setup" data-label="Set up" data-goal="Step-by-step set-up for real ports, USB adapters, socat, or Windows with com0com.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Set up the link</span></div>
+  <h2>Get two ports talking</h2>
+  <p>Pick your lab set-up. The program is the same in every case; only the port name changes.</p>
+  <div class="seg" id="su-mode" role="tablist"><button data-v="a">Two PCs, real ports</button><button data-v="b">USB adapters</button><button data-v="c">One PC, socat</button><button data-v="w">Windows</button></div>
+  <div class="plain" id="su-a" data-pane="a"><span class="who">A. Two PCs with serial ports</span><ol>
+    <li>Switch both PCs off. Join their DB-9 ports with a <b>null-modem</b> cable (or a straight cable plus a null-modem adapter).</li>
+    <li>Boot Linux on both. Check the port exists: <code>ls /dev/ttyS*</code> and <code>sudo dmesg | grep ttyS</code>.</li>
+    <li>On both: compile the program (Stage 7). On PC B run <code>./serial_xfer recv /dev/ttyS0</code>. Within 5 seconds (the receiver gives up after 5 seconds of silence), on PC A run <code>./serial_xfer send /dev/ttyS0 "HELLO MEERA"</code>.</li></ol></div>
+  <div class="plain" id="su-b" data-pane="b"><span class="who">B. USB-to-serial adapters</span><ol>
+    <li>Plug in the adapters. Run <code>sudo dmesg | grep ttyUSB</code>; you should see a line ending "attached to ttyUSB0".</li>
+    <li>Join the two adapters with a null-modem cable, or a null-modem adapter between two straight cables.</li>
+    <li>If you get "Permission denied", ask the lab admin to run <code>sudo usermod -aG dialout &lt;user&gt;</code>, then log out and in, or use sudo.</li>
+    <li>Run the program with <code>/dev/ttyUSB0</code> on both PCs.</li></ol></div>
+  <div class="plain" id="su-c" data-pane="c"><span class="who">C. One PC, virtual null modem with socat</span><p>Full beginner steps, with pictures: <a href="#s-run">Stage 8, Part D</a>. In short:</p><ol>
+    <li>Install socat if it is missing (lab admin: <code>sudo apt install socat</code>).</li>
+    <li>Terminal 1: <code>socat -d -d pty,raw,echo=0 pty,raw,echo=0</code>. It prints two lines such as "PTY is /dev/pts/3" and "PTY is /dev/pts/4". Leave it running.</li>
+    <li>Terminal 2: <code>./serial_xfer recv /dev/pts/4</code></li>
+    <li>Terminal 3: <code>./serial_xfer send /dev/pts/3 "HELLO MEERA"</code></li>
+    <li>Your numbers after /dev/pts/ may differ. Use the two that socat printed.</li></ol></div>
+  <div class="plain" id="su-w" data-pane="w"><span class="who">Windows</span><ol>
+    <li>Ports are named COM1, COM3 and so on. Find yours in Device Manager under Ports (COM &amp; LPT). A USB adapter needs its driver (from the adapter maker) before a COM port appears.</li>
+    <li><b>termios.h does not exist in Windows C compilers</b> (Code::Blocks with MinGW included), so serial_xfer.c will not compile on Windows: you get "fatal error: termios.h: No such file or directory". For this practical, use Ubuntu in VirtualBox (<a href="../p15-linux-install/#s-ubuntu">3.15</a>) and <a href="#s-run">Stage 8</a>. Advanced options: Cygwin (where COM1 is /dev/ttyS0), or the Win32 version outlined below.</li>
+    <li>No hardware? Install <b>com0com</b>. Its set-up tool creates a pair of joined virtual ports (you can rename them, for example COM10 and COM11). Send on one, receive on the other.</li></ol>
+  <pre class="code"><code><span class="c">/* Windows outline (Win32 API). Not compiled or run in this guide. */</span>
+<span class="k">#include</span> &lt;windows.h&gt;
+<span class="k">#include</span> &lt;stdio.h&gt;
+
+<span class="k">int</span> main(<span class="k">void</span>)
+{
+    HANDLE h = CreateFileA(<span class="s">"\\\\.\\COM3"</span>, GENERIC_READ | GENERIC_WRITE,
+                           <span class="n">0</span>, NULL, OPEN_EXISTING, <span class="n">0</span>, NULL);
+    DCB dcb = {<span class="n">0</span>};
+    COMMTIMEOUTS to = {<span class="n">0</span>};
+    DWORD n;
+    <span class="k">char</span> msg[] = <span class="s">"HELLO MEERA"</span>;
+
+    <span class="k">if</span> (h == INVALID_HANDLE_VALUE) { printf(<span class="s">"Cannot open COM3\n"</span>); <span class="k">return</span> <span class="n">1</span>; }
+    dcb.DCBlength = <span class="k">sizeof</span> dcb;
+    GetCommState(h, &amp;dcb);
+    dcb.BaudRate = CBR_9600;      <span class="c">/* 9600 baud */</span>
+    dcb.ByteSize = <span class="n">8</span>;             <span class="c">/* 8 data bits */</span>
+    dcb.Parity   = NOPARITY;      <span class="c">/* N */</span>
+    dcb.StopBits = ONESTOPBIT;    <span class="c">/* 1 */</span>
+    SetCommState(h, &amp;dcb);
+    to.ReadTotalTimeoutConstant = <span class="n">5000</span>;   <span class="c">/* 5 s */</span>
+    SetCommTimeouts(h, &amp;to);
+    WriteFile(h, msg, <span class="k">sizeof</span> msg - <span class="n">1</span>, &amp;n, NULL);
+    printf(<span class="s">"Sent %lu bytes\n"</span>, (<span class="k">unsigned</span> <span class="k">long</span>)n);
+    CloseHandle(h);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre>
+  <p class="dim">The Windows outline uses standard Win32 calls. It was not compiled or run for this guide, because the test machine runs Linux.</p></div>
+</section>
+
+<section class="part tp" id="s-code" data-label="Program" data-goal="The full C program with compile and run commands; reading it section by section.">
+  <div class="part-head"><span class="part-num">Stage 7 · 25 min</span><span class="part-tag">The program</span></div>
+  <h2>serial_xfer.c</h2>
+  <p>One program, three modes. <b>send</b> writes the message, an EOT byte and a checksum. <b>recv</b> prints every byte and checks the sum. <b>test</b> does both inside one program on a virtual port pair, so it needs no cable; add the word <b>noise</b> to flip one bit on the way. Linux only: it uses <code>termios.h</code>.</p>
+  <div class="codebar"><span>serial_xfer.c · compile: <code>gcc -Wall -Wextra -std=c99 serial_xfer.c -o serial_xfer</code></span><span><button class="btn alt copybtn" type="button" data-copy="code-c">Copy code</button> <a href="serial_xfer.c" download>Download</a></span></div>
+  <pre class="code" id="code-c"><code><span class="c">/*
+ * serial_xfer.c : byte transfer between two PCs over a serial port
+ * DCN practical 3.12 (PG-C-DSC-422), Linux (Ubuntu), POSIX termios.
+ * This program needs Linux: termios.h does not exist in Windows C compilers.
+ *
+ * One program, three modes:
+ *   ./serial_xfer send &lt;device&gt; "&lt;message&gt;" [baud]
+ *   ./serial_xfer recv &lt;device&gt; [baud]
+ *   ./serial_xfer test "&lt;message&gt;" [noise]
+ *
+ * Examples (two PCs joined by a null-modem cable):
+ *   PC B:  ./serial_xfer recv /dev/ttyS0 9600
+ *   PC A:  ./serial_xfer send /dev/ttyS0 "HELLO MEERA" 9600
+ * With USB-to-serial adapters the device is usually /dev/ttyUSB0.
+ * With socat (two virtual ports) the devices are /dev/pts/N.
+ *
+ * Test mode needs no cable and no socat. It makes a pseudo-terminal:
+ * a pair of joined virtual ports inside Linux. It sets one end to raw
+ * 8N1 with open_port(), writes the message into the other end, and reads
+ * it back. Add the word noise to flip one bit of the third byte on the
+ * way, so the checksum shows MISMATCH.
+ *
+ * Line settings: 8 data bits, no parity, 1 stop bit (8N1), no flow control.
+ * The sender ends the message with an EOT byte (0x04) and then sends a
+ * one-byte checksum (sum of all message bytes, modulo 256). The receiver
+ * prints every byte it gets and compares the checksums.
+ *
+ * Compile: gcc -Wall -Wextra -std=c99 serial_xfer.c -o serial_xfer
+ */</span>
+<span class="k">#define</span> _XOPEN_SOURCE <span class="n">700</span>   <span class="c">/* POSIX and the pseudo-terminal functions */</span>
+
+<span class="k">#include</span> &lt;stdio.h&gt;
+<span class="k">#include</span> &lt;stdlib.h&gt;
+<span class="k">#include</span> &lt;string.h&gt;
+<span class="k">#include</span> &lt;errno.h&gt;
+<span class="k">#include</span> &lt;fcntl.h&gt;
+<span class="k">#include</span> &lt;unistd.h&gt;
+<span class="k">#include</span> &lt;termios.h&gt;
+
+<span class="k">#define</span> EOT <span class="n">0x04</span>          <span class="c">/* end of transmission marker */</span>
+
+<span class="c">/* Print one byte as character, hex and binary (bit 7 first). */</span>
+<span class="k">static</span> <span class="k">void</span> show_byte(<span class="k">const</span> <span class="k">char</span> *tag, <span class="k">int</span> index, <span class="k">unsigned</span> <span class="k">char</span> b)
+{
+    <span class="k">char</span> bits[<span class="n">9</span>];
+    <span class="k">int</span> i;
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; <span class="n">8</span>; i++)
+        bits[i] = (<span class="k">char</span>)(((b &gt;&gt; (<span class="n">7</span> - i)) &amp; <span class="n">1</span>) ? <span class="s">'1'</span> : <span class="s">'0'</span>);
+    bits[<span class="n">8</span>] = <span class="s">'\0'</span>;
+    printf(<span class="s">"%s byte %2d : '%c'  0x%02X  %s\n"</span>, tag, index,
+           (b &gt;= <span class="n">32</span> &amp;&amp; b &lt; <span class="n">127</span>) ? b : <span class="s">'.'</span>, b, bits);
+}
+
+<span class="c">/* Turn a number such as 9600 into the termios constant B9600. */</span>
+<span class="k">static</span> <span class="k">speed_t</span> baud_constant(<span class="k">long</span> baud)
+{
+    <span class="k">switch</span> (baud) {
+    <span class="k">case</span> <span class="n">1200</span>:  <span class="k">return</span> B1200;
+    <span class="k">case</span> <span class="n">2400</span>:  <span class="k">return</span> B2400;
+    <span class="k">case</span> <span class="n">4800</span>:  <span class="k">return</span> B4800;
+    <span class="k">case</span> <span class="n">9600</span>:  <span class="k">return</span> B9600;
+    <span class="k">case</span> <span class="n">19200</span>: <span class="k">return</span> B19200;
+    <span class="k">case</span> <span class="n">38400</span>: <span class="k">return</span> B38400;
+    <span class="k">default</span>:    <span class="k">return</span> (<span class="k">speed_t</span>)<span class="n">0</span>;
+    }
+}
+
+<span class="c">/* Open the port and set raw 8N1 mode at the given speed. */</span>
+<span class="k">static</span> <span class="k">int</span> open_port(<span class="k">const</span> <span class="k">char</span> *dev, <span class="k">long</span> baud)
+{
+    <span class="k">struct</span> termios t;
+    <span class="k">speed_t</span> sp = baud_constant(baud);
+    <span class="k">int</span> fd;
+
+    <span class="k">if</span> (sp == (<span class="k">speed_t</span>)<span class="n">0</span>) {
+        fprintf(stderr, <span class="s">"Unsupported baud rate %ld. Use 1200, 2400, 4800, 9600, 19200 or 38400.\n"</span>, baud);
+        <span class="k">return</span> -<span class="n">1</span>;
+    }
+    fd = open(dev, O_RDWR | O_NOCTTY);
+    <span class="k">if</span> (fd &lt; <span class="n">0</span>) {
+        fprintf(stderr, <span class="s">"Cannot open %s: %s\n"</span>, dev, strerror(errno));
+        <span class="k">return</span> -<span class="n">1</span>;
+    }
+    <span class="k">if</span> (tcgetattr(fd, &amp;t) != <span class="n">0</span>) {
+        fprintf(stderr, <span class="s">"tcgetattr failed: %s\n"</span>, strerror(errno));
+        close(fd);
+        <span class="k">return</span> -<span class="n">1</span>;
+    }
+    <span class="c">/* raw input: no line editing, no echo, no signals */</span>
+    t.c_lflag &amp;= ~(<span class="k">tcflag_t</span>)(ICANON | ECHO | ECHOE | ECHONL | ISIG | IEXTEN);
+    <span class="c">/* no software flow control, no CR/LF translation */</span>
+    t.c_iflag &amp;= ~(<span class="k">tcflag_t</span>)(IXON | IXOFF | IXANY | ICRNL | INLCR | IGNCR |
+                             ISTRIP | BRKINT | PARMRK | INPCK);
+    <span class="c">/* raw output */</span>
+    t.c_oflag &amp;= ~(<span class="k">tcflag_t</span>)OPOST;
+    <span class="c">/* 8 data bits, no parity, 1 stop bit, receiver on, ignore modem lines */</span>
+    t.c_cflag &amp;= ~(<span class="k">tcflag_t</span>)(CSIZE | PARENB | CSTOPB);
+    t.c_cflag |= (<span class="k">tcflag_t</span>)(CS8 | CREAD | CLOCAL);
+    <span class="c">/* read() returns as soon as 1 byte is there, or returns 0 after
+       5 s (50 tenths) with no data. VMIN must be 0 for this timeout:
+       with VMIN = 1 the timer would only start after the first byte. */</span>
+    t.c_cc[VMIN] = <span class="n">0</span>;
+    t.c_cc[VTIME] = <span class="n">50</span>;
+    cfsetispeed(&amp;t, sp);
+    cfsetospeed(&amp;t, sp);
+    <span class="k">if</span> (tcsetattr(fd, TCSANOW, &amp;t) != <span class="n">0</span>) {
+        fprintf(stderr, <span class="s">"tcsetattr failed: %s\n"</span>, strerror(errno));
+        close(fd);
+        <span class="k">return</span> -<span class="n">1</span>;
+    }
+    tcflush(fd, TCIOFLUSH);   <span class="c">/* throw away anything old in the buffers */</span>
+    <span class="k">return</span> fd;
+}
+
+<span class="c">/* Write the message, then EOT, then the checksum. If noise is above 0,
+   bit 0 of byte number noise is flipped on the line (the checksum still
+   counts the true byte, so the receiver will see a mismatch). */</span>
+<span class="k">static</span> <span class="k">int</span> send_bytes(<span class="k">int</span> fd, <span class="k">const</span> <span class="k">char</span> *msg, <span class="k">int</span> noise)
+{
+    <span class="k">size_t</span> i, n = strlen(msg);
+    <span class="k">unsigned</span> <span class="k">int</span> sum = <span class="n">0</span>;
+    <span class="k">unsigned</span> <span class="k">char</span> b, wire;
+
+    printf(<span class="s">"Sending %lu bytes\n"</span>, (<span class="k">unsigned</span> <span class="k">long</span>)n);
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; n; i++) {
+        b = (<span class="k">unsigned</span> <span class="k">char</span>)msg[i];
+        wire = b;
+        <span class="k">if</span> (noise &gt; <span class="n">0</span> &amp;&amp; (<span class="k">size_t</span>)noise == i + <span class="n">1</span>)
+            wire = (<span class="k">unsigned</span> <span class="k">char</span>)(b ^ <span class="n">1u</span>);
+        <span class="k">if</span> (write(fd, &amp;wire, <span class="n">1</span>) != <span class="n">1</span>) {
+            fprintf(stderr, <span class="s">"write failed: %s\n"</span>, strerror(errno));
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+        sum = (sum + b) % <span class="n">256</span>;
+        show_byte(<span class="s">"Sent"</span>, (<span class="k">int</span>)i + <span class="n">1</span>, b);
+        <span class="k">if</span> (wire != b)
+            printf(<span class="s">"  Noise on the line: byte %d became '%c'  0x%02X\n"</span>,
+                   (<span class="k">int</span>)i + <span class="n">1</span>, (wire &gt;= <span class="n">32</span> &amp;&amp; wire &lt; <span class="n">127</span>) ? wire : <span class="s">'.'</span>, wire);
+    }
+    b = EOT;
+    <span class="k">if</span> (write(fd, &amp;b, <span class="n">1</span>) != <span class="n">1</span>)
+        <span class="k">return</span> <span class="n">1</span>;
+    b = (<span class="k">unsigned</span> <span class="k">char</span>)sum;
+    <span class="k">if</span> (write(fd, &amp;b, <span class="n">1</span>) != <span class="n">1</span>)
+        <span class="k">return</span> <span class="n">1</span>;
+    printf(<span class="s">"Sent EOT (0x04) and checksum 0x%02X\n"</span>, sum);
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="c">/* Read bytes until EOT, then the checksum byte.
+   Returns 0 = match, 1 = error, 2 = mismatch. */</span>
+<span class="k">static</span> <span class="k">int</span> recv_bytes(<span class="k">int</span> fd)
+{
+    <span class="k">unsigned</span> <span class="k">char</span> b, theirs;
+    <span class="k">unsigned</span> <span class="k">int</span> sum = <span class="n">0</span>;
+    <span class="k">int</span> count = <span class="n">0</span>;
+    <span class="k">ssize_t</span> r;
+    <span class="k">char</span> text[<span class="n">1024</span>];
+
+    <span class="k">for</span> (;;) {
+        r = read(fd, &amp;b, <span class="n">1</span>);
+        <span class="k">if</span> (r &lt; <span class="n">0</span>) {
+            fprintf(stderr, <span class="s">"read failed: %s\n"</span>, strerror(errno));
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+        <span class="k">if</span> (r == <span class="n">0</span>) {
+            printf(<span class="s">"No data for 5 seconds. Check the cable, the port name and the baud rate.\n"</span>);
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+        <span class="k">if</span> (b == EOT)
+            <span class="k">break</span>;
+        <span class="k">if</span> (count &lt; (<span class="k">int</span>)<span class="k">sizeof</span> text - <span class="n">1</span>)
+            text[count] = (<span class="k">char</span>)b;
+        count++;
+        sum = (sum + b) % <span class="n">256</span>;
+        show_byte(<span class="s">"Got "</span>, count, b);
+    }
+    text[count &lt; (<span class="k">int</span>)<span class="k">sizeof</span> text ? count : (<span class="k">int</span>)<span class="k">sizeof</span> text - <span class="n">1</span>] = <span class="s">'\0'</span>;
+    r = read(fd, &amp;theirs, <span class="n">1</span>);
+    <span class="k">if</span> (r != <span class="n">1</span>) {
+        printf(<span class="s">"EOT received but no checksum byte.\n"</span>);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+    printf(<span class="s">"Received %d bytes: \"%s\"\n"</span>, count, text);
+    printf(<span class="s">"Checksum sent 0x%02X, computed 0x%02X : %s\n"</span>, theirs, sum,
+           theirs == sum ? <span class="s">"MATCH, transfer correct"</span> : <span class="s">"MISMATCH, bytes were damaged"</span>);
+    <span class="k">return</span> theirs == sum ? <span class="n">0</span> : <span class="n">2</span>;
+}
+
+<span class="k">static</span> <span class="k">int</span> send_mode(<span class="k">const</span> <span class="k">char</span> *dev, <span class="k">const</span> <span class="k">char</span> *msg, <span class="k">long</span> baud)
+{
+    <span class="k">int</span> fd = open_port(dev, baud);
+    <span class="k">size_t</span> n = strlen(msg);
+
+    <span class="k">if</span> (fd &lt; <span class="n">0</span>)
+        <span class="k">return</span> <span class="n">1</span>;
+    printf(<span class="s">"Port %s open at %ld baud, 8N1\n"</span>, dev, baud);
+    <span class="k">if</span> (send_bytes(fd, msg, <span class="n">0</span>) != <span class="n">0</span>) {
+        close(fd);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+    tcdrain(fd);              <span class="c">/* wait until every byte has left the UART */</span>
+    printf(<span class="s">"Line time at %ld baud: %lu frames x 10 bits = %lu bits = %.2f ms\n"</span>,
+           baud, (<span class="k">unsigned</span> <span class="k">long</span>)(n + <span class="n">2</span>), (<span class="k">unsigned</span> <span class="k">long</span>)((n + <span class="n">2</span>) * <span class="n">10</span>),
+           (<span class="k">double</span>)((n + <span class="n">2</span>) * <span class="n">10</span>) * <span class="n">1000.0</span> / (<span class="k">double</span>)baud);
+    close(fd);
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">static</span> <span class="k">int</span> recv_mode(<span class="k">const</span> <span class="k">char</span> *dev, <span class="k">long</span> baud)
+{
+    <span class="k">int</span> fd = open_port(dev, baud);
+    <span class="k">int</span> rc;
+
+    <span class="k">if</span> (fd &lt; <span class="n">0</span>)
+        <span class="k">return</span> <span class="n">1</span>;
+    printf(<span class="s">"Port %s open at %ld baud, 8N1. Waiting for data...\n"</span>, dev, baud);
+    rc = recv_bytes(fd);
+    close(fd);
+    <span class="k">return</span> rc;
+}
+
+<span class="c">/* Test mode: one pseudo-terminal pair stands in for the cable.
+   end_a is the sender's end; end_b is set up exactly like a serial port. */</span>
+<span class="k">static</span> <span class="k">int</span> test_mode(<span class="k">const</span> <span class="k">char</span> *msg, <span class="k">int</span> noise)
+{
+    <span class="k">int</span> end_a, end_b, rc;
+    <span class="k">char</span> *name;
+
+    <span class="k">if</span> (strlen(msg) &gt; <span class="n">200</span>) {
+        printf(<span class="s">"Test mode takes up to 200 characters.\n"</span>);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+    end_a = posix_openpt(O_RDWR | O_NOCTTY);
+    <span class="k">if</span> (end_a &lt; <span class="n">0</span> || grantpt(end_a) != <span class="n">0</span> || unlockpt(end_a) != <span class="n">0</span> ||
+        (name = ptsname(end_a)) == NULL) {
+        fprintf(stderr, <span class="s">"Cannot make a virtual port pair: %s\n"</span>, strerror(errno));
+        <span class="k">if</span> (end_a &gt;= <span class="n">0</span>)
+            close(end_a);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+    end_b = open_port(name, <span class="n">9600</span>);
+    <span class="k">if</span> (end_b &lt; <span class="n">0</span>) {
+        close(end_a);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+    printf(<span class="s">"TEST MODE: no cable needed. Linux made a virtual port pair.\n"</span>);
+    printf(<span class="s">"The receiver's end is %s, set to 9600 baud, 8N1, raw.\n"</span>, name);
+    printf(<span class="s">"---- sender ----\n"</span>);
+    <span class="k">if</span> (send_bytes(end_a, msg, noise) != <span class="n">0</span>) {
+        close(end_a);
+        close(end_b);
+        <span class="k">return</span> <span class="n">1</span>;
+    }
+    printf(<span class="s">"---- receiver ----\n"</span>);
+    rc = recv_bytes(end_b);
+    close(end_b);
+    close(end_a);
+    <span class="k">return</span> rc;
+}
+
+<span class="k">int</span> main(<span class="k">int</span> argc, <span class="k">char</span> *argv[])
+{
+    <span class="k">long</span> baud = <span class="n">9600</span>;
+
+    <span class="k">if</span> (argc &gt;= <span class="n">4</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"send"</span>) == <span class="n">0</span>) {
+        <span class="k">if</span> (argc &gt;= <span class="n">5</span>)
+            baud = strtol(argv[<span class="n">4</span>], NULL, <span class="n">10</span>);
+        <span class="k">return</span> send_mode(argv[<span class="n">2</span>], argv[<span class="n">3</span>], baud);
+    }
+    <span class="k">if</span> (argc &gt;= <span class="n">3</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"recv"</span>) == <span class="n">0</span>) {
+        <span class="k">if</span> (argc &gt;= <span class="n">4</span>)
+            baud = strtol(argv[<span class="n">3</span>], NULL, <span class="n">10</span>);
+        <span class="k">return</span> recv_mode(argv[<span class="n">2</span>], baud);
+    }
+    <span class="k">if</span> (argc &gt;= <span class="n">3</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"test"</span>) == <span class="n">0</span>)
+        <span class="k">return</span> test_mode(argv[<span class="n">2</span>], (argc &gt;= <span class="n">4</span> &amp;&amp; strcmp(argv[<span class="n">3</span>], <span class="s">"noise"</span>) == <span class="n">0</span>) ? <span class="n">3</span> : <span class="n">0</span>);
+    fprintf(stderr, <span class="s">"Usage:\n  %s send &lt;device&gt; \"&lt;message&gt;\" [baud]\n"</span>
+                    <span class="s">"  %s recv &lt;device&gt; [baud]\n"</span>
+                    <span class="s">"  %s test \"&lt;message&gt;\" [noise]\n"</span>,
+            argv[<span class="n">0</span>], argv[<span class="n">0</span>], argv[<span class="n">0</span>]);
+    <span class="k">return</span> <span class="n">1</span>;
+}
+</code></pre>
+  <h3>Read it in seven parts</h3>
+  <ol>
+    <li><b>Feature-test macro.</b> <code>#define _XOPEN_SOURCE 700</code> asks the C library for the POSIX functions (termios, open, read) and the pseudo-terminal functions used by test mode. Without it, <code>-std=c99</code> hides them.</li>
+    <li><b>open_port()</b> opens the device, reads the settings, turns on raw mode (clears ICANON, ECHO, ISIG, IXON, OPOST and friends), sets CS8, CREAD and CLOCAL, clears parity and the second stop bit, sets VMIN = 0 and VTIME = 50 (wait up to 5 seconds for a byte) and the speed, then applies it all.</li>
+    <li><b>send_bytes()</b> writes one byte at a time and prints it, adds it to the sum, then sends EOT and the checksum. With noise, it flips bit 0 of byte 3 on the line but still counts the true byte in the sum.</li>
+    <li><b>recv_bytes()</b> loops on <code>read()</code>. 0 bytes means 5 s of silence: it gives up with a hint. EOT ends the message; the next byte is the checksum. It returns 0 for MATCH and 2 for MISMATCH.</li>
+    <li><b>send_mode()</b> and <b>recv_mode()</b> open the named port and call the two functions above. The sender calls <code>tcdrain()</code> before closing and prints the line time.</li>
+    <li><b>test_mode()</b> asks Linux for a pseudo-terminal pair with <code>posix_openpt()</code>, <code>grantpt()</code>, <code>unlockpt()</code> and <code>ptsname()</code>, sets one end up with open_port(), sends into the other end and receives.</li>
+    <li><b>main()</b> picks the mode from the command line. The baud rate is optional (default 9600).</li>
+  </ol>
+  <h3>Compile and run</h3>
+<pre class="code"><code>gcc -Wall -Wextra -std=c99 serial_xfer.c -o serial_xfer
+./serial_xfer test "HELLO MEERA"                 # no cable: test mode
+./serial_xfer test "HELLO MEERA" noise           # test mode, one bit flipped
+./serial_xfer recv /dev/ttyS0 9600               # on PC B, start first
+./serial_xfer send /dev/ttyS0 "HELLO MEERA" 9600 # on PC A, within 5 s</code></pre>
+  <p>Never compiled C on Ubuntu? <a href="#s-run">Stage 8</a> does all of this click by click.</p>
+  <div class="plain"><span class="who">Run it without a laptop</span><p>Open the repository in GitHub Codespaces (Code, then Codespaces, then Create). Install socat there if your Codespace allows it, and follow set-up C in three terminal tabs.</p></div>
+</section>
+
+<section class="part tp" id="s-run" data-label="Run on Ubuntu" data-goal="Beginner steps on Ubuntu: get serial_xfer.c, compile it, run test mode, run test mode with noise, then a real transfer between two virtual ports made by socat.">
+  <div class="part-head"><span class="part-num">Stage 8 · 40 min</span><span class="part-tag">Your turn: run it</span></div>
+  <h2>Run the program on Ubuntu, step by step</h2>
+  <div class="plain"><span class="who">Why Ubuntu and not Code::Blocks on Windows?</span>
+    <p>This program sets up the serial port with <code>termios.h</code>, a part of POSIX, the standard that Linux follows. <b>termios.h does not exist in Windows C compilers</b>, including the one inside Code::Blocks, so the program will not compile there: you would see <b>fatal error: termios.h: No such file or directory</b>. Run it on Ubuntu instead: the Ubuntu inside VirtualBox from practical 3.15 is perfect.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: Ubuntu running, with internet. Not installed yet? Do <a href="../p15-linux-install/#s-ubuntu">practical 3.15: install Ubuntu</a> first.</li><li>Finish first: <a href="../../start-here/#terminal">Start here: open the Terminal</a> and <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a> (it installs the C compiler and makes the DCN-Lab folder).</li><li>No serial cable is needed. Parts A to C need nothing else. Part D installs one small free program, socat.</li><li>Time: about 40 minutes.</li></ul></div>
+  <h3 class="howto-part">Part A · Get the program and compile it</h3>
+  <ol class="howto" data-key="p12-get">
+    <li>
+      <p class="do">Inside Ubuntu, open <b>Firefox</b> and open this page. Scroll to <a href="#s-code">Stage 7</a> and click <b class="ui">Download</b> next to serial_xfer.c.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Practical 3.12 - Mozilla Firefox","url":"foundersupmac.github.io/Dcn-nlp/","body":[{"p":"serial_xfer.c · compile: gcc -Wall -Wextra -std=c99 serial_xfer.c -o serial_xfer"},{"btns":["Copy code","Download"],"end":false,"hi":1,"tip":"Click"}]}</script><figcaption>The bar above the program, with its Download link.</figcaption></figure>
+      <p class="see">Firefox shows a download arrow at the top right, and <b>serial_xfer.c</b> is listed as finished.</p>
+      <p class="fix">Firefox opens the program as text in a tab instead: press <kbd>Ctrl</kbd>+<kbd>S</kbd> and save it in the Downloads folder with the name <b>serial_xfer.c</b>.</p>
+      <p class="tip">No internet in Ubuntu? Copy the code block with its Copy button and paste it into nano, exactly as you did with hello.c in <a href="../../start-here/#gcc-ubuntu">Start here</a>.</p>
+      <p class="why">Ubuntu needs its own copy of the program. Firefox saves downloads in your Downloads folder.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> to open the Terminal.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~","lines":[{"c":"","p":"student@dcn-vm:~$ ","hi":true}]}</script><figcaption>A new Terminal window. Your user name and computer name will differ.</figcaption></figure>
+      <p class="see">A Terminal window with a prompt like <b>student@dcn-vm:~$</b>.</p>
+      <p class="why">We compile and run C programs on Ubuntu by typing commands here.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>mv ~/Downloads/serial_xfer.c ~/DCN-Lab/</code></pre>
+      <p class="see">Nothing is printed; the prompt comes back.</p>
+      <p class="fix"><b>No such file or directory</b> about Downloads: the file was saved somewhere else or with another name. Open the Files app, find it, and drag it into the DCN-Lab folder of your home folder. <b>No such file or directory</b> about DCN-Lab: make the folder first with <code class="typ">mkdir -p ~/DCN-Lab</code>.</p>
+      <p class="why"><code class="typ">mv</code> means move. Keeping every lab file in one DCN-Lab folder makes it easy to find later.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">cd ~/DCN-Lab</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">The prompt now ends with <b>~/DCN-Lab$</b>.</p>
+      <p class="why">cd moves the Terminal into the folder, so the next commands find the file without a long path.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ls</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"ls","p":"student@dcn-vm:~/DCN-Lab$ "},{"v":"hello  hello.c  serial_xfer.c","hi":true}]}</script><figcaption>ls lists the files. Yours may show other files too.</figcaption></figure>
+      <p class="see"><b>serial_xfer.c</b> in the list.</p>
+      <p class="why">ls lists the files in the current folder. Always check the file is there before compiling it.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>gcc -Wall -Wextra -std=c99 serial_xfer.c -o serial_xfer</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"gcc -Wall -Wextra -std=c99 serial_xfer.c -o serial_xfer","p":"student@dcn-vm:~/DCN-Lab$ "},{"c":"","p":"student@dcn-vm:~/DCN-Lab$ ","hi":true}]}</script><figcaption>No output means no errors and no warnings.</figcaption></figure>
+      <p class="see">Nothing is printed and the prompt comes straight back.</p>
+      <p class="fix"><b>gcc: command not found</b> or <b>Command 'gcc' not found</b>: the compiler is not installed. Do <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</p>
+      <p class="fix">Lines with <b>error:</b>: the file is damaged or incomplete (a bad paste). Download it again.</p>
+      <p class="why"><code class="typ">-Wall -Wextra</code> turn on warnings, <code class="typ">-std=c99</code> picks the C standard, and <code class="typ">-o serial_xfer</code> names the program. On Linux no news is good news.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Test mode: no cable at all</h3>
+  <p>Test mode asks Linux for a <b>pseudo-terminal</b>: a pair of joined virtual ports inside the computer, like a null-modem cable made of software. The program sets the receiving end to raw 9600 8N1 with the same <code>open_port()</code> function, writes the message into the other end, and reads it back.</p>
+  <ol class="howto" data-key="p12-test">
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>./serial_xfer test "HELLO MEERA"</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"./serial_xfer test \"HELLO MEERA\"","p":"~/DCN-Lab$ "},"TEST MODE: no cable needed. Linux made a virtual port pair.","The receiver's end is /dev/pts/0, set to 9600 baud, 8N1, raw.","---- sender ----","Sending 11 bytes","Sent byte  1 : 'H'  0x48  01001000","...","Sent EOT (0x04) and checksum 0xFE","---- receiver ----","Got  byte  1 : 'H'  0x48  01001000","...","Received 11 bytes: \"HELLO MEERA\"",{"v":"Checksum sent 0xFE, computed 0xFE : MATCH, transfer correct","ok":true,"hi":true}]}</script><figcaption>Shortened; the full output is in Stage 9. Your /dev/pts number may differ.</figcaption></figure>
+      <p class="see">A sender block, a receiver block, and the last line <b>MATCH, transfer correct</b>.</p>
+      <p class="fix"><b>bash: ./serial_xfer: No such file or directory</b>: you are not in the DCN-Lab folder, or the compile step failed. Run <code class="typ">cd ~/DCN-Lab</code> and compile again.</p>
+      <p class="fix">Only the word HELLO arrives: you forgot the quote marks. Without them the shell splits the message at the space.</p>
+      <p class="why">The quote marks keep HELLO MEERA as one message, space included. MATCH proves every byte went through the port settings and came back unchanged.</p>
+    </li>
+    <li>
+      <p class="do">Read the line <b>Sent byte 1 : 'H'  0x48  01001000</b> from left to right.</p>
+      <p class="see">The character H, its hex value 0x48 and its 8 bits, bit 7 first.</p>
+      <p class="why">0x48 is 72, the ASCII code of H. On the wire these 8 bits go least significant bit first, inside a 10-bit frame: 0, 0 0 0 1 0 0 1 0, 1.</p>
+    </li>
+    <li>
+      <p class="do">Compare the sender's list with the receiver's list, line by line.</p>
+      <p class="see">The same 11 characters, hex values and bits, in the same order, and <b>Received 11 bytes</b>.</p>
+      <p class="why">This is the first check of any transfer: same count, same bytes, same order.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">echo $?</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"echo $?","p":"~/DCN-Lab$ "},{"v":"0","ok":true,"hi":true}]}</script><figcaption>The program's exit code.</figcaption></figure>
+      <p class="see"><b>0</b></p>
+      <p class="why"><code class="typ">$?</code> holds the number the last program returned. Our program returns 0 for MATCH, 2 for MISMATCH and 1 for any other error, so a script could check the transfer by itself.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part C · Test mode with noise</h3>
+  <ol class="howto" data-key="p12-noise">
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>./serial_xfer test "HELLO MEERA" noise</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"./serial_xfer test \"HELLO MEERA\" noise","p":"~/DCN-Lab$ "},"Sent byte  3 : 'L'  0x4C  01001100",{"v":"  Noise on the line: byte 3 became 'M'  0x4D","bad":true,"hi":true},"...","Got  byte  3 : 'M'  0x4D  01001101","...","Received 11 bytes: \"HEMLO MEERA\"",{"v":"Checksum sent 0xFE, computed 0xFF : MISMATCH, bytes were damaged","bad":true}]}</script><figcaption>Shortened; the full output is in Stage 9.</figcaption></figure>
+      <p class="see">A red-flag line <b>Noise on the line: byte 3 became 'M'</b>, the receiver gets <b>HEMLO MEERA</b>, and the last line says <b>MISMATCH</b>.</p>
+      <p class="why">The word noise makes the program flip one bit of the third byte on its way, like a spark of electrical noise on a real cable.</p>
+    </li>
+    <li>
+      <p class="do">Compare the bits of byte 3: <b>01001100</b> (sent) and <b>01001101</b> (received).</p>
+      <p class="see">Only the last bit, bit 0, is different.</p>
+      <p class="why">One flipped bit turned L (0x4C) into M (0x4D). The receiver cannot see this from the letter alone: M is a perfectly good letter.</p>
+    </li>
+    <li>
+      <p class="do">Read the checksum line: sent <b>0xFE</b>, computed <b>0xFF</b>.</p>
+      <p class="see">The two checksums differ by exactly 1.</p>
+      <p class="why">The receiver's sum includes 0x4D instead of 0x4C, which is 1 more. The checksum caught an error that the letters alone hid. This is error <b>detection</b>, not correction: the receiver knows something is wrong, not which byte.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">echo $?</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see"><b>2</b></p>
+      <p class="why">2 is the program's code for MISMATCH. Write both runs, and both exit codes, in your record book.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part D · A real transfer between two virtual ports (socat)</h3>
+  <p>Now the sender and the receiver are two separate programs in two separate Terminal windows, joined by a virtual null-modem cable made by <b>socat</b>. This is exactly how it works with a real cable between two PCs; only the port names change.</p>
+  <figure class="shot"><script type="application/json">{"kind":"topo","w":360,"h":120,"nodes":[{"id":"T3","type":"box","x":60,"y":55,"label":"Terminal 3: send","sub":"/dev/pts/3"},{"id":"T1","type":"box","x":180,"y":55,"label":"Terminal 1: socat"},{"id":"T2","type":"box","x":300,"y":55,"label":"Terminal 2: recv","sub":"/dev/pts/4"}],"links":[{"a":"T3","b":"T1","kind":"serial"},{"a":"T1","b":"T2","kind":"serial"}],"key":false}</script><figcaption>socat joins two virtual serial ports. Your /dev/pts numbers may differ.</figcaption></figure>
+  <div class="wkey"><span><i style="--c:var(--w4)"></i>Pink line: a virtual serial port, made by socat inside one PC (no real cable)</span></div>
+  <ol class="howto" data-key="p12-socat">
+    <li>
+      <p class="do">In the Terminal, type this and press <kbd>Enter</kbd>. Type your Ubuntu password if asked.</p>
+      <pre class="type"><code>sudo apt install socat</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"sudo apt install socat","p":"~/DCN-Lab$ "},"[sudo] password for student: ","The following NEW packages will be installed:","  socat",{"v":"Do you want to continue? [Y/n] ","hi":true}]}</script><figcaption>apt asks before it installs.</figcaption></figure>
+      <p class="see">apt lists <b>socat</b> and asks <b>Do you want to continue? [Y/n]</b>, or it says socat is already the newest version.</p>
+      <p class="fix">Nothing appears while you type the password: that is normal on Ubuntu. Type it and press <kbd>Enter</kbd>.</p>
+      <p class="why">socat (SOcket CAT) is a free program that joins two data channels. We use it to make two linked serial ports.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">Y</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">Lines scroll, then the prompt comes back.</p>
+      <p class="fix"><b>Unable to locate package socat</b>: run <code class="typ">sudo apt update</code> first, then try again.</p>
+      <p class="why">Ubuntu downloads and installs socat. You do this only once.</p>
+    </li>
+    <li>
+      <p class="do">This window is now <b>Terminal 1</b>. Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>socat -d -d pty,raw,echo=0 pty,raw,echo=0</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Terminal 1","lines":[{"c":"socat -d -d pty,raw,echo=0 pty,raw,echo=0","p":"~/DCN-Lab$ "},{"v":"2026/12/19 10:15:02 socat[2345] N PTY is /dev/pts/3","hi":true},{"v":"2026/12/19 10:15:02 socat[2345] N PTY is /dev/pts/4","hi":true},"2026/12/19 10:15:02 socat[2345] N starting data transfer loop with FDs [5,5] and [7,7]"]}</script><figcaption>Sample output: your date, numbers and /dev/pts names will differ.</figcaption></figure>
+      <p class="see">Two lines ending <b>PTY is /dev/pts/</b> and a number, then a line about a data transfer loop. The prompt does <b>not</b> come back.</p>
+      <p class="fix"><b>socat: command not found</b>: the install did not finish. Do the two steps above again.</p>
+      <p class="why"><b>pty</b> asks for a pseudo-terminal (a virtual serial port), <b>raw</b> passes every byte unchanged, <b>echo=0</b> stops it sending bytes back, and <b>-d -d</b> makes socat print the port names. socat now copies every byte from one port to the other, like the crossed wires of a null modem.</p>
+    </li>
+    <li>
+      <p class="do">Write down the two names, for example <b>/dev/pts/3</b> and <b>/dev/pts/4</b>. Leave Terminal 1 open and do not type in it.</p>
+      <p class="see">socat keeps running, with no prompt.</p>
+      <p class="fix">You closed Terminal 1 or pressed <kbd>Ctrl</kbd>+<kbd>C</kbd> in it: the two ports vanish. Start socat again and write down the new names.</p>
+      <p class="why">The virtual cable exists only while socat runs.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> to open a second window, <b>Terminal 2</b>, and type <code class="typ">cd ~/DCN-Lab</code>, then <kbd>Enter</kbd>.</p>
+      <p class="see">A new window whose prompt ends with <b>~/DCN-Lab$</b>.</p>
+      <p class="why">The receiver needs its own window, as if it were a second PC.</p>
+    </li>
+    <li>
+      <p class="do">In Terminal 2, type the receive command with your <b>second</b> name, but do <b>not</b> press <kbd>Enter</kbd> yet.</p>
+      <pre class="type"><code>./serial_xfer recv /dev/pts/4 9600</code></pre>
+      <p class="see">The command waits on the line.</p>
+      <p class="why">The receiver gives up if nothing arrives within 5 seconds of starting, so we prepare both commands first and then start them quickly one after the other.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> for <b>Terminal 3</b>, type <code class="typ">cd ~/DCN-Lab</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">A third window, in the DCN-Lab folder.</p>
+      <p class="tip">Drag the three windows so you can see all of them at once.</p>
+      <p class="why">This window plays the sender PC.</p>
+    </li>
+    <li>
+      <p class="do">In Terminal 3, type the send command with your <b>first</b> name, but do <b>not</b> press <kbd>Enter</kbd> yet.</p>
+      <pre class="type"><code>./serial_xfer send /dev/pts/3 "HELLO MEERA" 9600</code></pre>
+      <p class="see">The command waits on the line.</p>
+      <p class="fix">Use the names that <b>your</b> socat printed. If you use the same name in both windows, the receiver hears nothing.</p>
+      <p class="why">Sender and receiver must be on the two different ends of the virtual cable.</p>
+    </li>
+    <li>
+      <p class="do">Click Terminal 2 and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Terminal 2","lines":[{"c":"./serial_xfer recv /dev/pts/4 9600","p":"~/DCN-Lab$ "},{"v":"Port /dev/pts/4 open at 9600 baud, 8N1. Waiting for data...","hi":true}]}</script><figcaption>The receiver is waiting.</figcaption></figure>
+      <p class="see"><b>Waiting for data...</b></p>
+      <p class="fix"><b>Cannot open /dev/pts/4: No such file or directory</b>: a typing mistake in the name, or socat stopped. Check Terminal 1.</p>
+      <p class="why">The receiver has opened its end of the cable and set it to raw 9600 8N1.</p>
+    </li>
+    <li>
+      <p class="do">Within 5 seconds, click Terminal 3 and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Terminal 3","lines":[{"c":"./serial_xfer send /dev/pts/3 \"HELLO MEERA\" 9600","p":"~/DCN-Lab$ "},"Port /dev/pts/3 open at 9600 baud, 8N1","Sending 11 bytes","...","Sent EOT (0x04) and checksum 0xFE",{"v":"Line time at 9600 baud: 13 frames x 10 bits = 130 bits = 13.54 ms","hi":true}]}</script><figcaption>The sender's output, shortened.</figcaption></figure>
+      <p class="see">The sender lists 11 bytes, then <b>Sent EOT (0x04) and checksum 0xFE</b> and the line time. At the same moment Terminal 2 lists the bytes it got.</p>
+      <p class="fix">Terminal 2 already said <b>No data for 5 seconds</b>: you were too slow. In Terminal 2 press <kbd>↑</kbd> and <kbd>Enter</kbd>, then quickly do this step again.</p>
+      <p class="why">Each byte left one virtual port and arrived at the other, just as it would cross a real null-modem cable.</p>
+    </li>
+    <li>
+      <p class="do">Look at Terminal 2 again and read its last two lines.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Terminal 2","lines":["Got  byte 11 : 'A'  0x41  01000001","Received 11 bytes: \"HELLO MEERA\"",{"v":"Checksum sent 0xFE, computed 0xFE : MATCH, transfer correct","ok":true,"hi":true}]}</script><figcaption>The end of the receiver's output.</figcaption></figure>
+      <p class="see"><b>Received 11 bytes: "HELLO MEERA"</b> and <b>MATCH, transfer correct</b>.</p>
+      <p class="why">Two separate programs, two ports, one virtual cable, and the checksum proves the message arrived unchanged. This is the aim of the practical.</p>
+    </li>
+    <li>
+      <p class="do">Click Terminal 1 and press <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+      <p class="see">socat stops and the prompt comes back in Terminal 1.</p>
+      <p class="why">Ctrl+C stops a running program in the Terminal. Stopping socat removes the two virtual ports.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="part tp" id="s-check" data-label="Output" data-goal="Actual output from a run on a virtual null-modem pair, and how to check it.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see</h2>
+  <p>These are actual runs of the program above on one Linux PC. The send and receive runs used a virtual null-modem pair made of two pseudo-terminals (/dev/pts/0 and /dev/pts/1). socat was not available on the test machine, so a small script copied bytes between the two pseudo-terminals in the same way socat does. Your /dev/pts numbers will differ.</p>
+  <h3>Test mode (Stage 8, Parts B and C)</h3>
+  <p>Actual runs of the program above on Ubuntu Linux. Your /dev/pts number may differ.</p>
+<pre class="code" id="out-test"><code>$ ./serial_xfer test "HELLO MEERA"
+TEST MODE: no cable needed. Linux made a virtual port pair.
+The receiver's end is /dev/pts/0, set to 9600 baud, 8N1, raw.
+---- sender ----
+Sending 11 bytes
+Sent byte  1 : 'H'  0x48  01001000
+Sent byte  2 : 'E'  0x45  01000101
+Sent byte  3 : 'L'  0x4C  01001100
+Sent byte  4 : 'L'  0x4C  01001100
+Sent byte  5 : 'O'  0x4F  01001111
+Sent byte  6 : ' '  0x20  00100000
+Sent byte  7 : 'M'  0x4D  01001101
+Sent byte  8 : 'E'  0x45  01000101
+Sent byte  9 : 'E'  0x45  01000101
+Sent byte 10 : 'R'  0x52  01010010
+Sent byte 11 : 'A'  0x41  01000001
+Sent EOT (0x04) and checksum 0xFE
+---- receiver ----
+Got  byte  1 : 'H'  0x48  01001000
+Got  byte  2 : 'E'  0x45  01000101
+Got  byte  3 : 'L'  0x4C  01001100
+Got  byte  4 : 'L'  0x4C  01001100
+Got  byte  5 : 'O'  0x4F  01001111
+Got  byte  6 : ' '  0x20  00100000
+Got  byte  7 : 'M'  0x4D  01001101
+Got  byte  8 : 'E'  0x45  01000101
+Got  byte  9 : 'E'  0x45  01000101
+Got  byte 10 : 'R'  0x52  01010010
+Got  byte 11 : 'A'  0x41  01000001
+Received 11 bytes: "HELLO MEERA"
+Checksum sent 0xFE, computed 0xFE : MATCH, transfer correct
+$ echo $?
+0</code></pre>
+<pre class="code" id="out-noise"><code>$ ./serial_xfer test "HELLO MEERA" noise
+TEST MODE: no cable needed. Linux made a virtual port pair.
+The receiver's end is /dev/pts/0, set to 9600 baud, 8N1, raw.
+---- sender ----
+Sending 11 bytes
+Sent byte  1 : 'H'  0x48  01001000
+Sent byte  2 : 'E'  0x45  01000101
+Sent byte  3 : 'L'  0x4C  01001100
+  Noise on the line: byte 3 became 'M'  0x4D
+Sent byte  4 : 'L'  0x4C  01001100
+Sent byte  5 : 'O'  0x4F  01001111
+Sent byte  6 : ' '  0x20  00100000
+Sent byte  7 : 'M'  0x4D  01001101
+Sent byte  8 : 'E'  0x45  01000101
+Sent byte  9 : 'E'  0x45  01000101
+Sent byte 10 : 'R'  0x52  01010010
+Sent byte 11 : 'A'  0x41  01000001
+Sent EOT (0x04) and checksum 0xFE
+---- receiver ----
+Got  byte  1 : 'H'  0x48  01001000
+Got  byte  2 : 'E'  0x45  01000101
+Got  byte  3 : 'M'  0x4D  01001101
+Got  byte  4 : 'L'  0x4C  01001100
+Got  byte  5 : 'O'  0x4F  01001111
+Got  byte  6 : ' '  0x20  00100000
+Got  byte  7 : 'M'  0x4D  01001101
+Got  byte  8 : 'E'  0x45  01000101
+Got  byte  9 : 'E'  0x45  01000101
+Got  byte 10 : 'R'  0x52  01010010
+Got  byte 11 : 'A'  0x41  01000001
+Received 11 bytes: "HEMLO MEERA"
+Checksum sent 0xFE, computed 0xFF : MISMATCH, bytes were damaged
+$ echo $?
+2</code></pre>
+  <h3>Two virtual ports (Stage 8, Part D)</h3>
+  <h3>Sender (PC A)</h3>
+<pre class="code"><code>$ ./serial_xfer send /dev/pts/0 "HELLO MEERA" 9600
+Port /dev/pts/0 open at 9600 baud, 8N1
+Sending 11 bytes
+Sent byte  1 : 'H'  0x48  01001000
+Sent byte  2 : 'E'  0x45  01000101
+Sent byte  3 : 'L'  0x4C  01001100
+Sent byte  4 : 'L'  0x4C  01001100
+Sent byte  5 : 'O'  0x4F  01001111
+Sent byte  6 : ' '  0x20  00100000
+Sent byte  7 : 'M'  0x4D  01001101
+Sent byte  8 : 'E'  0x45  01000101
+Sent byte  9 : 'E'  0x45  01000101
+Sent byte 10 : 'R'  0x52  01010010
+Sent byte 11 : 'A'  0x41  01000001
+Sent EOT (0x04) and checksum 0xFE
+Line time at 9600 baud: 13 frames x 10 bits = 130 bits = 13.54 ms</code></pre>
+  <h3>Receiver (PC B)</h3>
+<pre class="code"><code>$ ./serial_xfer recv /dev/pts/1 9600
+Port /dev/pts/1 open at 9600 baud, 8N1. Waiting for data...
+Got  byte  1 : 'H'  0x48  01001000
+Got  byte  2 : 'E'  0x45  01000101
+Got  byte  3 : 'L'  0x4C  01001100
+Got  byte  4 : 'L'  0x4C  01001100
+Got  byte  5 : 'O'  0x4F  01001111
+Got  byte  6 : ' '  0x20  00100000
+Got  byte  7 : 'M'  0x4D  01001101
+Got  byte  8 : 'E'  0x45  01000101
+Got  byte  9 : 'E'  0x45  01000101
+Got  byte 10 : 'R'  0x52  01010010
+Got  byte 11 : 'A'  0x41  01000001
+Received 11 bytes: "HELLO MEERA"
+Checksum sent 0xFE, computed 0xFE : MATCH, transfer correct</code></pre>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Check</th><th>Pass when</th></tr></thead>
+    <tbody>
+      <tr><td>Byte list</td><td>The receiver's list has the same characters, hex and binary as the sender's, in the same order.</td></tr>
+      <tr><td>Count</td><td>"Received 11 bytes" equals "Sending 11 bytes".</td></tr>
+      <tr><td>Checksum</td><td>The line says <b>MATCH</b>. Work it by hand once: add the 11 hex values and keep the last two hex digits.</td></tr>
+      <tr><td>Timing</td><td>The sender's line time: 13 frames (11 letters + EOT + checksum) × 10 bits / 9600 = 13.54 ms.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Fault you see</th><th>Likely cause</th></tr></thead>
+    <tbody>
+      <tr><td>"Cannot open /dev/ttyS0: No such file or directory"</td><td>Wrong port name. List ports with <code>ls /dev/tty*</code>.</td></tr>
+      <tr><td>"Permission denied"</td><td>User not in the dialout group; use sudo or fix the group.</td></tr>
+      <tr><td>"No data for 5 seconds"</td><td>Sender not started within 5 seconds, straight cable instead of null modem, wrong port, or the same /dev/pts name used twice.</td></tr>
+      <tr><td>"fatal error: termios.h: No such file or directory"</td><td>You are compiling on Windows (Code::Blocks). Use Ubuntu.</td></tr>
+      <tr><td>MISMATCH in test mode</td><td>Expected only when you added the word noise. Without it, the program file is damaged: download it again.</td></tr>
+      <tr><td>Junk characters, checksum MISMATCH</td><td>Baud rate or frame differs at the two ends (real hardware only).</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="part tp" id="s-pt" data-label="Packet Tracer" data-goal="Part 2: the same 9600 8N1 serial settings on a Packet Tracer console cable from a PC to a router, matched line by line to open_port().">
+  <div class="part-head"><span class="part-num">Stage 10 · 20 min</span><span class="part-tag">Part 2: Packet Tracer</span></div>
+  <h2>The same serial settings, in Packet Tracer</h2>
+  <p>Your program set its port to 9600 baud, 8 data bits, no parity, 1 stop bit and no flow control. Network engineers use exactly these settings every day, to reach a router through its <b>console cable</b>. Here you set them in Packet Tracer and match each one to a line of <code>open_port()</code>.</p>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: Cisco Packet Tracer 8.2 or newer. Not installed? See <a href="../p17-packet-tracer/#s-install">practical 3.17: install Packet Tracer</a>.</li><li>Did practical 3.11? Open your file <b>3.11-yourname.pkt</b> and start at step 6. The full guide with every setting explained is in <a href="../p11-rs232-uart/#s-pt">3.11: Packet Tracer console</a>.</li><li>Time: about 20 minutes.</li></ul></div>
+  <ol class="howto" data-key="p12-pt">
+    <li>
+      <p class="do">In Packet Tracer, at the bottom left, click <b class="ui">Network Devices</b>, then <b class="ui">Routers</b>, and drag a <b>2911</b> onto the right of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","tip":"Drag","cat":"Network Devices","sub":"Routers","models":["1941","2901","2911","4321","4331"],"topo":{"w":360,"h":112,"nodes":[{"id":"Router0","type":"router","x":290,"y":55,"sub":"2911"}],"links":[]}}</script><figcaption>The Routers group; your list may be in a different order.</figcaption></figure>
+      <p class="see">A router labelled <b>Router0</b>.</p>
+      <p class="fix">No 2911 in the list: point at each model to read its name; any 19xx, 29xx or 43xx router works.</p>
+      <p class="why">A router is a real device with a console port, the most common serial port in a network lab today.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">End Devices</b>, then the <b class="ui">End Devices</b> group, and drag a <b>PC</b> onto the left of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","tip":"Drag","cat":"End Devices","sub":"End Devices","models":["PC","Laptop","Server","Printer"],"topo":{"w":360,"h":112,"nodes":[{"id":"PC0","type":"pc","x":70,"y":55},{"id":"Router0","type":"router","x":290,"y":55,"sub":"2911"}],"links":[]}}</script><figcaption>PC0 and Router0.</figcaption></figure>
+      <p class="see">A PC labelled <b>PC0</b>.</p>
+      <p class="why">The PC plays the role of PC A in our program: the one that types and sends.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Connections</b> (the lightning bolt), then click the <b class="ui">Console</b> cable.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":360,"h":112,"nodes":[{"id":"PC0","type":"pc","x":70,"y":55},{"id":"Router0","type":"router","x":290,"y":55,"sub":"2911"}],"links":[]}}</script><figcaption>Pick Console yourself, never the Automatic cable.</figcaption></figure>
+      <p class="see">The pointer changes to a plug shape.</p>
+      <p class="fix">Point at each icon to read its name. Serial DCE and Serial DTE are for joining two routers, not for this.</p>
+      <p class="why">The console cable crosses transmit and receive inside, like the null-modem cable of this practical.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b> and choose <b class="ui">RS 232</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0 ports","body":[{"list":["RS 232","FastEthernet0"],"hi":0}]}</script><figcaption>PC0's ports. Others may be listed.</figcaption></figure>
+      <p class="see">A line follows the mouse from PC0.</p>
+      <p class="why">RS 232 is the PC's serial port, the one a program like ours would open as /dev/ttyS0 on Linux or COM1 on Windows.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Router0</b> and choose <b class="ui">Console</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":360,"h":112,"nodes":[{"id":"PC0","type":"pc","x":70,"y":55},{"id":"Router0","type":"router","x":290,"y":55,"sub":"2911"}],"links":[{"a":"PC0","b":"Router0","kind":"console","pa":"RS 232","pb":"Console"}]}}</script><figcaption>The console cable laid.</figcaption></figure>
+      <p class="see">A line joins PC0 and Router0.</p>
+      <p class="fix">You chose AUX: delete the cable with the Delete tool (the X) and lay it again.</p>
+      <p class="why">The two serial ports are now joined, like the two PCs of this practical.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>, then the <b class="ui">Desktop</b> tab, then <b class="ui">Terminal</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"h":"Terminal Configuration"},{"field":"Bits Per Second","v":"9600","hi":true,"tip":"B9600"},{"field":"Data Bits","v":"8"},{"field":"Parity","v":"None"},{"field":"Stop Bits","v":"1"},{"field":"Flow Control","v":"None"},{"btns":["OK"],"def":0}]}</script><figcaption>The Terminal Configuration box.</figcaption></figure>
+      <p class="see">Five settings: Bits Per Second 9600, Data Bits 8, Parity None, Stop Bits 1, Flow Control None.</p>
+      <p class="fix">Any value is different: click it and choose the value above.</p>
+      <p class="why">These are the same five settings that <code>open_port()</code> writes into struct termios. The table under this list matches them line by line.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">OK</b>, click inside the black screen, and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Terminal","lines":["Would you like to enter the initial configuration dialog? [yes/no]: ",{"c":"no","p":""},"","Press RETURN to get started!","",{"c":"","p":"Router>","hi":true}]}</script><figcaption>Answer no to the question if it appears.</figcaption></figure>
+      <p class="see">Text from the router. If it asks about the initial configuration dialog, type <code class="typ">no</code> and press <kbd>Enter</kbd> twice. You reach the <b>Router&gt;</b> prompt.</p>
+      <p class="why">Every letter you type leaves the PC as one 10-bit frame, and every letter of the router's reply comes back the same way: a byte transfer over a serial line, like your program.</p>
+    </li>
+    <li>
+      <p class="do">Save with <b class="ui">File</b>, <b class="ui">Save As</b>, as <code class="typ">3.12-yourname.pkt</code> in your lab folder.</p>
+      <p class="see">Your file name in the window title.</p>
+      <p class="why">Show this file and your MATCH output together to the teacher.</p>
+    </li>
+  </ol>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Packet Tracer Terminal</th><th>Line in open_port()</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Bits Per Second 9600</td><td><code>cfsetispeed(&amp;t, sp); cfsetospeed(&amp;t, sp);</code> with sp = B9600</td><td>9600 bits per second both ways</td></tr>
+      <tr><td>Data Bits 8</td><td><code>t.c_cflag |= CS8</code></td><td>8 data bits per frame</td></tr>
+      <tr><td>Parity None</td><td><code>t.c_cflag &amp;= ~PARENB</code></td><td>No parity bit</td></tr>
+      <tr><td>Stop Bits 1</td><td><code>t.c_cflag &amp;= ~CSTOPB</code></td><td>One stop bit (CSTOPB would mean two)</td></tr>
+      <tr><td>Flow Control None</td><td><code>t.c_iflag &amp;= ~(IXON | IXOFF | IXANY)</code>; CLOCAL set; CRTSCTS never turned on</td><td>No software (XON/XOFF) or hardware (RTS/CTS) flow control; modem lines ignored</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Transfer-time and checksum numericals: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 11 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>How long does a 1 KB (1024-byte) file take at 9600 baud and at 115200 baud, both 8N1?</h3>
+    <ol>
+      <li>Each byte becomes a 10-bit frame (1 start + 8 data + 1 stop).</li>
+      <li>Bits on the wire = <span class="math">1024 × 10 = 10,240</span>.</li>
+      <li>At 9600 baud: <span class="math">10,240 / 9600 = 1.067 s</span>.</li>
+      <li>At 115200 baud: <span class="math">10,240 / 115200 = 0.0889 s ≈ 89 ms</span>, twelve times faster.</li>
+      <li>Useful data rate at 9600 baud: <span class="math">9600 × 8/10 = 7680 bits/s = 960 bytes/s</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Meera sends 600 bytes at 2400 baud, 8N1.</h3>
+    <ol>
+      <li>Frame = 10 bits, so bits = <span class="math">600 × 10 = 6000</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Time in seconds?
+        <div class="ans-in" data-ans="2.5|2.5s" data-why="6000 / 2400 = 2.5 s."><input aria-label="Time in seconds?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-12a">Show a hint</button><div class="hint" id="h-12a">Divide total bits by baud.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>The program sends "OK" (0x4F, 0x4B), then EOT, then the checksum.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Sum</span><br>Checksum in hex (two digits)?
+        <div class="ans-in" data-ans="9a|0x9a|9A|0x9A" data-why="0x4F + 0x4B = 0x9A, which already fits in one byte."><input aria-label="Checksum in hex (two digits)?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-12b">Show a hint</button><div class="hint" id="h-12b">Add 79 and 75.</div></li>
+      <li class="yours"><span class="tag">Frames</span><br>How many frames go on the wire in all?
+        <div class="ans-in" data-ans="4" data-why="2 letters + EOT + checksum."><input aria-label="How many frames go on the wire in all?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Time</span><br>Line time in ms at 9600 baud, 8N1 (two decimals)?
+        <div class="ans-in" data-ans="4.17|4.17ms" data-why="4 × 10 = 40 bits; 40 / 9600 = 4.17 ms."><input aria-label="Line time in ms at 9600 baud, 8N1 (two decimals)?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 12 · 8 min</span><span class="part-tag">Viva questions</span></div>
+  <h2>Questions the examiner may ask</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva Q1</span><p>Which header and which structure does a C program use to set up a serial port on Linux?</p><button class="reveal">Answer</button><div class="ans"><code>&lt;termios.h&gt;</code> and <code>struct termios</code>, read with <code>tcgetattr()</code> and written with <code>tcsetattr()</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Why is the port opened with O_NOCTTY?</p><button class="reveal">Answer</button><div class="ans">So that the serial port does not become the controlling terminal of the program. Otherwise a signal from the line (for example a hang-up) could stop the program.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What does raw mode mean, and why do we need it?</p><button class="reveal">Answer</button><div class="ans">The terminal driver passes every byte unchanged: no line editing, no echo, no CR/LF changes, no special keys. Without it, bytes such as 0x0D or Ctrl+C would be changed or acted on, and binary data would be damaged.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>How do you select 8N1 with termios?</p><button class="reveal">Answer</button><div class="ans">Clear CSIZE, PARENB and CSTOPB in <code>c_cflag</code>, then set CS8. Also set CREAD (receiver on) and CLOCAL (ignore modem lines).</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What do VMIN and VTIME do in our program?</p><button class="reveal">Answer</button><div class="ans">With VMIN = 0 and VTIME = 50, <code>read()</code> returns as soon as 1 byte is there, or returns 0 after 5 seconds (50 tenths of a second) with no byte. The program treats 0 as "no data" and stops with a hint. (With VMIN = 1 the timer would only start after the first byte, so read() could wait for ever.)</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Why does the sender call tcdrain() before close()?</p><button class="reveal">Answer</button><div class="ans">write() only puts bytes in the kernel buffer. tcdrain() waits until every byte has actually left the UART, so closing the port does not cut the last bytes off.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What cable is needed between two PCs, and why?</p><button class="reveal">Answer</button><div class="ans">A null-modem cable: it joins TxD (pin 3) of each PC to RxD (pin 2) of the other, and ground (pin 5) straight across. Both PCs are DTEs, so a straight cable would join TxD to TxD.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>How can you test the program on a single PC with no serial port?</p><button class="reveal">Answer</button><div class="ans">Make a virtual null-modem pair: on Linux, <code>socat -d -d pty,raw,echo=0 pty,raw,echo=0</code> prints two device names such as /dev/pts/3 and /dev/pts/4; on Windows, com0com creates a pair of virtual COM ports. Run the receiver on one and the sender on the other.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>The receiver prints junk characters. What do you check first?</p><button class="reveal">Answer</button><div class="ans">That both sides use the same baud rate and frame format (8N1). Then the cable (null modem), the port name, and the ground wire.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Why does the program send a checksum byte?</p><button class="reveal">Answer</button><div class="ans">So the receiver can check the transfer: it adds up the bytes it received (modulo 256) and compares with the sender's sum. A mismatch shows that bytes were lost or damaged.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>What does the program's test mode do, and what did the noise option show?</p><button class="reveal">Answer</button><div class="ans">Test mode asks Linux for a <b>pseudo-terminal pair</b> (two joined virtual ports), sets one end to raw 9600 8N1 with open_port(), writes the message into the other end and reads it back: no cable needed. With <b>noise</b>, bit 0 of byte 3 is flipped (L 0x4C became M 0x4D), the receiver computed checksum 0xFF instead of 0xFE and printed <b>MISMATCH</b>: the checksum detected the error.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>Why can serial_xfer.c not be compiled in Code::Blocks on Windows? What do Windows programs use instead?</p><button class="reveal">Answer</button><div class="ans"><code>termios.h</code> is part of POSIX (Linux, Unix) and does not exist in Windows C compilers, so the compiler stops with "termios.h: No such file or directory". Windows programs use the Win32 API: <code>CreateFile("\\.\COM3", ...)</code> to open the port, a <code>DCB</code> structure with <code>GetCommState</code>/<code>SetCommState</code> for the baud rate and frame, <code>SetCommTimeouts</code>, then <code>WriteFile</code> and <code>ReadFile</code>.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Record-book write-up template.">
+  <div class="part-head"><span class="part-num">Stage 13 · 10 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up</h2>
+  <p>Copy this outline into your record book. Fill the blanks from your own lab work, in your own words.</p>
+  <div class="codebar"><span>Record-book template</span><button class="btn alt copybtn" type="button" data-copy="rec-text">Copy template</button></div>
+  <div class="recbook" id="rec-text">Practical 3.12: Byte transfer between two PCs using a serial port (C)
+Date: ____________    Roll no: ____________
+
+AIM
+To perform byte transfer between two PCs using the serial port, in C (POSIX termios, Linux).
+
+APPARATUS
+Ubuntu Linux with gcc and socat (or two PCs with serial ports and a null-modem cable). Cisco Packet Tracer for Part 2.
+
+THEORY
+1. Serial port as a device file (/dev/ttyS0, /dev/ttyUSB0).
+2. struct termios: c_iflag, c_oflag, c_cflag, c_lflag, c_cc (VMIN, VTIME).
+3. Raw mode and 8N1 settings (CS8, no PARENB, no CSTOPB, CREAD, CLOCAL).
+4. Null-modem wiring (2-3 crossed, 5 straight).
+5. Checksum = sum of bytes mod 256.
+
+ALGORITHM (SENDER)
+1. Open port with O_RDWR | O_NOCTTY.
+2. Set raw 8N1 at the chosen baud with tcsetattr.
+3. For each byte: write, print, add to sum.
+4. Write EOT (0x04) and the checksum byte.
+5. tcdrain, close.
+
+ALGORITHM (RECEIVER)
+1. Open and set the port the same way.
+2. Repeat read of 1 byte (VMIN 0, VTIME 50): stop on 5 s timeout (error) or EOT.
+3. Print each byte and add to sum.
+4. Read the checksum byte and compare.
+
+PROGRAM
+Write serial_xfer.c here.
+
+OUTPUT
+1. Test mode: ./serial_xfer test "HELLO MEERA"         result: MATCH / MISMATCH   exit code: ____
+2. Test mode with noise: ... noise                     byte 3 sent ____ received ____   checksums ____ / ____   exit code: ____
+3. socat transfer: names /dev/pts/__ and /dev/pts/__   receiver's last line: ____
+
+FAULT TRIED
+Describe one fault you created (same /dev/pts name twice, socat stopped, sender started too late) and what you saw.
+
+PART 2: PACKET TRACER
+PC RS 232 -> Console cable -> router Console. Terminal: 9600, 8, None, 1, None. Prompt reached: ____
+Match each Terminal setting to its line in open_port().
+
+RESULT
+Bytes were transferred over a serial link (test mode and two socat virtual ports) and the checksum matched; with noise, the checksum detected the damaged byte. The same 9600 8N1 settings were used on a Packet Tracer console cable.</div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What next" data-goal="Links to theory and the next practicals.">
+  <div class="part-head"><span class="part-num">Stage 14 · 2 min</span><span class="part-tag">What next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p11-rs232-uart/index.html"><span class="tag">Before this</span><b>3.11 RS-232C and UART</b><span>The frame, the pins and the voltages this program depends on.</span></a>
+    <a href="../../../unit-1/lecture-04.html"><span class="tag">Theory · Lecture 4</span><b>Data and signals</b><span>Bit rate, baud rate and transmission time.</span></a>
+    <a href="../../../unit-1/lecture-07.html"><span class="tag">Theory · Lecture 7</span><b>Framing and the data link layer</b><span>EOT as an end marker is a simple form of framing. What if the data itself contains 0x04? Byte stuffing answers that.</span></a>
+    <a href="../p13-network-commands/index.html"><span class="tag">Next practical</span><b>3.13 Network commands</b><span>From one cable between two PCs to a whole network.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Forouzan, Data Communications and Networking 5e, ch 4 Digital Transmission (transmission modes).</li>
+    <li>Linux manual page <code>termios(3)</code> (type <code>man 3 termios</code> on any Linux PC).</li>
+  </ul>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

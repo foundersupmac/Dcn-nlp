@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L13 · Finding the path: routing · DCN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../dcn/index.html&#x27;&gt;DCN&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L13&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 2 · Notes for lecture 13</div>
+  <div class="dl"><a class="pdf" href="L13.pdf">PDF</a><a class="word" href="L13.docx">Word (DOCX)</a><a class="alt" href="../../../dcn/unit-2/lecture-13.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l13-finding-the-path-routing">L13 · Finding the path: routing</h1>
+<p><em>Unit 2 · Syllabus: Introduction of unicast routing, unicast routing algorithms, introduction of multicast routing</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Meera’s five branches, from Surat to Ahmedabad, are joined by links of different costs. An order from Surat should take the cheapest route, which is not always the route with the fewest hops. Unicast routing is the job of finding the least-cost path from one router to every other router. Two families of algorithms do this: link state routing (every router learns the whole map and runs Dijkstra) and distance vector routing (each router trusts its neighbours’ numbers and runs Bellman-Ford). When Meera sends one sale video to several branches at once, multicast routing builds a tree so that each link carries only one copy.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="routing-and-forwarding">Routing and forwarding</h3>
+<p>Forwarding is what a router does with each packet: look up the destination in its table and send the packet out on one interface. Routing is the work that fills that table. A routing algorithm decides which output line an incoming packet should go out on. It should be correct, simple, robust (keep working when links fail), stable, fair and optimal.</p>
+<h3 id="the-network-as-a-graph">The network as a graph</h3>
+<p>We draw the network as a graph. Routers are nodes and links are edges. Each edge has a cost: delay, distance, money, or simply 1 per hop. The cost of a path is the sum of its link costs. In the lecture map, A (Surat), B (Bharuch), C (Vadodara), D (Anand) and E (Ahmedabad) are joined by seven links: A-B 2, A-C 5, B-C 1, B-D 4, C-D 1, C-E 3, D-E 1. The path A-C-E costs 8, the path A-B-D-E costs 7, but the least-cost path A-B-C-D-E costs only 5, with four hops.</p>
+<h3 id="optimality-principle-and-sink-tree">Optimality principle and sink tree</h3>
+<p>If router C lies on the best path from A to E, then the part of that path from C to E is itself the best path from C to E (Bellman). Otherwise A could use the better C to E part and beat its own best path. A consequence: the best paths from every router to one destination form a tree rooted at that destination, called the sink tree (Forouzan calls the same idea a least-cost tree). A tree has no loops, so each packet reaches the destination in a bounded number of hops.</p>
+<h3 id="static-and-adaptive-routing">Static and adaptive routing</h3>
+<ul>
+<li>Non-adaptive (static) routing: routes are computed in advance and typed in by the administrator. They do not react to failures.</li>
+<li>Adaptive (dynamic) routing: routers change their routes when topology or traffic changes. Link state and distance vector are both adaptive.</li>
+</ul>
+<h3 id="flooding">Flooding</h3>
+<p>Flooding needs no table: every incoming packet is sent out on every line except the one it came in on. It produces huge numbers of duplicates. In the lecture map, a packet from A with a hop counter of 3 causes 2 transmissions at hop 1, 5 at hop 2 and 10 at hop 3: 17 in all. A fourth hop would add 16 more. Three ways to tame it:</p>
+<ul>
+<li>a hop counter, set to the network diameter;</li>
+<li>sequence numbers, so each router forwards a given packet only once (then the same packet needs only 10 transmissions);</li>
+<li>selective flooding, only on lines going roughly in the right direction.</li>
+</ul>
+<p>Flooding always finds the shortest path, because it tries every path. It is used where robustness matters most, and to spread link state packets.</p>
+<h3 id="link-state-routing-and-dijkstra">Link state routing and Dijkstra</h3>
+<p>In link state routing (Tanenbaum’s five steps) each router:</p>
+<ol type="1">
+<li>discovers its neighbours with HELLO packets;</li>
+<li>measures the cost to each neighbour, for example by timing ECHO packets;</li>
+<li>builds a link state packet (LSP) with its name, a sequence number, an age, and the list of neighbours with costs;</li>
+<li>floods the LSP to every router (sequence numbers drop old copies; the age field removes LSPs of crashed routers);</li>
+<li>runs Dijkstra’s algorithm on the full map.</li>
+</ol>
+<p>Dijkstra’s algorithm keeps a tentative cost for every node (∞ at first, 0 for the source) and a set of fixed (permanent) nodes. Each round it fixes the node with the smallest tentative cost and relaxes its links: if cost(fixed) + link cost is smaller than a neighbour’s tentative cost, the neighbour gets the new cost and remembers “via” the fixed node. It stops when all nodes are fixed. OSPF and IS-IS are link state protocols.</p>
+<h3 id="distance-vector-routing-and-bellman-ford">Distance vector routing and Bellman-Ford</h3>
+<p>In distance vector routing (Bellman-Ford routing, used by RIP) each router keeps a vector of its best known cost to every destination and the next hop for each. It sends this vector only to its neighbours, every few seconds. When vectors arrive, it recomputes with the Bellman-Ford equation:</p>
+<p>Dₓ(y) = min over neighbours v of { c(x, v) + Dᵥ(y) }</p>
+<p>Good news travels fast: when a router comes up, the news spreads one hop per exchange. Bad news travels slowly. When a link breaks, a router may believe a neighbour’s old number, which was really a path through itself. The costs climb by small steps until they reach the value that means unreachable. This is the count-to-infinity problem. RIP sets infinity to 16, which limits paths to 15 hops. In the lecture example of five routers in a line, after the link A-B breaks it takes 15 exchanges before all four remaining routers show 16 for A.</p>
+<p>Split horizon fixes the two-router case: a router never tells a neighbour about a route it learned from that neighbour. With poison reverse it says ∞ instead. In the same line example the bad news then moves one hop per exchange and all routers show 16 after 4 exchanges. Split horizon can still fail when three routers form a loop.</p>
+<h3 id="distance-vector-compared-with-link-state">Distance vector compared with link state</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Point</th>
+<th>Distance vector</th>
+<th>Link state</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Who receives my message</td>
+<td>Neighbours only</td>
+<td>Every router (by flooding)</td>
+</tr>
+<tr class="even">
+<td>What I send</td>
+<td>My cost to every destination</td>
+<td>The cost of my own links only</td>
+</tr>
+<tr class="odd">
+<td>What a router knows</td>
+<td>Costs and next hops</td>
+<td>The whole map</td>
+</tr>
+<tr class="even">
+<td>Algorithm</td>
+<td>Bellman-Ford, distributed</td>
+<td>Dijkstra, run by each router</td>
+</tr>
+<tr class="odd">
+<td>After a change</td>
+<td>Slow, count to infinity possible</td>
+<td>Fast, no count to infinity</td>
+</tr>
+<tr class="even">
+<td>Resources</td>
+<td>Little memory and CPU</td>
+<td>More memory and CPU</td>
+</tr>
+<tr class="odd">
+<td>Example</td>
+<td>RIP</td>
+<td>OSPF, IS-IS</td>
+</tr>
+</tbody>
+</table>
+<h3 id="path-vector-and-hierarchical-routing">Path vector and hierarchical routing</h3>
+<p>Between organisations (autonomous systems), cost alone is not enough because each organisation has its own policy. Path vector routing advertises the whole list of autonomous systems on the path. A router that sees its own number in a path rejects it, so loops are avoided. BGP is a path vector protocol.</p>
+<p>Hierarchical routing divides routers into regions. A router knows each router of its own region but only one entry for each other region. Tanenbaum’s example: 720 routers give 720 entries in a flat table; with 24 regions of 30 routers, 30 + 23 = 53 entries; with 8 clusters of 9 regions of 10 routers, 10 + 8 + 7 = 25 entries. The price is that some paths are a little longer than the true best path.</p>
+<h3 id="multicast-routing">Multicast routing</h3>
+<p>Meera sends the same Diwali sale video to three branches. There are three ways:</p>
+<ul>
+<li>multiple unicast: one copy per receiver, so links near the source carry the same bytes many times (6 link transmissions in the lecture tree);</li>
+<li>broadcast: every router gets it, whether it wants it or not (5 transmissions in the lecture tree, and two routers get a video they did not ask for);</li>
+<li>multicast: one copy, duplicated only where the tree branches towards members (4 transmissions).</li>
+</ul>
+<p>How it works:</p>
+<ul>
+<li>A group has a class D address, 224.0.0.0 to 239.255.255.255 (224.0.0.0/4).</li>
+<li>Hosts tell their local router which groups they want with IGMP.</li>
+<li>Source-based trees: one shortest-path tree per (source, group). Used by DVMRP, MOSPF and PIM-DM.</li>
+<li>Group-shared trees: one tree for the group, rooted at a core or rendezvous point router. Used by CBT and PIM-SM.</li>
+<li>Reverse path forwarding (RPF): a router forwards a multicast packet only if it arrived on the interface the router would use to send unicast packets back to the source. Other copies are dropped, so loops cannot form.</li>
+<li>Pruning removes branches with no members; grafting adds them back when a member joins.</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Routing algorithm.</strong> The part of the network layer software that decides which output line an incoming packet should be sent on, by filling the routing table. (Source: Tanenbaum 4e, ch 5)</p>
+<p><strong>Unicast routing.</strong> Routing of a packet from one source to one destination along a least-cost path. (Source: Forouzan 5e, ch 20)</p>
+<p><strong>Optimality principle.</strong> If router J is on the optimal path from I to K, then the optimal path from J to K lies on the same route. (Source: Tanenbaum 4e, ch 5)</p>
+<p><strong>Sink tree.</strong> The tree formed by the optimal paths from all sources to one destination. (Source: Tanenbaum 4e, ch 5; called a least-cost tree in Forouzan 5e, ch 20)</p>
+<p><strong>Flooding.</strong> A static algorithm in which every incoming packet is sent out on every line except the one it arrived on. (Source: Tanenbaum 4e, ch 5)</p>
+<p><strong>Distance vector routing.</strong> Each router keeps a table of the best known distance to each destination and the line to use, and updates it by exchanging tables with its neighbours using the Bellman-Ford equation. (Source: Tanenbaum 4e, ch 5; Forouzan 5e, ch 20)</p>
+<p><strong>Count-to-infinity problem.</strong> In distance vector routing, the slow, step-by-step rise of costs after a link failure, caused by routers believing each other’s stale routes. (Source: Tanenbaum 4e, ch 5)</p>
+<p><strong>Link state routing.</strong> Each router learns the full topology from link state packets flooded by every router and computes its own shortest paths with Dijkstra’s algorithm. (Source: Tanenbaum 4e, ch 5; Forouzan 5e, ch 20)</p>
+<p><strong>Path vector routing.</strong> Routing between autonomous systems in which each advertisement carries the full path of autonomous systems, allowing policy and loop prevention. (Source: Forouzan 5e, ch 20)</p>
+<p><strong>Multicast routing.</strong> Delivering one packet from a source to a group of receivers, with copies made only where the delivery tree branches. (Source: Forouzan 5e, ch 21; Tanenbaum 4e, ch 5)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Path cost</td>
+<td>sum of link costs on the path</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Bellman-Ford</td>
+<td>Dₓ(y) = min over v { c(x, v) + Dᵥ(y) }</td>
+<td>x this router, v a neighbour, y a destination</td>
+</tr>
+<tr class="odd">
+<td>Dijkstra relax</td>
+<td>if d(u) + c(u, v) &lt; d(v) then d(v) = d(u) + c(u, v), via u</td>
+<td>u just fixed, v a neighbour</td>
+</tr>
+<tr class="even">
+<td>RIP infinity</td>
+<td>16 (paths of at most 15 hops)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Two-level table size</td>
+<td>routers per region + (regions − 1)</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Three-level table size</td>
+<td>routers per region + (regions per cluster − 1) + (clusters − 1)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Multicast address block</td>
+<td>224.0.0.0/4</td>
+<td>class D</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-dijkstra-from-a">Example 1 · Dijkstra from A</h3>
+<p>Graph: A-B 2, A-C 5, B-C 1, B-D 4, C-D 1, C-E 3, D-E 1.</p>
+<ol type="1">
+<li>Start: A 0, all others ∞.</li>
+<li>Fix A. B = 2 via A, C = 5 via A.</li>
+<li>Fix B (2). C: 2 + 1 = 3 &lt; 5, so C = 3 via B. D: 2 + 4 = 6 via B.</li>
+<li>Fix C (3). D: 3 + 1 = 4 &lt; 6, so D = 4 via C. E: 3 + 3 = 6 via C.</li>
+<li>Fix D (4). E: 4 + 1 = 5 &lt; 6, so E = 5 via D.</li>
+<li>Fix E (5).</li>
+<li><strong>Final: B 2, C 3 via B, D 4 via C, E 5 via D.</strong> A’s next hop for every destination is B.</li>
+</ol>
+<h3 id="example-2-distance-vector-update-at-one-router">Example 2 · Distance vector update at one router</h3>
+<p>Router X has neighbours A (link cost 2), B (link cost 5) and C (link cost 1). Their vectors give these costs to P, Q, R: A: P 4, Q 7, R 3; B: P 2, Q 1, R 6; C: P 6, Q 8, R 2.</p>
+<ol type="1">
+<li>To Q: via A 2 + 7 = 9; via B 5 + 1 = 6; via C 1 + 8 = 9.</li>
+<li><strong>X’s cost to Q is 6, next hop B.</strong></li>
+<li>To R: via A 2 + 3 = 5; via B 5 + 6 = 11; via C 1 + 2 = 3. <strong>R = 3 via C.</strong></li>
+</ol>
+<h3 id="example-3-an-exam-size-dijkstra">Example 3 · An exam-size Dijkstra</h3>
+<p>Graph: P-Q 2, P-S 1, P-R 5, Q-S 2, Q-R 3, S-R 3, S-T 1, R-T 1, R-U 5, T-U 2. Source P.</p>
+<ol type="1">
+<li>Fix P. Q = 2, S = 1, R = 5.</li>
+<li>Fix S (1). Q: 1 + 2 = 3, not better than 2. R: 1 + 3 = 4 &lt; 5, R = 4 via S. T = 2 via S.</li>
+<li>Fix Q (2) (tie with T broken by name). R: 2 + 3 = 5, no change.</li>
+<li>Fix T (2). R: 2 + 1 = 3 &lt; 4, R = 3 via T. U = 4 via T.</li>
+<li>Fix R (3). U: 3 + 5 = 8, no change. Fix U (4).</li>
+<li><strong>Final: Q 2, S 1, T 2 via S, R 3 via T, U 4 via T.</strong></li>
+</ol>
+<h3 id="example-4-distance-vector-numerical">Example 4 · Distance vector numerical</h3>
+<p>Router Y has neighbours J (cost 4), K (cost 1) and L (cost 3). They report costs to Z of 3, 9 and 5.</p>
+<ol type="1">
+<li>Via J: 4 + 3 = 7. Via K: 1 + 9 = 10. Via L: 3 + 5 = 8.</li>
+<li><strong>Y’s cost to Z is 7, next hop J.</strong></li>
+<li>If K’s report later falls to 4: via K = 1 + 4 = 5. <strong>Y now uses K with cost 5.</strong></li>
+</ol>
+<h3 id="example-5-hierarchical-routing">Example 5 · Hierarchical routing</h3>
+<p>600 routers are split into 20 regions of 30 routers.</p>
+<ol type="1">
+<li>Own region: 30 entries. Other regions: 20 − 1 = 19 entries.</li>
+<li><strong>Table size 30 + 19 = 49 entries</strong>, instead of 600.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Graph and shortest-path tree:</strong> the five routers with link costs written on the edges; then the same graph with only the tree edges A-B, B-C, C-D, D-E drawn thick, and each node labelled with its final cost.</li>
+<li><strong>Dijkstra table:</strong> one row per round, one column per router, entries “cost (via)”, fixed entries circled.</li>
+<li><strong>Count to infinity:</strong> a line of routers A-B-C-D-E with the A-B link crossed out; under each router a column of rising numbers 3, 3, 5, 5, … up to 16.</li>
+<li><strong>Split horizon:</strong> two routers B and C with an arrow from C to B labelled “no route to A” (or “A: ∞” with poison reverse).</li>
+<li><strong>Multicast tree:</strong> a source at the top, routers below, member branches circled; each link labelled with the number of copies for unicast, broadcast and multicast.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Define the optimality principle and the sink tree with a small figure.</li>
+<li>Dijkstra (7 marks): state the algorithm, run it as a table, then draw the tree and the source’s forwarding table. Fix only the smallest tentative node each round.</li>
+<li>Distance vector (3 marks numerical): add each link cost to that neighbour’s reported cost and take the minimum; state the next hop.</li>
+<li>Count to infinity (1 or 3 marks): what it is, why it happens (routers trust stale routes through themselves), and the fixes (small infinity of 16, split horizon, poison reverse).</li>
+<li>Compare distance vector and link state (2 or 5 marks): use the table above.</li>
+<li>Multicast (2 or 3 marks): why not multiple unicast or broadcast; class D address; IGMP; source-based vs group-shared trees; RPF.</li>
+<li>Hierarchical routing numericals: routers in own region plus one entry per other region (per level).</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Forouzan, Data Communications and Networking 5e, ch 20 Unicast Routing (distance vector, link state, path vector; RIP, OSPF, BGP) and ch 21 Multicast Routing.</li>
+<li>Tanenbaum, Computer Networks 4e, ch 5 The Network Layer (5.2 Routing Algorithms: optimality principle, shortest path, flooding, distance vector, link state, hierarchical, broadcast and multicast routing).</li>
+<li>RFC 2453 (RIP version 2), RFC 2328 (OSPF version 2), RFC 4271 (BGP-4).</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 1.7 · Inspecting model outputs and attention · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Practical 1.7: open DistilBERT and look inside: logits of the masked language model, hidden states as contextual embeddings, attention weights per layer and head as heat maps, attention recomputed by hand, and how each layer changes a token vector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 1.7 (own to this page; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.cellw{border-top:1px dashed var(--rule-hard);padding-top:6px;margin-top:18px}
+.cellw h3{margin-bottom:4px}
+.cellw .see{font-size:.9rem;color:var(--muted);margin:4px 0 0}
+.cellw .see b{color:var(--ink)}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.cellw.ticked h3{color:var(--ok)}
+table.errt td:first-child{border-left:4px solid var(--bad);font-family:var(--mono);font-size:.8rem;color:var(--bad)}
+table.errt td:last-child{border-left:4px solid var(--ok)}
+.rec td:nth-child(2){min-width:160px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600;background:var(--panel-2)}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.bars .br{display:grid;grid-template-columns:minmax(70px,30%) 1fr 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:.82rem}
+.bars .br .tr{height:14px;background:var(--panel-2);border:1px solid var(--rule);border-radius:4px;position:relative;overflow:hidden}
+.bars .br .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--c,var(--w1));border-radius:3px}
+.bars .br .tr i.ghost{background:transparent;border:1.5px dashed var(--c,var(--w1))}
+.bars .br.off{opacity:.45}
+.bars .br.off .tr i{background:var(--wbase)}
+.bars .br.pick b{color:var(--signal)}
+.bars .br span:last-child{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 11px;font-family:var(--mono);font-size:.8rem;cursor:pointer;min-height:36px}
+.chips button[aria-pressed="true"]{border-color:var(--signal);background:var(--signal-soft);color:var(--ink);font-weight:700}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.mono{font-family:var(--mono)}
+
+.stack{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}
+.stack i{display:block;width:26px;height:34px;border-radius:5px;border:2px solid var(--c);background:var(--panel-2);font-style:normal;font-family:var(--mono);font-size:.72rem;text-align:center;line-height:30px;color:var(--ink)}
+.stack i.emb{border-style:dashed}
+.hmap{display:grid;gap:2px;margin:10px 0;font-family:var(--mono);font-size:.66rem;overflow-x:auto}
+.hmap .hl{display:flex;align-items:center;justify-content:flex-end;padding-right:4px;color:var(--muted);white-space:nowrap}
+.hmap .hc{writing-mode:vertical-rl;transform:rotate(180deg);text-align:left;color:var(--muted);padding-bottom:2px;min-height:44px}
+.hmap .cell{min-width:20px;height:22px;border-radius:3px;border:1px solid var(--rule)}
+.hmap .hl.q{color:var(--ink);font-weight:700}
+.hmap .cell.q{border:2px solid var(--ink)}
+.qgrid{display:grid;grid-template-columns:auto 80px 80px;gap:6px;align-items:center;margin:10px 0;font-family:var(--mono)}
+.qgrid input{font-family:var(--mono);font-size:.95rem;padding:6px;border:1.5px solid var(--rule-hard);border-radius:8px;background:var(--panel);color:var(--ink);min-height:40px}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>1.7 · Inside the model</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 1 · Practical 1.7</div>
+  <h1>Open the box</h1>
+  <p class="lede">The helper answers, tags and writes. Before Meera trusts it with customers, Riya wants to see how it reads a sentence. In this practical you open DistilBERT and look at the numbers inside: the vectors it builds for each word, and the attention weights that tell each word where to look.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To inspect the outputs of a pretrained Transformer (logits, hidden states and attention weights) and to draw attention heat maps.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-02.html">Lecture 2: Embeddings</a> (contextual embeddings), <a href="../../../unit-1/lecture-04.html">Lecture 4: Attention</a> (softmax(QKᵀ ÷ √dk)), <a href="../../../unit-1/lecture-05.html">Lecture 5: Many heads</a>, <a href="../../../unit-1/lecture-07.html">Lecture 7: Residuals and layer norm</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.7-inspecting-outputs.ipynb">Open 1.7-inspecting-outputs.ipynb in Colab</a></dd></div>
+    <div><dt>Submit</dt><dd>The shapes of the logits, hidden states and attentions, the top 5 words for the mask, the table of "bank" similarities by layer, one heat map and one grid of 12 heads (sketch or print), the by-hand check, and the layer-by-layer table (Stage 11)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-open">Open the notebook</a></li>
+    <li><a href="#s-cells">Cell by cell</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: look inside the model before trusting it; set the aim and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>What does the model look at?</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.7</span>
+    <span class="who">Meera's online saree store</span>
+    <p>A customer writes: "the blouse that came with the saree was torn". Meera asks Riya a simple question: when the model reads "torn", does it know that the blouse is torn and not the saree? Riya cannot answer from the output alone. She has to open the model and look.</p>
+    <p class="ask">By the end of this practical you will read the logits, hidden states and attention weights of a real model, draw them as heat maps for each head, and recompute one head's weights by hand.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Theory:</b> <a href="../../../unit-1/lecture-02.html">Lecture 2</a> (contextual embeddings), <a href="../../../unit-1/lecture-04.html">Lecture 4</a> (attention), <a href="../../../unit-1/lecture-05.html">Lecture 5</a> (heads) and <a href="../../../unit-1/lecture-07.html">Lecture 7</a> (residuals and layer norm).</li>
+      <li><b>Practicals 1.1 to 1.6</b> done: configs, tokens, logits and softmax.</li>
+      <li><b>Data used:</b> a few short sentences about the store, written for this practical.</li>
+      <li><b>Model:</b> <code>distilbert-base-uncased</code>: 6 blocks, 12 heads, 768 numbers per token, 30,522 tokens in the vocabulary.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 1.7 in the chain of seven notebooks and link it to the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 1: seven notebooks</h3>
+    <p class="sub">Each practical uses what the one before taught. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 practicals">
+      <button class="unode" data-n="1.1" data-story="Load models, tokenizers and datasets; run pipelines on three tasks" data-topic="Practical 1.1" data-href="../p1-1/index.html"><span class="dot">1</span><span class="nm">HF ecosystem</span></button>
+      <button class="unode" data-n="1.2" data-story="WordPiece, BPE and SentencePiece; IDs, masks, padding, truncation" data-topic="Practical 1.2" data-href="../p1-2/index.html"><span class="dot">2</span><span class="nm">Tokenization</span></button>
+      <button class="unode" data-n="1.3" data-story="Sentiment and zero-shot labels, with the pipeline and by hand" data-topic="Practical 1.3" data-href="../p1-3/index.html"><span class="dot">3</span><span class="nm">Classification</span></button>
+      <button class="unode" data-n="1.4" data-story="Tag names, places and shops in orders; group sub-word pieces" data-topic="Practical 1.4" data-href="../p1-4/index.html"><span class="dot">4</span><span class="nm">NER</span></button>
+      <button class="unode" data-n="1.5" data-story="Find the answer span in the store policy, with its score" data-topic="Practical 1.5" data-href="../p1-5/index.html"><span class="dot">5</span><span class="nm">Question answering</span></button>
+      <button class="unode" data-n="1.6" data-story="Greedy, beam, temperature, top-k and top-p" data-topic="Practical 1.6" data-href="../p1-6/index.html"><span class="dot">6</span><span class="nm">Text generation</span></button>
+      <button class="unode here" data-n="1.7" data-story="Logits, hidden states and attention heat maps per head" data-topic="Practical 1.7" data-href="../p1-7/index.html"><span class="dot">7</span><span class="nm">Inside the model</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>Practicals <a href="../p1-3/index.html">1.3</a> to <a href="../p1-6/index.html">1.6</a> used only what comes out at the end. This one looks at what happens on the way. The config numbers from <a href="../p1-1/index.html">1.1</a> (layers, heads, hidden size) now become real tensor shapes. This is the last notebook of Unit 1; Unit 2 starts with preparing data for fine-tuning.</p>
+  <p>Theory: <a href="../../../unit-1/lecture-02.html">Lecture 2</a> (static and contextual embeddings), <a href="../../../unit-1/lecture-04.html">Lecture 4</a> (the attention formula), <a href="../../../unit-1/lecture-05.html">Lecture 5</a> (many heads) and <a href="../../../unit-1/lecture-07.html">Lecture 7</a> (residual connections and layer norm).</p>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="7 words students need before the first cell.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Seven words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Logits</b><span>Tap to flip</span></span><span class="b">Raw scores, one per vocabulary token at each position, before softmax.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Hidden state</b><span>Tap to flip</span></span><span class="b">The vector of one token after the embedding layer or after one block.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Contextual embedding</b><span>Tap to flip</span></span><span class="b">A token vector that depends on the whole sentence, so "bank" gets different vectors in different sentences.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Attention weights</b><span>Tap to flip</span></span><span class="b">The softmax of QKᵀ ÷ √dk: one row per query token, each row adds up to 1.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Head</b><span>Tap to flip</span></span><span class="b">One attention with its own W_Q, W_K and W_V. DistilBERT has 12 per block.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Heat map</b><span>Tap to flip</span></span><span class="b">A grid that shows each weight as a shade: rows are queries, columns are keys.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Residual connection</b><span>Tap to flip</span></span><span class="b">Adding a block's output to its input, so each block only changes the vector a little.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: what a forward pass returns and its shapes; attention weights per head as heat maps; residual connections seen in hidden states; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Three kinds of numbers inside</h2>
+  <div class="defn" id="d-out" data-term="Hidden states and contextual embeddings" data-short="The vectors a Transformer builds for each token after the embedding layer and after each block; they depend on the whole sentence.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Logits, hidden states and contextual embeddings</span><span class="defn-src">SLP3, Embeddings chapter and Masked Language Models chapter (contextual embeddings) · Hugging Face transformers documentation, model outputs</span></div>
+    <p class="defn-body">For T tokens, a model with L blocks, hidden size d and vocabulary V returns <b>logits</b> of shape <span class="math">(1, T, V)</span> when it has a language-model head. With <code>output_hidden_states=True</code> it also returns <span class="math">L + 1</span> <b>hidden states</b>, each <span class="math">(1, T, d)</span>: the embedding output first, then one after each block. The hidden state of a token at a deep layer is a <b>contextual embedding</b>: it mixes in the other words of the sentence, so the same word gets different vectors in different sentences. For DistilBERT, L = 6, d = 768 and V = 30,522.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. BERT-base has 12 blocks and d = 768. For a 10-token input, what does <code>hidden_states</code> hold?</p><button class="reveal">Show answer</button><div class="ans">13 tensors (12 + 1), each of shape <span class="math">(1, 10, 768)</span>.</div></div>
+      <div class="check"><p class="q">2. Why does "bank" get one vector in word2vec but different vectors in DistilBERT's last layer?</p><button class="reveal">Show answer</button><div class="ans">word2vec stores one static vector per word. In DistilBERT every block mixes in the other words through attention, so the vector depends on the sentence: money "bank" and river "bank" end up apart.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-att" data-term="Attention weights per head" data-short="For each block and head, a T × T matrix softmax(QKᵀ ÷ √dk); row i shows how much token i looks at each token.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Attention weights and heat maps</span><span class="defn-src">Vaswani et al. (2017), Attention Is All You Need · Clark, Khandelwal, Levy and Manning (2019), What Does BERT Look At? · SLP3, Transformers chapter</span></div>
+    <p class="defn-body">One head computes <span class="math">Q = X W_Q</span>, <span class="math">K = X W_K</span>, <span class="math">V = X W_V</span> and the weights <span class="math">A = softmax(QKᵀ ÷ √dk)</span>, a <span class="math">T × T</span> matrix whose rows add up to 1. Row i is the <b>query</b> token, column j the <b>key</b> token. With <code>output_attentions=True</code> the model returns one tensor per block of shape <span class="math">(1, H, T, T)</span>. Drawing one head's matrix as shades gives a <b>heat map</b>. Different heads learn different habits: some look at the previous or next token, some at <code>[SEP]</code>, some at a related word. Example with <span class="math">Q = K = [[1, 0], [0, 1]]</span>, <span class="math">V = [[1, 2], [3, 4]]</span>, dk = 2: scores ÷ √2 give weights <span class="math">[[0.67, 0.33], [0.33, 0.67]]</span> and outputs <span class="math">[[1.66, 2.66], [2.34, 3.34]]</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. DistilBERT reads 11 tokens. How many attention weights does it compute in all blocks and heads?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">6 × 12 × 11² = 6 × 12 × 121 = 8,712</span>.</div></div>
+      <div class="check"><p class="q">2. What is dk for DistilBERT, and why?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">768 ÷ 12 = 64</span>: the 768 numbers are split equally among the 12 heads.</div></div>
+      <div class="check"><p class="q">3. Does a high attention weight prove that a word caused the prediction?</p><button class="reveal">Show answer</button><div class="ans">No. Attention shows where information was mixed from, not why the output came out as it did. It is a clue, not a full explanation.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-res" data-term="Residual connection" data-short="Adding a block's output to its input before layer norm, so the vector of a token changes step by step.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Residual connections, seen in the hidden states</span><span class="defn-src">He et al. (2016), Deep Residual Learning · Vaswani et al. (2017) · SLP3, Transformers chapter</span></div>
+    <p class="defn-body">Each block computes <span class="math">LayerNorm(x + Attention(x))</span> and then <span class="math">LayerNorm(y + FFN(y))</span>. Because the input is added back, the output of a block stays close to its input, and layer norm keeps the size of the vector in a steady range. In the hidden states this shows up as a fairly high cosine similarity between a token's vector at one layer and at the next.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What would happen to deep stacks without residual connections?</p><button class="reveal">Show answer</button><div class="ans">The training signal would have to pass back through every block in turn and could fade away (the vanishing problem of Lecture 3), so deep models would train badly. The residual path gives it a direct way back.</div></div>
+      <div class="check"><p class="q">2. Layer norm of [2, 4, 6, 8]: what is the mean, and what are the values after normalising (no scale or shift)?</p><button class="reveal">Show answer</button><div class="ans">Mean 5, standard deviation √5 ≈ 2.236, values about <span class="math">[−1.34, −0.45, 0.45, 1.34]</span>.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Forgetting <code>output_attentions=True</code> or <code>output_hidden_states=True</code>. Then <code>out.attentions</code> is <code>None</code>.</li>
+    <li>Off by one: <code>hidden_states[0]</code> is the embedding output, not block 1. <code>hidden_states[-1]</code> equals <code>last_hidden_state</code>.</li>
+    <li>Mixing up rows and columns. A row is the query (the word that looks); a column is the key (the word looked at). Rows add up to 1, columns need not.</li>
+    <li>Reading attention as a full explanation. A head can look at a word that does not decide the answer.</li>
+    <li>Python counts layers and heads from 0. "Layer 4, head 0" is the fifth block and the first head.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Guess the number of hidden states; work out tensor shapes; explore four toy heads as heat maps; compute attention for a 2 × 2 example with and without √dk.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Look inside a toy model</h2>
+  <div class="plain guess" id="g-hs"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>DistilBERT has 6 blocks. With <code>output_hidden_states=True</code>, how many hidden-state tensors come back?</p>
+    <div class="gopts"><button>5</button><button>6</button><button data-right="1">7</button><button>12</button></div>
+    <div class="gfb">One for the embedding output and one after each of the 6 blocks: 6 + 1 = 7. Check it in the shape finder below.</div>
+  </div>
+
+  <div class="lab" id="lab-shape">
+    <div class="lab-title"><span class="pill">Explore</span> Shape finder</div>
+    <p class="lab-sub">Pick a model and a sentence length. The shapes are what the notebook prints in Task 2.</p>
+    <div class="field"><label>Model</label><div class="seg" id="s-m"><button data-v="distilbert">distilbert-base-uncased</button><button data-v="bert">bert-base-uncased</button></div></div>
+    <div class="field"><label>Tokens T, with [CLS] and [SEP] <b id="s-tv"></b></label><input type="range" id="s-t" min="2" max="40" step="1" value="11"></div>
+    <div class="stack" id="s-stack"></div>
+    <div class="wkey" id="s-key"></div>
+    <div class="readout"><div><span>Logits (MLM head)</span><b id="s-logits"></b></div><div><span>hidden_states</span><b id="s-hs"></b></div><div><span>attentions</span><b id="s-att"></b></div><div><span>Attention weights in all</span><b id="s-w"></b></div></div>
+    <div class="insight" id="s-ins"></div>
+  </div>
+
+  <div class="plain guess" id="g-row"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Take one head and one query token. What do the attention weights in that row add up to?</p>
+    <div class="gopts"><button>The number of tokens</button><button data-right="1">1</button><button>12, the number of heads</button><button>It depends on the sentence</button></div>
+    <div class="gfb">Each row comes out of a softmax, so it always adds up to 1. The head explorer shows the row sum for every head and every query.</div>
+  </div>
+
+  <div class="lab" id="lab-head">
+    <div class="lab-title"><span class="pill">Explore</span> Head explorer</div>
+    <p class="lab-sub">Sentence: "the blouse that came with the saree was torn". These four heads are made up for this page, but each copies a habit found in real BERT heads (Clark et al. 2019). Pick a head, then tap a query token.</p>
+    <div class="field"><label>Head</label><div class="seg wrapseg" id="h-pick"><button data-v="0">Previous token</button><button data-v="1">Looks at [SEP]</button><button data-v="2">What is it about?</button><button data-v="3">Next token</button></div></div>
+    <div class="field"><label>Query token (the row)</label><div class="chips" id="h-q"></div></div>
+    <div class="hmap" id="h-map" role="img" aria-label="Attention heat map"></div>
+    <div class="wkey" id="h-key"></div>
+    <div class="bars" id="h-bars"></div>
+    <div class="readout"><div><span>Looks most at</span><b id="h-top"></b></div><div><span>Row sum</span><b id="h-sum"></b></div></div>
+    <div class="insight" id="h-ins"></div>
+  </div>
+
+  <div class="plain guess" id="g-scale"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In the 2 × 2 example below, row 1 has weights 0.67 and 0.33. Turn off the division by √dk. What happens to 0.67?</p>
+    <div class="gopts"><button data-right="1">It goes up</button><button>It goes down</button><button>It stays the same</button></div>
+    <div class="gfb">Without the division the scores are larger, so softmax is sharper: 0.67 becomes 0.73. With dk = 64 in a real model the effect is much stronger, which is why the Transformer divides by √dk.</div>
+  </div>
+
+  <div class="lab" id="lab-calc">
+    <div class="lab-title"><span class="pill">Explore</span> Attention by hand, 2 tokens</div>
+    <p class="lab-sub">K is fixed at [[1, 0], [0, 1]] and V at [[1, 2], [3, 4]], dk = 2. Because K is the identity, each score is just an entry of Q. Change Q and watch the weights and the output.</p>
+    <div class="qgrid"><span>Q =</span><input type="number" id="c-q00" step="0.5" min="-4" max="4" value="1" aria-label="Q row 1 column 1"><input type="number" id="c-q01" step="0.5" min="-4" max="4" value="0" aria-label="Q row 1 column 2"><span></span><input type="number" id="c-q10" step="0.5" min="-4" max="4" value="0" aria-label="Q row 2 column 1"><input type="number" id="c-q11" step="0.5" min="-4" max="4" value="1" aria-label="Q row 2 column 2"></div>
+    <div class="field"><label>Divide by √dk</label><div class="seg" id="c-scale"><button data-v="on">On (Transformer)</button><button data-v="off">Off</button></div></div>
+    <div class="tablewrap"><table class="t" id="c-tab"></table></div>
+    <div class="readout"><div><span>Weights</span><b id="c-wr"></b></div><div><span>Output = weights × V</span><b id="c-or"></b></div></div>
+    <div class="controls"><button class="btn alt" type="button" id="c-reset">Reset to the example</button></div>
+    <div class="insight" id="c-ins"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-open" data-label="Open the notebook" data-goal="Open the notebook in Colab or Codespaces and run the set-up cells.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Open the notebook</span></div>
+  <h2>Open the notebook</h2>
+  <p>The notebook is the practical. This page explains it. Open it one of two ways.</p>
+  <div class="colab">
+    <a class="btn sig" id="colab-btn" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.7-inspecting-outputs.ipynb">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/1.7-inspecting-outputs.ipynb" download>Download the .ipynb</a>
+  </div>
+  <div class="plain"><span class="who">Google Colab (recommended)</span>
+    <ol>
+      <li>Tap <b>Open in Colab</b> and sign in with any Google account. Colab opens a copy; nothing is installed on your phone or PC.</li>
+      <li><b>File, Save a copy in Drive</b>, so your changes are kept.</li>
+      <li>Optional: <b>Runtime, Change runtime type, T4 GPU</b>. Everything in this notebook also runs on the CPU, only slower.</li>
+      <li>Run the cells from the top with <b>Shift + Enter</b>. Task 0 installs the libraries; the first model download takes a minute.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Run in GitHub Codespaces</span>
+    <ol>
+      <li>Open the course repository on GitHub, tap <b>Code, Codespaces, Create codespace</b>.</li>
+      <li>In the file list open <code>nlp/notebooks/1.7-inspecting-outputs.ipynb</code>. When asked for a kernel, pick <b>Python 3</b> (install the Jupyter and Python extensions if VS Code asks).</li>
+      <li>Run Task 0. If PyTorch is missing, the second set-up cell installs the CPU-only build. Codespaces has no GPU, so generation and big batches are slower.</li>
+      <li>Models are saved in <code>~/.cache/huggingface</code>, so a second run starts at once.</li>
+    </ol>
+  </div>
+  <p class="small">No key or token is needed: every model in this practical is public. Never paste a token into a notebook cell. If a later practical needs one, it is read from Colab's Secrets panel or an environment variable.</p>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Cell by cell" data-goal="Run the notebook task by task: logits of the masked language model, hidden states and attentions with their shapes, &quot;bank&quot; in three sentences, one head as a heat map, all heads of a layer, one head by hand, and the change from layer to layer.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, cell by cell</h2>
+  <p>Each task below is one code cell of the notebook, in the same order. Read the explanation, run the cell, and tick it off. <b>Expected results are approximate</b>: scores and generated text change a little with library versions.</p>
+  <p class="msg" id="cells-done" aria-live="polite"></p>
+  <div class="cellw" id="cell-1">
+    <h3>Task 1 · Logits from the masked language model</h3>
+    <p>Loads DistilBERT with its masked-language-model head, prints the tokens and the logits shape, and lists the five most likely words for the blank with their logits and probabilities.</p>
+<div class="codebar"><span>Notebook, Task 1 (Python)</span><button class="cpy" type="button" data-copy="code-1">Copy</button></div>
+<pre class="code" id="code-1"><code>from transformers import AutoTokenizer, AutoModelForMaskedLM
+
+name = &quot;distilbert-base-uncased&quot;
+tok = AutoTokenizer.from_pretrained(name)
+mlm = AutoModelForMaskedLM.from_pretrained(name)
+mlm.eval()
+
+text = &quot;the blouse that came with the saree was [MASK].&quot;
+enc = tok(text, return_tensors=&quot;pt&quot;)
+with torch.no_grad():
+    logits = mlm(**enc).logits
+print(&quot;tokens:&quot;, tok.convert_ids_to_tokens(enc[&quot;input_ids&quot;][0]))
+print(&quot;logits shape:&quot;, tuple(logits.shape))          # (1, tokens, 30522)
+pos = int((enc[&quot;input_ids&quot;][0] == tok.mask_token_id).nonzero()[0])
+probs = torch.softmax(logits[0, pos], dim=-1)
+top = torch.topk(probs, 5)
+for p, i in zip(top.values, top.indices):
+    print(f&quot;{tok.decode(int(i)):12s} logit {float(logits[0, pos, i]):6.2f}  p {float(p):.3f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the tokens (the word "saree" may be split into pieces such as <code>'sar'</code> and <code>'##ee'</code>), <code>logits shape: (1, 1x, 30522)</code>, then five words such as <code>damaged</code>, <code>missing</code>, <code>torn</code> or <code>gone</code>, with the largest logit giving the largest probability.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-2">
+    <h3>Task 2 · Ask the model for hidden states and attentions</h3>
+    <p>Runs the complaint sentence through DistilBERT and prints the shape of the last hidden state, the number and shape of the hidden states and the attentions, and two checks: every attention row adds up to 1, and the last hidden state is the last item of <code>hidden_states</code>.</p>
+<div class="codebar"><span>Notebook, Task 2 (Python)</span><button class="cpy" type="button" data-copy="code-2">Copy</button></div>
+<pre class="code" id="code-2"><code>from transformers import AutoModel
+
+model = AutoModel.from_pretrained(name, output_hidden_states=True, output_attentions=True,
+                                  attn_implementation=&quot;eager&quot;)   # eager: the weights are returned
+model.eval()
+
+sentence = &quot;the blouse that came with the saree was torn&quot;
+enc = tok(sentence, return_tensors=&quot;pt&quot;)
+tokens = tok.convert_ids_to_tokens(enc[&quot;input_ids&quot;][0])
+with torch.no_grad():
+    out = model(**enc)
+print(&quot;tokens:&quot;, tokens)
+print(&quot;last_hidden_state:&quot;, tuple(out.last_hidden_state.shape))
+print(&quot;hidden_states:&quot;, len(out.hidden_states), &quot;tensors, each&quot;, tuple(out.hidden_states[0].shape))
+print(&quot;attentions:&quot;, len(out.attentions), &quot;tensors, each&quot;, tuple(out.attentions[0].shape))
+row_sums = out.attentions[0].sum(dim=-1)
+print(&quot;every row adds up to 1:&quot;, torch.allclose(row_sums, torch.ones_like(row_sums), atol=1e-5))
+print(&quot;last_hidden_state is hidden_states[-1]:&quot;, torch.equal(out.last_hidden_state, out.hidden_states[-1]))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>hidden_states: 7 tensors, each (1, 1x, 768)</code>, <code>attentions: 6 tensors, each (1, 12, 1x, 1x)</code> with the same token count twice, and <code>True</code> for both checks.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-3">
+    <h3>Task 3 · Hidden states as contextual embeddings</h3>
+    <p>Finds the vector of "bank" at every layer in three sentences and prints, layer by layer, the cosine similarity of the two money sentences and of a money sentence with the river sentence.</p>
+<div class="codebar"><span>Notebook, Task 3 (Python)</span><button class="cpy" type="button" data-copy="code-3">Copy</button></div>
+<pre class="code" id="code-3"><code>import torch.nn.functional as F
+
+sents = [&quot;i paid the money into my bank account&quot;,
+         &quot;the bank sent my refund by upi&quot;,
+         &quot;we sat on the bank of the tapi river&quot;]
+
+def bank_vectors(s):
+    e = tok(s, return_tensors=&quot;pt&quot;)
+    k = tok.convert_ids_to_tokens(e[&quot;input_ids&quot;][0]).index(&quot;bank&quot;)
+    with torch.no_grad():
+        hs = model(**e).hidden_states
+    return [h[0, k] for h in hs]          # one vector per layer: 0 = embeddings, 6 = last block
+
+v = [bank_vectors(s) for s in sents]
+print(&quot;layer  money-money  money-river&quot;)
+for layer in range(len(v[0])):
+    mm = F.cosine_similarity(v[0][layer], v[1][layer], dim=0)
+    mr = F.cosine_similarity(v[0][layer], v[2][layer], dim=0)
+    print(f&quot;{layer:5d}  {float(mm):11.3f}  {float(mr):11.3f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> seven rows. At layer 0 both columns are high, because the input is the same word vector with a different position added. In the deeper layers the money-river column usually falls below the money-money column: the two meanings move apart.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-4">
+    <h3>Task 4 · One head as a heat map</h3>
+    <p>Draws the attention matrix of one head as a heat map with the tokens on both axes, and prints the three tokens that "torn" looks at most in that head.</p>
+<div class="codebar"><span>Notebook, Task 4 (Python)</span><button class="cpy" type="button" data-copy="code-4">Copy</button></div>
+<pre class="code" id="code-4"><code>import matplotlib.pyplot as plt
+
+layer, head = 4, 0          # try others: layer 0 to 5, head 0 to 11
+A = out.attentions[layer][0, head]          # (tokens, tokens): row = query, column = key
+fig, ax = plt.subplots(figsize=(6, 5))
+im = ax.imshow(A.numpy(), cmap=&quot;Blues&quot;, vmin=0, vmax=1)
+ax.set_xticks(range(len(tokens)), tokens, rotation=90)
+ax.set_yticks(range(len(tokens)), tokens)
+ax.set_xlabel(&quot;key (looked at)&quot;)
+ax.set_ylabel(&quot;query (looking)&quot;)
+ax.set_title(f&quot;layer {layer}, head {head} (counting from 0)&quot;)
+fig.colorbar(im)
+plt.tight_layout()
+plt.show()
+
+q = tokens.index(&quot;torn&quot;)
+order = A[q].argsort(descending=True)[:3]
+print(&quot;&#x27;torn&#x27; looks most at:&quot;, [(tokens[int(j)], round(float(A[q, j]), 3)) for j in order])</code></pre>
+    <p class="see"><b>You should see (approximately):</b> a square heat map with dark cells where the weights are large; many heads put a dark column on <code>[SEP]</code> or <code>[CLS]</code>, or a diagonal line next to the main diagonal. The printed list gives three tokens and weights that add up to at most 1.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-5">
+    <h3>Task 5 · All 12 heads of one layer</h3>
+    <p>Draws the 12 heads of one layer in a 3 × 4 grid and prints, for each head, the token that "torn" looks at most and its weight.</p>
+<div class="codebar"><span>Notebook, Task 5 (Python)</span><button class="cpy" type="button" data-copy="code-5">Copy</button></div>
+<pre class="code" id="code-5"><code>layer = 4
+fig, axes = plt.subplots(3, 4, figsize=(12, 9))
+for h, ax in enumerate(axes.flat):
+    ax.imshow(out.attentions[layer][0, h].numpy(), cmap=&quot;Blues&quot;, vmin=0, vmax=1)
+    ax.set_title(f&quot;head {h}&quot;)
+    ax.set_xticks([])
+    ax.set_yticks([])
+fig.suptitle(f&quot;All heads of layer {layer} (rows = query, columns = key)&quot;)
+plt.tight_layout()
+plt.show()
+
+q = tokens.index(&quot;torn&quot;)
+for h in range(model.config.num_attention_heads):
+    row = out.attentions[layer][0, h, q]
+    j = int(row.argmax())
+    print(f&quot;head {h:2d}: &#x27;torn&#x27; looks most at {tokens[j]!r:10s} {float(row[j]):.2f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> twelve different patterns: some heads with a diagonal stripe (previous or next token), some with one dark column (often <code>[SEP]</code>), some more spread out. The twelve printed lines rarely agree on one token.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-6">
+    <h3>Task 6 · Attention by hand for one head</h3>
+    <p>Takes the input of the first block, applies its query and key layers, keeps the 64 columns of one head, computes softmax(QKᵀ ÷ √dk), and checks that the result equals the model's own weights.</p>
+<div class="codebar"><span>Notebook, Task 6 (Python)</span><button class="cpy" type="button" data-copy="code-6">Copy</button></div>
+<pre class="code" id="code-6"><code>import math
+
+blk = model.transformer.layer[0].attention        # first block&#x27;s attention (DistilBERT names)
+x = out.hidden_states[0][0]                       # input to block 0: (tokens, 768)
+n_heads = model.config.num_attention_heads        # 12
+d_k = model.config.hidden_size // n_heads         # 768 // 12 = 64
+h = 3
+with torch.no_grad():
+    Q = blk.q_lin(x)[:, h * d_k:(h + 1) * d_k]    # (tokens, 64): the columns of head h
+    K = blk.k_lin(x)[:, h * d_k:(h + 1) * d_k]
+    scores = Q @ K.T / math.sqrt(d_k)
+    W = torch.softmax(scores, dim=-1)
+print(&quot;d_k =&quot;, d_k, &quot; scores shape:&quot;, tuple(scores.shape))
+print(&quot;same as the model&#x27;s weights:&quot;, torch.allclose(W, out.attentions[0][0, h], atol=1e-5))
+print(&quot;row of [CLS]:&quot;, [round(float(w), 3) for w in W[0]])</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>d_k = 64  scores shape: (1x, 1x)</code>, <code>same as the model's weights: True</code>, and one row of weights that adds up to 1.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-7">
+    <h3>Task 7 · How much each layer changes a token</h3>
+    <p>Prints, for the token "torn", the length (norm) of its vector at each of the 7 hidden states and the cosine similarity with the previous layer.</p>
+<div class="codebar"><span>Notebook, Task 7 (Python)</span><button class="cpy" type="button" data-copy="code-7">Copy</button></div>
+<pre class="code" id="code-7"><code>q = tokens.index(&quot;torn&quot;)
+vecs = [hs[0, q] for hs in out.hidden_states]
+print(&quot;layer   norm  cosine with the layer before&quot;)
+for l, vec in enumerate(vecs):
+    c = &quot;&quot; if l == 0 else f&quot;{float(F.cosine_similarity(vec, vecs[l - 1], dim=0)):.3f}&quot;
+    print(f&quot;{l:5d}  {float(vec.norm()):5.1f}  {c}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> seven rows with norms of a similar size (layer norm keeps them steady) and cosines that are mostly well above 0, often above 0.5: each block changes the vector, but builds on what it was given.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the shapes, the by-hand check and the &quot;bank&quot; table line by line.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs, shortened. <b>They are approximate</b>: token counts depend on how "saree" is split, and the numbers change a little with versions. They were not produced on this page. An x marks a digit that changes. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 2 output (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="[CLS] and [SEP] are added by the tokenizer. Every token, special ones included, gets a vector and a row in every attention matrix.">tokens: ['[CLS]', 'the', 'blouse', 'that', 'came', 'with', 'the', 'sar', '##ee', 'was', 'torn', '[SEP]']</span><span class="al" tabindex="0" data-note="7 = the embedding output plus one after each of the 6 blocks. Each holds 768 numbers for every token.">hidden_states: 7 tensors, each (1, 1x, 768)</span><span class="al" tabindex="0" data-note="One tensor per block. In each: 12 heads, and a square of query rows by key columns.">attentions: 6 tensors, each (1, 12, 1x, 1x)</span><span class="al" tabindex="0" data-note="Each row is a softmax output, so it adds up to 1 (up to rounding).">every row adds up to 1: True</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 3 output, first and last rows (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Columns: the two money sentences, then a money sentence against the river sentence.">layer  money-money  money-river</span><span class="al" tabindex="0" data-note="Layer 0 is the embedding output: the same word vector plus a position, so both pairs are very similar.">    0        0.9xx        0.9xx</span><span class="al" tabindex="0" data-note="After 6 blocks the vectors carry the sentence: the river sense has moved further away than the other money sense.">    6        0.xxx        0.xxx</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 6 output (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="768 numbers split over 12 heads gives 64 per head. The score matrix is tokens by tokens.">d_k = 64  scores shape: (1x, 1x)</span><span class="al" tabindex="0" data-note="Your own softmax(QKᵀ ÷ √dk) equals the weights the model returned: there is nothing more hidden inside a head.">same as the model's weights: True</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the reason and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Red is what you see when it goes wrong; green is the fix.</p>
+  <div class="tablewrap"><table class="t errt">
+    <thead><tr><th>What you see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>TypeError: 'NoneType' object is not subscriptable</td><td>out.attentions or out.hidden_states is None: the model was not asked for them.</td><td>Load with <code>output_attentions=True, output_hidden_states=True</code>, or pass them in the call.</td></tr>
+      <tr><td>A warning that the attention implementation does not support output_attentions, or empty weights</td><td>A fast attention kernel (SDPA) was chosen.</td><td>Load with <code>attn_implementation="eager"</code>.</td></tr>
+      <tr><td>IndexError: tuple index out of range</td><td>Asked for layer 6 of attentions, which has only layers 0 to 5.</td><td>Python counts from 0: use 0 to 5 for attentions, 0 to 6 for hidden_states.</td></tr>
+      <tr><td>ValueError: 'bank' is not in list</td><td>The word was split into pieces or written with a capital letter.</td><td>Print the tokens first; use lower case with the uncased model.</td></tr>
+      <tr><td>RuntimeError: Can't call numpy() on Tensor that requires grad</td><td>The forward pass ran with autograd on, so PyTorch tracks the tensor for training.</td><td>Wrap it in <code>with torch.no_grad():</code> or use <code>.detach()</code>.</td></tr>
+      <tr><td>same as the model's weights: False</td><td>Used the wrong input (not hidden_states[0]), the wrong slice of columns, or forgot ÷ √dk.</td><td>Use block 0 with hidden_states[0], columns h × 64 to (h + 1) × 64, and divide by math.sqrt(d_k).</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="10 viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What three kinds of output can you get from a Transformer forward pass?</p><button class="reveal">Model answer</button><div class="ans">Logits (scores per vocabulary token, with a task or LM head), hidden states (the token vectors after the embeddings and each block) and attention weights (one T × T matrix per block and head).</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Why does DistilBERT return 7 hidden states when it has 6 blocks?</p><button class="reveal">Model answer</button><div class="ans">The first is the embedding output; then one after each of the 6 blocks.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What is the shape of one attention tensor for 11 tokens in DistilBERT?</p><button class="reveal">Model answer</button><div class="ans">(1, 12, 11, 11): batch, heads, queries, keys.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>In an attention heat map, what are the rows and the columns?</p><button class="reveal">Model answer</button><div class="ans">Rows are query tokens (the word that looks), columns are key tokens (the word looked at). Each row adds up to 1.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Write the attention formula and say why we divide by √dk.</p><button class="reveal">Model answer</button><div class="ans">softmax(QKᵀ ÷ √dk) V. Dot products grow with dk; dividing keeps the softmax from becoming too sharp, which would make training slow and unstable.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Q = K = [[1, 0], [0, 1]], V = [[1, 2], [3, 4]], dk = 2. What are the weights and the output?</p><button class="reveal">Model answer</button><div class="ans">Weights [[0.67, 0.33], [0.33, 0.67]]; output [[1.66, 2.66], [2.34, 3.34]].</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is a contextual embedding? Give an example.</p><button class="reveal">Model answer</button><div class="ans">A token vector that depends on its sentence. "bank" in "money into my bank account" and "the bank of the river" gets different vectors in the later layers.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Why might different heads show different patterns?</p><button class="reveal">Model answer</button><div class="ans">Each head has its own W_Q, W_K and W_V, so each learns its own way of matching tokens: previous word, next word, [SEP], or related words.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Does high attention explain the model's decision?</p><button class="reveal">Model answer</button><div class="ans">Not fully. It shows where a head mixed information from. Other heads, the feed-forward layers and later blocks also shape the output.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>What do residual connections do, and how do you see them in hidden states?</p><button class="reveal">Model answer</button><div class="ans">They add a block's input to its output, so each block makes a change on top of what it got. The vectors of one token at neighbouring layers stay fairly similar.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To inspect the outputs of a pretrained Transformer (logits, hidden states and attention weights) and to draw attention heat maps.</p>
+    <p><b>Software:</b> Google Colab or GitHub Codespaces, Python 3, PyTorch, Hugging Face transformers (write the versions printed by Task 0).</p>
+    <p><b>Theory (half a page):</b> Logits; hidden states and contextual embeddings; attention weights softmax(QKᵀ ÷ √dk) and the 2 × 2 example; heads and heat maps; residual connections and layer norm; why attention is not a full explanation.</p>
+    <p><b>Procedure:</b> the tasks of Stage 7 in your own words, with the model names you loaded.</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Logits shape and the top 5 words for [MASK]</td><td class="blank"></td><td>Task 1</td></tr>
+      <tr><td>Shapes of last_hidden_state, hidden_states and attentions; the two checks</td><td class="blank"></td><td>Task 2</td></tr>
+      <tr><td>"bank" similarities at layers 0 to 6</td><td class="blank"></td><td>Task 3</td></tr>
+      <tr><td>One heat map (sketch it) and the three tokens "torn" looks at</td><td class="blank"></td><td>Task 4</td></tr>
+      <tr><td>Where "torn" looks in each of the 12 heads of one layer</td><td class="blank"></td><td>Task 5</td></tr>
+      <tr><td>d_k, scores shape, the by-hand check and the [CLS] row</td><td class="blank"></td><td>Task 6</td></tr>
+      <tr><td>Norms and layer-to-layer cosines for "torn"</td><td class="blank"></td><td>Task 7</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result</span>
+    <p><b>Result:</b> DistilBERT returned ______ hidden states of shape ______ and ______ attention tensors of shape ______. At layer 6 the money-money similarity of "bank" was ______ and the money-river similarity was ______. The by-hand weights ______ (did / did not) match the model.</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Jurafsky and Martin, <i>Speech and Language Processing</i> (3rd ed. draft), Embeddings chapter, Transformers chapter and Masked Language Models chapter (contextual embeddings).</li>
+    <li>Vaswani et al. (2017), Attention Is All You Need.</li>
+    <li>Clark, Khandelwal, Levy and Manning (2019), What Does BERT Look At? An Analysis of BERT's Attention.</li>
+    <li>Ethayarajh (2019), How Contextual are Contextualized Word Representations?</li>
+    <li>Jain and Wallace (2019), Attention is not Explanation; Wiegreffe and Pinter (2019), Attention is not not Explanation.</li>
+    <li>Sanh, Debut, Chaumond and Wolf (2019), DistilBERT, a distilled version of BERT.</li>
+    <li>Hugging Face transformers documentation: model outputs, output_attentions and output_hidden_states.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-1/lecture-04.html"><span class="tag">Theory</span><b>Lecture 4 · Attention</b><span>softmax(QKᵀ ÷ √dk) worked by hand.</span></a>
+    <a href="../../../unit-1/lecture-05.html"><span class="tag">Theory</span><b>Lecture 5 · Many heads</b><span>Self-attention, cross-attention, heads.</span></a>
+    <a href="../p1-6/index.html"><span class="tag">Earlier practical</span><b>1.6 Text generation</b><span>Decoding strategies.</span></a>
+    <a href="../../unit-2/p2-1/index.html"><span class="tag">Next practical</span><b>2.1 Dataset preparation</b><span>Unit 2 begins: data for fine-tuning.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>P2.1</span>
+    <span class="who">Next</span>
+    <p>Riya now knows what the model does inside. But it was trained on English web text, not on Meera's customers. Unit 2 starts by preparing her own data so the model can learn from it.</p>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

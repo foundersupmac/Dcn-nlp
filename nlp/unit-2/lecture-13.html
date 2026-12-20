@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L13 · Fine-tuning on a budget: PEFT · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 2, Lecture 13: parameter-efficient fine-tuning (PEFT) with adapters, LoRA (rank, A and B matrices, alpha, merging), prefix tuning and prompt tuning, with parameter counts worked by hand.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.field[hidden]{display:none}
+.rtable{width:100%;border-collapse:collapse;margin-top:8px;font-size:.86rem}
+.rtable th,.rtable td{border-bottom:1px solid var(--rule);padding:5px 6px;text-align:left;vertical-align:top}
+.rtable tr.win td{font-weight:700;color:var(--signal)}
+pre.code{background:var(--code-bg);color:var(--code-ink);font-family:var(--mono);font-size:.8rem;border-radius:10px;padding:10px 12px;overflow-x:auto;margin:8px 0}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-13.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 2 / <b>Lecture 13</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 2 · Lecture 13 of 16</div>
+  <h1>Fine-tuning on a budget: PEFT</h1>
+  <p class="lede">Full fine-tuning of a 7 B model needs about 112 GB, and Riya has one free 16 GB GPU. Today she keeps the big model frozen and trains a tiny add-on instead: small adapter layers, two thin LoRA matrices, a few prefix vectors, or a short soft prompt. Each trains well under 3% of the weights.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Parameter-efficient fine-tuning (adapters, LoRA, prefix tuning, prompt tuning)</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>Hu et al. 2021 (LoRA); Houlsby et al. 2019 (adapters); Li and Liang 2021 (prefix tuning); Lester et al. 2021 (prompt tuning); Hugging Face PEFT documentation; SLP3, the Post-training chapter for the fine-tuning background</dd></div><div><dt>You will be able to</dt><dd>Explain why PEFT is needed, draw and explain adapters, LoRA, prefix tuning and prompt tuning, count the trainable parameters of each, merge a LoRA update by hand, and choose a method for a given budget</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-lora">LoRA</a></li><li><a href="#s-four">Four methods</a></li><li><a href="#s-rank">LoRA lab</a></li><li><a href="#s-cmp">Method lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: one free Colab GPU, and full fine-tuning will not fit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>One free GPU and a 112 GB problem</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>13</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya wants the helper to answer in Meera's one-line style, so she picks an open 7 B model. Her plan from Lecture 12 says full fine-tuning needs about <b>112 GB</b> of GPU memory. Her free Colab GPU has <b>16 GB</b>.</p>
+    <p>Meera also wants a second helper later for wholesale buyers in Surat, and a third for Gujarati messages. "Do we keep three copies of a 7 B model?" she asks. "That is like printing a new catalogue every time one price changes."</p>
+    <p class="ask">Can Riya leave the big model untouched and train only a tiny add-on for each job? How tiny can the add-on be?</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 12 changed every weight; Lecture 13 changes very few.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya chooses a real model for Meera's store, adapts it cheaply, runs it within budget, and keeps it safe. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Sort, reply, translate: which family fits which job?" data-topic="BERT, GPT and T5 families; encoder vs decoder vs encoder-decoder" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Model families</span></button>
+      <button class="unode" data-n="10" data-story="If we double the model, does it get twice as good?" data-topic="Scaling laws (data, parameters, compute), emergent abilities" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Scaling</span></button>
+      <button class="unode" data-n="11" data-story="The helper invents a return policy and assumes every tailor is a man" data-topic="Limitations of LLMs: bias, hallucination" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Bias and errors</span></button>
+      <button class="unode" data-n="12" data-story="Polite essays when customers want one line" data-topic="Full fine-tuning, feature extraction, instruction tuning, RLHF" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">Fine-tuning</span></button>
+      <button class="unode here" data-n="13" data-story="One free Colab GPU: full fine-tuning will not fit" data-topic="PEFT: adapters, LoRA, prefix tuning, prompt tuning" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">PEFT</span></button>
+      <button class="unode" data-n="14" data-story="Can the helper run on the shop laptop?" data-topic="Small language models, quantization, compression" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">SLMs</span></button>
+      <button class="unode" data-n="15" data-story="A teacher model, a student model; cloud or own machine?" data-topic="Distillation, API use vs local deployment" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Distil, deploy</span></button>
+      <button class="unode" data-n="16" data-story="Fair, explainable, and hard to trick" data-topic="Ethical and responsible LLMs" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Responsible</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>PEFT</b><span>Tap to flip</span></span><span class="b">Parameter-efficient fine-tuning: keep the pre-trained weights <b>frozen</b> and train only a small number of new or chosen weights.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Adapter</b><span>Tap to flip</span></span><span class="b">A small <b>bottleneck</b> layer put inside each Transformer layer: shrink d numbers to m, then grow back to d, with a skip connection.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>LoRA</b><span>Tap to flip</span></span><span class="b">Low-rank adaptation: learn the change to a weight matrix as the product of two thin matrices, <b>B × A</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Rank r</b><span>Tap to flip</span></span><span class="b">The inner size of B (d × r) and A (r × k). Small r (4, 8, 16) means very few weights to train.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Alpha α</b><span>Tap to flip</span></span><span class="b">A LoRA setting. The update is multiplied by <b>α / r</b>, so you can change r without retuning the learning rate much.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Merging</b><span>Tap to flip</span></span><span class="b">After training, add the LoRA update into the frozen weight: <b>W′ = W + (α/r) B A</b>. No extra cost when the model answers.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Prefix tuning</b><span>Tap to flip</span></span><span class="b">Trainable vectors added in front of the <b>keys and values in every layer</b>; the real tokens attend to them.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Prompt tuning</b><span>Tap to flip</span></span><span class="b">A short <b>soft prompt</b>: trainable vectors added only at the input, in place of written prompt words.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-lora" data-label="LoRA" data-goal="Scroll scene: why PEFT, the low-rank idea ΔW = B A, the count 65,536, zero start, the α/r scale, and merging.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>LoRA: two thin strips instead of one big square</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows under the picture also move you one step.</p>
+  <div class="scrolly" id="lora-scrolly">
+    <figure class="sfig" aria-label="Low-rank adaptation of one weight matrix">
+      <svg id="lora" viewBox="0 0 360 240" role="img" aria-label="LoRA scene"></svg>
+      <div class="wkey" id="lora-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="lora-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The memory wall</span>
+        <p>From Lecture 12: full fine-tuning keeps about 16 bytes per trained weight (weight, slope, two Adam averages). A 7 B model needs <span class="math">7 × 10⁹ × 16 = 112 GB</span>.</p><p>A free Colab T4 has 16 GB. Most of those 112 GB are optimiser state for weights we may not need to change.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Freeze and add</span>
+        <p><b>Parameter-efficient fine-tuning (PEFT)</b>: freeze every pre-trained weight and train only a small add-on. Frozen weights need no slopes and no Adam state.</p><p>Bonus: one frozen base model can serve many jobs, each with its own small add-on file, like one saree with different dupattas.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The update is a big matrix</span>
+        <p>Take one weight matrix W of size d × k inside attention, say the query matrix of a 7 B model: 4096 × 4096 = <b>16,777,216</b> numbers.</p><p>Fine-tuning changes it to W + ΔW. In full fine-tuning the change ΔW is just as big as W.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The low-rank idea</span>
+        <p>Hu et al. (2021) bet that the change needed for one task is simple: it has a <b>low rank</b>. So write it as a product of two thin matrices:</p><p class="formula">ΔW = B × A,  B is d × r,  A is r × k</p><p>The rank r is small, like 4, 8 or 16. Only A and B train.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-lora"><span class="k">Guess first</span>
+        <p>LoRA with r = 8 on a 4096 × 4096 matrix. How many weights train?</p>
+        <div class="gopts"><button>16,777,216</button><button data-right="1">65,536</button><button>32,768</button></div>
+        <div class="gfb">B has 4096 × 8 = 32,768 numbers and A has 8 × 4096 = 32,768. Together 2 × 4096 × 8 = 65,536.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The count</span>
+        <p class="formula">LoRA weights = r × (d + k) = 8 × (4096 + 4096) = 65,536</p><p>That is 65,536 / 16,777,216 = <b>0.39%</b> of this one matrix. The rank, not the matrix size, sets the cost.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Start at zero</span>
+        <p>A starts with small random numbers and B starts with <b>zeros</b>. So at the start B × A = 0 and the model behaves exactly like the pre-trained one.</p><p>Training then moves B and A away from zero only as far as the task needs.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The α / r scale</span>
+        <p>For an input x, the layer now computes</p><p class="formula">h = W x + (α / r) × B (A x)</p><p>α (alpha) is a fixed setting. A common choice is α = 16 with r = 8, a scale of 2. Changing r then needs less retuning of the learning rate.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-merge"><span class="k">Guess first</span>
+        <p>Training is done. Riya adds the LoRA update into W once. Is the helper now slower when it answers?</p>
+        <div class="gopts"><button>Yes, two extra matrix products per layer</button><button data-right="1">No, the merged matrix is the same size as W</button><button>Yes, it needs the 112 GB again</button></div>
+        <div class="gfb">No. W′ = W + (α/r) B A is still d × k, so the answer costs exactly what the original model cost. This is LoRA's big advantage over adapters.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Merge or swap</span>
+        <p><b>Merge</b>: W′ = W + (α/r) B A, then serve one ordinary model with no extra delay.</p><p><b>Swap</b>: keep W frozen and load a different small (A, B) file per job: retail helper, wholesale helper, Gujarati helper. Each file holds only the LoRA weights.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-four" data-label="Four methods" data-goal="Scroll scene: where adapters, LoRA, prefix tuning and prompt tuning sit in a layer, their formulas, and a side-by-side count on BERT-base.">
+  <div class="part-head"><span class="part-num">Stage 5 · 9 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Four places to add a small trainable part</h2>
+  <div class="scrolly" id="four-scrolly">
+    <figure class="sfig" aria-label="Adapters, LoRA, prefix tuning and prompt tuning in one Transformer layer">
+      <svg id="four" viewBox="0 0 360 240" role="img" aria-label="Four PEFT methods scene"></svg>
+      <div class="wkey" id="four-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="four-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">One frozen layer</span>
+        <p>A Transformer layer from Lecture 7: self-attention (with W<sub>Q</sub>, W<sub>K</sub>, W<sub>V</sub>, W<sub>O</sub>), add and norm, feed-forward, add and norm. All of it stays <b>frozen</b>.</p><p>We use BERT-base for the counts: 12 layers, d = 768, 109,482,240 weights.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">1 · Adapters (Houlsby et al. 2019)</span>
+        <p>Insert a small <b>bottleneck</b> after the attention part and after the feed-forward part: shrink d to m, apply a non-linearity, grow back to d, and add the input back (skip connection).</p><p class="formula">one adapter = d × m + m + m × d + d = 2dm + d + m</p><p>d = 768, m = 64: 99,136 per adapter.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-adapt"><span class="k">Guess first</span>
+        <p>Every token now passes through the adapters too. What does that cost when the helper answers?</p>
+        <div class="gopts"><button>Nothing at all</button><button data-right="1">A little extra delay: there are extra layers to run in sequence</button><button>The base model must be retrained</button></div>
+        <div class="gfb">A little extra delay. Adapters sit in the path of every token and cannot be merged away, unlike LoRA. With small m the delay is small, but it is there.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">2 · LoRA, beside the matrix</span>
+        <p>LoRA adds B × A <b>in parallel</b> to chosen matrices, usually W<sub>Q</sub> and W<sub>V</sub>. Per matrix: r × (d + k).</p><p>BERT-base, r = 8, query and value in all 12 layers: <span class="math">12 × 2 × 8 × 1536 = 294,912</span>. After merging, no extra delay.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">3 · Prefix tuning (Li and Liang 2021)</span>
+        <p>Add p trainable vectors in front of the <b>keys and values of every layer</b>. Each real token's query can attend to these prefix vectors, which steer the layer.</p><p class="formula">prefix weights = L × 2 × p × d</p><p>12 layers, p = 10: 12 × 2 × 10 × 768 = 184,320.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">4 · Prompt tuning (Lester et al. 2021)</span>
+        <p>Add p trainable vectors only at the <b>input</b>, next to the word embeddings: a <b>soft prompt</b>. Nothing inside the layers changes.</p><p class="formula">prompt weights = p × d = 20 × 768 = 15,360</p><p>One soft prompt per task; many tasks can share one frozen model in the same batch.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-few"><span class="k">Guess first</span>
+        <p>With the settings above (m = 64, r = 8, prefix p = 10, prompt p = 20), which method trains the <b>fewest</b> weights on BERT-base?</p>
+        <div class="gopts"><button>Adapters</button><button>LoRA</button><button>Prefix tuning</button><button data-right="1">Prompt tuning</button></div>
+        <div class="gfb">Prompt tuning: 15,360. It adds weights at one place only (the input), while the others add something in every layer.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Side by side</span>
+        <p>Adapters 2,379,264 · LoRA 294,912 · prefix 184,320 · prompt 15,360 · full fine-tuning 109,482,240.</p><p>The bar chart uses a log scale: each grid line is ten times the one before. Fewer weights is not always better: prompt tuning works best on very large models.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Which when?</span>
+        <p><b>LoRA</b>: the usual first choice for LLMs; strong results, merges away. <b>Adapters</b>: well tested on BERT-style models; small extra delay. <b>Prefix tuning</b>: good for generation tasks; more weights than prompt tuning. <b>Prompt tuning</b>: the fewest weights; for multi-billion models it comes close to full fine-tuning, but on small models it lags behind.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-rank" data-label="LoRA lab" data-goal="Explorable: change model, rank, target matrices and storage of frozen weights; watch LoRA weights, share and memory against a 16 GB GPU.">
+  <div class="part-head"><span class="part-num">Stage 6 · 6 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Slide the rank</h2>
+  <div class="plain guess" id="g-mem"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>LoRA with r = 8 on the 7 B-class model, frozen weights kept in 32-bit floats (4 bytes each). Does training fit a 16 GB GPU?</p>
+    <div class="gopts"><button>Yes, LoRA solves everything</button><button data-right="1">No: the frozen weights alone need about 26 GB</button></div>
+    <div class="gfb">No. 6.57 × 10⁹ frozen weights × 4 bytes ≈ 26.3 GB. LoRA removes the optimiser cost, but the frozen model must still sit in memory. Store it in 16-bit (2 bytes) and it drops to about 13.2 GB, which fits. Lecture 14 goes down to 4 bits.</div>
+  </div>
+  <div class="lab" id="lab-rank">
+    <div class="lab-title"><span class="pill">Explore</span> LoRA rank and memory</div>
+    <p class="lab-sub">LoRA is added to the chosen square d × d attention matrices in every layer. Memory counts the frozen weights at the bytes chosen, plus 16 bytes per LoRA weight (weight, slope, two Adam averages). Activations are not counted. The 7 B-class sizes are the estimate from Lecture 12.</p>
+    <div class="field"><label>Model</label>
+      <div class="seg wrapseg" id="rk-model"><button data-v="base">BERT-base</button><button data-v="distil">DistilBERT</button><button data-v="dec7">7 B-class decoder</button></div></div>
+    <div class="field" style="margin-top:8px"><label>LoRA on</label>
+      <div class="seg wrapseg" id="rk-tgt"><button data-v="qv">W_Q and W_V</button><button data-v="qkvo">W_Q, W_K, W_V, W_O</button></div></div>
+    <div class="field" style="margin-top:8px"><label>Frozen weights stored in</label>
+      <div class="seg wrapseg" id="rk-prec"><button data-v="4">fp32 (4 bytes)</button><button data-v="2">fp16 (2 bytes)</button></div></div>
+    <div class="field" style="margin-top:8px"><label for="rk-r">Rank r: <b id="rk-rv">8</b></label><input type="range" id="rk-r" min="0" max="7" step="1" value="3"></div>
+    <svg id="rk-svg" class="hsvg" viewBox="0 0 360 170" role="img" aria-label="Weight matrix with LoRA strips and a memory bar"></svg>
+    <div class="wkey" id="rk-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Per matrix</dt><dd id="rk-one"></dd></div>
+      <div><dt>LoRA weights</dt><dd id="rk-tr"></dd></div>
+      <div><dt>Share of all</dt><dd id="rk-sh"></dd></div>
+      <div><dt>Training memory</dt><dd id="rk-mem"></dd></div>
+    </dl>
+    <div class="verdict" id="rk-verdict" aria-live="polite"></div>
+    <div class="insight" id="rk-insight"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-cmp" data-label="Method lab" data-goal="Explorable: pick a PEFT method and its size setting; see trainable weights on BERT-base against full fine-tuning, and where the method sits.">
+  <div class="part-head"><span class="part-num">Stage 7 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Compare the four methods</h2>
+  <div class="plain guess" id="g-prefix"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Prefix tuning and prompt tuning both add p = 10 vectors of size 768 to BERT-base. How many times more weights does prefix tuning train?</p>
+    <div class="gopts"><button>The same</button><button>2 times</button><button data-right="1">24 times</button></div>
+    <div class="gfb">Prefix: 12 layers × 2 (keys and values) × 10 × 768 = 184,320. Prompt: 10 × 768 = 7,680. Ratio 12 × 2 = 24.</div>
+  </div>
+  <div class="lab" id="lab-cmp">
+    <div class="lab-title"><span class="pill">Explore</span> One frozen BERT-base, four add-ons</div>
+    <p class="lab-sub">Pick a method, then move its size setting. Counts are for BERT-base (12 layers, d = 768) without a task head. LoRA is on W_Q and W_V; adapters are two per layer.</p>
+    <div class="field"><label>Method</label>
+      <div class="seg wrapseg" id="cm-m"><button data-v="adapter">Adapters</button><button data-v="lora">LoRA</button><button data-v="prefix">Prefix tuning</button><button data-v="prompt">Prompt tuning</button></div></div>
+    <div class="field" style="margin-top:8px"><label for="cm-k"><span id="cm-kl">Bottleneck m</span>: <b id="cm-kv">64</b></label><input type="range" id="cm-k" min="0" max="5" step="1" value="3"></div>
+    <svg id="cm-svg" class="hsvg" viewBox="0 0 360 200" role="img" aria-label="Where the method sits, and a log-scale bar of trainable weights"></svg>
+    <div class="wkey" id="cm-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Formula</dt><dd id="cm-f" style="font-size:.95rem"></dd></div>
+      <div><dt>Trainable</dt><dd id="cm-tr"></dd></div>
+      <div><dt>Share of all</dt><dd id="cm-sh"></dd></div>
+      <div><dt>Cost when answering</dt><dd id="cm-inf" style="font-size:.95rem"></dd></div>
+    </dl>
+    <div class="insight" id="cm-insight"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (LoRA counts; merging and the other methods): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · counting LoRA weights</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>LoRA with r = 8 on a 4096 × 4096 matrix. How many weights train, and what share of the matrix is that?</h3>
+    <ol>
+      <li>B is d × r = 4096 × 8 = 32,768 numbers. A is r × k = 8 × 4096 = 32,768 numbers.</li>
+      <li>LoRA weights: <span class="math">r × (d + k) = 2 × 4096 × 8 = 65,536</span>.</li>
+      <li>Full matrix: <span class="math">4096 × 4096 = 16,777,216</span>.</li>
+      <li>Share: <span class="math">65,536 / 16,777,216 = 0.0039 = 0.39%</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>BERT-base's query matrix is 768 × 768. Riya uses r = 16.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>How many LoRA weights for this one matrix?
+        <div class="ans-in" data-ans="24576|24,576" data-why="16 × (768 + 768) = 16 × 1536 = 24,576."><input inputmode="decimal" aria-label="LoRA weights for one matrix"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">r × (d + k), with d = k = 768.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>As a percent of the 589,824 numbers in the matrix, two decimals?
+        <div class="ans-in" data-ans="4.17|4.17%" data-why="24,576 / 589,824 = 0.0417, about 4.17%. LoRA only saves weights while r is below d × k / (d + k) = 384."><input inputmode="decimal" aria-label="Percent of the matrix"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>LoRA with r = 8 on W_Q and W_V in every layer (square d × d matrices).</h3>
+    <ol>
+      <li class="yours"><span class="tag">BERT-base</span><br>12 layers, d = 768. Total LoRA weights?
+        <div class="ans-in" data-ans="294912|294,912" data-why="12 layers × 2 matrices × 8 × (768 + 768) = 24 × 12,288 = 294,912."><input inputmode="decimal" aria-label="BERT-base LoRA weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">7 B-class</span><br>32 layers, d = 4096. Total LoRA weights?
+        <div class="ans-in" data-ans="4194304|4,194,304" data-why="32 × 2 × 65,536 = 64 × 65,536 = 4,194,304, about 0.064% of 6.57 B."><input inputmode="decimal" aria-label="7 B-class LoRA weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Each matrix gives 65,536 (Example 1). How many matrices are there?</div></li>
+    </ol>
+  </div>
+  <h3>Set B · merging, and the other three methods</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>A toy rank-1 LoRA. W = [[1, 0, 2], [0, 1, 1], [2, 1, 0]] (frozen), B = [1, 0, 2] as a column, A = [0.5, −1, 1] as a row, α = 2, r = 1. Merge, and check the output for x = [1, 1, 1].</h3>
+    <ol>
+      <li>B × A (column times row): rows [0.5, −1, 1], [0, 0, 0], [1, −2, 2].</li>
+      <li>Scale α / r = 2 / 1 = 2: ΔW = [[1, −2, 2], [0, 0, 0], [2, −4, 4]].</li>
+      <li>Merge: <span class="math">W′ = W + ΔW = [[2, −2, 4], [0, 1, 1], [4, −3, 4]]</span>.</li>
+      <li>Unmerged path: W x = [3, 2, 3]; A x = 0.5; B (A x) = [0.5, 0, 1]; times 2 = [1, 0, 2]; sum <b>[4, 2, 5]</b>.</li>
+      <li>Merged path: W′ x = [2 − 2 + 4, 0 + 1 + 1, 4 − 3 + 4] = <b>[4, 2, 5]</b>. Same answer, one matrix product. (Note: here LoRA has 6 numbers and W has 9; LoRA only saves weights when r is much smaller than d.)</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>BERT-base, d = 768, 12 layers.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Prompt tuning</span><br>Soft prompt of 20 virtual tokens. Trainable weights?
+        <div class="ans-in" data-ans="15360|15,360" data-why="p × d = 20 × 768 = 15,360."><input inputmode="decimal" aria-label="Prompt tuning weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Prefix tuning</span><br>Prefix of 10 vectors for keys and for values in every layer?
+        <div class="ans-in" data-ans="184320|184,320" data-why="L × 2 × p × d = 12 × 2 × 10 × 768 = 184,320."><input inputmode="decimal" aria-label="Prefix tuning weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Two sets (keys and values) per layer, each p × d.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>Adapters with bottleneck m = 64 on BERT-base (d = 768), two adapters in each of the 12 layers. Each adapter has a down layer (d × m weights, m biases) and an up layer (m × d weights, d biases).</h3>
+    <ol>
+      <li class="yours"><span class="tag">One adapter</span><br>Weights in one adapter?
+        <div class="ans-in" data-ans="99136|99,136" data-why="2 × 768 × 64 + 768 + 64 = 98,304 + 832 = 99,136."><input inputmode="decimal" aria-label="One adapter"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">All adapters</span><br>Weights in all 24 adapters?
+        <div class="ans-in" data-ans="2379264|2,379,264" data-why="24 × 99,136 = 2,379,264."><input inputmode="decimal" aria-label="All adapters"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Share</span><br>As a percent of base plus adapters (109,482,240 + 2,379,264), two decimals?
+        <div class="ans-in" data-ans="2.13|2.13%" data-why="2,379,264 / 111,861,504 = 0.0213, about 2.13%."><input inputmode="decimal" aria-label="Adapter share"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-peft" data-term="PEFT" data-short="Fine-tuning that freezes the pre-trained weights and trains only a small number of new or chosen weights.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Parameter-efficient fine-tuning (PEFT)</span><span class="defn-src">Houlsby et al. 2019 · Hugging Face PEFT documentation</span></div>
+    <p class="defn-body"><b>Parameter-efficient fine-tuning</b> adapts a pre-trained model to a task by keeping its weights frozen and training only a small set of added or selected weights, usually well under 5% of the model. It cuts training memory, and one frozen base can serve many tasks with a small add-on per task.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does PEFT save memory during training?</p><button class="reveal">Show answer</button><div class="ans">Frozen weights need no slopes and no optimiser state; only the small add-on needs the 16 bytes per weight.</div></div>
+      <div class="check"><p class="q">2. Name the four PEFT methods in the syllabus.</p><button class="reveal">Show answer</button><div class="ans">Adapters, LoRA, prefix tuning and prompt tuning.</div></div>
+      <div class="check"><p class="q">3. Give one benefit besides memory.</p><button class="reveal">Show answer</button><div class="ans">Many tasks share one base model; each task stores only a small add-on file. Less overfitting on small data is another.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-adapter" data-term="Adapter" data-short="A small bottleneck layer (d to m to d, with a skip connection) inserted in each Transformer layer.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Adapter (bottleneck adapter)</span><span class="defn-src">Houlsby et al. 2019, Parameter-Efficient Transfer Learning for NLP</span></div>
+    <p class="defn-body">An <b>adapter</b> is a small trainable module inserted inside each Transformer layer, usually after the attention and feed-forward sub-layers. It projects the d-dimensional vector down to a bottleneck of size m, applies a non-linearity, projects back up to d, and adds the result to its input. It has <span class="math">2dm + d + m</span> weights.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. d = 768, m = 32. Weights in one adapter?</p><button class="reveal">Show answer</button><div class="ans">2 × 768 × 32 + 768 + 32 = 49,152 + 800 = 49,952.</div></div>
+      <div class="check"><p class="q">2. Why the skip connection?</p><button class="reveal">Show answer</button><div class="ans">If the adapter's output is near zero, the layer behaves like the original, so training starts from the pre-trained behaviour.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-lora" data-term="LoRA" data-short="Low-rank adaptation: learn a weight change as B × A with small rank r; the base weight W stays frozen.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">LoRA (low-rank adaptation)</span><span class="defn-src">Hu et al. 2021, LoRA: Low-Rank Adaptation of Large Language Models</span></div>
+    <p class="defn-body"><b>LoRA</b> freezes a weight matrix W (d × k) and learns its change as a product of two small matrices, <span class="math">ΔW = B A</span>, with B of size d × r and A of size r × k. The layer computes <span class="math">h = W x + (α/r) B A x</span>. Only A and B train: <span class="math">r(d + k)</span> weights per matrix.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How are A and B set at the start, and why?</p><button class="reveal">Show answer</button><div class="ans">A small random, B zeros, so B A = 0 and the model starts exactly as the pre-trained one.</div></div>
+      <div class="check"><p class="q">2. LoRA weights for r = 4 on a 1024 × 1024 matrix?</p><button class="reveal">Show answer</button><div class="ans">4 × (1024 + 1024) = 8,192.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-rank" data-term="Rank r" data-short="The inner size of LoRA's B (d × r) and A (r × k); it sets the number of trainable weights.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Rank r</span><span class="defn-src">Hu et al. 2021</span></div>
+    <p class="defn-body">The <b>rank r</b> of a matrix is the number of independent rows (or columns) it has. In LoRA, r is the inner size of B and A, so <span class="math">B A</span> has rank at most r. Small r (often 4 to 16) means few trainable weights; doubling r doubles them.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What does a rank-1 matrix look like?</p><button class="reveal">Show answer</button><div class="ans">One column times one row: every row is a multiple of the same row.</div></div>
+      <div class="check"><p class="q">2. For a 768 × 768 matrix, above which r does LoRA stop saving weights?</p><button class="reveal">Show answer</button><div class="ans">When r(768 + 768) ≥ 768 × 768, so r ≥ 384.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-alpha" data-term="LoRA alpha" data-short="A fixed setting; the LoRA update is scaled by α / r.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Alpha α and the α / r scale</span><span class="defn-src">Hu et al. 2021 · Hugging Face PEFT documentation (LoraConfig)</span></div>
+    <p class="defn-body"><b>Alpha (α)</b> is a fixed LoRA setting. The update B A is multiplied by <span class="math">α / r</span>, which keeps its size steady when r changes, so the learning rate needs less retuning. In the PEFT library it is the <span class="math">lora_alpha</span> setting.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. α = 16, r = 8. What is the scale?</p><button class="reveal">Show answer</button><div class="ans">16 / 8 = 2.</div></div>
+      <div class="check"><p class="q">2. Is α trained?</p><button class="reveal">Show answer</button><div class="ans">No. It is a setting chosen before training, like the learning rate.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-merge" data-term="Merging (LoRA)" data-short="Adding the trained update into the frozen weight, W′ = W + (α/r) B A, so answering costs no extra time.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Merging a LoRA adapter</span><span class="defn-src">Hu et al. 2021 · Hugging Face PEFT documentation</span></div>
+    <p class="defn-body"><b>Merging</b> adds the trained low-rank update into the frozen weight once, <span class="math">W′ = W + (α/r) B A</span>. The merged matrix has the same size as W, so the model answers with <b>no extra delay</b>. Unmerged, the same base can switch between small adapters for different tasks.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can adapters (Houlsby) not be merged the same way?</p><button class="reveal">Show answer</button><div class="ans">They contain a non-linearity between the down and up layers, so they are not a single matrix that can be added into W.</div></div>
+      <div class="check"><p class="q">2. Give one reason to keep LoRA unmerged.</p><button class="reveal">Show answer</button><div class="ans">To swap different task adapters on one frozen base model.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-prefix" data-term="Prefix tuning" data-short="Trainable vectors placed before the keys and values in every layer; the base model is frozen.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Prefix tuning</span><span class="defn-src">Li and Liang 2021, Prefix-Tuning: Optimizing Continuous Prompts for Generation</span></div>
+    <p class="defn-body"><b>Prefix tuning</b> keeps the model frozen and learns a short sequence of p continuous vectors that is placed in front of the keys and values of <b>every</b> attention layer. Real tokens attend to the prefix, which steers the model. Trainable weights: <span class="math">L × 2 × p × d</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. 24 layers, d = 1024, p = 20. Prefix weights?</p><button class="reveal">Show answer</button><div class="ans">24 × 2 × 20 × 1024 = 983,040.</div></div>
+      <div class="check"><p class="q">2. Why the factor 2?</p><button class="reveal">Show answer</button><div class="ans">One set of prefix vectors for the keys and one for the values in each layer.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-prompt" data-term="Prompt tuning" data-short="A trainable soft prompt of p vectors added only at the input embeddings.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Prompt tuning (soft prompt)</span><span class="defn-src">Lester et al. 2021, The Power of Scale for Parameter-Efficient Prompt Tuning</span></div>
+    <p class="defn-body"><b>Prompt tuning</b> learns a <b>soft prompt</b>: p trainable vectors of size d added in front of the input token embeddings only. The model is frozen. Trainable weights: <span class="math">p × d</span>. It comes close to full fine-tuning only for very large models.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. 20 virtual tokens, d = 768. Weights?</p><button class="reveal">Show answer</button><div class="ans">20 × 768 = 15,360.</div></div>
+      <div class="check"><p class="q">2. How is a soft prompt different from a written prompt?</p><button class="reveal">Show answer</button><div class="ans">Its vectors are learned numbers, not embeddings of real words, so they cannot be read as text.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>LoRA weights are r(d + k), not r × d × k and not d × k.</li>
+    <li>LoRA trains A and B only; W is frozen. B starts at zero, not A.</li>
+    <li>Prefix tuning works in every layer (keys and values); prompt tuning only at the input. Do not swap them.</li>
+    <li>Adapter weights are 2dm + d + m: do not forget the two biases.</li>
+    <li>PEFT cuts the optimiser memory, not the memory for the frozen weights. A 7 B model in fp32 still needs about 26 GB just to sit on the GPU.</li>
+    <li>A merged LoRA adds no delay; adapters do add a little.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including the LoRA numerical and the 7-mark comparison of the four methods.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is the rank r in LoRA?</p><button class="reveal">Model answer</button><div class="ans">The inner size of the two trainable matrices B (d × r) and A (r × k), so the update B A has rank at most r; it sets the number of trainable weights, r(d + k).</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is parameter-efficient fine-tuning?</p><button class="reveal">Model answer</button><div class="ans">Adapting a pre-trained model by freezing its weights and training only a small number of added or selected weights.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate prefix tuning and prompt tuning.</p><button class="reveal">Model answer</button><div class="ans">Prefix tuning: trainable vectors in front of the keys and values of every layer; L × 2 × p × d weights; more expressive. Prompt tuning: trainable soft-prompt vectors only at the input embeddings; p × d weights; fewest weights, works best on very large models. Both keep the model frozen.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Why is B set to zero at the start of LoRA training, and what does merging do?</p><button class="reveal">Model answer</button><div class="ans">With B = 0 the update B A is zero, so training starts from the exact pre-trained model. Merging adds (α/r) B A into W after training, giving one matrix of the same size, so inference has no extra delay.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>LoRA with r = 4 is applied to a 1024 × 1024 weight matrix. Find the trainable weights and their percentage of the matrix.</p><button class="reveal">Model answer</button><div class="ans">LoRA weights = r(d + k) = <span class="math">4 × (1024 + 1024) = 8,192</span>. Matrix = <span class="math">1024 × 1024 = 1,048,576</span>. Share = <span class="math">8,192 / 1,048,576 = 0.78%</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A frozen model has 24 layers and d = 1024. Compare the trainable weights of prompt tuning and prefix tuning with p = 20.</p><button class="reveal">Model answer</button><div class="ans">Prompt: <span class="math">p × d = 20 × 1024 = 20,480</span>. Prefix: <span class="math">L × 2 × p × d = 24 × 2 × 20 × 1024 = 983,040</span>. Prefix tuning trains 48 times more, because it adds keys and values in every layer.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Describe the structure of an adapter with a diagram in words.</p><button class="reveal">Model answer</button><div class="ans">Input vector (d) → down-projection to m (d × m + m) → non-linearity → up-projection to d (m × d + d) → add to the input (skip connection). Two per Transformer layer, after attention and after feed-forward. Weights 2dm + d + m; only adapters (and often layer norms) train.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain LoRA with a diagram, its parameter count and its advantages.</p><button class="reveal">Answer outline</button><div class="ans">1. Problem: full fine-tuning memory (7 B × 16 bytes = 112 GB). 2. Idea: the task update ΔW is low rank, ΔW = B A. 3. Diagram: x goes to frozen W and, in parallel, through A (r × k) then B (d × r); outputs added, scaled by α/r. 4. Count: r(d + k); 4096 × 4096 with r = 8 gives 65,536 vs 16,777,216 (0.39%). 5. Start: B = 0. 6. Merge W′ = W + (α/r) B A: no inference delay; or swap per task. 7. Limits: frozen base still needs memory (fp16 or 4-bit helps, QLoRA).</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain adapters, LoRA, prefix tuning and prompt tuning, and compare them.</p><button class="reveal">Answer outline</button><div class="ans">Introduction: why PEFT (memory, storage, many tasks). Each method with a small diagram and formula: adapters 2dm + d + m per adapter, inside layers; LoRA r(d + k) per matrix, parallel to W_Q and W_V, mergeable; prefix L × 2 × p × d, keys and values of every layer; prompt p × d, input only. Comparison table on BERT-base: 2,379,264 · 294,912 · 184,320 · 15,360 vs 109,482,240; inference cost (adapters small delay, LoRA none after merge, prefix and prompt longer attention); quality (LoRA and adapters strong; prompt tuning needs very large models). Conclusion: LoRA as the usual first choice; prompt tuning when weights must be minimal.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Papers, documentation, the linked practicals and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Hu et al., "LoRA: Low-Rank Adaptation of Large Language Models" (2021): <a href="https://arxiv.org/abs/2106.09685">arxiv.org/abs/2106.09685</a>.</li>
+      <li>Houlsby et al., "Parameter-Efficient Transfer Learning for NLP" (2019, adapters): <a href="https://arxiv.org/abs/1902.00751">arxiv.org/abs/1902.00751</a>.</li>
+      <li>Li and Liang, "Prefix-Tuning: Optimizing Continuous Prompts for Generation" (2021): <a href="https://arxiv.org/abs/2101.00190">arxiv.org/abs/2101.00190</a>.</li>
+      <li>Lester et al., "The Power of Scale for Parameter-Efficient Prompt Tuning" (2021): <a href="https://arxiv.org/abs/2104.08691">arxiv.org/abs/2104.08691</a>.</li>
+      <li>Dettmers et al., "QLoRA: Efficient Finetuning of Quantized LLMs" (2023), which joins LoRA with 4-bit weights: <a href="https://arxiv.org/abs/2305.14314">arxiv.org/abs/2305.14314</a>.</li>
+      <li>Hugging Face PEFT library documentation (LoraConfig, get_peft_model, merging): <a href="https://huggingface.co/docs/peft">huggingface.co/docs/peft</a>.</li>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft), the Post-training chapter, for fine-tuning in general: <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practical</span>
+    <p>Practical 2.4 LoRA with the PEFT library: wrap a model with LoRA, train it, count the trainable weights, and merge the adapter. The core of the notebook looks like this (names as in the PEFT library):</p>
+<pre class="code"><code>from peft import LoraConfig, get_peft_model
+config = LoraConfig(r=8, lora_alpha=16, lora_dropout=0.1,
+                    target_modules=["q_lin", "v_lin"], task_type="SEQ_CLS")
+model = get_peft_model(model, config)   # DistilBERT, base frozen
+model.print_trainable_parameters()
+merged = model.merge_and_unload()       # W' = W + (alpha/r) B A</code></pre>
+    <p><a href="../practicals/unit-2/p2-4/index.html">Open the Practical 2.4 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.4-lora-peft.ipynb">Open notebook 2.4 in Colab</a></p>
+    <p>Then Practical 2.5 Full fine-tuning vs PEFT: the same task both ways, with trainable weights, GPU memory, time and accuracy in one table. <a href="../practicals/unit-2/p2-5/index.html">Practical 2.5 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.5-full-vs-peft.ipynb">Open notebook 2.5 in Colab</a></p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-12.html"><span class="tag">Back</span><b>Lecture 12 · Fine-tuning, instruction tuning, RLHF</b><span>Full fine-tuning and feature extraction: the two ends that PEFT sits between.</span></a>
+    <a href="lecture-14.html"><span class="tag">Next story beat</span><b>Can the helper run on the shop laptop?</b><span>Meera's laptop has no big GPU. Riya shrinks the frozen weights to 8 and 4 bits, and meets small language models.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 2. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 2.8 · Deploying a simple NLP application with Gradio · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Unit 2, Practical 2.8: wrap a small fine-tuned DistilBERT review classifier in a Gradio app with gr.Interface and gr.Blocks, run it privately with share=False, turn logits into a decision with softmax and a threshold, measure latency, and learn what share links and Hugging Face Spaces expose.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 2.8 (own styles; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.anno pre.code{white-space:pre}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:10px 0 10px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+li.ticked{opacity:.72}
+li.ticked::before{background:var(--ok)!important}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.colab a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.nbcell{fill:var(--panel-2);stroke:var(--wbase);stroke-width:1.2}
+.nbcell.now{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.nbcell.done{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.4}
+.nbt{font-family:var(--mono);font-size:9px;fill:var(--ink)}
+.nbo{fill:var(--code-bg);stroke:var(--rule-hard);stroke-width:1}
+.nbot{font-family:var(--mono);font-size:9px;fill:var(--code-ink)}
+.small{font-size:.8rem;color:var(--muted);margin:0}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard);min-width:140px}
+table.err td:first-child{font-family:var(--mono);font-size:.78rem;color:var(--bad)}
+/* 2.8 extras: the mock app and who can open it */
+.wrapseg{display:flex;flex-wrap:wrap}
+.sl{display:grid;gap:10px;margin:10px 0}
+.sl .field label b{color:var(--ink);font-size:.8rem}
+.revtext{font-size:.92rem;margin:8px 0;padding:8px 11px;border-left:4px solid var(--story);background:var(--story-soft);border-radius:0 10px 10px 0}
+svg.bars{width:100%;height:auto;display:block;margin-top:8px;background:var(--panel-2);border:1px solid var(--rule);border-radius:12px}
+svg.bars text{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+svg.bars .btrack{fill:var(--panel);stroke:var(--rule)}
+svg.bars .bneg{fill:var(--w2)}
+svg.bars .bpos{fill:var(--w1)}
+svg.bars .bval{fill:var(--panel);font-weight:700}
+svg.bars .thline{stroke:var(--wbase);stroke-width:2.5;stroke-dasharray:5 4}
+.advice{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:999px;border:2px solid var(--c);font-weight:700;font-size:.9rem}
+.advice.complaint{--c:var(--w2)}
+.advice.happy{--c:var(--w1)}
+.advice.unsure{--c:var(--w3)}
+svg.who{width:100%;height:auto;display:block;margin-top:8px;background:var(--panel-2);border:1px solid var(--rule);border-radius:12px}
+svg.who .link.off{stroke:var(--wbase);stroke-dasharray:5 5;opacity:.6}
+.whoout{font-family:var(--mono);font-size:.82rem;background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:9px 12px;margin-top:8px}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>2.8 · Deploy with Gradio</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 2 · Practical 2.8</div>
+  <h1>A review checker anyone in the shop can open</h1>
+  <p class="lede">Deploying a simple NLP application. Riya wraps a small fine-tuned DistilBERT classifier in a Gradio web app, turns its two scores into a decision with softmax and a threshold, keeps the app private with <code>share=False</code>, measures how fast it answers, and learns what a public share link and a Hugging Face Space would expose.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To build and test a Gradio web app around a text classifier, and to explain how share links and Hugging Face Spaces control who can open it.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-15.html">Lecture 15: API use vs local deployment</a>, <a href="../../../unit-2/lecture-12.html">Lecture 12: Fine-tuning</a> (the model from 2.2), <a href="../../../unit-2/lecture-16.html">Lecture 16: Responsible LLMs</a> (what a public link exposes)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.8-deploy-gradio.ipynb">2.8-deploy-gradio.ipynb</a> (a Colab CPU runtime is enough; Codespaces works through a forwarded port)</dd></div>
+    <div><dt>Submit</dt><dd>The run notebook, the Task 4 softmax by hand, a screenshot of your app, and the latency and edge-case table of Stage 12</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-run">Open and run</a></li>
+    <li><a href="#s-walk">Cell by cell</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1 -->
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: the staff will not open a notebook. Aim, runtime, model, what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>The staff need a page, not a notebook</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.8</span>
+    <span class="who">Meera's shop, Surat</span>
+    <p>The review classifier from Practical 2.2 works, but only inside Riya's notebook. Meera's two staff members answer customers on a phone and a shop computer. "Give me a page where I paste a review and see if it is a complaint," Meera says.</p>
+    <p>Riya also remembers Meera's rule from 2.7: customer names and phone numbers must not leave the shop.</p>
+    <p class="ask">How does a model become an app that someone else can open, and who exactly can open it?</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Runtime:</b> Google Colab, a <b>CPU</b> runtime is enough (a T4 is a little faster). In Codespaces the app opens through a forwarded port.</li>
+      <li><b>Model:</b> your fine-tuned DistilBERT from Practical 2.2 if its folder is in the runtime; otherwise the public <code>distilbert/distilbert-base-uncased-finetuned-sst-2-english</code> (a small model, about 66 million parameters, labels NEGATIVE and POSITIVE, Apache-2.0).</li>
+      <li><b>Cost:</b> free. No account is needed. The app stays private (<code>share=False</code>) and nothing is uploaded unless you change two settings yourself.</li>
+      <li><b>Submit:</b> the notebook, the Task 4 calculation, a screenshot of the app, and the Stage 12 table.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 2.8 after quantization: from a model in memory to an app that people use.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>Unit 2: nine notebooks</h3>
+    <p class="sub">2.7 made a model small enough for the shop. 2.8 puts a model behind a web page; 2.9 is your own project. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 practicals">
+      <button class="unode" data-n="2.1" data-story="Load, clean, split and tokenize a dataset" data-topic="Practical 2.1 · Dataset preparation" data-href="../p2-1/index.html"><span class="dot">1</span><span class="nm">Data prep</span></button>
+      <button class="unode" data-n="2.2" data-story="Fine-tune DistilBERT on store reviews" data-topic="Practical 2.2 · Trainer API" data-href="../p2-2/index.html"><span class="dot">2</span><span class="nm">Trainer</span></button>
+      <button class="unode" data-n="2.3" data-story="Accuracy, F1, ROUGE, BLEU, perplexity" data-topic="Practical 2.3 · Evaluation metrics" data-href="../p2-3/index.html"><span class="dot">3</span><span class="nm">Metrics</span></button>
+      <button class="unode" data-n="2.4" data-story="Train a small LoRA add-on" data-topic="Practical 2.4 · LoRA with PEFT" data-href="../p2-4/index.html"><span class="dot">4</span><span class="nm">LoRA</span></button>
+      <button class="unode" data-n="2.5" data-story="Same task, full fine-tuning and PEFT" data-topic="Practical 2.5 · Full vs PEFT" data-href="../p2-5/index.html"><span class="dot">5</span><span class="nm">Full vs PEFT</span></button>
+      <button class="unode" data-n="2.6" data-story="Zero-shot, few-shot and grounded prompts; a hosted API" data-topic="Practical 2.6 · Prompting and APIs" data-href="../p2-6/index.html"><span class="dot">6</span><span class="nm">Prompts, APIs</span></button>
+      <button class="unode" data-n="2.7" data-story="Load a small model in 8-bit and 4-bit" data-topic="Practical 2.7 · SLMs and quantization" data-href="../p2-7/index.html"><span class="dot">7</span><span class="nm">Quantization</span></button>
+      <button class="unode here" data-n="2.8" data-story="Put the classifier in a Gradio app" data-topic="Practical 2.8 · Deploy with Gradio" data-href="../p2-8/index.html"><span class="dot">8</span><span class="nm">Gradio</span></button>
+      <button class="unode" data-n="2.9" data-story="Chatbot, classifier or domain model, with a model card" data-topic="Practical 2.9 · Mini project" data-href="../p2-9/index.html"><span class="dot">9</span><span class="nm">Mini project</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p><a href="../../../unit-2/lecture-15.html">Lecture 15</a> compared calling a hosted API with running a model yourself; today the shop runs its own model and serves it as a page. The model is the one you fine-tuned in <a href="../p2-2/index.html">2.2</a> (theory in <a href="../../../unit-2/lecture-12.html">Lecture 12</a>). <a href="../p2-9/index.html">Practical 2.9</a> reuses this app pattern for your mini project.</p>
+</section>
+
+<!-- 3 -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words students need before the first app starts.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Gradio</b><span>Tap to flip</span></span><span class="b">A Python library that builds a web page for a Python function: inputs, a button, outputs.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Component</b><span>Tap to flip</span></span><span class="b">One part of the page: gr.Textbox for text in, gr.Label for scores out, gr.Button, gr.Dataframe.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>gr.Interface</b><span>Tap to flip</span></span><span class="b">One function, a list of inputs and outputs: a whole app in a few lines.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>gr.Blocks</b><span>Tap to flip</span></span><span class="b">Build your own layout with rows, tabs and buttons, and connect each event to a function.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>launch()</b><span>Tap to flip</span></span><span class="b">Starts a small web server, usually at http://127.0.0.1:7860, that calls your function.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Share link</b><span>Tap to flip</span></span><span class="b">With share=True, a temporary public gradio.live address that anyone with the link can open.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Space</b><span>Tap to flip</span></span><span class="b">A Hugging Face Space: a permanent home for an app on Hugging Face's servers, public or private.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Latency (p95)</b><span>Tap to flip</span></span><span class="b">Time to answer one request. The 95th percentile is the time 95% of requests stay under.</span></span></button>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: serving a model with Gradio, softmax and a threshold, share links and Spaces; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>From a function to a page, and who can reach it</h2>
+
+  <div class="defn" id="d-serve" data-term="Serving a model with Gradio" data-short="Keep the model loaded in a process and expose one Python function through a web page built from components.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Serving a model, and a Gradio app</span><span class="defn-src">Lecture 15 · Gradio documentation: Interface, Blocks · Hugging Face course, chapter on building demos</span></div>
+    <p class="defn-body"><b>Serving</b> a model means keeping it loaded in a running process that answers requests. A demo app is the simplest form: one function, here <code>check(text)</code>, that returns the scores and a piece of advice, plus a page around it. <b>Gradio</b> builds the page from <b>components</b>: <code>gr.Textbox</code> passes the typed text to the function, and <code>gr.Label</code> draws the returned dictionary of label to probability as bars. <code>gr.Interface(fn, inputs, outputs)</code> wires one function in one call; <code>gr.Blocks()</code> lets you place components yourself and connect events such as <code>button.click(fn, inputs, outputs)</code>. <code>launch()</code> starts the web server.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What must the function return for <code>gr.Label</code>?</p><button class="reveal">Show answer</button><div class="ans">A dictionary from label to probability, for example <code>{"NEGATIVE": 0.97, "POSITIVE": 0.03}</code>.</div></div>
+      <div class="check"><p class="q">2. Name one thing <code>gr.Blocks</code> can do that <code>gr.Interface</code> cannot do as easily.</p><button class="reveal">Show answer</button><div class="ans">Tabs or rows of your own design, several buttons each calling a different function, or one output updated by more than one event. In Task 9: a tab for one review and a tab for many.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-soft" data-term="Softmax and a decision threshold" data-short="Softmax turns two logits into probabilities; the app decides only when one probability reaches the threshold.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Softmax, and a threshold for decisions</span><span class="defn-src">Jurafsky and Martin, SLP3, chapter on logistic regression · Lecture 15 (softmax with temperature)</span></div>
+    <p class="defn-body">The classifier's last layer gives one raw score (<b>logit</b>) per label. <b>Softmax</b> turns them into probabilities: <span class="math">pᵢ = e^(zᵢ) ÷ Σⱼ e^(zⱼ)</span>. With two labels only the difference matters: <span class="math">p(NEG) = 1 ÷ (1 + e^−(z_NEG − z_POS))</span>. A <b>threshold</b> τ (tau) turns probabilities into an action: complaint if <span class="math">p(NEG) ≥ τ</span>, happy customer if <span class="math">p(POS) ≥ τ</span>, otherwise a person reads the review. This notebook uses <span class="math">τ = 0.70</span>. A higher τ makes fewer automatic decisions and sends more reviews to a person.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Logits [2.1, −1.3] for [NEGATIVE, POSITIVE]. Find p(NEGATIVE).</p><button class="reveal">Show answer</button><div class="ans"><span class="math">2.1 − (−1.3) = 3.4</span>; <span class="math">1 ÷ (1 + e^−3.4) = 1 ÷ 1.0334 = 0.9677</span>. A complaint at τ = 0.70.</div></div>
+      <div class="check"><p class="q">2. Logits [5.4, 2.0] and [3.4, 0.0]. Do they give the same probabilities?</p><button class="reveal">Show answer</button><div class="ans">Yes. Both differences are 3.4, so both give p(NEGATIVE) = 0.9677. Adding the same number to every logit does not change softmax.</div></div>
+      <div class="check"><p class="q">3. Why not simply pick the label with the larger probability?</p><button class="reveal">Show answer</button><div class="ans">Because 0.55 against 0.45 is nearly a coin toss. A sentiment model has no "neutral" label, so plain or mixed reviews still get a label; the threshold sends such unsure cases to a person.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-share" data-term="Share links and Hugging Face Spaces" data-short="share=False keeps the app inside your runtime; share=True adds a temporary public link; a Space hosts the app permanently.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Who can open the app: share links and Spaces</span><span class="defn-src">Gradio documentation: Sharing your app · Hugging Face Hub documentation: Spaces</span></div>
+    <p class="defn-body">With <code>launch(share=False)</code> the server listens only inside your runtime: Colab shows it to you in the notebook, Codespaces forwards the port privately to you, a laptop serves only itself at <code>127.0.0.1</code>. With <code>share=True</code> Gradio also opens a <b>temporary public address</b> ending in <code>gradio.live</code> that tunnels to your runtime: <b>anyone who has the address can use the app</b> until it expires or the app stops, and every request runs on your runtime with your model. A <b>Hugging Face Space</b> hosts an app permanently on Hugging Face's servers from <code>app.py</code>, <code>requirements.txt</code> and a <code>README.md</code> with settings; a public Space can be opened by anyone, a private one only by its owner and invited people. Neither is needed for this practical, and the notebook creates no account and uploads nothing by default.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. You run with <code>share=True</code> and send the link to a friend. What can the friend do?</p><button class="reveal">Show answer</button><div class="ans">Open the app in any browser, type any text, and see the model's answers, while your runtime is running and the link has not expired. Your runtime does the work.</div></div>
+      <div class="check"><p class="q">2. Which three files does a Gradio Space need, and what must never go into them?</p><button class="reveal">Show answer</button><div class="ans"><code>app.py</code>, <code>requirements.txt</code> and <code>README.md</code> (with <code>sdk: gradio</code>). Never a token, password or real customer data: a public Space's files can be read by anyone.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Leaving <code>share</code> out in Colab. Gradio may then switch sharing on by itself there. The notebook always passes <code>share=SHARE</code>.</li>
+    <li>Saying "127.0.0.1 is my public address". It is the loopback address: only the same machine can open it.</li>
+    <li>Timing the first call. It includes warm-up; the notebook times later calls only.</li>
+    <li>Treating a confident score as a correct one. Hinglish and plain sentences get high scores from an English sentiment model, yet the label can be wrong.</li>
+    <li>Pasting a token into <code>app.py</code>. Read it from Colab secrets or an environment variable, and only when you push.</li>
+  </ol></div>
+</section>
+
+<!-- 5 -->
+<section class="part tp" id="s-run" data-label="Open and run" data-goal="Open the notebook in Colab, or in Codespaces with the Ports tab; the CONFIG cell.">
+  <div class="part-head"><span class="part-num">Stage 5 · 8 min</span><span class="part-tag">Open and run</span></div>
+  <h2>Open the notebook</h2>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.8-deploy-gradio.ipynb">Open in Colab</a>
+    <span class="small">The default CPU runtime is enough. Run the cells in order.</span>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces</span>
+    <p>Open the repository in a Codespace and open <code>nlp/notebooks/2.8-deploy-gradio.ipynb</code> with a Python 3 kernel. Install the CPU build of PyTorch first:</p>
+<div class="codebar"><span>Codespaces terminal, once</span><button class="cpy" type="button" data-copy="c-cpu">Copy</button></div>
+<pre class="code" id="c-cpu"><code>pip install torch --index-url https://download.pytorch.org/whl/cpu</code></pre>
+    <p>When the app starts, open the <b>Ports</b> tab and the forwarded port (usually 7860). A forwarded port is private to you unless you change its visibility. Leave it private.</p>
+  </div>
+  <ol class="proc" data-count="run-count">
+    <li><b>Run Tasks 1 and 2.</b> Check that CONFIG prints <code>share: False</code>.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Do Task 4 by hand first</b> for one pair of logits, then run it and compare.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Run Tasks 3 to 6.</b> Type three reviews of your own into the app.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Read Task 7</b> before anything else, then run Tasks 7 to 10 and copy the numbers.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Run Task 11</b> (it only writes files) and Task 12 to close the app.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+  </ol>
+  <p class="msg" id="run-count">0 of 5 steps done</p>
+<div class="codebar"><span>The first app (Task 6)</span><button class="cpy" type="button" data-copy="c-app">Copy</button></div>
+<pre class="code" id="c-app"><code>demo = gr.Interface(
+    fn=check,
+    inputs=gr.Textbox(lines=4, label="Customer review"),
+    outputs=[gr.Label(num_top_classes=2, label="Scores"), gr.Textbox(label="What to do")],
+    examples=EXAMPLES, title="Meera's review checker")
+demo.launch(share=SHARE, server_port=SERVER_PORT)   # SHARE is False in CONFIG</code></pre>
+</section>
+
+<!-- 6 -->
+<section class="part tp" id="s-walk" data-label="Cell by cell" data-goal="Scroll scene: the twelve tasks, from install to closing the app, with a guess before Task 7.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, one task at a time</h2>
+  <p class="dim">Scroll slowly. Left: the twelve tasks. Right: what each prints. Tasks 4 and 7 are exact; the rest are approximate.</p>
+  <div class="scrolly" id="walk-scrolly">
+    <figure class="sfig" aria-label="The notebook as a column of tasks with the output of the current task">
+      <svg id="walk-svg" viewBox="0 0 360 230" role="img" aria-label="Notebook tasks and the current output"></svg>
+      <div class="wkey" id="walk-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="walk-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Task 1 · Install</span><p>gradio and transformers. A CPU runtime is fine: DistilBERT is small, and one review takes a fraction of a second.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 2 · CONFIG</span><p>The model folder and a public fallback, <code>THRESHOLD = 0.70</code>, <code>MAX_CHARS = 1000</code>, and <code>SHARE = False</code>. Uploading to a Space is off too.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 3 · Load the model</span><p>A text-classification pipeline with <code>top_k=None</code>, so every label gets a score. <code>scores()</code> returns a dictionary such as <code>{"NEGATIVE": 0.99, "POSITIVE": 0.01}</code>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 4 · By hand</span><p>Softmax of three logit pairs. [2.1, −1.3] gives 0.9677, a complaint; [0.4, −0.2] gives 0.6457, below 0.70, so a person reads it.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 5 · The app function</span><p><code>check(text)</code> handles empty and long text, calls the model and applies the threshold. Test it before any page exists.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 6 · gr.Interface</span><p>One call builds the page: a textbox in, bars and advice out, three examples as buttons. <code>launch(share=SHARE)</code> prints the local address.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-share"><span class="k">Guess first</span>
+        <p>Riya runs the app in Colab with <code>share=True</code> and posts the link in the class WhatsApp group. Who can use her app?</p>
+        <div class="gopts"><button>Only Riya</button><button>Only people signed in to her Google account</button><button data-right="1">Anyone who has the link, while the app runs</button><button>Nobody until she makes a Space</button></div>
+        <div class="gfb">A share link is a public gradio.live address that tunnels to Riya's runtime. Anyone who has it can type reviews and see the answers, until the link expires or the app stops. Everything they type runs on her runtime.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 7 · Who can open it</span><p><code>who_can_open(place, share)</code> prints six lines for Colab, Codespaces and a laptop, with and without sharing. No server starts in this cell.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 8 · Latency</span><p>One warm-up call, then 10 timed calls (20 on a GPU). Mean, median and the 95th percentile, and reviews per second.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 9 · gr.Blocks</span><p>A page with two tabs: one review with a button, and many reviews (one per line) into a table. The first app is closed first, so the port is free.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 10 · Edge cases</span><p>Hinglish, "ok", a very long text, only digits. Nothing crashes, but some scores are confident and wrong: write down which inputs you would not trust.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 11 · Space files</span><p>Writes <code>app.py</code>, <code>requirements.txt</code> and <code>README.md</code> to <code>./space</code>. It uploads only if you set <code>PUSH_TO_SPACE = True</code> and have your own token in Colab secrets.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 12 · Stop the app</span><p><code>demo.close()</code> frees the port and the memory. A forgotten app keeps running until the runtime stops.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="A mock of the app: logits, softmax, threshold and advice against what a person would say; and who can open the app.">
+  <div class="part-head"><span class="part-num">Stage 7 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>What does the app say, and who sees it?</h2>
+  <div class="plain guess" id="g-hing"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>"Saree bahut accha hai, thank you!" is a happy review in Hinglish. Suppose the English model gives logits [0.9, −0.4] for [NEGATIVE, POSITIVE]. With τ = 0.70, what does the app say?</p>
+    <div class="gopts"><button>Happy customer</button><button data-right="1">Complaint</button><button>Not sure</button></div>
+    <div class="gfb">The difference is 1.3, so p(NEGATIVE) = 1 ÷ (1 + e^−1.3) = 0.7858 ≥ 0.70: a complaint, which is wrong. Raise τ to 0.80 in the lab below and the review goes to a person instead.</div>
+  </div>
+  <div class="lab">
+    <div class="lab-title"><span class="pill">Lab 1</span> The app's decision</div>
+    <p class="lab-sub">Pick a review, or move the logit sliders yourself. The logits are illustrative, written for this page; your model's will differ. The app computes softmax, applies the threshold and gives the advice of the notebook's <code>decide()</code>.</p>
+    <div class="seg wrapseg" id="ma-rev" role="group" aria-label="Example review"><button data-v="happy">Banarasi, as shown</button><button data-v="faded">Faded after wash</button><button data-v="mixed">Late but lovely</button><button data-v="hing">Hinglish thank you</button><button data-v="plain">Came on Tuesday</button></div>
+    <p class="revtext" id="ma-text"></p>
+    <div class="sl">
+      <div class="field"><label for="ma-zn">Logit for NEGATIVE: <b id="ma-znv">0</b></label><input type="range" id="ma-zn" min="-4" max="4" step="0.1" value="0"></div>
+      <div class="field"><label for="ma-zp">Logit for POSITIVE: <b id="ma-zpv">0</b></label><input type="range" id="ma-zp" min="-4" max="4" step="0.1" value="0"></div>
+      <div class="field"><label for="ma-th">Threshold τ: <b id="ma-thv">0.70</b></label><input type="range" id="ma-th" min="0.5" max="0.95" step="0.05" value="0.7"></div>
+    </div>
+    <svg class="bars" id="ma-svg" viewBox="0 0 360 140" role="img" aria-label="Probabilities of NEGATIVE and POSITIVE with the threshold line"></svg>
+    <div class="wkey"><span><i style="--c:var(--w2)"></i>Orange: p(NEGATIVE)</span><span><i style="--c:var(--w1)"></i>Blue: p(POSITIVE)</span><span><i class="dash" style="--c:var(--wbase)"></i>Grey dashed: the threshold τ</span><span><i style="--c:var(--w3)"></i>Purple outline: not sure, a person reads it</span></div>
+    <dl class="readout">
+      <div><dt>p(NEGATIVE)</dt><dd id="ma-neg">?</dd></div>
+      <div><dt>p(POSITIVE)</dt><dd id="ma-pos">?</dd></div>
+      <div><dt>Decision</dt><dd id="ma-dec">?</dd></div>
+    </dl>
+    <span class="advice" id="ma-advice"></span>
+    <div class="msg" id="ma-msg" aria-live="polite"></div>
+    <div class="insight" id="ma-insight"></div>
+  </div>
+  <div class="lab">
+    <div class="lab-title"><span class="pill">Lab 2</span> Who can open the app?</div>
+    <p class="lab-sub">Choose where the app runs and the value of <code>share</code>. The sentence is the one the notebook's Task 7 prints.</p>
+    <div class="seg" id="wo-place" role="group" aria-label="Where the app runs"><button data-v="colab">Colab</button><button data-v="codespaces">Codespaces</button><button data-v="laptop">Laptop</button></div>
+    <div class="seg" id="wo-share" role="group" aria-label="share" style="margin-top:8px"><button data-v="false">share=False</button><button data-v="true">share=True</button></div>
+    <svg class="who" id="wo-svg" viewBox="0 0 360 140" role="img" aria-label="Who can reach the app"></svg>
+    <div class="wkey" id="wo-key"></div>
+    <div class="whoout" id="wo-out" aria-live="polite"></div>
+    <div class="msg" id="wo-msg" aria-live="polite"></div>
+    <p class="small">A Hugging Face Space is different again: it runs on Hugging Face's servers all the time. Public Spaces are open to everyone; private ones to you and the people you add.</p>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Task 4 and Task 7 exactly; Task 8 approximately; what each line means.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see</h2>
+  <p>Tasks 4 and 7 involve no model, so your output must match. Task 8 depends on the runtime: the numbers are approximate and the pattern is what matters. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 4 · exact</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Difference 2.1 − (−1.3) = 3.4; 1 ÷ (1 + e^−3.4) = 0.9677. At τ = 0.70: complaint.">logits [2.1, -1.3] -> NEGATIVE 0.9677, POSITIVE 0.0323</span><span class="al" tabindex="0" data-note="Difference 0.6; 1 ÷ (1 + e^−0.6) = 1 ÷ 1.5488 = 0.6457. Neither probability reaches 0.70: a person reads it.">logits [0.4, -0.2] -> NEGATIVE 0.6457, POSITIVE 0.3543</span><span class="al" tabindex="0" data-note="Difference −2.5; e^2.5 = 12.1825, so p(NEGATIVE) = 1 ÷ 13.1825 = 0.0759 and p(POSITIVE) = 0.9241: a happy customer.">logits [-1.0, 1.5] -> NEGATIVE 0.0759, POSITIVE 0.9241</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 7 · exact (first four of six lines)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The default of this course. Colab shows the app inside your notebook; nobody else can open it.">colab      share=False -> you, in the notebook output, while the Colab session runs (nobody else)</span><span class="al" tabindex="0" data-note="The same app plus a public gradio.live address. Anyone with the address can use your runtime and your model.">colab      share=True  -> you, in the notebook output, while the Colab session runs, and anyone who has the public gradio.live link until it expires or the app stops</span><span class="al" tabindex="0" data-note="Codespaces forwards port 7860 to your browser. The forwarded port is private to your GitHub account unless you change it.">codespaces share=False -> you, through the private forwarded port of your codespace (nobody else)</span><span class="al" tabindex="0" data-note="Every share=True line adds the same public link. The rule: only made-up reviews behind a public link.">codespaces share=True  -> you, through the private forwarded port of your codespace, and anyone who has the public gradio.live link until it expires or the app stops</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 8 · approximate (Colab CPU; written for this page, not copied from a run)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Ten timed calls after one warm-up call. On a T4 the times are smaller; in Codespaces similar to the Colab CPU.">runs: 10 | mean 31.2 ms | median 30.4 ms | 95th percentile 38.9 ms</span><span class="al" tabindex="0" data-note="1000 ÷ mean in ms. One process answering one review at a time; a batch is faster per review.">about 32 reviews per second from one process</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+</section>
+
+<!-- 9 -->
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet when serving a model with Gradio, the cause and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Exact messages change between versions; look for the key words.</p>
+  <div class="tablewrap"><table class="t err">
+    <thead><tr><th>You see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>Cannot find empty port / port 7860 in use</td><td>An earlier app is still running</td><td>Run <code>demo.close()</code> (Task 12), or set <code>SERVER_PORT = None</code> so Gradio picks a free port</td></tr>
+      <tr><td>The app area in Colab stays blank</td><td>The browser blocked the embedded page, or the cell is still loading</td><td>Wait a few seconds, then open the printed address in a new tab from the same Colab session</td></tr>
+      <tr><td>Codespaces: the page does not open</td><td>The port was not forwarded yet</td><td>Open the Ports tab and click the globe icon next to port 7860; keep the visibility private</td></tr>
+      <tr><td>KeyError: 'NEGATIVE'</td><td>Your own model has labels LABEL_0 and LABEL_1</td><td>The <code>NAMES</code> map in Task 3 renames them; check the order matches your training labels</td></tr>
+      <tr><td>Token indices sequence length is longer than ... (a warning)</td><td>A very long review</td><td>Harmless here: <code>truncation=True</code> and <code>MAX_CHARS</code> cut it</td></tr>
+      <tr><td>Setting share=True because ... Colab (a message)</td><td><code>share</code> was left out in Colab</td><td>Always pass <code>share=SHARE</code>, as the notebook does</td></tr>
+      <tr><td>401 or 403 when pushing to a Space</td><td>No token, or a read-only token</td><td>Leave <code>PUSH_TO_SPACE = False</code>; pushing is optional and needs your own write token in Colab secrets</td></tr>
+    </tbody></table></div>
+</section>
+
+<!-- 10 -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Softmax and the threshold decision, and a latency summary: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>The model gives logits [2.1, −1.3] for [NEGATIVE, POSITIVE]. Find both probabilities and the app's advice at τ = 0.70.</h3>
+    <ol>
+      <li>Difference of the logits: <span class="math">2.1 − (−1.3) = 3.4</span>.</li>
+      <li><span class="math">e^−3.4 ≈ 0.0334</span>, so <span class="math">p(NEGATIVE) = 1 ÷ (1 + 0.0334) = 0.9677</span>.</li>
+      <li><span class="math">p(POSITIVE) = 1 − 0.9677 = 0.0323</span>.</li>
+      <li><span class="math">0.9677 ≥ 0.70</span>, so the advice is "Complaint: reply within one working day".</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>"Delivery was late but the dupatta is lovely." The model gives logits [0.4, −0.2] for [NEGATIVE, POSITIVE], and τ = 0.70.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>The difference z(NEG) − z(POS)?
+        <div class="ans-in" data-ans="0.6|.6" data-why="0.4 − (−0.2) = 0.6."><input inputmode="decimal" aria-label="Difference of logits"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>p(NEGATIVE), to four decimal places?
+        <div class="ans-in" data-ans="0.6457|.6457" data-why="e^−0.6 ≈ 0.5488; 1 ÷ 1.5488 = 0.6457. Below 0.70, and p(POSITIVE) = 0.3543 is below too: a person reads it."><input inputmode="decimal" aria-label="p NEGATIVE"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-28a">Show a hint</button><div class="hint" id="h-28a">p(NEGATIVE) = 1 ÷ (1 + e^−difference). Find e^−0.6 first.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Ten timed calls of <code>check()</code> took 41, 38, 40, 39, 120, 42, 40, 39, 41 and 40 ms. Use the notebook's rule: sort, then the 95th percentile is item ⌈0.95 × n⌉.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>The mean, in ms?
+        <div class="ans-in" data-ans="48|48.0" data-why="The sum is 480 ms; 480 ÷ 10 = 48.0 ms. One slow call (120 ms) pulls the mean above every other call."><input inputmode="decimal" aria-label="Mean ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The 95th percentile, in ms?
+        <div class="ans-in" data-ans="120" data-why="Sorted: 38, 39, 39, 40, 40, 40, 41, 41, 42, 120. ⌈0.95 × 10⌉ = ⌈9.5⌉ = 10, so the 10th value: 120 ms. The median is (40 + 40) ÷ 2 = 40 ms."><input inputmode="numeric" aria-label="95th percentile ms"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Ten viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is Gradio, and why use it for an NLP model?</p><button class="reveal">Model answer</button><div class="ans">A Python library that builds a web interface for a Python function from ready components. It lets people who do not use notebooks try a model in a browser, with a few lines of code and no web programming.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Differentiate <code>gr.Interface</code> and <code>gr.Blocks</code>.</p><button class="reveal">Model answer</button><div class="ans"><code>gr.Interface</code> wraps one function with a list of inputs and outputs and makes the layout for you. <code>gr.Blocks</code> lets you place components in rows, columns and tabs yourself and connect several events, such as two buttons calling two functions.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What does <code>gr.Label</code> show, and what must your function return for it?</p><button class="reveal">Model answer</button><div class="ans">It shows labels with their probabilities as bars, best first. The function returns a dictionary from label to probability, such as <code>{"NEGATIVE": 0.97, "POSITIVE": 0.03}</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>How are logits turned into probabilities? Work one example.</p><button class="reveal">Model answer</button><div class="ans">Softmax: pᵢ = e^(zᵢ) ÷ Σ e^(zⱼ). For two labels p(NEG) = 1 ÷ (1 + e^−(z_NEG − z_POS)). For [2.1, −1.3]: difference 3.4, p(NEG) = 1 ÷ (1 + e^−3.4) = 0.9677.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Why did the app use a threshold of 0.70?</p><button class="reveal">Model answer</button><div class="ans">The sentiment model has no "neutral" label, so plain or mixed reviews still get a label. Acting only when one probability is at least 0.70 sends unsure reviews to a person. A higher threshold means fewer wrong automatic decisions but more reviews for the staff.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What changes when you launch with <code>share=True</code>?</p><button class="reveal">Model answer</button><div class="ans">Gradio also creates a temporary public gradio.live address that tunnels to your runtime. Anyone with the address can use the app and see its answers until it expires or the app stops, and the work runs on your runtime. Without it, only you can open the app.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is a Hugging Face Space, and what does a Gradio Space need?</p><button class="reveal">Model answer</button><div class="ans">A hosted home for an app on Hugging Face's servers, public or private, that keeps running without your notebook. A Gradio Space needs <code>app.py</code>, <code>requirements.txt</code> and a <code>README.md</code> whose settings include <code>sdk: gradio</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>How did you measure latency, and why the 95th percentile?</p><button class="reveal">Model answer</button><div class="ans">One warm-up call, then 10 or 20 timed calls of the app function with <code>time.perf_counter()</code>; we reported the mean, median and 95th percentile. The mean hides slow calls; the 95th percentile is the time that 1 call in 20 exceeds, which users notice.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Which inputs did the app handle badly, and why?</p><button class="reveal">Model answer</button><div class="ans">Hinglish and plain factual sentences got confident but unreliable labels, because the model was fine-tuned on English film reviews with only positive and negative labels. Empty and very long inputs are handled by checks in <code>check()</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>How would you keep an access token safe when pushing to a Space?</p><button class="reveal">Model answer</button><div class="ans">Store it in Colab secrets or an environment variable, read it only when pushing, never print it, and never write it into <code>app.py</code> or any file in the Space. Use a token with only the rights needed.</div></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template with the latency and edge-case table.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To build and test a Gradio web app around a text classifier, and to explain how share links and Hugging Face Spaces control who can open it.</p>
+    <p><b>Apparatus:</b> Colab (CPU or T4) or Codespaces; gradio, transformers, torch; model: your Practical 2.2 DistilBERT or distilbert-base-uncased-finetuned-sst-2-english.</p>
+    <p><b>Theory:</b> serving a model; gr.Interface and gr.Blocks; softmax and the threshold rule; share links and Spaces.</p>
+    <p><b>Calculation:</b> Task 4 by hand for one pair of logits.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Review (made up)</th><th>p(NEGATIVE)</th><th>Advice</th><th>Correct?</th></tr></thead>
+    <tbody>
+      <tr><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> The app answered in a mean of ______ ms (median ______ ms, 95th percentile ______ ms). It was correct for ______ of 5 reviews and should not be trusted with ______ because ______.</p>
+    <p><b>Precautions:</b> launch with share=False; only made-up reviews behind any public link; no token in any file; close the app after use.</p>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="References, linked lectures and practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Gradio documentation: Interface, Blocks, and the guide "Sharing your app".</li>
+    <li>Hugging Face Hub documentation: Spaces overview and Gradio Spaces.</li>
+    <li>Hugging Face LLM course (earlier "NLP course"), chapter on building and sharing demos.</li>
+    <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft), chapter on logistic regression (sigmoid and softmax).</li>
+    <li>Sanh et al. 2019, DistilBERT, a distilled version of BERT (the model behind the app).</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-15.html"><span class="tag">Theory</span><b>Lecture 15 · API vs local deployment</b><span>Cost, privacy and latency of each choice.</span></a>
+    <a href="../p2-7/index.html"><span class="tag">Earlier practical</span><b>2.7 SLMs and quantization</b><span>Making a model small enough to serve.</span></a>
+    <a href="../p2-9/index.html"><span class="tag">Next practical</span><b>2.9 Mini project</b><span>Your own problem, from data to a demo and a model card.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>2.8</span>
+    <span class="who">Next</span>
+    <p>The staff use the review checker every morning. Meera asks for more: "Can it sort WhatsApp messages too? And will it treat every customer fairly?" Riya's teacher says: "That is your mini project. Pick a problem, and prove it works."</p>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

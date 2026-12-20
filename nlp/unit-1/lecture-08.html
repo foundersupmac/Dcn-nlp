@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L8 · Tokens, and what the model learns from · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 1, Lecture 8: subword tokenization (BPE, WordPiece, SentencePiece, unigram), masked language modeling and causal language modeling.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.lab .row{margin-bottom:6px}
+.tok{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2}
+.cellbg{fill:var(--panel);stroke:var(--rule);stroke-width:.6}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bpw{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.bpw .wrow{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.bpw .fq{font-family:var(--mono);font-size:.8rem;color:var(--muted);min-width:34px}
+.chip{font-family:var(--mono);font-size:.9rem;padding:3px 7px;border-radius:7px;border:1.5px solid var(--rule-hard);background:var(--panel)}
+.chip.new{border-color:var(--w2);background:var(--story-soft)}
+.chip.unk{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.bpbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.mini-t{font-family:var(--mono);font-size:.85rem;margin:6px 0 0}
+.mini-t li{margin:2px 0}
+.lmrow{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.lmrow button{font-family:var(--mono);font-size:.9rem;padding:6px 8px;border-radius:8px;border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);cursor:pointer;min-height:40px}
+.lmrow button.see{border-color:var(--w1);background:var(--signal-soft)}
+.lmrow button.hid{border-style:dashed;color:var(--muted)}
+.lmrow button.tgt{border-color:var(--w2);background:var(--story-soft);font-weight:700}
+.cands{margin-top:8px}
+.cands .cr{display:flex;align-items:center;gap:8px;margin:3px 0;font-family:var(--mono);font-size:.9rem}
+.cands .cr b{min-width:80px}
+.cands .cr i{display:block;height:10px;border-radius:3px;background:var(--w1)}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-08.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 1 / <b>Lecture 8</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 1 · Lecture 8 of 16</div>
+  <h1>Tokens, and what the model learns from</h1>
+  <p class="lede">The last lecture of Unit 1 answers two questions that come before everything else. What are the pieces a Transformer reads? And what task does it practise on billions of sentences, with no human labels at all?</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Tokenization techniques (BPE, WordPiece, SentencePiece), masked language modeling, causal language modeling</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3, Words and Tokens chapter; SLP3, Masked Language Models and Large Language Models chapters; Hugging Face LLM Course ch 6</dd></div><div><dt>You will be able to</dt><dd>Run BPE merges by hand, compare BPE, WordPiece and SentencePiece, count BERT's masked tokens, and compare masked and causal language modeling</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-tok">Pieces, not words</a></li><li><a href="#s-lm">Two ways to learn</a></li><li><a href="#s-bpe">BPE lab</a></li><li><a href="#s-two">Two-model lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: customer spellings break a word list; then the choice of training task.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>"sareeeee", "saari" and સાડી</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>8</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya's helper has a list of 20,000 known words. Then the real messages arrive: <b>"sareeeee is soooo nice"</b>, <b>"saari not delivered"</b>, and a message in Gujarati script: <b>"મારી સાડી ફાટી ગઈ"</b>. None of these spellings is on her list, so her helper sees only "unknown, unknown, unknown".</p>
+    <p>And once the pieces are fixed, she must decide how her model will learn from a mountain of unlabelled text: <b>fill in a blank</b>, or <b>guess the next word</b>?</p>
+    <p class="ask">How do models cut text into pieces, and what task do they learn from?</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 8 closes Unit 1; Unit 2 starts with the model families these tasks produce.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya builds a helper for Meera's store, one idea per lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Riya's word counter scores &quot;Not good, not at all&quot; as positive" data-topic="Limitations of bag-of-words and n-gram models" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Counting words</span></button>
+      <button class="unode" data-n="2" data-story="&quot;saree&quot;, &quot;sari&quot; and &quot;lehenga&quot; should sit close together" data-topic="Word embeddings overview" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Embeddings</span></button>
+      <button class="unode" data-n="3" data-story="A long complaint: the key word was in the first line" data-topic="RNN, LSTM, GRU limitations; attention motivation" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">RNN to attention</span></button>
+      <button class="unode" data-n="4" data-story="Which word should &quot;torn&quot; look at?" data-topic="Scaled dot-product attention" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Attention</span></button>
+      <button class="unode" data-n="5" data-story="Read a Gujarati message, write an English reply" data-topic="Self-attention, cross-attention, multi-head attention" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Many heads</span></button>
+      <button class="unode" data-n="6" data-story="&quot;Dog bites man&quot; or &quot;man bites dog&quot;?" data-topic="Transformer encoder-decoder, positional encoding" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Transformer</span></button>
+      <button class="unode" data-n="7" data-story="Twelve blocks stacked, and training breaks" data-topic="Feed-forward networks, residual connections, layer normalization" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Inside a block</span></button>
+      <button class="unode here" data-n="8" data-story="&quot;sareeeee&quot;, &quot;saari&quot; and Gujarati words" data-topic="Tokenization (BPE, WordPiece, SentencePiece), MLM and CLM" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Tokens</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Out-of-vocabulary (OOV)</b><span>Tap to flip</span></span><span class="b">A word that is not in the model's vocabulary. A word-level model can only turn it into <b>[UNK]</b>, unknown.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Subword</b><span>Tap to flip</span></span><span class="b">A piece of a word, such as "sare" + "e" or "refund" + "ed". Common words stay whole; rare words are split.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>BPE and merge rule</b><span>Tap to flip</span></span><span class="b">Byte-pair encoding: start from characters and <b>merge the most frequent pair</b> again and again. Each merge is a rule, such as a + r → ar.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>WordPiece and ##</b><span>Tap to flip</span></span><span class="b">BERT's tokenizer. Like BPE, but it merges the pair that most raises the likelihood. <b>##</b> marks a piece that continues a word: "saree ##s".</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>SentencePiece and ▁</b><span>Tap to flip</span></span><span class="b">A tokenizer that reads raw text, spaces included. <b>▁</b> marks the start of a word: "▁saree ▁torn". Works for any script.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Unigram</b><span>Tap to flip</span></span><span class="b">A tokenizer that starts with many pieces and <b>removes</b> the least useful ones, keeping a probability for each piece.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>MLM and [MASK]</b><span>Tap to flip</span></span><span class="b">Masked language modeling: hide some tokens with <b>[MASK]</b> and predict them from both sides. BERT.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>CLM, next-token prediction</b><span>Tap to flip</span></span><span class="b">Causal language modeling: predict the <b>next</b> token from the tokens before it, left to right. GPT.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-tok" data-label="Pieces, not words" data-goal="Scroll scene: word-level OOV, character-level length, subwords; BPE merges on a 4-word corpus; WordPiece score; SentencePiece and unigram.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Pieces, not words</h2>
+  <div class="scrolly" id="tok-scrolly">
+    <figure class="sfig" aria-label="Tokenization from words to subwords">
+      <svg id="tok" viewBox="0 0 360 240" role="img" aria-label="Tokenization from words to subwords"></svg>
+      <div class="wkey" id="tok-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="tok-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Whole words</span>
+        <p>A word-level vocabulary has one entry per word. "saree" is in it. "sareeeee", "saari" and the Gujarati "સાડી" are not: they are <b>out-of-vocabulary</b> (OOV) and all become the same token, <b>[UNK]</b>.</p><p>The model cannot tell them apart, and new spellings appear every day.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Single characters</span>
+        <p>Other extreme: one token per character. Nothing is ever OOV. But sequences get long: a 40-word message is about 200 characters.</p><p>Attention costs n² (Lecture 6): <span class="math">200² = 40,000</span> cells instead of <span class="math">40² = 1,600</span>, 25 times more, and single letters carry little meaning.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Subwords</span>
+        <p>The middle way: frequent words stay whole and rare words are built from frequent pieces. For example "sareeeee" → "saree" + "eee", "refunded" → "refund" + "ed" (illustrative splits).</p><p>A vocabulary of a few tens of thousands of pieces covers any text. The three methods below learn the pieces from data.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">BPE: start</span>
+        <p><b>Byte-pair encoding</b> (Sennrich et al. 2016) starts from characters. Our corpus: <b>saree ×5, sari ×4, sarees ×2, share ×3</b>. Each word is split into letters and ends with the end-of-word mark _.</p><p>Count every adjacent pair, weighted by word frequency: a+r 14, s+a 11, r+e 10, e+_ 8, …</p></div></div>
+      <div class="step"><div class="scard guess" id="g-merge"><span class="k">Guess first</span>
+        <p>Which pair does BPE merge first?</p>
+        <div class="gopts"><button>s + a</button><button data-right="1">a + r</button><button>e + e</button></div>
+        <div class="gfb">a + r appears 14 times (in every one of the 14 words), more than any other pair. The new symbol "ar" joins the vocabulary.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Merges 1 and 2</span>
+        <p>Merge 1: <b>a + r → ar</b> (14). Recount. Now s + ar appears 11 times (saree, sari, sarees; not share).</p><p>Merge 2: <b>s + ar → sar</b> (11). Each merge adds one symbol to the vocabulary and is saved as a <b>merge rule</b>, in order.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Merges 3 and 4</span>
+        <p>Merge 3: <b>e + _ → e_</b> (8): "e at the end of a word". Merge 4: <b>sar + e → sare</b> (7).</p><p>The corpus is now: sare e_ (×5), sar i _ (×4), sare e s _ (×2), s h ar e_ (×3). The vocabulary has 7 letters + 4 merges = 11 symbols.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A new word</span>
+        <p>To cut a new word, apply the saved merges <b>in the same order</b>. The customer's "sareeee" becomes <span class="math">sare e e e_</span>: 4 known pieces. "saari" becomes <span class="math">s a ar i _</span>.</p><p>No [UNK]: the worst case falls back to single characters.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-wp"><span class="k">Guess first</span>
+        <p><b>WordPiece</b> (BERT) scores a pair ab by <span class="math">count(ab) / (count(a) × count(b))</span>. With ##r ##e seen 10 times and ##e ##s seen 2 times (count(##r) = 14, count(##e) = 17, count(##s) = 2), which pair scores higher?</p>
+        <div class="gopts"><button>##r ##e, it is more frequent</button><button data-right="1">##e ##s</button><button>They tie</button></div>
+        <div class="gfb">##r ##e: 10/(14 × 17) = 0.042. ##e ##s: 2/(17 × 2) = 0.059. WordPiece prefers pairs whose parts rarely appear apart.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">WordPiece</span>
+        <p>WordPiece (Schuster and Nakajima 2012; used by BERT) builds the vocabulary like BPE but merges the pair that most increases the likelihood of the training data, which the score above measures (as the Hugging Face course explains it).</p><p>Pieces inside a word carry <b>##</b>: "sarees" → <span class="math">saree ##s</span>. BERT-base has a WordPiece vocabulary of about 30,000 pieces.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">SentencePiece and unigram</span>
+        <p><b>SentencePiece</b> (Kudo and Richardson 2018) works on raw text. The space is a normal symbol, written <b>▁</b>, so no language-specific word splitting is needed: good for Gujarati, Hindi, or languages written without spaces. "mari saadi phaati" might become <span class="math">▁mari ▁saa di ▁phaa ti</span>.</p><p>It can learn pieces with BPE or with the <b>unigram</b> method (Kudo 2018): start from a large set of pieces, give each a probability, and drop the pieces whose loss hurts the likelihood least. T5 and ALBERT use SentencePiece.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-lm" data-label="Two ways to learn" data-goal="Scroll scene: causal LM (next token, loss), masked LM (both sides, 15% and 80/10/10), the model families and the trade-off.">
+  <div class="part-head"><span class="part-num">Stage 5 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Two ways to learn from plain text</h2>
+  <div class="scrolly" id="lm-scrolly">
+    <figure class="sfig" aria-label="Masked and causal language modeling">
+      <svg id="lm" viewBox="0 0 360 230" role="img" aria-label="Masked and causal language modeling on one sentence"></svg>
+      <div class="wkey" id="lm-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="lm-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Text is its own teacher</span>
+        <p>Nobody labels billions of sentences. Instead we hide part of a sentence and ask the model to predict it: the hidden part is the answer. This is <b>self-supervised</b> learning, and it is how a model is <b>pretrained</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Causal LM</span>
+        <p><b>Causal language modeling</b> (CLM): read left to right and predict the <b>next</b> token. After "the blouse that came with the saree was", the true next token is "torn".</p><p>The model may use only the tokens before the position, which is exactly the decoder's causal mask from Lecture 6.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Every position trains</span>
+        <p>One pass over a 9-token sentence gives 8 predictions at once: token 1 predicts token 2, tokens 1 and 2 predict token 3, and so on. The mask is the triangle from Lecture 6.</p><p>A sequence of n tokens gives n − 1 training signals.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The loss</span>
+        <p>The loss at a position is <span class="math">−ln P(true token)</span>. If the model gives "torn" probability 0.62, the loss is <span class="math">−ln 0.62 = 0.478</span>. If it gives only 0.05, the loss is <span class="math">−ln 0.05 = 2.996</span>.</p><p>Training lowers the average loss over all positions. GPT models are trained this way.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-both"><span class="k">Guess first</span>
+        <p>BERT sees "the blouse that came with the [MASK] was torn". May it use "was torn", the words to the <b>right</b> of the blank?</p>
+        <div class="gopts"><button data-right="1">Yes, it reads both sides</button><button>No, only the left side</button><button>Only the word right after</button></div>
+        <div class="gfb">Yes. BERT is an encoder with no causal mask, so every position sees the whole sentence. "torn" on the right is a strong hint for "saree" or "blouse".</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Masked LM</span>
+        <p><b>Masked language modeling</b> (MLM): choose some tokens, hide them, and predict them from <b>both sides</b>. The loss is computed only at the chosen positions.</p><p>BERT (Devlin et al. 2019) chooses 15% of the tokens.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">15%, then 80/10/10</span>
+        <p>Of the chosen tokens, 80% are replaced by [MASK], 10% by a random token and 10% are left unchanged. The model must predict the original token at all of them.</p><p>In 200 tokens: <span class="math">0.15 × 200 = 30</span> chosen; <span class="math">0.8 × 30 = 24</span> become [MASK], <span class="math">3</span> random, <span class="math">3</span> unchanged.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Why not all [MASK]?</span>
+        <p>[MASK] never appears when BERT is later used on real text. If the model only learned to fill [MASK], it might not build good vectors for ordinary tokens.</p><p>The random and unchanged tokens force it to check <b>every</b> token against its context, because it cannot know which ones were changed.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Which models</span>
+        <p><b>MLM</b>: encoder models such as BERT and RoBERTa. They see both sides, so they are strong at understanding: classifying Meera's messages, finding product names.</p><p><b>CLM</b>: decoder models such as GPT. They can <b>generate</b> text one token at a time: writing Riya's replies. T5, an encoder-decoder, hides whole spans and writes them back (Unit 2).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The trade-off</span>
+        <p>On a 128-token sentence, CLM learns from <b>127</b> predictions, MLM from about <span class="math">0.15 × 128 ≈ 19</span>. But each MLM prediction uses context on both sides.</p><p>Rule of thumb: understand with MLM, generate with CLM. Today's largest chat models are causal.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-bpe" data-label="BPE lab" data-goal="Explorable: press Merge to join the most frequent pair; see counts, rules, vocabulary size; cut a new word with the learned rules.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>BPE merger</h2>
+  <div class="plain guess" id="g-vocab"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The lecture corpus starts with 7 symbols (s, a, r, e, i, h, _). How many symbols are in the vocabulary after 5 merges?</p>
+    <div class="gopts"><button>5</button><button>7</button><button data-right="1">12</button></div>
+    <div class="gfb">Each merge adds exactly one new symbol and removes none: 7 + 5 = 12. Real tokenizers stop at a chosen size, such as about 30,000 for BERT.</div>
+  </div>
+  <div class="lab" id="lab-bpe">
+    <div class="lab-title"><span class="pill">Explore</span> Merge the most frequent pair</div>
+    <p class="lab-sub">Pick a corpus or type your own as word:count pairs (for example "saree:5 sari:4"). Press Merge again and again. Ties go to the pair seen first.</p>
+    <div class="field"><label>Corpus</label>
+      <div class="seg wrapseg" id="bp-pre"><button data-v="lecture">Lecture corpus</button><button data-v="customer">Customer spellings</button><button data-v="refund">Refund words</button></div></div>
+    <div class="field" style="margin-top:8px"><label for="bp-text">Words and counts</label><input type="text" id="bp-text" value="saree:5 sari:4 sarees:2 share:3"></div>
+    <div class="bpbtns"><button class="btn sig" type="button" id="bp-merge">Merge</button><button class="btn alt" type="button" id="bp-reset">Start again</button></div>
+    <div class="bpw" id="bp-words" aria-live="polite"></div>
+    <div class="wkey"><span><i style="--c:var(--w2)"></i>Orange chip: the symbol made by the last merge</span><span><i style="--c:var(--rule-hard)"></i>Grey chip: any other symbol</span><span><i style="--c:var(--w1)"></i>Blue row: the pair that will be merged next</span></div>
+    <div class="row" style="margin-top:8px">
+      <div><b>Top pairs now</b><ol class="mini-t" id="bp-pairs"></ol></div>
+      <div><b>Merge rules so far</b><ol class="mini-t" id="bp-rules"></ol></div>
+    </div>
+    <dl class="readout">
+      <div><dt>Merges</dt><dd id="bp-step"></dd></div>
+      <div><dt>Vocabulary</dt><dd id="bp-vocab"></dd></div>
+      <div><dt>Tokens in corpus</dt><dd id="bp-tokens"></dd></div>
+    </dl>
+    <div class="field" style="margin-top:10px"><label for="bp-new">Cut a new word with these rules</label><input type="text" id="bp-new" value="sareeee"></div>
+    <div class="bpw" id="bp-seg"></div>
+    <div class="insight" id="bp-insight"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-two" data-label="Two-model lab" data-goal="Explorable: BERT fills a blank using both sides; GPT continues from the left only; MLM masking counts for any length.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Two models, one sentence</h2>
+  <div class="plain guess" id="g-mask"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>BERT pretrains on a passage of 200 tokens. How many tokens are actually replaced by [MASK]?</p>
+    <div class="gopts"><button>30</button><button data-right="1">24</button><button>160</button></div>
+    <div class="gfb">15% of 200 = 30 are chosen; 80% of those 30 = 24 become [MASK]. The other 6 are 3 random tokens and 3 unchanged ones.</div>
+  </div>
+  <div class="lab" id="lab-two">
+    <div class="lab-title"><span class="pill">Explore</span> BERT fills blanks, GPT continues</div>
+    <p class="lab-sub">Pick a model, then tap a word: for BERT it becomes the blank; for GPT the model has read up to just before it.</p>
+    <div class="field"><label>Model</label>
+      <div class="seg wrapseg" id="tw-model"><button data-v="bert">BERT (masked)</button><button data-v="gpt">GPT (causal)</button></div></div>
+    <div class="lmrow" id="tw-row"></div>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue: tokens the model may read</span><span><i style="--c:var(--w2)"></i>Orange: the token it must predict</span><span><i class="dash" style="--c:var(--wbase)"></i>Dashed grey: tokens it may not read</span></div>
+    <div class="cands" id="tw-cands" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Words on the left</dt><dd id="tw-left"></dd></div>
+      <div><dt>Words on the right</dt><dd id="tw-right"></dd></div>
+      <div><dt>Model input</dt><dd id="tw-input" style="font-size:.85rem;font-family:var(--mono)"></dd></div>
+    </dl>
+    <div class="insight" id="tw-insight"></div>
+    <div class="field" style="margin-top:12px"><label for="tw-n">Passage length n: <b id="tw-nv">200</b> tokens</label><input type="range" id="tw-n" min="10" max="2000" step="10" value="200"></div>
+    <dl class="readout">
+      <div><dt>MLM chosen (15%)</dt><dd id="tw-ch"></dd></div>
+      <div><dt>[MASK] (80%)</dt><dd id="tw-mk"></dd></div>
+      <div><dt>Random / same</dt><dd id="tw-rs"></dd></div>
+      <div><dt>CLM predictions</dt><dd id="tw-clm"></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (BPE and WordPiece by hand; MLM and CLM counts): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · tokenizers by hand</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Corpus saree ×5, sari ×4, sarees ×2, share ×3. Run two BPE merges.</h3>
+    <ol>
+      <li>Split into characters with an end mark: s a r e e _ (×5), s a r i _ (×4), s a r e e s _ (×2), s h a r e _ (×3).</li>
+      <li>Count pairs, weighted by frequency: a+r = 5 + 4 + 2 + 3 = 14, s+a = 5 + 4 + 2 = 11, r+e = 5 + 2 + 3 = 10, e+_ = 5 + 3 = 8, e+e = 5 + 2 = 7.</li>
+      <li>Merge 1: <b>a + r → ar</b> (14).</li>
+      <li>Recount: s+ar = 11, ar+e = 10, e+_ = 8. Merge 2: <b>s + ar → sar</b> (11).</li>
+      <li>Corpus now: sar e e _ (×5), sar i _ (×4), sar e e s _ (×2), s h ar e _ (×3).</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Continue from Example 1.</h3>
+    <ol>
+      <li>Recount: e+_ = 5 + 3 = 8, sar+e = 5 + 2 = 7, e+e = 7, sar+i = 4, i+_ = 4.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Merge 3 joins which pair? (type the new symbol)
+        <div class="ans-in" data-ans="e_|e _|e+_" data-why="e + _ has the highest count, 8, so merge 3 is e + _ → e_."><input aria-label="Merge 3"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>After merge 3, the top pair is sar + e. What is its count?
+        <div class="ans-in" data-ans="7" data-why="saree gives 5 and sarees gives 2: 7. e + e has dropped to 2, because in saree the last e is now part of e_."><input inputmode="decimal" aria-label="Count of sar e"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">After merge 3: sar e e_ (×5), sar i _ (×4), sar e e s _ (×2), s h ar e_ (×3).</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>The rules are: 1. a + r, 2. s + ar, 3. e + _, 4. sar + e. Cut new words.</h3>
+    <ol>
+      <li class="yours"><span class="tag">sareeee</span><br>How many tokens does "sareeee" (with its end mark) become?
+        <div class="ans-in" data-ans="4" data-why="s a r e e e e _ → s ar … → sar … → sar e e e e_ → sare e e e_: 4 tokens."><input inputmode="decimal" aria-label="Tokens of sareeee"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Apply rule 1 everywhere, then rule 2 everywhere, then 3, then 4.</div></li>
+      <li class="yours"><span class="tag">saari</span><br>How many tokens does "saari" become?
+        <div class="ans-in" data-ans="5" data-why="s a a r i _ → s a ar i _. Rule 2 needs s next to ar, which never happens here: 5 tokens."><input inputmode="decimal" aria-label="Tokens of saari"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 4 · on your own</span>
+    <h3>WordPiece scores, count(ab) / (count(a) × count(b)), with count(##r) = 14, count(##e) = 17, count(##s) = 2.</h3>
+    <ol>
+      <li class="yours"><span class="tag">##r ##e</span><br>Seen 10 times. Score? (three decimals)
+        <div class="ans-in" data-ans="0.042|.042" data-why="10 / (14 × 17) = 10 / 238 = 0.042."><input inputmode="decimal" aria-label="Score r e"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">##e ##s</span><br>Seen 2 times. Score? (three decimals)
+        <div class="ans-in" data-ans="0.059|.059|0.0588" data-why="2 / (17 × 2) = 1/17 = 0.059. Higher, so WordPiece merges ##e ##s first, while BPE would prefer the more frequent ##r ##e."><input inputmode="decimal" aria-label="Score e s"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set B · masked and causal counts</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 5 · watch me</span>
+    <h3>BERT's masking on 200 tokens.</h3>
+    <ol>
+      <li>Choose 15%: <span class="math">0.15 × 200 = 30</span> tokens.</li>
+      <li>Replace 80% of them with [MASK]: <span class="math">0.8 × 30 = 24</span>.</li>
+      <li>Replace 10% with a random token: <span class="math">0.1 × 30 = 3</span>.</li>
+      <li>Leave 10% unchanged: <span class="math">3</span>.</li>
+      <li>The loss is computed at all 30 chosen positions; the other 170 give no loss.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · you finish it</span>
+    <h3>A passage of 1000 tokens.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Tokens chosen (15%)?
+        <div class="ans-in" data-ans="150" data-why="0.15 × 1000 = 150."><input inputmode="decimal" aria-label="Chosen"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Replaced by [MASK]?
+        <div class="ans-in" data-ans="120" data-why="0.8 × 150 = 120."><input inputmode="decimal" aria-label="Masked"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Replaced by a random token?
+        <div class="ans-in" data-ans="15" data-why="0.1 × 150 = 15; another 15 stay unchanged."><input inputmode="decimal" aria-label="Random"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 7 · on your own</span>
+    <h3>One 128-token sentence, and the loss.</h3>
+    <ol>
+      <li class="yours"><span class="tag">CLM</span><br>How many next-token predictions does a causal model train on?
+        <div class="ans-in" data-ans="127" data-why="Every token except the last predicts the one after it: 128 − 1 = 127."><input inputmode="decimal" aria-label="CLM predictions"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">MLM</span><br>About how many positions does BERT predict? (whole number)
+        <div class="ans-in" data-ans="19" data-why="0.15 × 128 = 19.2, about 19."><input inputmode="decimal" aria-label="MLM predictions"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Loss</span><br>The model gives the true next token probability 0.62. Loss −ln 0.62 = ? (three decimals)
+        <div class="ans-in" data-ans="0.478|.478" data-why="−ln 0.62 = 0.478. A confident right answer gives a small loss."><input inputmode="decimal" aria-label="Loss"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Use the ln key (natural log), then change the sign.</div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-oov" data-term="Out-of-vocabulary word" data-short="A word not in the model's vocabulary; a word-level model maps it to [UNK].">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Out-of-vocabulary (OOV) word</span><span class="defn-src">SLP3, Words and Tokens chapter</span></div>
+    <p class="defn-body">An <b>out-of-vocabulary</b> word is a word that does not appear in the model's fixed vocabulary. A word-level model can only replace it with a special unknown token [UNK], losing its meaning. Subword tokenizers avoid OOV words by building any word from smaller pieces.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give two causes of OOV words in Meera's messages.</p><button class="reveal">Show answer</button><div class="ans">Spelling variants ("sareeeee", "saari"), new product names, and words in another script (Gujarati, Hindi).</div></div>
+      <div class="check"><p class="q">2. Why does a bigger word list not solve OOV?</p><button class="reveal">Show answer</button><div class="ans">New words and spellings keep appearing (the list never ends), and every extra word adds a row to the embedding table.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sub" data-term="Subword tokenization" data-short="Splitting text into frequent pieces smaller than words, so that any word can be built.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Subword tokenization</span><span class="defn-src">SLP3, Words and Tokens chapter · Hugging Face LLM Course, ch 6</span></div>
+    <p class="defn-body"><b>Subword tokenization</b> splits text into units between characters and words. Frequent words stay as one token; rare words are split into frequent pieces. It gives a fixed-size vocabulary (tens of thousands of pieces) with no OOV words and shorter sequences than characters.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why not use single characters as tokens?</p><button class="reveal">Show answer</button><div class="ans">Sequences become about 5 times longer (attention costs n²), and single letters carry little meaning.</div></div>
+      <div class="check"><p class="q">2. Name three subword tokenizers.</p><button class="reveal">Show answer</button><div class="ans">BPE, WordPiece, and the unigram method (often run inside SentencePiece).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-bpe" data-term="Byte-pair encoding (BPE)" data-short="Start from characters and repeatedly merge the most frequent adjacent pair; the merges are saved as rules.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Byte-pair encoding (BPE) and merge rules</span><span class="defn-src">Sennrich, Haddow and Birch 2016 · SLP3, Words and Tokens chapter</span></div>
+    <p class="defn-body"><b>BPE</b> learns a vocabulary by starting from single characters and repeatedly merging the <b>most frequent adjacent pair</b> of symbols in the training corpus into a new symbol, until the vocabulary reaches a chosen size. Each merge is saved as a <b>merge rule</b>. A new text is tokenized by applying the rules in the order they were learned. GPT models use BPE (GPT-2 on bytes).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In "saree ×5, sari ×4, sarees ×2, share ×3", what is the first merge?</p><button class="reveal">Show answer</button><div class="ans">a + r → ar, count 14.</div></div>
+      <div class="check"><p class="q">2. Vocabulary size after k merges, starting from c characters?</p><button class="reveal">Show answer</button><div class="ans">c + k: each merge adds one symbol.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-wp" data-term="WordPiece" data-short="BERT's subword tokenizer: merges the pair with the highest likelihood score; ## marks pieces inside a word.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">WordPiece</span><span class="defn-src">Schuster and Nakajima 2012 · Devlin et al. 2019 · Hugging Face LLM Course, ch 6</span></div>
+    <p class="defn-body"><b>WordPiece</b> builds its vocabulary like BPE but chooses the merge that most increases the likelihood of the training data, often written as the score <span class="math">count(ab) / (count(a) × count(b))</span>. Pieces that continue a word are written with the prefix <b>##</b>, so "sarees" can become "saree ##s". When tokenizing, BERT takes the longest matching piece first. BERT, DistilBERT and similar models use WordPiece.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What does ## in "##s" mean?</p><button class="reveal">Show answer</button><div class="ans">The piece continues the previous piece in the same word; it is not the start of a word.</div></div>
+      <div class="check"><p class="q">2. BPE vs WordPiece in one line?</p><button class="reveal">Show answer</button><div class="ans">BPE merges the most frequent pair; WordPiece merges the pair with the best likelihood score, which favours pairs whose parts are rare on their own.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sp" data-term="SentencePiece" data-short="A tokenizer that works on raw text, treats the space as the symbol ▁, and runs BPE or unigram.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">SentencePiece</span><span class="defn-src">Kudo and Richardson 2018</span></div>
+    <p class="defn-body"><b>SentencePiece</b> is a language-independent tokenizer library that trains directly on raw sentences. It treats the space as an ordinary symbol, shown as <b>▁</b> (U+2581) at the start of a word, so it needs no language-specific pre-tokenization and the original text can be recovered exactly. It learns pieces with BPE or with the unigram method. T5 and ALBERT use SentencePiece.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is SentencePiece useful for Gujarati and Hindi text?</p><button class="reveal">Show answer</button><div class="ans">It does not rely on English-style rules for splitting words; it learns pieces from raw text of any script.</div></div>
+      <div class="check"><p class="q">2. Detokenize "▁the ▁sa ree ▁is ▁torn".</p><button class="reveal">Show answer</button><div class="ans">Join the pieces and turn each ▁ into a space: "the saree is torn".</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-uni" data-term="Unigram tokenization" data-short="Start from a large piece vocabulary with probabilities and remove the least useful pieces.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Unigram language model tokenization</span><span class="defn-src">Kudo 2018 · Hugging Face LLM Course, ch 6</span></div>
+    <p class="defn-body">The <b>unigram</b> method gives every piece a probability and treats a word's tokenization as a sequence of independent pieces. Training starts from a large set of candidate pieces and repeatedly removes the pieces whose removal lowers the corpus likelihood least, until the target size is reached. To tokenize, it picks the split with the highest probability. It works in the opposite direction to BPE (shrinking instead of growing).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. BPE grows its vocabulary. What does unigram do?</p><button class="reveal">Show answer</button><div class="ans">It starts big and prunes pieces down to the target size.</div></div>
+      <div class="check"><p class="q">2. With P(sare) = 0.1, P(e) = 0.2 and P(saree) = 0.01, which split of "saree" does unigram prefer?</p><button class="reveal">Show answer</button><div class="ans">sare + e: 0.1 × 0.2 = 0.02, more than 0.01 for the single piece.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-mlm" data-term="Masked language modeling" data-short="Pretraining by hiding some tokens and predicting them from both sides; BERT uses 15% with the 80/10/10 rule.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Masked language modeling (MLM)</span><span class="defn-src">Devlin et al. 2019 · SLP3, Masked Language Models chapter</span></div>
+    <p class="defn-body"><b>Masked language modeling</b> trains a bidirectional encoder to predict tokens that have been hidden, using the context on both sides. BERT chooses 15% of the tokens; of these, 80% are replaced by [MASK], 10% by a random token and 10% are left unchanged, and the loss is the cross-entropy at the chosen positions only.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In 400 tokens, how many become [MASK]?</p><button class="reveal">Show answer</button><div class="ans">0.15 × 400 = 60 chosen; 0.8 × 60 = <b>48</b> [MASK].</div></div>
+      <div class="check"><p class="q">2. Why are 10% left unchanged?</p><button class="reveal">Show answer</button><div class="ans">So that the model must build a good vector for every token, not only [MASK], which never appears in real use.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-clm" data-term="Causal language modeling" data-short="Pretraining by predicting each next token from the tokens before it; GPT.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Causal language modeling (CLM), next-token prediction</span><span class="defn-src">SLP3, Large Language Models chapter · Radford et al. 2018, 2019</span></div>
+    <p class="defn-body"><b>Causal language modeling</b> trains a decoder with a causal mask to predict each token from the tokens before it: P(wₜ | w₁ … wₜ₋₁). The loss is −ln P(true next token), averaged over all positions, so a sequence of n tokens gives n − 1 predictions. The trained model generates text one token at a time. GPT models use CLM.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Loss when the true next token gets probability 0.05?</p><button class="reveal">Show answer</button><div class="ans">−ln 0.05 = <b>2.996</b>.</div></div>
+      <div class="check"><p class="q">2. Why is CLM called causal?</p><button class="reveal">Show answer</button><div class="ans">Each prediction depends only on earlier tokens, never later ones, as in time: the causal mask of Lecture 6.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-pre" data-term="Self-supervised pretraining" data-short="Training on unlabelled text where the text itself provides the answers.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Self-supervised pretraining</span><span class="defn-src">SLP3, Masked Language Models chapter</span></div>
+    <p class="defn-body"><b>Self-supervised</b> learning creates its labels from the data itself: hide part of a text and train the model to predict it. <b>Pretraining</b> a Transformer this way on very large text corpora gives a model that can then be fine-tuned for a task with few labelled examples (Unit 2).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In CLM, where does the label for each position come from?</p><button class="reveal">Show answer</button><div class="ans">From the text: it is the next token.</div></div>
+      <div class="check"><p class="q">2. Name the two pretraining tasks of this lecture.</p><button class="reveal">Show answer</button><div class="ans">Masked language modeling and causal language modeling.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The 80/10/10 rule applies to the <b>15% chosen</b>, not to all tokens: 24 of 200 become [MASK], not 160.</li>
+    <li>BPE merges the most <b>frequent</b> pair; WordPiece merges the pair with the best <b>likelihood score</b>.</li>
+    <li>## (WordPiece) marks a piece that <b>continues</b> a word; ▁ (SentencePiece) marks the <b>start</b> of a word.</li>
+    <li>Recount the pairs after every BPE merge; old counts are wrong.</li>
+    <li>MLM sees <b>both</b> sides; CLM sees only the <b>left</b>. Do not call GPT bidirectional.</li>
+    <li>SentencePiece is a library and a way of handling raw text; it runs BPE or unigram inside.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals and the 7-mark MLM vs CLM comparison.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is an out-of-vocabulary word?</p><button class="reveal">Model answer</button><div class="ans">A word that is not in the model's vocabulary, so a word-level model can only map it to the unknown token [UNK].</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What does the ▁ symbol mean in SentencePiece output?</p><button class="reveal">Model answer</button><div class="ans">It stands for a space and marks the start of a new word.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Compare BPE and WordPiece.</p><button class="reveal">Model answer</button><div class="ans">Both start from characters and merge pairs to build a subword vocabulary. BPE merges the most frequent adjacent pair; WordPiece merges the pair that most increases the likelihood, score = count(ab)/(count(a) × count(b)). BPE is used by GPT models; WordPiece by BERT, which marks inner pieces with ##.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Why do Transformers use subword tokens rather than words or characters?</p><button class="reveal">Model answer</button><div class="ans">Words: huge vocabulary and OOV words. Characters: no OOV but very long sequences (attention costs n²) and little meaning per token. Subwords: a fixed vocabulary of tens of thousands, no OOV, and moderate length.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>BERT pretrains on a passage of 200 tokens. How many tokens are chosen, masked, replaced randomly and left unchanged?</p><button class="reveal">Model answer</button><div class="ans">Chosen <span class="math">0.15 × 200 = 30</span>. [MASK] <span class="math">0.8 × 30 = 24</span>. Random <span class="math">0.1 × 30 = 3</span>. Unchanged <span class="math">3</span>. The loss is computed at the 30 chosen positions.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Corpus: saree ×5, sari ×4, sarees ×2, share ×3. Perform two BPE merges, using _ as the end of a word.</p><button class="reveal">Model answer</button><div class="ans">Pair counts: a+r 14, s+a 11, r+e 10, e+_ 8. Merge 1: a + r → ar. Recount: s+ar 11, ar+e 10, e+_ 8. Merge 2: s + ar → sar. Corpus: sar e e _ (5), sar i _ (4), sar e e s _ (2), s h ar e _ (3). Vocabulary 7 + 2 = 9 symbols.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Why does BERT not replace every chosen token with [MASK]?</p><button class="reveal">Model answer</button><div class="ans">[MASK] never appears during fine-tuning or use, so training only on [MASK] creates a mismatch. Replacing 10% with random tokens and leaving 10% unchanged forces the model to judge every token in context and keep good representations for real tokens.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain BPE, WordPiece and SentencePiece with an example of each.</p><button class="reveal">Answer outline</button><div class="ans">Need: OOV problem with words, length problem with characters. BPE: characters, count pairs, merge most frequent, save rules, apply in order (saree corpus: ar, sar, e_, sare; "sareeee" → sare e e e_). WordPiece: likelihood score count(ab)/(count(a)count(b)), ## continuation, BERT, about 30,000 pieces. SentencePiece: raw text, ▁ for spaces, BPE or unigram inside, language-independent (Gujarati), T5 and ALBERT. Unigram: prune from a large vocabulary using piece probabilities.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Compare masked and causal language modeling, with examples of models.</p><button class="reveal">Answer outline</button><div class="ans">Self-supervised pretraining: the text gives its own labels. CLM: predict P(wₜ | w₁ … wₜ₋₁), causal mask, decoder, loss −ln P(true token) at every position (n − 1 predictions), generates text auto-regressively; GPT, GPT-2. MLM: choose 15%, 80/10/10 rule (200 tokens → 30 → 24, 3, 3), predict from both sides, encoder without causal mask, loss only at chosen positions; BERT, RoBERTa. Diagram: arrows from the left only vs arrows from both sides into [MASK]. Compare: context (one side vs both), signal per sequence (127 vs about 19 of 128), use (generation vs understanding tasks such as classification and NER), fine-tuning. Mention T5's span corruption as an encoder-decoder variant.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, free sources, the linked practicals and the first story beat of Unit 2.">
+  <div class="part-head"><span class="part-num">Stage 11 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft): the Words and Tokens chapter (BPE and subword tokenization), the Masked Language Models chapter (BERT and its masking) and the Large Language Models chapter (causal language modeling). Free at <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+      <li>Hugging Face LLM Course, chapter 6 The Tokenizers library: byte-pair encoding, WordPiece and unigram tokenization, each built step by step. Chapter 7 shows training a causal language model and fine-tuning a masked one.</li>
+      <li>Tunstall, von Werra and Wolf, NLP with Transformers: the chapters on tokenization and on training a model from scratch.</li>
+      <li>Original papers: Sennrich, Haddow and Birch, "Neural Machine Translation of Rare Words with Subword Units" (2016); Kudo, "Subword Regularization" (2018); Kudo and Richardson, "SentencePiece" (2018); Devlin et al., "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding" (2019): <a href="https://arxiv.org/abs/1810.04805">arxiv.org/abs/1810.04805</a>; Radford et al., "Language Models are Unsupervised Multitask Learners" (GPT-2, 2019).</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practicals</span>
+    <p>Practical 1.2 Tokenization and encoding in practice: compare a BPE, a WordPiece and a SentencePiece tokenizer on the same messages; look at input_ids, attention_mask, padding and truncation.</p>
+    <p><a href="../practicals/unit-1/p1-2/index.html">Open the Practical 1.2 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.2-tokenization.ipynb">Open notebook 1.2 in Colab</a></p>
+    <p>Practical 1.6 Text generation with causal models: greedy, beam search, temperature, top-k and top-p on a small GPT-style model.</p>
+    <p><a href="../practicals/unit-1/p1-6/index.html">Open the Practical 1.6 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.6-text-generation.ipynb">Open notebook 1.6 in Colab</a></p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-07.html"><span class="tag">Back</span><b>Lecture 7 · Inside each block</b><span>Feed-forward networks, residual connections and layer normalization.</span></a>
+    <a href="../unit-2/lecture-09.html"><span class="tag">Next story beat</span><b>Unit 2 · Three families: BERT, GPT and T5</b><span>Riya needs to sort messages, write replies and translate. Which family fits which job?</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 1. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>

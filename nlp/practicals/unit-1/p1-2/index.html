@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 1.2 · Tokenization and encoding in practice · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Practical 1.2: compare WordPiece (BERT), byte-level BPE (GPT-2) and SentencePiece (XLM-R) tokenizers on English, Hinglish, Hindi and Gujarati; input_ids, attention_mask, special tokens, padding and truncation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 1.2 (own to this page; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.cellw{border-top:1px dashed var(--rule-hard);padding-top:6px;margin-top:18px}
+.cellw h3{margin-bottom:4px}
+.cellw .see{font-size:.9rem;color:var(--muted);margin:4px 0 0}
+.cellw .see b{color:var(--ink)}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.cellw.ticked h3{color:var(--ok)}
+table.errt td:first-child{border-left:4px solid var(--bad);font-family:var(--mono);font-size:.8rem;color:var(--bad)}
+table.errt td:last-child{border-left:4px solid var(--ok)}
+.rec td:nth-child(2){min-width:160px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600;background:var(--panel-2)}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.bars .br{display:grid;grid-template-columns:minmax(70px,30%) 1fr 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:.82rem}
+.bars .br .tr{height:14px;background:var(--panel-2);border:1px solid var(--rule);border-radius:4px;position:relative;overflow:hidden}
+.bars .br .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--c,var(--w1));border-radius:3px}
+.bars .br .tr i.ghost{background:transparent;border:1.5px dashed var(--c,var(--w1))}
+.bars .br.off{opacity:.45}
+.bars .br.off .tr i{background:var(--wbase)}
+.bars .br.pick b{color:var(--signal)}
+.bars .br span:last-child{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 11px;font-family:var(--mono);font-size:.8rem;cursor:pointer;min-height:36px}
+.chips button[aria-pressed="true"]{border-color:var(--signal);background:var(--signal-soft);color:var(--ink);font-weight:700}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.mono{font-family:var(--mono)}
+
+.tokrow{margin:10px 0}
+.tokrow h4{margin:0 0 4px;font-size:.86rem;font-family:var(--mono);color:var(--muted)}
+.tk{display:inline-block;font-family:var(--mono);font-size:.84rem;padding:3px 7px;margin:2px;border-radius:7px;border:1.8px solid var(--c,var(--rule-hard));background:var(--panel)}
+.tk.sp{--c:var(--w3)} .tk.st{--c:var(--w1)} .tk.ct{--c:var(--w2)}
+.tk.by{--c:var(--wbase);border-style:dashed;color:var(--muted)}
+.tk.unk{--c:var(--bad);background:var(--bad-soft);color:var(--bad);font-weight:700}
+.tk.pad{--c:var(--wbase);border-style:dashed;color:var(--muted)}
+.tk.cut{--c:var(--bad);text-decoration:line-through;opacity:.6}
+.brow{margin:8px 0;padding:6px 0;border-top:1px dashed var(--rule)}
+.brow .mask{font-family:var(--mono);font-size:.82rem;margin-top:2px}
+.brow .mask b{display:inline-block;width:20px;text-align:center}
+.brow .mask b.z{color:var(--muted)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>1.2 · Tokenization</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 1 · Practical 1.2</div>
+  <h1>How does "sareeeee" become numbers?</h1>
+  <p class="lede">Before a model sees a review, a tokenizer cuts it into pieces and turns each piece into a number. In this practical you put the same sentences, in English, Hinglish, Hindi and Gujarati, through three real tokenizers, then build the padded batches a model actually reads.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To compare three tokenizers (WordPiece, byte-level BPE and SentencePiece) on the same text, and to encode text into input IDs and attention masks with padding and truncation.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-08.html">Lecture 8: Tokens</a> (BPE, WordPiece, SentencePiece), <a href="../../../unit-1/lecture-01.html">Lecture 1: Counting words</a> (vocabulary and out-of-vocabulary words)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.2-tokenization.ipynb">Open 1.2-tokenization.ipynb in Colab</a></dd></div>
+    <div><dt>Submit</dt><dd>The token table for your five sentences, the tokens-per-word figures, and one padded batch with its attention mask (Stage 11)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-open">Open the notebook</a></li>
+    <li><a href="#s-cells">Cell by cell</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: customer spellings and Indian scripts; set the aim and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Same message, three ways to cut it</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.2</span>
+    <span class="who">Meera's online saree store</span>
+    <p>In Practical 1.1 the sentiment model gave a label to "Saree bahut sundar hai". Riya wants to know what the model actually saw. Messages arrive as "sareeeee is soooo nice", as Hinglish, as Hindi ("मेरी साड़ी अभी तक नहीं आई") and as Gujarati ("મારી સાડી ફાટી ગઈ").</p>
+    <p class="ask">By the end of this practical you will see each message as tokens and IDs in three tokenizers, and you will know which tokenizer is fair to Indian languages.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Theory:</b> <a href="../../../unit-1/lecture-08.html">Lecture 8</a> (subwords, BPE merges, WordPiece, SentencePiece) and <a href="../../../unit-1/lecture-01.html">Lecture 1</a> (vocabulary, out-of-vocabulary words).</li>
+      <li><b>Practical 1.1</b> done: you know <code>AutoTokenizer.from_pretrained</code>.</li>
+      <li><b>Data used:</b> five store messages in English, Hinglish, Hindi and Gujarati, written for this practical.</li>
+      <li><b>Download:</b> only tokenizer files (about 25 MB); no model weights. This notebook is quick even on a slow connection.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 1.2 in the chain of seven notebooks and link it to the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 1: seven notebooks</h3>
+    <p class="sub">Each practical uses what the one before taught. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 practicals">
+      <button class="unode" data-n="1.1" data-story="Load models, tokenizers and datasets; run pipelines on three tasks" data-topic="Practical 1.1" data-href="../p1-1/index.html"><span class="dot">1</span><span class="nm">HF ecosystem</span></button>
+      <button class="unode here" data-n="1.2" data-story="WordPiece, BPE and SentencePiece; IDs, masks, padding, truncation" data-topic="Practical 1.2" data-href="../p1-2/index.html"><span class="dot">2</span><span class="nm">Tokenization</span></button>
+      <button class="unode" data-n="1.3" data-story="Sentiment and zero-shot labels, with the pipeline and by hand" data-topic="Practical 1.3" data-href="../p1-3/index.html"><span class="dot">3</span><span class="nm">Classification</span></button>
+      <button class="unode" data-n="1.4" data-story="Tag names, places and shops in orders; group sub-word pieces" data-topic="Practical 1.4" data-href="../p1-4/index.html"><span class="dot">4</span><span class="nm">NER</span></button>
+      <button class="unode" data-n="1.5" data-story="Find the answer span in the store policy, with its score" data-topic="Practical 1.5" data-href="../p1-5/index.html"><span class="dot">5</span><span class="nm">Question answering</span></button>
+      <button class="unode" data-n="1.6" data-story="Greedy, beam, temperature, top-k and top-p" data-topic="Practical 1.6" data-href="../p1-6/index.html"><span class="dot">6</span><span class="nm">Text generation</span></button>
+      <button class="unode" data-n="1.7" data-story="Logits, hidden states and attention heat maps per head" data-topic="Practical 1.7" data-href="../p1-7/index.html"><span class="dot">7</span><span class="nm">Inside the model</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>Practical <a href="../p1-1/index.html">1.1</a> used tokenizers inside pipelines. Here you open them. Every later notebook pads and truncates batches exactly as in Task 6, and <a href="../p1-4/index.html">1.4</a> and <a href="../p1-5/index.html">1.5</a> use the offsets of Task 5 to map tokens back to characters.</p>
+  <p>Theory: <a href="../../../unit-1/lecture-08.html">Lecture 8</a> built BPE merges by hand and compared WordPiece and SentencePiece. <a href="../../../unit-1/lecture-01.html">Lecture 1</a> showed why a fixed word list fails on new spellings.</p>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="8 words students need before the first cell.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Token</b><span>Tap to flip</span></span><span class="b">One piece of text the model reads: a word, part of a word, a byte or a special mark.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Vocabulary</b><span>Tap to flip</span></span><span class="b">The fixed list of tokens a tokenizer knows, each with an ID. BERT: 30,522. GPT-2: 50,257.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>WordPiece</b><span>Tap to flip</span></span><span class="b">BERT's tokenizer. Longest match first; pieces inside a word start with <code>##</code>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Byte-level BPE</b><span>Tap to flip</span></span><span class="b">GPT-2's tokenizer. Learned merges over bytes; <code>Ġ</code> marks a space before the piece.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>SentencePiece</b><span>Tap to flip</span></span><span class="b">Works on raw text with <code>▁</code> for a space. Used by T5 and XLM-R.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>input_ids</b><span>Tap to flip</span></span><span class="b">The list of token IDs, including the special tokens.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Attention mask</b><span>Tap to flip</span></span><span class="b">1 for a real token, 0 for padding, so the model ignores the pads.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Padding and truncation</b><span>Tap to flip</span></span><span class="b">Add <code>[PAD]</code> to short rows; cut long rows at <code>max_length</code>.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: subword tokenizers and their marks, encoding with special tokens and masks, padding and truncation; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Three tokenizers, one encoding</h2>
+  <div class="defn" id="d-sub" data-term="Subword tokenization" data-short="Cutting text into frequent whole words and smaller pieces from a learned vocabulary, so rare and new words can still be written.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">WordPiece, byte-level BPE and SentencePiece</span><span class="defn-src">SLP3, Words and Tokens chapter · Tunstall et al., ch 2 Text Classification (tokenization) · Hugging Face LLM Course, ch 6</span></div>
+    <p class="defn-body"><b>BPE</b> starts from single symbols and repeatedly merges the most frequent neighbouring pair into a new token, until the vocabulary has the size you asked for. GPT-2 runs BPE on <b>bytes</b>, so every text can be encoded and nothing is unknown; a token that begins after a space is shown with <code>Ġ</code>. <b>WordPiece</b> (BERT) learns its vocabulary in a similar way, but encodes a word by <b>greedy longest match</b>: take the longest vocabulary piece from the start of the word, then the longest piece of the rest, marked <code>##</code>. If no piece fits, the whole word becomes <code>[UNK]</code>. <b>SentencePiece</b> treats the input as a raw stream of characters, writes spaces as <code>▁</code>, and needs no rules about where words end, which suits Indian languages. A tokenizer whose vocabulary was learned on English cuts Hindi or Gujarati into many tiny pieces.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A WordPiece tokenizer shows <code>['saree', '##ee', '##e']</code> for "sareeeee". What does <code>##</code> mean?</p><button class="reveal">Show answer</button><div class="ans">The piece continues the previous piece inside the same word; there is no space before it. Joining them gives "sareeeee" back.</div></div>
+      <div class="check"><p class="q">2. Why can GPT-2's tokenizer never output an unknown token?</p><button class="reveal">Show answer</button><div class="ans">It works on bytes, and all 256 byte values are in its vocabulary. Any character, in any script, is made of one to four UTF-8 bytes, so it can always be written, even if it takes many tokens.</div></div>
+      <div class="check"><p class="q">3. A Gujarati sentence of 4 words gives 30 tokens with GPT-2 but 6 with XLM-R. What does that cost?</p><button class="reveal">Show answer</button><div class="ans">Five times as many tokens: more computation, more of the context window used up, and higher cost on a paid API. The XLM-R vocabulary was learned on text in about 100 languages, including Gujarati.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-enc" data-term="Encoding" data-short="Turning text into input_ids with special tokens added, plus an attention mask, ready for the model.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">input_ids, special tokens and the attention mask</span><span class="defn-src">Hugging Face transformers documentation, Tokenizer and Glossary · Tunstall et al., ch 2</span></div>
+    <p class="defn-body">Calling <code>tokenizer(text)</code> returns a dictionary. <code>input_ids</code> are the vocabulary numbers of the tokens. BERT adds <code>[CLS]</code> (ID 101) at the start and <code>[SEP]</code> (ID 102) at the end; XLM-R adds <code>&lt;s&gt;</code> and <code>&lt;/s&gt;</code>; GPT-2 adds nothing. <code>attention_mask</code> has a 1 for every real token. BERT also returns <code>token_type_ids</code>, which say whether a token belongs to the first or the second sentence of a pair (used in question answering, Practical 1.5). <code>decode(ids)</code> turns IDs back into text, and <code>return_offsets_mapping=True</code> gives the character span of each token.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. "Saree delivered." gives 3 word tokens in BERT. How many input IDs?</p><button class="reveal">Show answer</button><div class="ans">5: <code>[CLS]</code>, the 3 tokens, and <code>[SEP]</code>.</div></div>
+      <div class="check"><p class="q">2. What offsets does <code>[CLS]</code> get, and why?</p><button class="reveal">Show answer</button><div class="ans"><code>(0, 0)</code>: special tokens were added by the tokenizer and cover no characters of the text.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-pad" data-term="Padding and truncation" data-short="Making every row of a batch the same length: pads are added to short rows and long rows are cut at max_length.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Padding and truncation</span><span class="defn-src">Hugging Face transformers documentation, Padding and truncation</span></div>
+    <p class="defn-body">A tensor must be rectangular, but sentences differ in length. <code>padding=True</code> (the same as <code>"longest"</code>) adds <code>[PAD]</code> (ID 0 in BERT) to every row until it is as long as the longest row; <code>padding="max_length"</code> pads every row to <code>max_length</code>. <code>truncation=True</code> cuts rows longer than <code>max_length</code>, keeping the special tokens. Pads get <b>0</b> in the attention mask, so attention ignores them. For a batch with lengths <span class="math">n₁, n₂, …</span> padded to <span class="math">N</span>, the number of pads is <span class="math">Σ (N − nᵢ)</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Rows of 9, 4 and 6 tokens, <code>padding=True</code>. How many pads in total?</p><button class="reveal">Show answer</button><div class="ans">The longest row has 9, so <span class="math">(9 − 9) + (9 − 4) + (9 − 6) = 0 + 5 + 3 = 8</span> pads. The tensor is 3 × 9.</div></div>
+      <div class="check"><p class="q">2. Same rows, <code>truncation=True, max_length=5, padding="max_length"</code>. What is the shape, and how many pads?</p><button class="reveal">Show answer</button><div class="ans">Every row becomes 5 long: the 9 and 6 rows are cut, the 4 row gets 1 pad. Shape 3 × 5, 1 pad.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Counting tokens with <code>len(text.split())</code>. Words are not tokens; use <code>len(tokenizer.tokenize(text))</code>.</li>
+    <li>Forgetting that <code>tokenize()</code> leaves out the special tokens but <code>tokenizer(text)["input_ids"]</code> includes them.</li>
+    <li>Thinking <code>[PAD]</code> changes the answer. It does not, as long as the attention mask is passed to the model with <code>model(**batch)</code>.</li>
+    <li>Padding GPT-2 without setting a pad token: it has none, so it raises an error.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Guess a pad count, then put messages through three toy tokenizers and build a padded batch with a live attention mask.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Cut the message, then pad the batch</h2>
+  <div class="plain guess" id="g-pad"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A batch has three sentences of <b>7</b>, <b>11</b> and <b>5</b> tokens (with <code>[CLS]</code> and <code>[SEP]</code>). With <code>padding=True</code>, how many <code>[PAD]</code> tokens are added in total?</p>
+    <div class="gopts"><button>6</button><button>8</button><button data-right="1">10</button><button>33</button></div>
+    <div class="gfb">Every row is padded to the longest, 11: <span class="math">(11 − 7) + (11 − 11) + (11 − 5) = 4 + 0 + 6 = 10</span>. The tensor is 3 × 11 and 10 of its 33 places are pads. Try it in the batch builder below.</div>
+  </div>
+
+  <div class="lab" id="lab-tok">
+    <div class="lab-title"><span class="pill">Explore</span> Three toy tokenizers</div>
+    <p class="lab-sub">Each toy uses a tiny vocabulary made for this page and the greedy longest-match rule, with the marks of the real tokenizer. The real tokenizers in the notebook learned much bigger vocabularies, so their pieces will differ; the patterns are the same.</p>
+    <div class="field"><label>Message</label><div class="seg wrapseg" id="tok-pick">
+      <button data-v="0">English</button><button data-v="1">Long spelling</button><button data-v="2">Hinglish</button><button data-v="3">Hindi</button><button data-v="4">Gujarati</button></div></div>
+    <div class="field"><label for="tok-in">Or type your own</label><input type="text" id="tok-in" spellcheck="false" autocapitalize="off"></div>
+    <div class="field"><label>Special tokens</label><div class="seg" id="tok-sp"><button data-v="on">Add them</button><button data-v="off">Leave out</button></div></div>
+    <div id="tok-out"></div>
+    <div class="wkey" id="tok-key"></div>
+    <dl class="readout">
+      <div><dt>WordPiece tokens</dt><dd id="tok-n0"></dd></div>
+      <div><dt>Byte-level BPE tokens</dt><dd id="tok-n1"></dd></div>
+      <div><dt>SentencePiece tokens</dt><dd id="tok-n2"></dd></div>
+    </dl>
+    <div class="insight" id="tok-ins"></div>
+  </div>
+
+  <div class="lab" id="lab-batch">
+    <div class="lab-title"><span class="pill">Explore</span> Batch builder: padding, truncation, attention mask</div>
+    <p class="lab-sub">Three messages go through the toy WordPiece tokenizer. Change the settings and watch the rows, the mask and the error message.</p>
+    <div class="field"><label>padding</label><div class="seg" id="b-pad"><button data-v="false">False</button><button data-v="longest">True ("longest")</button><button data-v="max_length">"max_length"</button></div></div>
+    <div class="field"><label>truncation</label><div class="seg" id="b-tr"><button data-v="1">True</button><button data-v="0">False</button></div></div>
+    <div class="field"><label for="b-max">max_length: <b id="b-maxv">8</b></label><input type="range" id="b-max" min="4" max="16" step="1" value="8"></div>
+    <div id="b-out"></div>
+    <div class="wkey" id="b-key"></div>
+    <dl class="readout">
+      <div><dt>Tensor shape</dt><dd id="b-shape"></dd></div>
+      <div><dt>Real tokens</dt><dd id="b-real"></dd></div>
+      <div><dt>Pads</dt><dd id="b-pads"></dd></div>
+      <div><dt>Cut off</dt><dd id="b-cut"></dd></div>
+    </dl>
+    <div class="verdict" id="b-verdict" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-open" data-label="Open the notebook" data-goal="Open the notebook in Colab or Codespaces and run the set-up cells.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Open the notebook</span></div>
+  <h2>Open the notebook</h2>
+  <p>The notebook is the practical. This page explains it. Open it one of two ways.</p>
+  <div class="colab">
+    <a class="btn sig" id="colab-btn" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.2-tokenization.ipynb">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/1.2-tokenization.ipynb" download>Download the .ipynb</a>
+  </div>
+  <div class="plain"><span class="who">Google Colab (recommended)</span>
+    <ol>
+      <li>Tap <b>Open in Colab</b> and sign in with any Google account. Colab opens a copy; nothing is installed on your phone or PC.</li>
+      <li><b>File, Save a copy in Drive</b>, so your changes are kept.</li>
+      <li>Optional: <b>Runtime, Change runtime type, T4 GPU</b>. Everything in this notebook also runs on the CPU, only slower.</li>
+      <li>Run the cells from the top with <b>Shift + Enter</b>. Task 0 installs the libraries; the first model download takes a minute.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Run in GitHub Codespaces</span>
+    <ol>
+      <li>Open the course repository on GitHub, tap <b>Code, Codespaces, Create codespace</b>.</li>
+      <li>In the file list open <code>nlp/notebooks/1.2-tokenization.ipynb</code>. When asked for a kernel, pick <b>Python 3</b> (install the Jupyter and Python extensions if VS Code asks).</li>
+      <li>Run Task 0. If PyTorch is missing, the second set-up cell installs the CPU-only build. Codespaces has no GPU, so generation and big batches are slower.</li>
+      <li>Models are saved in <code>~/.cache/huggingface</code>, so a second run starts at once.</li>
+    </ol>
+  </div>
+  <p class="small">No key or token is needed: every model in this practical is public. Never paste a token into a notebook cell. If a later practical needs one, it is read from Colab's Secrets panel or an environment variable.</p>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Cell by cell" data-goal="Run the notebook task by task: three tokenizers, five messages, tokens per word, IDs and decode, offsets, a padded batch, the error without padding, GPT-2 padding, and a tiny BPE of your own.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, cell by cell</h2>
+  <p>Each task below is one code cell of the notebook, in the same order. Read the explanation, run the cell, and tick it off. <b>Expected results are approximate</b>: scores and generated text change a little with library versions.</p>
+  <p class="msg" id="cells-done" aria-live="polite"></p>
+  <div class="cellw" id="cell-1">
+    <h3>Task 1 · Load three tokenizers</h3>
+    <p>Loads the tokenizers of BERT (WordPiece), GPT-2 (byte-level BPE) and XLM-R (SentencePiece, trained on about 100 languages) and prints their class, vocabulary size and special tokens.</p>
+<div class="codebar"><span>Notebook, Task 1 (Python)</span><button class="cpy" type="button" data-copy="code-1">Copy</button></div>
+<pre class="code" id="code-1"><code>from transformers import AutoTokenizer
+
+names = {&quot;WordPiece (BERT)&quot;: &quot;bert-base-uncased&quot;,
+         &quot;Byte-level BPE (GPT-2)&quot;: &quot;gpt2&quot;,
+         &quot;SentencePiece (XLM-R)&quot;: &quot;xlm-roberta-base&quot;}
+toks = {kind: AutoTokenizer.from_pretrained(name) for kind, name in names.items()}
+for kind, t in toks.items():
+    print(f&quot;{kind:24s} {type(t).__name__:26s} vocab = {t.vocab_size:,}&quot;)
+    print(&quot; &quot; * 24, &quot;special tokens:&quot;, t.all_special_tokens)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>BertTokenizerFast</code> with 30,522 tokens and <code>[CLS] [SEP] [PAD] [UNK] [MASK]</code>; <code>GPT2TokenizerFast</code> with 50,257 and only <code>&lt;|endoftext|&gt;</code>; <code>XLMRobertaTokenizerFast</code> with 250,002 and <code>&lt;s&gt; &lt;/s&gt; &lt;unk&gt; &lt;pad&gt; &lt;mask&gt;</code>. The order of the list may differ.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-2">
+    <h3>Task 2 · The same five messages, three ways</h3>
+    <p>Prints the pieces each tokenizer makes for five messages, with the count. <code>tokenize()</code> leaves out the special tokens.</p>
+<div class="codebar"><span>Notebook, Task 2 (Python)</span><button class="cpy" type="button" data-copy="code-2">Copy</button></div>
+<pre class="code" id="code-2"><code>messages = [
+    &quot;Meera&#x27;s saree shop accepts UPI payments.&quot;,
+    &quot;sareeeee is soooo nice&quot;,
+    &quot;Saree bahut sundar hai, delivery bhi fast thi&quot;,
+    &quot;मेरी साड़ी अभी तक नहीं आई&quot;,            # Hindi: my saree has not come yet
+    &quot;મારી સાડી ફાટી ગઈ&quot;,                    # Gujarati: my saree got torn
+]
+for msg in messages:
+    print(&quot;\n&quot; + msg)
+    for kind, t in toks.items():
+        pieces = t.tokenize(msg)
+        print(f&quot;  {kind:24s} {len(pieces):3d}  {pieces}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> BERT lower-cases and uses <code>##</code> pieces; GPT-2 keeps case and shows <code>Ġ</code> before words; XLM-R shows <code>▁</code>. For Hindi and Gujarati, GPT-2 gives many strange-looking tokens (single bytes such as <code>à¤</code>), while XLM-R gives a few readable pieces.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-3">
+    <h3>Task 3 · Tokens per word: who is fair to Indian languages?</h3>
+    <p>Divides the number of tokens by the number of words for each message and tokenizer, and prints a small table.</p>
+<div class="codebar"><span>Notebook, Task 3 (Python)</span><button class="cpy" type="button" data-copy="code-3">Copy</button></div>
+<pre class="code" id="code-3"><code>print(f&quot;{&#x27;&#x27;:24s}&quot; + &quot;&quot;.join(f&quot;{m.split()[0][:7]:&gt;9s}&quot; for m in messages))
+for kind, t in toks.items():
+    ratios = [len(t.tokenize(m)) / len(m.split()) for m in messages]
+    print(f&quot;{kind:24s}&quot; + &quot;&quot;.join(f&quot;{r:9.1f}&quot; for r in ratios))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> ratios near 1 to 2 for the English messages in all three; for Hindi and Gujarati GPT-2 is far higher (several tokens per word, often more than 5) and XLM-R stays low (about 1 to 2).</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-4">
+    <h3>Task 4 · Encode and decode</h3>
+    <p>Encodes one message with BERT, prints the keys, the IDs, the tokens and the decoded text, and the IDs of the four special tokens.</p>
+<div class="codebar"><span>Notebook, Task 4 (Python)</span><button class="cpy" type="button" data-copy="code-4">Copy</button></div>
+<pre class="code" id="code-4"><code>bert = toks[&quot;WordPiece (BERT)&quot;]
+enc = bert(&quot;Meera&#x27;s saree shop accepts UPI payments.&quot;)
+print(list(enc.keys()))
+print(enc[&quot;input_ids&quot;])
+print(bert.convert_ids_to_tokens(enc[&quot;input_ids&quot;]))
+print(bert.decode(enc[&quot;input_ids&quot;]))
+print(&quot;[CLS] =&quot;, bert.cls_token_id, &quot;| [SEP] =&quot;, bert.sep_token_id,
+      &quot;| [PAD] =&quot;, bert.pad_token_id, &quot;| [UNK] =&quot;, bert.unk_token_id)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>['input_ids', 'token_type_ids', 'attention_mask']</code>; a list of IDs starting with <b>101</b> and ending with <b>102</b>; the tokens with <code>[CLS]</code> and <code>[SEP]</code> at the ends; the decoded text in lower case; <code>[CLS] = 101 | [SEP] = 102 | [PAD] = 0 | [UNK] = 100</code>.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-5">
+    <h3>Task 5 · Which characters does each token cover?</h3>
+    <p>Asks for <code>offset_mapping</code> and prints each token with the characters it came from. Special tokens get (0, 0).</p>
+<div class="codebar"><span>Notebook, Task 5 (Python)</span><button class="cpy" type="button" data-copy="code-5">Copy</button></div>
+<pre class="code" id="code-5"><code>text = &quot;sareeeee is soooo nice&quot;
+enc = bert(text, return_offsets_mapping=True)
+for tid, (a, b) in zip(enc[&quot;input_ids&quot;], enc[&quot;offset_mapping&quot;]):
+    print(f&quot;{bert.convert_ids_to_tokens(tid):10s} {a:2d} to {b:2d}  {text[a:b]!r}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> one line per token: <code>[CLS]</code> with <code>0 to 0</code>, then the pieces of "sareeeee" with spans that join up (for example 0 to 5 and 5 to 7), and <code>[SEP]</code> with <code>0 to 0</code>.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-6">
+    <h3>Task 6 · A batch with padding and truncation</h3>
+    <p>Pads to the longest row and cuts rows longer than 12 tokens, then prints each row of tokens with its attention mask.</p>
+<div class="codebar"><span>Notebook, Task 6 (Python)</span><button class="cpy" type="button" data-copy="code-6">Copy</button></div>
+<pre class="code" id="code-6"><code>batch_text = [&quot;Saree delivered.&quot;,
+              &quot;Paid by UPI but the order is still not confirmed, please check.&quot;,
+              &quot;Thank you!&quot;]
+batch = bert(batch_text, padding=True, truncation=True, max_length=12, return_tensors=&quot;pt&quot;)
+print(&quot;shape:&quot;, tuple(batch[&quot;input_ids&quot;].shape))
+for ids, mask in zip(batch[&quot;input_ids&quot;], batch[&quot;attention_mask&quot;]):
+    print(bert.convert_ids_to_tokens(ids))
+    print(mask.tolist())</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>shape: (3, 12)</code>. Row 2 is cut to 12 tokens and still ends with <code>[SEP]</code>. Rows 1 and 3 end with <code>[PAD]</code> tokens, and their masks end with 0s.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-7">
+    <h3>Task 7 · What goes wrong without padding</h3>
+    <p>Tries to build a tensor with no padding and prints the start of the error message.</p>
+<div class="codebar"><span>Notebook, Task 7 (Python)</span><button class="cpy" type="button" data-copy="code-7">Copy</button></div>
+<pre class="code" id="code-7"><code>try:
+    bert(batch_text, return_tensors=&quot;pt&quot;)
+except ValueError as err:
+    print(&quot;ValueError:&quot;, str(err)[:160], &quot;...&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> a message such as <code>ValueError: Unable to create tensor, you should probably activate truncation and/or padding ...</code></p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-8">
+    <h3>Task 8 · GPT-2 has no padding token</h3>
+    <p>Shows the error, then sets <code>pad_token = eos_token</code> and <code>padding_side = "left"</code>, and pads the batch. Note the 0s at the start of the short rows.</p>
+<div class="codebar"><span>Notebook, Task 8 (Python)</span><button class="cpy" type="button" data-copy="code-8">Copy</button></div>
+<pre class="code" id="code-8"><code>gpt = toks[&quot;Byte-level BPE (GPT-2)&quot;]
+print(&quot;pad token:&quot;, gpt.pad_token)
+try:
+    gpt(batch_text, padding=True)
+except ValueError as err:
+    print(&quot;ValueError:&quot;, str(err)[:100], &quot;...&quot;)
+
+gpt.pad_token = gpt.eos_token        # reuse &lt;|endoftext|&gt; (ID 50256) as the pad token
+gpt.padding_side = &quot;left&quot;            # decoders continue on the right, so pad on the left
+g = gpt(batch_text, padding=True, return_tensors=&quot;pt&quot;)
+print(&quot;shape:&quot;, tuple(g[&quot;input_ids&quot;].shape))
+print(g[&quot;attention_mask&quot;])</code></pre>
+    <p class="see"><b>You should see (approximately):</b> <code>pad token: None</code>, then <code>ValueError: Asking to pad but the tokenizer does not have a padding token ...</code>, then a shape of 3 rows and the mask with 0s at the <b>start</b> of the short rows.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-9">
+    <h3>Task 9 · Train a tiny BPE tokenizer of your own</h3>
+    <p>Uses <code>train_new_from_iterator</code> to learn a 300-token BPE vocabulary from twelve store messages, then tokenizes two messages with GPT-2 and with the new tokenizer.</p>
+<div class="codebar"><span>Notebook, Task 9 (Python)</span><button class="cpy" type="button" data-copy="code-9">Copy</button></div>
+<pre class="code" id="code-9"><code>corpus = [
+    &quot;saree delivered on time&quot;, &quot;silk saree from surat&quot;, &quot;saree colour is nice&quot;,
+    &quot;paid by upi&quot;, &quot;upi payment failed&quot;, &quot;refund to my upi id&quot;,
+    &quot;saree saree saree&quot;, &quot;cotton saree and silk saree&quot;, &quot;where is my saree&quot;,
+    &quot;meera saree shop&quot;, &quot;saree blouse torn&quot;, &quot;nice saree thank you&quot;,
+]
+batches = [corpus[i:i + 4] for i in range(0, len(corpus), 4)]
+small = gpt.train_new_from_iterator(batches, vocab_size=300)
+print(&quot;new vocabulary size:&quot;, len(small))
+for msg in [&quot;my silk saree from meera&quot;, &quot;upi refund&quot;]:
+    print(gpt.tokenize(msg), &quot;-&gt;&quot;, small.tokenize(msg))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> a vocabulary of about 300; the new tokenizer keeps words that were frequent in the corpus, such as <code>saree</code> or <code>Ġsaree</code>, as one token, and cuts words it rarely saw into small pieces.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the token lists and the padded batch line by line; guess what GPT-2 does when asked to pad.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs, shortened. <b>They are approximate</b>: the exact pieces depend on each tokenizer's learned vocabulary and were not produced on this page. What matters is that you can say what each mark and number means. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 2 output for "sareeeee is soooo nice" (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="WordPiece: lower case, the long word is cut into a known start and &lt;b&gt;##&lt;/b&gt; pieces that continue it. No [CLS] or [SEP]: tokenize() leaves them out.">WordPiece (BERT)          7  ['saree', '##ee', '##e', 'is', 'soo', '##oo', 'nice']</span><span class="al" tabindex="0" data-note="Byte-level BPE: the first word has no &lt;b&gt;Ġ&lt;/b&gt; because no space comes before it; every later word starts with Ġ (the space is part of the token).">Byte-level BPE (GPT-2)    7  ['sare', 'ee', 'ee', 'Ġis', 'Ġso', 'ooo', 'Ġnice']</span><span class="al" tabindex="0" data-note="SentencePiece: every word start carries &lt;b&gt;▁&lt;/b&gt;, including the first, because the text is read as one stream with spaces made visible.">SentencePiece (XLM-R)     7  ['▁sar', 'ee', 'eee', '▁is', '▁so', 'ooo', '▁nice']</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means. The pieces and counts shown are an illustration; yours will differ.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 6 output, first row (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="3 rows (messages) by 12 columns (tokens): the longest row was cut at max_length = 12, and the others were padded up to it.">shape: (3, 12)</span><span class="al" tabindex="0" data-note="[CLS] first and [SEP] after the text, then [PAD] up to 12. The full stop is its own token.">['[CLS]', 'saree', 'delivered', '.', '[SEP]', '[PAD]', '[PAD]', '[PAD]', '[PAD]', '[PAD]', '[PAD]', '[PAD]']</span><span class="al" tabindex="0" data-note="The attention mask: 1 for the 5 real tokens (special tokens count as real), 0 for the 7 pads.">[1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+  <div class="plain guess" id="g-gpt"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Task 8 calls <code>gpt(batch_text, padding=True)</code> on the GPT-2 tokenizer before any fix. What happens?</p>
+    <div class="gopts"><button>Pads with [PAD], like BERT</button><button>Pads with ID 0</button><button data-right="1">Raises an error: no padding token</button><button>Pads with spaces</button></div>
+    <div class="gfb">GPT-2 was trained on running text and has no pad token, so <code>pad_token</code> is <code>None</code> and padding raises a <code>ValueError</code>. The fix is <code>gpt.pad_token = gpt.eos_token</code>. With the attention mask set to 0 on the pads, it does not matter which token fills them.</div>
+  </div>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the reason and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Red is what you see when it goes wrong; green is the fix.</p>
+  <div class="tablewrap"><table class="t errt">
+    <thead><tr><th>What you see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>ValueError: Unable to create tensor, you should probably activate truncation and/or padding</td><td>Rows of different lengths cannot make one tensor.</td><td>Add <code>padding=True</code> (and <code>truncation=True</code> for long text).</td></tr>
+      <tr><td>ValueError: Asking to pad but the tokenizer does not have a padding token</td><td>GPT-2 has no pad token.</td><td><code>tok.pad_token = tok.eos_token</code></td></tr>
+      <tr><td>Token indices sequence length is longer than the specified maximum sequence length (600 > 512)</td><td>A long text without truncation: the model would fail on it.</td><td><code>truncation=True, max_length=512</code></td></tr>
+      <tr><td>ImportError or ValueError mentioning sentencepiece or protobuf</td><td>A SentencePiece tokenizer needed a package that was not installed.</td><td>Run Task 0, then Runtime, Restart session.</td></tr>
+      <tr><td>KeyError: 'offset_mapping' or NotImplementedError for offsets</td><td>Offsets need a fast tokenizer.</td><td>Load with <code>AutoTokenizer</code> (fast by default); do not pass <code>use_fast=False</code>.</td></tr>
+      <tr><td>Hindi prints as boxes</td><td>The output font lacks the script; the tokens are fine.</td><td>Look at the IDs, or print <code>repr()</code>; Colab normally shows Devanagari and Gujarati.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="10 viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>Why do Transformers use subword tokens instead of whole words?</p><button class="reveal">Model answer</button><div class="ans">A word vocabulary cannot cover every spelling, name and language, so new words become unknown. Subwords keep frequent words whole and build rare words from pieces, so the vocabulary stays small (tens of thousands) and almost nothing is unknown.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>How does BPE build its vocabulary?</p><button class="reveal">Model answer</button><div class="ans">Start with single characters (bytes for GPT-2). Count all neighbouring pairs in the training text, merge the most frequent pair into a new token, and repeat until the vocabulary reaches the chosen size. The list of merges is the tokenizer.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>How does WordPiece encode a word, and what does <code>##</code> mean?</p><button class="reveal">Model answer</button><div class="ans">Greedy longest match: take the longest vocabulary piece from the start of the word, then the longest piece of the rest, and so on. Pieces after the first start with <code>##</code>, meaning "joined to the previous piece, no space". If no piece fits, the word becomes <code>[UNK]</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>What is SentencePiece and why does it suit Hindi or Gujarati?</p><button class="reveal">Model answer</button><div class="ans">A tokenizer that works on raw text as a stream of characters, with spaces written as <code>▁</code>. It needs no language-specific rules for splitting words, and multilingual models such as XLM-R learn it on many languages, so Indian scripts get proper pieces instead of bytes.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What are <code>input_ids</code>, <code>attention_mask</code> and <code>token_type_ids</code>?</p><button class="reveal">Model answer</button><div class="ans"><code>input_ids</code>: vocabulary numbers of the tokens, with special tokens. <code>attention_mask</code>: 1 for real tokens, 0 for pads. <code>token_type_ids</code>: 0 for the first sentence and 1 for the second in a sentence pair (BERT).</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Name BERT's special tokens and their jobs.</p><button class="reveal">Model answer</button><div class="ans"><code>[CLS]</code> (101) at the start, whose output is used for classification; <code>[SEP]</code> (102) at the end of each sentence; <code>[PAD]</code> (0) for padding; <code>[UNK]</code> (100) for an unknown piece; <code>[MASK]</code> (103) for masked language modelling.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What do <code>padding=True</code> and <code>padding="max_length"</code> do differently?</p><button class="reveal">Model answer</button><div class="ans"><code>True</code> (longest) pads every row to the longest row in the batch. <code>"max_length"</code> pads every row to <code>max_length</code>, even if all rows are shorter.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Rows of 7, 11 and 5 tokens with <code>padding=True</code>: shape and number of pads?</p><button class="reveal">Model answer</button><div class="ans">Shape 3 × 11; pads <span class="math">4 + 0 + 6 = 10</span>.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Why must GPT-2's pad token be set, and why pad on the left for generation?</p><button class="reveal">Model answer</button><div class="ans">GPT-2 has no pad token, so padding raises an error; reuse <code>eos_token</code>. A decoder predicts the next token after the last position, so pads on the right would sit between the prompt and the new text; padding on the left keeps the prompt's end next to the new token.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Why does a tokenizer trained on English cost more for Gujarati?</p><button class="reveal">Model answer</button><div class="ans">Its vocabulary has few Gujarati pieces, so each word is cut into many small pieces or bytes. More tokens mean more computation, a shorter effective context and a higher cost per message.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To compare three tokenizers (WordPiece, byte-level BPE and SentencePiece) on the same text, and to encode text into input IDs and attention masks with padding and truncation.</p>
+    <p><b>Software:</b> Google Colab or GitHub Codespaces, Python 3, PyTorch, Hugging Face transformers, sentencepiece (write the versions printed by Task 0).</p>
+    <p><b>Theory (half a page):</b> subword tokenization; BPE merges and WordPiece longest match with ##; SentencePiece and ▁; special tokens; attention mask; padding and truncation with the pad-count formula.</p>
+    <p><b>Procedure:</b> the tasks of Stage 7 in your own words, with the model names you loaded.</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Vocabulary sizes of the three tokenizers</td><td class="blank"></td><td>Task 1</td></tr>
+      <tr><td>Token counts for the five messages (3 × 5 table)</td><td class="blank"></td><td>Task 2</td></tr>
+      <tr><td>Tokens per word for Hindi and Gujarati in each tokenizer</td><td class="blank"></td><td>Task 3</td></tr>
+      <tr><td>IDs of [CLS], [SEP], [PAD], [UNK]</td><td class="blank"></td><td>Task 4</td></tr>
+      <tr><td>Offsets of the pieces of "sareeeee"</td><td class="blank"></td><td>Task 5</td></tr>
+      <tr><td>Shape of the padded batch and pads per row</td><td class="blank"></td><td>Task 6</td></tr>
+      <tr><td>The error without padding (first line)</td><td class="blank"></td><td>Task 7</td></tr>
+      <tr><td>GPT-2 mask after left padding</td><td class="blank"></td><td>Task 8</td></tr>
+      <tr><td>Two messages in GPT-2 and in your 300-token BPE</td><td class="blank"></td><td>Task 9</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result</span>
+    <p><b>Result:</b> The three tokenizers cut the same messages differently. On the Gujarati message, WordPiece gave ______ tokens, byte-level BPE ______ and SentencePiece ______. A batch of three messages was padded and truncated to shape ______ with an attention mask.</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Jurafsky and Martin, <i>Speech and Language Processing</i> (3rd ed. draft), Words and Tokens chapter (BPE).</li>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i>, ch 2 Text Classification (tokenization) and ch 4 Multilingual Named Entity Recognition (SentencePiece).</li>
+    <li>Hugging Face LLM Course, ch 6 The Tokenizers library (BPE, WordPiece and Unigram, step by step).</li>
+    <li>Sennrich, Haddow and Birch (2016), Neural Machine Translation of Rare Words with Subword Units (BPE). Kudo and Richardson (2018), SentencePiece.</li>
+    <li>Hugging Face transformers documentation: Padding and truncation.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-1/lecture-08.html"><span class="tag">Theory</span><b>Lecture 8 · Tokens</b><span>BPE by hand, WordPiece and SentencePiece.</span></a>
+    <a href="../../../unit-1/lecture-01.html"><span class="tag">Theory</span><b>Lecture 1 · Counting words</b><span>Vocabulary and out-of-vocabulary words.</span></a>
+    <a href="../p1-1/index.html"><span class="tag">Earlier practical</span><b>1.1 HF ecosystem</b><span>Pipelines and Auto classes.</span></a>
+    <a href="../p1-3/index.html"><span class="tag">Next practical</span><b>1.3 Text classification</b><span>Feed these IDs into a classifier by hand.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.3</span>
+    <span class="who">Next</span>
+    <p>Riya can now see every message as IDs. Next she wants to sort hundreds of reviews by feeling and by topic, and to check the pipeline's answer by doing the sums herself.</p>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

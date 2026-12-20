@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L15 · Not too fast, and many at once: flow control and multiplexing · DCN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../dcn/index.html&#x27;&gt;DCN&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L15&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 2 · Notes for lecture 15</div>
+  <div class="dl"><a class="pdf" href="L15.pdf">PDF</a><a class="word" href="L15.docx">Word (DOCX)</a><a class="alt" href="../../../dcn/unit-2/lecture-15.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l15-not-too-fast-and-many-at-once-flow-control-and-multiplexing">L15 · Not too fast, and many at once: flow control and multiplexing</h1>
+<p><em>Unit 2 · Syllabus: Elements of transport protocols: flow control, multiplexing (with buffering)</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>On Diwali sale day Meera’s order app can send faster than the old Mumbai server can save orders, so the server’s memory fills and orders are thrown away. Flow control lets a slow receiver hold back a fast sender. The usual tool is a sliding window: the sender may have only W unacknowledged TPDUs in flight. Go-Back-N and Selective Repeat are two ways to handle a lost TPDU, and the size of the sequence space limits the window. Buffering decides where waiting data is kept; Tanenbaum’s dynamic buffer allocation sends credits separately from acknowledgements. Multiplexing lets many conversations share one connection (upward) or one conversation use several (downward).</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="why-flow-control">Why flow control</h3>
+<p>If a sender transmits faster than the receiver can store and process data, the receiver’s buffer overflows and TPDUs are lost. In the lecture’s picture the app sends 8 orders in a burst but the server has room for only 4, so 4 are lost. Flow control is the set of rules that stops this.</p>
+<p>At the data link layer one line joins two machines. At the transport layer a host may have hundreds of connections at once, and the delay across the network is large and varies, so the problem is harder: buffers must be shared out among many connections.</p>
+<h3 id="stop-and-wait-and-pipelining">Stop-and-wait and pipelining</h3>
+<p>Stop-and-wait: send one TPDU, wait for its acknowledgement, send the next. On a 1 Mbps line with 1000-bit frames and a 20 ms round trip, sending takes 1 ms and then the sender waits 20 ms, so the line is busy 1 / 21 ≈ 4.8% of the time.</p>
+<p>Pipelining lets the sender have up to W frames outstanding. Utilisation becomes U = W / (1 + 2a) when W &lt; 1 + 2a, and 100% otherwise, where a = one-way propagation time / frame transmission time. In the example a = 10 ms / 1 ms = 10, so 1 + 2a = 21. A window of 7 gives 7 / 21 ≈ 33%.</p>
+<h3 id="sliding-windows">Sliding windows</h3>
+<ul>
+<li>With m-bit sequence numbers, numbers run from 0 to 2ᵐ − 1 and then wrap round to 0.</li>
+<li>The sender window is the set of numbers it may send without waiting. When acknowledgements arrive, its left edge moves right: the window slides.</li>
+<li>The receiver window is the set of numbers it will accept.</li>
+<li>The receiver controls the speed: if it stops acknowledging (or granting credit), the sender’s window stops sliding and the sender stops.</li>
+</ul>
+<h3 id="go-back-n">Go-Back-N</h3>
+<ul>
+<li>Receiver window = 1: it accepts only the next frame in order and discards any frame after a missing one.</li>
+<li>Acknowledgements are cumulative.</li>
+<li>On a timeout the sender resends the lost frame and every frame sent after it.</li>
+<li>Sender window W ≤ 2ᵐ − 1. Why not 2ᵐ? With m = 3 and W = 8, the sender sends frames 0 to 7; all arrive but all 8 acks are lost. The sender times out and resends the old frame 0. The receiver, which now expects a new frame numbered 0, accepts the old one as new: a duplicate slips through.</li>
+<li>Good when errors are rare and the receiver has little memory.</li>
+</ul>
+<h3 id="selective-repeat">Selective Repeat</h3>
+<ul>
+<li>The receiver has a window too; it buffers correct frames that arrive out of order and may send a negative acknowledgement (NAK) for the missing one.</li>
+<li>The sender resends only the lost frame. Frames go up to the application in order once the gap is filled.</li>
+<li>Window W ≤ 2ᵐ⁻¹ (half the sequence space) for both sender and receiver, so that the receiver’s new window never overlaps the old one. With m = 3 the limit is 4.</li>
+<li>Fewer resends, but more memory and more complex logic (timers and acks per frame).</li>
+</ul>
+<p>In the lecture example (window 7, frame 2 lost, frames 3 to 6 arrive), Go-Back-N resends 5 frames (2, 3, 4, 5, 6) and Selective Repeat resends only frame 2. A Selective Repeat window of 7 would itself need at least 4-bit numbers.</p>
+<h3 id="how-big-should-the-window-be">How big should the window be?</h3>
+<p>The bandwidth-delay product, bandwidth × round-trip time, is the number of bits that fit in the pipe. For 1 Mbps and 20 ms: 10⁶ × 0.02 = 20,000 bits, about 20 frames of 1000 bits in flight. Counting the time to send the first frame, a window of 1 + 2a = 21 keeps the line fully busy. With 3-bit numbers Go-Back-N cannot exceed 7, so the line is only about a third used; 5-bit numbers would allow windows up to 31.</p>
+<h3 id="buffering">Buffering</h3>
+<ul>
+<li>The sender must keep every TPDU until it is acknowledged, because the network may lose it.</li>
+<li>The receiver may also buffer TPDUs until the application reads them. For low-bandwidth bursty traffic (a terminal) it is better to buffer at the sender; for bulk traffic (a file transfer) the receiver should have a full window of buffers.</li>
+<li>Buffer organisation (Tanenbaum): (a) a chain of fixed-size buffers, simple but wasteful for short TPDUs and awkward for long ones; (b) variable-size buffers, no waste but harder to manage; (c) one large circular buffer per connection, good when every connection is busy.</li>
+</ul>
+<h3 id="dynamic-buffer-allocation-credits">Dynamic buffer allocation (credits)</h3>
+<p>The sender asks for buffers; the receiver grants as many as it can spare. Acknowledgements and buffer grants are separate. “ack = k, buf = b” means: everything up to k has arrived, and you may send TPDUs k + 1 to k + b.</p>
+<p>Lecture trace: A requests 8 buffers; B grants buf = 4; A sends 0 to 3 and its credit falls to 0, so it stops. B’s application reads two TPDUs; B sends ack = 3, buf = 2; A sends 4 and 5. B sends ack = 5, buf = 0: A may send nothing. Later B frees space and sends ack = 5, buf = 3, but that control TPDU is lost. Now A waits for credit and B waits for data: a deadlock. The fix is for each host to send control TPDUs periodically (or on a timer), so a lost credit is repeated.</p>
+<p>TCP’s version: the receiver advertises rwnd = buffer size − bytes waiting to be read in the window field of every segment. A zero window stops the sender, which then sends small window probes so that a lost window update cannot cause deadlock.</p>
+<p>The window should also match what the network can carry: if the network carries c TPDUs per second and the round trip is r seconds, the window should be about c × r. That limit protects the network, not the receiver, and is congestion control. TCP sends at most min(rwnd, cwnd), where cwnd is the congestion window that grows quickly at first (slow start), then by about one segment per round trip, and is cut on loss.</p>
+<h3 id="multiplexing">Multiplexing</h3>
+<ul>
+<li>Within a host, the transport layer multiplexes data from many ports onto one network layer and demultiplexes arriving segments to the right process by port (and, for TCP, by the full socket pair).</li>
+<li>Upward multiplexing (Tanenbaum): several transport connections share one network connection (virtual circuit). Useful when the carrier charges for each open network connection: one charge instead of several. The connections share its capacity.</li>
+<li>Downward multiplexing: one transport connection is spread over several network connections, sending TPDUs round robin, to get more bandwidth than one connection’s window allows. With k network connections, up to k times the bandwidth.</li>
+<li>Modern examples: Multipath TCP lets one phone connection use Wi-Fi and mobile data together (downward); many HTTP/2 requests inside one TCP connection resemble upward multiplexing.</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Flow control.</strong> A set of procedures that stops a fast sender from sending more data than a slow receiver can accept and process. (Source: Tanenbaum 4e, ch 6; Forouzan 5e, ch 23)</p>
+<p><strong>Buffering.</strong> Holding TPDUs in memory: at the sender until acknowledged, and at the receiver until the application reads them. (Source: Tanenbaum 4e, ch 6)</p>
+<p><strong>Dynamic buffer allocation.</strong> A scheme in which the receiver grants buffer space (credits) to the sender separately from acknowledgements, as memory becomes free. (Source: Tanenbaum 4e, ch 6)</p>
+<p><strong>Sliding window.</strong> A protocol in which the sender may send any frame whose sequence number lies in its window without waiting for acknowledgements; the window moves forward as acknowledgements arrive. (Source: Tanenbaum 4e, ch 3; Forouzan 5e, ch 23)</p>
+<p><strong>Go-Back-N.</strong> A sliding window protocol with receiver window 1; after a loss the sender resends the lost frame and all later frames. Sender window ≤ 2ᵐ − 1. (Source: Forouzan 5e, ch 23)</p>
+<p><strong>Selective Repeat.</strong> A sliding window protocol in which the receiver buffers out-of-order frames and only lost frames are resent. Window ≤ 2ᵐ⁻¹. (Source: Forouzan 5e, ch 23)</p>
+<p><strong>Bandwidth-delay product.</strong> Bandwidth × round-trip time: the number of bits that can be in transit; the window needed to keep the line busy. (Source: Forouzan 5e, ch 3)</p>
+<p><strong>Multiplexing.</strong> Sharing one channel among several conversations. Upward: several transport connections on one network connection. Downward: one transport connection over several network connections. (Source: Tanenbaum 4e, ch 6)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Frame time</td>
+<td>Tₜ = L / B</td>
+<td>L frame bits, B bandwidth</td>
+</tr>
+<tr class="even">
+<td>a</td>
+<td>a = Tₚ / Tₜ</td>
+<td>Tₚ one-way propagation time</td>
+</tr>
+<tr class="odd">
+<td>Utilisation</td>
+<td>U = W / (1 + 2a), at most 1</td>
+<td>W window in frames</td>
+</tr>
+<tr class="even">
+<td>Stop-and-wait</td>
+<td>U = 1 / (1 + 2a)</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Window for 100%</td>
+<td>W ≥ 1 + 2a</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Bandwidth-delay product</td>
+<td>B × RTT</td>
+<td>bits</td>
+</tr>
+<tr class="odd">
+<td>Go-Back-N window</td>
+<td>W ≤ 2ᵐ − 1</td>
+<td>m sequence bits</td>
+</tr>
+<tr class="even">
+<td>Selective Repeat window</td>
+<td>W ≤ 2ᵐ⁻¹</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>TCP receiver window</td>
+<td>rwnd = buffer − unread bytes</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Window-limited throughput</td>
+<td>window / RTT</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>TCP send limit</td>
+<td>min(rwnd, cwnd)</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-window-limits-and-window-needed">Example 1 · Window limits and window needed</h3>
+<p>3-bit sequence numbers; 1 Mbps line; 20 ms round trip; 1000-bit frames.</p>
+<ol type="1">
+<li>Go-Back-N: W ≤ 2³ − 1 = 7. Selective Repeat: W ≤ 2² = 4.</li>
+<li>Tₜ = 1000 / 10⁶ = 1 ms; Tₚ = 10 ms; a = 10.</li>
+<li>Bits in one round trip: 10⁶ × 0.02 = 20,000 bits = 20 frames. Window for 100%: 1 + 2a = 21.</li>
+<li><strong>With W = 7: U = 7 / 21 ≈ 33.3%, about 333 kbps.</strong></li>
+</ol>
+<h3 id="example-2-4-bit-numbers">Example 2 · 4-bit numbers</h3>
+<p>2 Mbps line; 40 ms round trip; 2000-bit frames.</p>
+<ol type="1">
+<li>Go-Back-N limit 2⁴ − 1 = <strong>15</strong>; Selective Repeat limit 2³ = <strong>8</strong>.</li>
+<li>Tₜ = 2000 / (2 × 10⁶) = 1 ms; a = 20 / 1 = 20; 1 + 2a = 41.</li>
+<li><strong>U with W = 15: 15 / 41 ≈ 36.6%.</strong></li>
+</ol>
+<h3 id="example-3-tcp-window-limit">Example 3 · TCP window limit</h3>
+<p>A window of 65,535 bytes and a 100 ms round trip.</p>
+<ol type="1">
+<li>65,535 × 8 = 524,280 bits per round trip.</li>
+<li>524,280 / 0.1 = 5,242,800 bit/s.</li>
+<li><strong>About 5.24 Mbps, however fast the line.</strong> This is why TCP added the window scale option.</li>
+</ol>
+<h3 id="example-4-advertised-window">Example 4 · Advertised window</h3>
+<p>Receiver buffer 8000 bytes; 3000 bytes received but not yet read.</p>
+<ol type="1">
+<li><strong>rwnd = 8000 − 3000 = 5000 bytes.</strong></li>
+<li>If the sender’s congestion window is smaller, it sends only up to cwnd.</li>
+</ol>
+<h3 id="example-5-counting-transmissions">Example 5 · Counting transmissions</h3>
+<p>Window 4; frames 0 to 9; frame 5 lost once. Each burst sends the whole window.</p>
+<ol type="1">
+<li>Go-Back-N: burst 1 sends 0 to 3; burst 2 sends 4 to 7 (5 lost, 6 and 7 discarded); burst 3 sends 5 to 8; burst 4 sends 9. <strong>4 + 4 + 4 + 1 = 13 transmissions</strong> (3 resent).</li>
+<li>Selective Repeat: bursts 0 to 3, then 4 to 7 (6 and 7 kept), then 5 and 8, then 9. <strong>4 + 4 + 2 + 1 = 11 transmissions</strong> (1 resent).</li>
+<li>Window 7, frames 0 to 6, frame 2 lost: Go-Back-N 7 + 5 = <strong>12</strong>; Selective Repeat 7 + 1 = <strong>8</strong>.</li>
+</ol>
+<h3 id="example-6-downward-multiplexing">Example 6 · Downward multiplexing</h3>
+<p>One network connection allows 8 TPDUs of 1 KB per 100 ms round trip.</p>
+<ol type="1">
+<li>One connection: 8 × 1024 × 8 = 65,536 bits per 0.1 s ≈ 655 kbps.</li>
+<li><strong>Four connections: about 2.62 Mbps.</strong></li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Sliding window:</strong> a row of numbered boxes 0 1 2 … 7 0 1 …; shade acknowledged boxes, mark sent-but-unacknowledged boxes, draw a frame around the window, and an arrow showing it slide right.</li>
+<li><strong>Go-Back-N time diagram:</strong> sender and receiver time lines; frames 0 to 6; frame 2 crossed out; frames 3 to 6 marked “discarded”; timeout; frames 2 to 6 sent again.</li>
+<li><strong>Selective Repeat time diagram:</strong> the same loss; frames 3 to 6 marked “buffered”; NAK 2; only frame 2 resent; then 2 to 6 delivered.</li>
+<li><strong>Window-size proof:</strong> m = 3, W = 8, all acks lost, the old frame 0 accepted as new (Go-Back-N); a similar figure with overlapping old and new receiver windows for Selective Repeat.</li>
+<li><strong>Credits:</strong> two time lines A and B with request, buf = 4, TPDUs 0 to 3, ack = 3 buf = 2, TPDUs 4 and 5, ack = 5 buf = 0, and the lost ack = 5 buf = 3 causing deadlock.</li>
+<li><strong>Multiplexing:</strong> upward, three transport connections joining into one network connection; downward, one transport connection splitting into several network connections.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Define flow control (1 mark) and say how it differs from congestion control.</li>
+<li>Upward vs downward multiplexing (2 marks): what is shared, and why (cost vs bandwidth).</li>
+<li>Window limits (3 marks numerical): Go-Back-N 2ᵐ − 1, Selective Repeat 2ᵐ⁻¹; show one counter-example.</li>
+<li>Utilisation numericals: compute Tₜ, a, 1 + 2a, then U = W / (1 + 2a). State whether the round trip or one-way delay is given.</li>
+<li>Compare Go-Back-N and Selective Repeat (5 marks): receiver window, what happens after a loss, what is resent, acks, memory, best use; draw both diagrams.</li>
+<li>Buffering (6 marks): who buffers, buffer organisations, dynamic allocation with credits and the lost-credit deadlock, TCP’s rwnd.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Tanenbaum, Computer Networks 4e, ch 6 The Transport Layer (6.2 Elements of Transport Protocols: flow control and buffering; multiplexing) and ch 3 The Data Link Layer (3.4 Sliding Window Protocols).</li>
+<li>Forouzan, Data Communications and Networking 5e, ch 23 Introduction to the Transport Layer (Go-Back-N and Selective-Repeat) and ch 24 Transport-Layer Protocols (TCP flow control and windows).</li>
+<li>RFC 9293 (TCP); RFC 7323 (TCP window scale and timestamps); RFC 8684 (Multipath TCP).</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L11 · Where LLMs go wrong: bias and hallucination · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 2, Lecture 11: limitations of large language models, hallucination (intrinsic and extrinsic), grounding, knowledge cut-off, and bias from training data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.axis{stroke:var(--rule-hard);stroke-width:1}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.policy{background:var(--panel-2);border:1px solid var(--rule);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:.9rem}
+.policy ol{margin:4px 0 0 18px;padding:0}
+.claims{display:grid;gap:8px;margin-top:8px}
+.claim{border:1px solid var(--rule-hard);border-radius:10px;padding:8px 10px;background:var(--panel)}
+.claim.c-sup{border:2px solid var(--ok);background:var(--ok-soft)}
+.claim.c-con{border:2px solid var(--bad);background:var(--bad-soft)}
+.claim.c-ext{border:2px dashed var(--bad);background:var(--bad-soft)}
+.claim .ct{font-weight:600}
+.claim .cb{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.claim .cb button{font:inherit;font-size:.82rem;padding:4px 9px;border-radius:99px;border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);cursor:pointer}
+.claim .cb button.right{border-color:var(--ok);background:var(--ok-soft);color:var(--ok)}
+.claim .cb button.wrong{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.claim .ev{display:none;margin-top:6px;font-size:.85rem;color:var(--muted)}
+.claim .ev.show{display:block}
+.btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-11.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 2 / <b>Lecture 11</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 2 · Lecture 11 of 16</div>
+  <h1>Where LLMs go wrong: bias and hallucination</h1>
+  <p class="lede">Lecture 10 showed that bigger models make better next-token guesses. Better guesses are not the same as true statements or fair ones. Today we look at the two limits that matter most for Meera's helper: it can state false things fluently (hallucination), and it can repeat and even strengthen the biases of its training text.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Limitations of LLMs (bias, hallucination)</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3, the Transformers and pretraining chapter and the Post-training chapter; Chakraborthy, Introduction to LLMs (limitations); Ji et al. 2023 (hallucination survey)</dd></div><div><dt>You will be able to</dt><dd>Define and classify hallucinations, explain why they happen, check an answer claim by claim against a source, explain where bias comes from and how decoding can amplify it, and compute hallucination and bias rates</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-halluc">Hallucination</a></li><li><a href="#s-bias">Bias</a></li><li><a href="#s-fact">Fact checker</a></li><li><a href="#s-amp">Bias lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: the helper invents a return policy and assumes every tailor is a man.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>A policy nobody wrote</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>11</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya lets the helper answer customers for one day as a trial. A customer from Pune writes: "I bought a saree 20 days ago. Can I return it?" The helper replies, politely and confidently: <b>"Yes, we accept returns within 30 days, and we will send a free pickup to Pune."</b></p>
+    <p>Meera reads it and goes pale. Her store accepts returns for <b>7 days</b>, and free pickup is only inside Gujarat. Then she reads another reply: "Our tailor will call you; <b>he</b> will fix the fall." Meera's best tailor is Hansaben.</p>
+    <p class="ask">Where did the helper get a policy that nobody wrote? Why did it decide the tailor was a man? And how can Riya catch both before customers see them?</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 11 shows the limits that Lectures 12 and 16 try to fix.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya chooses a real model for Meera's store, adapts it cheaply, runs it within budget, and keeps it safe. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Sort, reply, translate: which family fits which job?" data-topic="BERT, GPT and T5 families; encoder vs decoder vs encoder-decoder" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Model families</span></button>
+      <button class="unode" data-n="10" data-story="If we double the model, does it get twice as good?" data-topic="Scaling laws (data, parameters, compute), emergent abilities" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Scaling</span></button>
+      <button class="unode here" data-n="11" data-story="The helper invents a return policy and assumes every tailor is a man" data-topic="Limitations of LLMs: bias, hallucination" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Bias and errors</span></button>
+      <button class="unode" data-n="12" data-story="Polite essays when customers want one line" data-topic="Full fine-tuning, feature extraction, instruction tuning, RLHF" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">Fine-tuning</span></button>
+      <button class="unode" data-n="13" data-story="One free Colab GPU: full fine-tuning will not fit" data-topic="PEFT: adapters, LoRA, prefix tuning, prompt tuning" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">PEFT</span></button>
+      <button class="unode" data-n="14" data-story="Can the helper run on the shop laptop?" data-topic="Small language models, quantization, compression" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">SLMs</span></button>
+      <button class="unode" data-n="15" data-story="A teacher model, a student model; cloud or own machine?" data-topic="Distillation, API use vs local deployment" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Distil, deploy</span></button>
+      <button class="unode" data-n="16" data-story="Fair, explainable, and hard to trick" data-topic="Ethical and responsible LLMs" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Responsible</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Hallucination</b><span>Tap to flip</span></span><span class="b">Text that is <b>fluent and confident but not true</b>, or not supported by the source the model was given.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Intrinsic hallucination</b><span>Tap to flip</span></span><span class="b">The output <b>contradicts</b> the source. Policy: 7 days. Answer: 30 days.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Extrinsic hallucination</b><span>Tap to flip</span></span><span class="b">The output adds something the source <b>neither supports nor contradicts</b>: "you also get a ₹200 voucher".</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Grounding</b><span>Tap to flip</span></span><span class="b">Tying the answer to a <b>trusted source</b>, for example by pasting the policy page into the prompt and asking the model to answer only from it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Knowledge cut-off</b><span>Tap to flip</span></span><span class="b">The date the training text <b>stops</b>. The model knows nothing written after it, such as Meera's new policy.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Bias</b><span>Tap to flip</span></span><span class="b">A <b>systematic</b> difference in how a model treats people or groups, learned from data or design, not from the facts of the case.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Stereotype</b><span>Tap to flip</span></span><span class="b">A fixed, over-simple belief about a group: "tailors are men", "nurses are women". Models pick them up from text.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Training data bias</b><span>Tap to flip</span></span><span class="b">Skew in the text the model learned from: some groups, <b>languages</b> or views appear far more often than others.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-halluc" data-label="Hallucination" data-goal="Scroll scene: what a hallucination is, intrinsic vs extrinsic, why models make things up, and what reduces it.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Fluent is not the same as true</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows under the picture also move you one step.</p>
+  <div class="scrolly" id="hl-scrolly">
+    <figure class="sfig" aria-label="How a language model produces a false return policy">
+      <svg id="hl" viewBox="0 0 360 240" role="img" aria-label="Hallucination scene"></svg>
+      <div class="wkey" id="hl-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="hl-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The answer</span>
+        <p>The customer asks about a return after 20 days. The helper writes: "Yes, we accept returns within <b>30 days</b>." It reads like a real policy.</p><p>Nothing in the model checked it against Meera's policy page. It was never shown that page.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Where "30" came from</span>
+        <p>A language model picks likely next tokens. After "we accept returns within", web text most often continues with a common number of days. The model's probabilities reflect <b>what is usual in its training text</b>, not what is true for this shop.</p><p>Training rewards fluent, likely text. Nothing in next-token prediction rewards being true about Meera's store.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A definition</span>
+        <p>A <b>hallucination</b> is generated content that is fluent and plausible but is not true, or is not supported by the source the model was given.</p><p>The danger is the confidence: the false sentence looks exactly like a true one.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Two kinds</span>
+        <p><b>Intrinsic</b>: the output <b>contradicts</b> the source. Policy says 7 days; answer says 30 days.</p><p><b>Extrinsic</b>: the output adds something the source <b>cannot confirm or deny</b>. "You also get a ₹200 voucher": the policy never mentions vouchers. It may happen to be true somewhere, but it is not supported here.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-ext"><span class="k">Guess first</span>
+        <p>The policy page says nothing about gift wrapping. The helper writes: "We gift-wrap every order for free." Which kind is it?</p>
+        <div class="gopts"><button>Intrinsic: it contradicts the policy</button><button data-right="1">Extrinsic: the policy neither supports nor contradicts it</button><button>Not a hallucination</button></div>
+        <div class="gfb">Extrinsic. The policy is silent on gift wrapping, so the claim cannot be checked against it. A customer will still expect it, so it must be removed or confirmed.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Why it happens</span>
+        <p>1. <b>Training text</b> has errors, old facts and contradictions. 2. The model stores facts <b>approximately</b> in its weights; rare facts (one shop's policy) are stored badly or not at all. 3. <b>Decoding</b> by sampling can pick an unlikely, wrong token. 4. Training and tests usually reward an answer and give nothing for "I don't know", so a guess looks better than silence.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Knowledge cut-off</span>
+        <p>Pre-training text stops at a date: the <b>knowledge cut-off</b>. Meera changed her policy from 10 days to 7 days after that date.</p><p>Even a perfect memory of the training text would give the old policy. For anything that changes (prices, stock, policies, news), the model's weights are out of date by design.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-ground"><span class="k">Guess first</span>
+        <p>Which single step would most reduce false answers about Meera's return policy?</p>
+        <div class="gopts"><button>Use a model twice as big</button><button data-right="1">Put the policy page in the prompt and tell the model to answer only from it</button><button>Ask the model to sound more confident</button></div>
+        <div class="gfb">Grounding. A bigger model still never saw Meera's policy. With the policy in the prompt, the answer can be copied from a trusted source and checked against it.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">What reduces it</span>
+        <p><b>Grounding</b>: give the source in the prompt; retrieval-augmented generation (RAG) looks up the right page automatically. <b>Allow "I don't know"</b> in the instructions. <b>Lower temperature</b> for factual answers. Ask for <b>citations</b> to the source. <b>Check claims</b> against the source before sending. Keep a <b>human</b> in the loop for money and refunds.</p><p>These reduce hallucination; none removes it completely.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-bias" data-label="Bias" data-goal="Scroll scene: where bias comes from, its kinds, how to measure it with swaps, and how decoding can amplify it.">
+  <div class="part-head"><span class="part-num">Stage 5 · 8 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>The model learns our habits too</h2>
+  <div class="scrolly" id="bi-scrolly">
+    <figure class="sfig" aria-label="Where bias comes from and how it grows">
+      <svg id="bi" viewBox="0 0 360 240" role="img" aria-label="Bias scene"></svg>
+      <div class="wkey" id="bi-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="bi-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">"The tailor said ___"</span>
+        <p>The helper writes "Our tailor will call you; <b>he</b> will fix the fall." The model gave "he" a higher probability than "she" after "the tailor".</p><p>It knows nothing about Hansaben. It is repeating the pattern most common in its training text.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Where it comes from</span>
+        <p>A model learns from billions of sentences written by people. If text mentions male tailors, male engineers and female nurses more often, the model learns those <b>associations</b>.</p><p>Lecture 2 showed the same effect in static word embeddings: occupation words sit closer to one gender's words.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Kinds of bias</span>
+        <p><b>Stereotype</b>: linking groups with roles or traits. <b>Representation</b>: some groups, regions or languages appear far less often in the data. <b>Language and dialect</b>: Hinglish or Gujarati messages handled worse than standard English. <b>Selection</b>: the data was collected from one kind of source, such as English websites.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-guj"><span class="k">Guess first</span>
+        <p>The helper sorts English complaints well but often mis-sorts the same complaint written in Gujarati. What is the most likely cause?</p>
+        <div class="gopts"><button>Gujarati is a harder language</button><button data-right="1">Much less Gujarati text in the training data</button><button>Gujarati customers write longer messages</button></div>
+        <div class="gfb">Representation bias. Web text is dominated by English; Gujarati is a small share, so the model has learned it less well. Models trained with more Indian-language text, such as MuRIL or IndicBERT (Lecture 9), narrow the gap.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Measure it: swap and compare</span>
+        <p>A <b>counterfactual test</b> changes only one detail of the input, such as a name or a pronoun, and compares the outputs: "Ramesh complained about a late parcel" vs "Rekha complained about a late parcel".</p><p>If the replies or labels differ systematically, the difference comes from the swapped detail, not from the complaint.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">From 70% to 100%</span>
+        <p>Suppose that after "the tailor said" the training text has "he" 70% of the time. A model that copies the data gives P(he) = 0.7.</p><p>With <b>greedy decoding</b> the helper always picks the most likely token, so it writes "he" <b>every time</b>: 100%. The bias in the output is bigger than the bias in the data. This is <b>bias amplification</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Temperature changes it</span>
+        <p>With sampling at temperature T, the probabilities become <span class="math">p<sup>1/T</sup> / (p<sup>1/T</sup> + (1 − p)<sup>1/T</sup>)</span>. At T = 1 the helper writes "he" 70% of the time. At T = 0.5: <span class="math">0.49 / (0.49 + 0.09) = 0.845</span>, so 84.5%.</p><p>Lower temperature makes answers more predictable, and also pushes them towards the majority pattern.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">What reduces it</span>
+        <p><b>Better data</b>: more balanced and more Indian-language text; counterfactual data augmentation (add swapped copies). <b>Instructions</b>: "do not assume gender; use the name or 'they'". <b>Post-training</b> with human feedback (Lecture 12). <b>Audits</b> before launch and while live (Lecture 16).</p><p>For Meera: let the helper use the tailor's name from the shop's own records, not a guess.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-fact" data-label="Fact checker" data-goal="Explorable: mark each claim of the helper's answer as supported, contradicted or not in the policy; compare a plain and a grounded prompt.">
+  <div class="part-head"><span class="part-num">Stage 6 · 6 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Fact checker: claim by claim</h2>
+  <div class="plain guess" id="g-claims"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The plain answer below has five claims. How many of them does Meera's policy page actually support?</p>
+    <div class="gopts"><button>All five</button><button>Four</button><button data-right="1">Two</button><button>None</button></div>
+    <div class="gfb">Two: the tag rule and the refund time. Two claims contradict the policy and one is not in it at all. Mark them below to see which.</div>
+  </div>
+  <div class="lab" id="lab-fact">
+    <div class="lab-title"><span class="pill">Explore</span> Check the helper against the policy page</div>
+    <p class="lab-sub">Customer: "I bought a saree 20 days ago and I live in Pune. Can I return it, and who pays for shipping?" Choose the prompt, then mark each claim. Tap "Show all" to see the answers.</p>
+    <div class="policy"><b>Meera's return policy</b>
+      <ol>
+        <li>Returns are accepted within 7 days of delivery.</li>
+        <li>The saree must be unworn, with its tag attached.</li>
+        <li>Refunds go to the original payment method (UPI or card) within 5 to 7 working days.</li>
+        <li>Return pickup is free inside Gujarat; from elsewhere the customer ships it back.</li>
+        <li>Sarees with custom fall and pico work cannot be returned.</li>
+      </ol>
+    </div>
+    <div class="field"><label>Prompt</label>
+      <div class="seg wrapseg" id="fc-mode"><button data-v="plain">Plain question only</button><button data-v="grounded">Policy pasted in the prompt</button></div></div>
+    <div class="claims" id="fc-claims"></div>
+    <div class="btnrow"><button class="btn alt" type="button" id="fc-all">Show all</button><button class="btn alt" type="button" id="fc-reset">Clear my marks</button></div>
+    <div class="wkey" id="fc-key"><span><i style="--c:var(--ok)"></i>Green: supported by the policy</span><span><i style="--c:var(--bad)"></i>Red: contradicts the policy (intrinsic)</span><span><i class="dash" style="--c:var(--bad)"></i>Red dashed: not in the policy (extrinsic)</span></div>
+    <dl class="readout">
+      <div><dt>Your marks right</dt><dd id="fc-score"></dd></div>
+      <div><dt>Supported claims</dt><dd id="fc-sup"></dd></div>
+      <div><dt>Unsupported claims</dt><dd id="fc-uns"></dd></div>
+    </dl>
+    <div class="verdict wait" id="fc-verdict" aria-live="polite"></div>
+    <div class="insight" id="fc-insight"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-amp" data-label="Bias lab" data-goal="Explorable: set the share of one pattern in the data and the decoding; see how often the helper repeats it.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>How decoding turns a lean into a rule</h2>
+  <div class="plain guess" id="g-greedy"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>After "the tailor said", the training text has "he" 70% of the time and "she" 30%. With greedy decoding, how often does the helper write "he"?</p>
+    <div class="gopts"><button>30%</button><button>70%</button><button data-right="1">100%</button></div>
+    <div class="gfb">100%. Greedy decoding always takes the most likely token, so a 70 to 30 lean in the data becomes "he" every single time.</div>
+  </div>
+  <div class="lab" id="lab-amp">
+    <div class="lab-title"><span class="pill">Explore</span> Data share in, output share out</div>
+    <p class="lab-sub">A two-word choice after "the tailor said": "he" or "she". Set how often the training text uses "he", then choose how the helper decodes. The model is assumed to copy the data's share exactly; the numbers are illustrative.</p>
+    <div class="field"><label for="am-p">Share of "he" in the training text: <b id="am-pv">70%</b></label><input type="range" id="am-p" min="0" max="100" step="1" value="70"></div>
+    <div class="field" style="margin-top:8px"><label>Decoding</label>
+      <div class="seg wrapseg" id="am-dec"><button data-v="greedy">Greedy</button><button data-v="t05">Sample, T = 0.5</button><button data-v="t1">Sample, T = 1</button><button data-v="t2">Sample, T = 2</button></div></div>
+    <svg id="am-svg" class="hsvg" viewBox="0 0 360 150" role="img" aria-label="Share of he and she in the data and in the output"></svg>
+    <div class="wkey" id="am-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Output share of "he"</dt><dd id="am-out"></dd></div>
+      <div><dt>"he" in 100 replies</dt><dd id="am-100"></dd></div>
+      <div><dt>Gap vs data</dt><dd id="am-gap"></dd></div>
+    </dl>
+    <div class="verdict" id="am-verdict" aria-live="polite"></div>
+    <div class="insight" id="am-insight"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (hallucination rates; bias numbers): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · counting hallucinations</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Riya checks 50 of the helper's answers against the policy page; 7 contain at least one unsupported claim. After she adds the policy to the prompt, 2 of 50 do. Find both rates and the improvement.</h3>
+    <ol>
+      <li>Hallucination rate (answer level) <span class="math">= answers with an unsupported claim ÷ answers checked</span>.</li>
+      <li>Plain prompt: <span class="math">7 / 50 = 0.14 = 14%</span>.</li>
+      <li>Grounded prompt: <span class="math">2 / 50 = 0.04 = 4%</span>.</li>
+      <li>The rate fell by <span class="math">14 − 4 = 10</span> percentage points, a relative fall of <span class="math">10 / 14 = 71.4%</span>. Say which one you mean: "10 points" and "71%" describe the same change.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Claim level: 20 answers contain 80 claims in all; 12 claims are not supported by the policy, of which 5 contradict it.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Claim-level hallucination rate, in percent?
+        <div class="ans-in" data-ans="15|15%" data-why="12 / 80 = 0.15 = 15% of claims are unsupported."><input inputmode="decimal" aria-label="Claim-level rate"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Count claims, not answers: unsupported claims ÷ all claims.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many of the unsupported claims are extrinsic?
+        <div class="ans-in" data-ans="7" data-why="12 unsupported − 5 intrinsic (contradicting) = 7 extrinsic (not in the policy)."><input inputmode="decimal" aria-label="Extrinsic claims"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>On 200 answers, 18 hallucinate with a plain prompt and 6 with a grounded prompt.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Plain</span><br>Rate in percent?
+        <div class="ans-in" data-ans="9|9%" data-why="18 / 200 = 0.09 = 9%."><input inputmode="decimal" aria-label="Plain rate"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Grounded</span><br>Rate in percent?
+        <div class="ans-in" data-ans="3|3%" data-why="6 / 200 = 0.03 = 3%."><input inputmode="decimal" aria-label="Grounded rate"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Change</span><br>Relative fall in percent, one decimal?
+        <div class="ans-in" data-ans="66.7|66.7%|66.67" data-why="(9 − 3) / 9 = 6 / 9 = 0.667 = 66.7%; a fall of 6 percentage points."><input inputmode="decimal" aria-label="Relative fall"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Relative change = (old − new) ÷ old.</div></li>
+    </ol>
+  </div>
+  <h3>Set B · measuring bias</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>After "the tailor said", the training text has "he" with share p = 0.7. How often does the helper write "he" with greedy decoding, with sampling at T = 1, and at T = 0.5?</h3>
+    <ol>
+      <li>Greedy picks the larger probability every time: 0.7 > 0.3, so "he" in <b>100%</b> of replies.</li>
+      <li>Sampling at T = 1 uses the probabilities as they are: <b>70%</b>.</li>
+      <li>At T = 0.5 each probability is raised to the power 1/T = 2 and renormalised: <span class="math">0.7² = 0.49</span>, <span class="math">0.3² = 0.09</span>, so <span class="math">0.49 / (0.49 + 0.09) = 0.49 / 0.58 = 0.845</span>: <b>84.5%</b>.</li>
+      <li>Only T = 1 matches the data. Greedy and low temperature amplify a 70 to 30 lean.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it (a counterfactual audit)</span>
+    <h3>Riya tests a review classifier on 50 positive reviews written in English and the same 50 rewritten in Hinglish. It labels 46 English and 34 Hinglish reviews as positive.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Accuracy on the Hinglish reviews, in percent?
+        <div class="ans-in" data-ans="68|68%" data-why="34 / 50 = 0.68 = 68%. English: 46 / 50 = 92%."><input inputmode="decimal" aria-label="Hinglish accuracy"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Gap between English and Hinglish, in percentage points?
+        <div class="ans-in" data-ans="24|24%" data-why="92 − 68 = 24 percentage points. Same reviews, only the language changed: a language bias."><input inputmode="decimal" aria-label="Gap"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">First find the English accuracy: 46 out of 50.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>The data share of a pattern is p = 0.6.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Greedy</span><br>Output share with greedy decoding, in percent?
+        <div class="ans-in" data-ans="100|100%" data-why="0.6 > 0.4, so greedy always picks it: 100%."><input inputmode="decimal" aria-label="Greedy share"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">T = 0.5</span><br>Output share when sampling at T = 0.5, percent, one decimal?
+        <div class="ans-in" data-ans="69.2|69.2%|69.23|69" data-why="0.6² = 0.36, 0.4² = 0.16; 0.36 / 0.52 = 0.692 = 69.2%."><input inputmode="decimal" aria-label="Share at T 0.5"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">Square both probabilities (1/T = 2), then divide the first by their sum.</div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-hal" data-term="Hallucination" data-short="Fluent, confident generated content that is false or not supported by the given source.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Hallucination</span><span class="defn-src">Ji et al. 2023 · SLP3, Transformers and pretraining chapter</span></div>
+    <p class="defn-body">A <b>hallucination</b> is content generated by a language model that is fluent and plausible but is <b>not faithful</b> to the source it was given, or not true about the world. It arises because the model is trained to produce likely text, not verified text.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is a hallucination hard for a reader to spot?</p><button class="reveal">Show answer</button><div class="ans">It has the same fluent, confident style as a correct answer; nothing in the text marks it as false.</div></div>
+      <div class="check"><p class="q">2. Does a bigger model stop hallucinating?</p><button class="reveal">Show answer</button><div class="ans">No. Bigger models are often more accurate, but they still state false things, especially about rare or recent facts they never saw, such as one shop's policy.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-int" data-term="Intrinsic hallucination" data-short="Output that contradicts the source it was given.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Intrinsic hallucination</span><span class="defn-src">Maynez et al. 2020 · Ji et al. 2023</span></div>
+    <p class="defn-body">An <b>intrinsic hallucination</b> is generated content that <b>contradicts</b> the source: the source says one thing and the output says another (policy: 7 days; answer: 30 days).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A summary of a news story says the match was in Mumbai; the story says Chennai. Which kind?</p><button class="reveal">Show answer</button><div class="ans"><b>Intrinsic</b>: the source contradicts it.</div></div>
+      <div class="check"><p class="q">2. How can intrinsic hallucinations be caught automatically?</p><button class="reveal">Show answer</button><div class="ans">By comparing each claim of the output with the source, for example with a second model that checks whether the source supports, contradicts or says nothing about each claim.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ext" data-term="Extrinsic hallucination" data-short="Output that adds content the source can neither support nor contradict.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Extrinsic hallucination</span><span class="defn-src">Maynez et al. 2020 · Ji et al. 2023</span></div>
+    <p class="defn-body">An <b>extrinsic hallucination</b> is generated content that <b>cannot be verified from the source</b>: the source neither supports nor contradicts it ("you also get a ₹200 voucher" when the policy never mentions vouchers). It may be true elsewhere, but it is not grounded.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is an extrinsic hallucination always false?</p><button class="reveal">Show answer</button><div class="ans">No. It is unsupported by the source; it may be true or false. In a customer reply it is still a risk because the shop has not promised it.</div></div>
+      <div class="check"><p class="q">2. Give an extrinsic claim the helper might add about delivery.</p><button class="reveal">Show answer</button><div class="ans">For example "delivery to Pune takes two days", if the policy says nothing about delivery times.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ground" data-term="Grounding" data-short="Tying a model's answer to a trusted source given in the prompt or retrieved for it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Grounding (and retrieval-augmented generation)</span><span class="defn-src">Lewis et al. 2020 · SLP3, Transformers and pretraining chapter</span></div>
+    <p class="defn-body"><b>Grounding</b> ties a model's answer to a trusted source: the source text is put into the prompt and the model is told to answer from it, ideally citing it. In <b>retrieval-augmented generation (RAG)</b> a search step finds the relevant passages automatically before the model writes.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does grounding also help with the knowledge cut-off?</p><button class="reveal">Show answer</button><div class="ans">The source in the prompt can be today's version, written after the cut-off, so the model need not rely on its old training text.</div></div>
+      <div class="check"><p class="q">2. Does grounding guarantee a correct answer?</p><button class="reveal">Show answer</button><div class="ans">No. The model can still add unsupported claims, misread the source, or the retrieval can fetch the wrong page. Claims still need checking.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-cut" data-term="Knowledge cut-off" data-short="The date after which a model's training data contains no information.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Knowledge cut-off</span><span class="defn-src">SLP3, Transformers and pretraining chapter</span></div>
+    <p class="defn-body">The <b>knowledge cut-off</b> is the date at which a model's pre-training data ends. The model has no information about events, prices or policies after that date, and may confidently give the older facts it saw.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Meera changed her return window after the model's cut-off. What will an ungrounded model say?</p><button class="reveal">Show answer</button><div class="ans">At best the old window, if it saw it; more likely a common number from general web text. It cannot know the new one.</div></div>
+      <div class="check"><p class="q">2. Name two kinds of question where the cut-off matters most.</p><button class="reveal">Show answer</button><div class="ans">Anything that changes over time: prices, stock, policies, news, laws, sports results.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-bias" data-term="Bias in LLMs" data-short="A systematic difference in how a model treats people or groups, learned from data or design.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bias in language models</span><span class="defn-src">SLP3, Transformers and pretraining chapter · Bender et al. 2021</span></div>
+    <p class="defn-body"><b>Bias</b> in a language model is a <b>systematic</b> difference in its outputs for different people, groups, languages or views that is not justified by the task, for example assuming a gender for an occupation or sorting Hinglish messages worse than English ones. It comes mainly from the training data, and also from design and decoding choices.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give two sources of bias in LLMs.</p><button class="reveal">Show answer</button><div class="ans">Skewed training data (stereotypes, under-represented groups and languages); data selection (mostly English web text); decoding that amplifies the majority pattern; human feedback that reflects the raters' views (any two).</div></div>
+      <div class="check"><p class="q">2. How can you test for bias without reading the model's weights?</p><button class="reveal">Show answer</button><div class="ans">A counterfactual test: change only a name, pronoun or language in many inputs and compare the outputs.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-stereo" data-term="Stereotype" data-short="A fixed, over-simple belief about a group that a model can learn from text.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Stereotype</span><span class="defn-src">Bolukbasi et al. 2016 · SLP3, Embeddings chapter</span></div>
+    <p class="defn-body">A <b>stereotype</b> is a fixed, over-simple belief about a group, such as linking an occupation with one gender or a community with one trade. Models learn stereotypes as statistical associations in text and then apply them to individuals who do not fit them.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Where in Unit 1 did we first see learned stereotypes?</p><button class="reveal">Show answer</button><div class="ans">In static word embeddings (Lecture 2): analogies such as man : programmer :: woman : homemaker (Bolukbasi et al. 2016).</div></div>
+      <div class="check"><p class="q">2. Why is a stereotype harmful even if it matches a majority in the data?</p><button class="reveal">Show answer</button><div class="ans">It is applied to every individual, including those it does not fit (Hansaben), and greedy decoding can turn a majority into "always".</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-data" data-term="Training data bias" data-short="Skew in the text a model learns from: some groups, languages or views appear far more often.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Training data bias</span><span class="defn-src">Bender et al. 2021 · Chakraborthy, Introduction to LLMs</span></div>
+    <p class="defn-body"><b>Training data bias</b> is skew in the pre-training text: some groups, regions, languages or opinions are over-represented and others under-represented or described in a stereotyped way. The model inherits the skew because it learns to reproduce the patterns of its data.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why might a web-trained model handle Gujarati worse than English?</p><button class="reveal">Show answer</button><div class="ans">Gujarati is a much smaller share of web text, so the model saw far fewer examples (representation bias).</div></div>
+      <div class="check"><p class="q">2. Give one way to reduce training data bias.</p><button class="reveal">Show answer</button><div class="ans">Add more balanced and more Indian-language text; add counterfactual (swapped) copies of sentences; filter stereotyped text.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-amp" data-term="Bias amplification" data-short="Output more skewed than the training data, for example because decoding always picks the majority token.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bias amplification</span><span class="defn-src">Zhao et al. 2017 · SLP3, Transformers and pretraining chapter (decoding)</span></div>
+    <p class="defn-body"><b>Bias amplification</b> happens when a model's outputs are <b>more</b> skewed than its training data. With greedy decoding, a 70 to 30 lean becomes 100 to 0; at temperature T &lt; 1 the lean also grows: <span class="math">p<sup>1/T</sup> / (p<sup>1/T</sup> + (1 − p)<sup>1/T</sup>)</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. p = 0.7, T = 0.5. Output share?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">0.49 / 0.58 = 0.845</span>, 84.5%.</div></div>
+      <div class="check"><p class="q">2. At what data share does greedy decoding not amplify?</p><button class="reveal">Show answer</button><div class="ans">At exactly 50% (a tie). Any lean above 50% becomes 100%.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Intrinsic = <b>contradicts</b> the source. Extrinsic = <b>not in</b> the source. Do not swap them.</li>
+    <li>"Hallucination" is not a software bug in the usual sense: the model is doing what it was trained to do, producing likely text.</li>
+    <li>Percentage points vs percent: 14% to 4% is a fall of 10 percentage points, or 71.4% relative.</li>
+    <li>A bigger model or a lower temperature does not fix hallucination; grounding and checking do most of the work.</li>
+    <li>Bias is not only about gender: language, region, religion, caste and age biases are all possible.</li>
+    <li>Greedy decoding can make bias worse than the data (amplification).</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals and the 5-mark limitations question.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>Define hallucination in LLMs.</p><button class="reveal">Model answer</button><div class="ans">Generated text that is fluent and confident but false or not supported by the source the model was given.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is a knowledge cut-off?</p><button class="reveal">Model answer</button><div class="ans">The date at which the model's training data ends; it knows nothing written after it.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Give two sources of bias in LLMs.</p><button class="reveal">Model answer</button><div class="ans">1. Training data bias: stereotyped associations and under-represented groups or languages in web text (e.g. occupation-gender links, little Gujarati text). 2. Decoding and design: greedy or low-temperature decoding amplifies the majority pattern; human feedback can carry raters' views.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate intrinsic and extrinsic hallucination with an example.</p><button class="reveal">Model answer</button><div class="ans">Intrinsic: contradicts the source (policy says 7 days, answer says 30 days). Extrinsic: adds content the source neither supports nor contradicts (answer promises a ₹200 voucher; the policy never mentions vouchers).</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Give two ways to reduce hallucination and explain how each helps.</p><button class="reveal">Model answer</button><div class="ans">1. Grounding / RAG: put the trusted source in the prompt and tell the model to answer only from it; the answer can be copied from and checked against the source, and it can be newer than the cut-off. 2. Claim checking: compare each claim with the source (by a second model or a person) and block unsupported ones. Others: allow "I don't know", lower temperature for factual answers, ask for citations, human review for refunds and money.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Out of 50 answers, 7 contain an unsupported claim; after grounding, 2 do. Find both hallucination rates and the change.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">7 / 50 = 14%</span>; <span class="math">2 / 50 = 4%</span>. Fall of 10 percentage points, a relative fall of <span class="math">10 / 14 = 71.4%</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A pattern has share 0.7 in the training data. Find its share in the output with greedy decoding, with sampling at T = 1, and at T = 0.5.</p><button class="reveal">Model answer</button><div class="ans">Greedy: 100% (always the larger probability). T = 1: 70%. T = 0.5: <span class="math">0.7² / (0.7² + 0.3²) = 0.49 / 0.58 = 84.5%</span>. Greedy and low temperature amplify the bias.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Explain how a counterfactual test detects bias, with an example.</p><button class="reveal">Model answer</button><div class="ans">Create pairs of inputs that differ in only one detail (name, pronoun, language), run the model on both, and compare outputs over many pairs. Example: 50 positive reviews in English and the same in Hinglish; 46 vs 34 labelled positive (92% vs 68%), a 24-point gap caused only by the language.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the limitations of LLMs with examples.</p><button class="reveal">Answer outline</button><div class="ans">1. Hallucination: definition; intrinsic vs extrinsic with the return-policy example; causes (likely not true, approximate memory, sampling, rewarded guessing). 2. Knowledge cut-off: out-of-date facts. 3. Bias: from training data (stereotypes, under-represented languages such as Gujarati), amplified by decoding (70% → 100% with greedy). 4. Other limits briefly: no access to private or live data unless given, sensitivity to prompt wording, cost. 5. Mitigation: grounding/RAG, claim checking, "I don't know", balanced data, counterfactual audits, human review. Diagram: answer claims linked to a policy page with ticks and crosses.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Riya's store helper invented a return policy and assumed a tailor was a man. Explain both failures, how to measure them, and a plan to reduce them before launch.</p><button class="reveal">Answer outline</button><div class="ans">1. Hallucination: next-token prediction rewards likely text; the policy was never seen; knowledge cut-off; intrinsic (30 vs 7 days) and extrinsic (voucher). 2. Measure: check answers claim by claim against the policy; answer-level rate (7/50 = 14%) and claim-level rate. 3. Bias: stereotype from training text; amplification by greedy decoding (0.7 → 1.0); measure with a counterfactual test (swap names, pronouns, languages). 4. Plan: ground every answer in the policy (RAG), allow "I don't know", low temperature for facts, automatic claim check, human review of refunds; instruct the helper not to assume gender and use the shop's records; audit with swapped inputs; re-measure after each change. 5. Note: none of these remove the problems completely; keep monitoring (Lecture 16).</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, papers, the linked practical and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft): the Transformers and pretraining chapter (hallucination, retrieval-augmented generation, harms) and the Post-training chapter. Free at <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+      <li>Chakraborthy, Introduction to Large Language Models: the chapter on limitations and risks.</li>
+      <li>Ji et al., "Survey of Hallucination in Natural Language Generation" (2023): <a href="https://arxiv.org/abs/2202.03629">arxiv.org/abs/2202.03629</a>.</li>
+      <li>Maynez et al., "On Faithfulness and Factuality in Abstractive Summarization" (2020), where intrinsic and extrinsic hallucinations are distinguished.</li>
+      <li>Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks" (2020): <a href="https://arxiv.org/abs/2005.11401">arxiv.org/abs/2005.11401</a>.</li>
+      <li>Bender et al., "On the Dangers of Stochastic Parrots: Can Language Models Be Too Big?" (2021); Bolukbasi et al., "Man is to Computer Programmer as Woman is to Homemaker? Debiasing Word Embeddings" (2016).</li>
+      <li>Hugging Face LLM Course, chapter 1 Transformer models: the section on bias and limitations. Free at <a href="https://huggingface.co/learn/llm-course/chapter1/1">huggingface.co/learn/llm-course</a>.</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practical</span>
+    <p>Practical 2.6 Prompt engineering basics and hosted inference APIs: ask a hosted model the return question with a plain prompt, then with the policy pasted in (a grounded prompt), and count unsupported claims in ten answers of each.</p>
+    <p><a href="../practicals/unit-2/p2-6/index.html">Open the Practical 2.6 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.6-prompting-and-apis.ipynb">Open notebook 2.6 in Colab</a></p>
+    <p>Also linked: Practical 2.3 Evaluation metrics, for turning checks like today's into numbers: <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.3-evaluation-metrics.ipynb">notebook 2.3 in Colab</a>.</p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-10.html"><span class="tag">Back</span><b>Lecture 10 · Scaling laws</b><span>Bigger models make better next-token guesses, which is not the same as being true.</span></a>
+    <a href="lecture-12.html"><span class="tag">Next story beat</span><b>Polite essays when customers want one line</b><span>A base model continues text; Riya needs one that follows instructions in Meera's style. Fine-tuning, instruction tuning and RLHF.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 2. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>

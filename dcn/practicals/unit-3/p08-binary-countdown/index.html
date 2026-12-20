@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.8 · Binary countdown · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.8: binary countdown with a bit-by-bit arbitration simulator, highest address wins, efficiency d/(d+log2 N), C program with real output, viva and record-book template. Step-by-step Code::Blocks and gcc guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical page: shared bits (only theme variables) */
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.codehead .btn{min-height:36px;padding:6px 14px;font-size:.85rem}
+pre.code.out{box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+pre.code.scroll{max-height:440px}
+.record{counter-reset:rec}
+.record h3{margin-top:18px}
+.record .box{border:1.5px dashed var(--rule-hard);border-radius:var(--radius-s);padding:10px 14px;background:var(--panel)}
+.tlwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px;background:var(--panel-2);padding:4px}
+.tlwrap svg{display:block;max-width:none;height:auto}
+.vq .qq{margin-bottom:6px}
+.grid{stroke:var(--rule);stroke-width:1}
+.lab .row{margin-bottom:10px}
+.field input[type=number]{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:1rem;min-height:44px;width:100%}
+.bcwrap{margin:8px 0 4px}
+table.bct{min-width:0;font-family:var(--mono);font-size:.86rem}
+table.bct th,table.bct td{text-align:center;padding:6px 7px}
+table.bct td:first-child,table.bct th:first-child{text-align:left;white-space:nowrap}
+table.bct td:last-child{text-align:left;font-family:var(--body);font-size:.8rem;color:var(--muted)}
+table.bct small{color:var(--muted);font-size:.7rem}
+table.bct th.now,table.bct td.now{background:var(--signal-soft);outline:2px solid var(--signal);outline-offset:-2px}
+table.bct td.later{color:var(--muted);opacity:.45}
+table.bct td.gone{color:var(--muted)}
+table.bct td.drop{color:var(--bad);font-weight:700}
+table.bct tr.out td{background:var(--bad-soft)}
+table.bct tr.out td:first-child{color:var(--bad);text-decoration:line-through}
+table.bct tr.win td{background:var(--ok-soft)}
+table.bct tr.win td:first-child,table.bct tr.win td:last-child{color:var(--ok);font-weight:700}
+table.bct tr.orrow td{font-weight:700;border-top:2px solid var(--rule-hard)}
+.sfig .bcwrap{box-shadow:none}
+.achips{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.achip{min-width:54px;min-height:40px;border:1.5px solid var(--rule-hard);border-radius:9px;background:var(--panel);font-family:var(--mono);font-size:.8rem;cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;padding:2px 6px}
+.achip small{font-size:.58rem;color:var(--muted)}
+.achip.on{border-color:var(--signal);background:var(--signal-soft);color:var(--signal);font-weight:700}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.8 · Binary countdown</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.8</div>
+  <h1>Highest number speaks first: binary countdown</h1>
+  <p class="lede">Stations that want the channel shout their addresses one bit at a time. The channel ORs the bits, and anyone who sent a 0 but hears a 1 steps back. After a few bit times only the highest address is left, with no collision and no referee.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To simulate the binary countdown protocol in C and find which station wins the channel by bit-by-bit arbitration.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-10.html">Lecture 10: Taking turns, controlled access</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours (one lab session)</dd></div>
+    <div><dt>Submit in the record book</dt><dd>Aim, theory, algorithm, program, output for three cases, result, conclusion</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-prog">The program</a></li>
+    <li><a href="#s-run">Run the program</a></li>
+    <li><a href="#s-expect">Expected output</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Hook: the branch managers and the one video link; state the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>Four managers, one video link</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.10</span>
+    <span class="who">Meera's branches · the 9 am call</span>
+    <p>Meera's branch managers share one video link to the head office. At 9 am four of them want it at once. The roll call of Practical 3.7 is too slow now that Meera has dozens of branches. Her new rule: every branch has a number, and when several want the link, the <b>highest number</b> gets it first.</p>
+    <p class="ask">How can four branches find the highest number among themselves in a few bit times, with nobody in charge?</p>
+  </div>
+  <p>The answer is <b>binary countdown</b>. Instead of one bit per station (the bitmap), each contender sends its <b>address</b> in binary, so the arbitration costs only log₂N bits however many stations there are.</p>
+  <div class="plain"><span class="who">What you will do in this lab</span>
+    <ol>
+      <li>Watch four stations count down bit by bit.</li>
+      <li>Use the simulator: pick any addresses and step through every round.</li>
+      <li>Type, compile and run <code>binary_countdown.c</code> for three cases.</li>
+      <li>Explain the order of sending and the efficiency d/(d + log₂N).</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-teach six words used in the scene and the program.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Address</b><span>Tap to flip</span></span><span class="b">Each station's <b>unique binary number</b>, all of the same length.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>MSB</b><span>Tap to flip</span></span><span class="b"><b>Most significant bit</b>: the leftmost bit, worth the most. Sent first.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Wired OR</b><span>Tap to flip</span></span><span class="b">The channel <b>ORs</b> the bits: if any station sends 1, every station hears 1.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Arbitration</b><span>Tap to flip</span></span><span class="b">Deciding <b>who gets the channel</b> when several stations want it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Drop out</b><span>Tap to flip</span></span><span class="b">A station that sent 0 but hears 1 <b>stops</b> and waits for the next round.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Priority</b><span>Tap to flip</span></span><span class="b">Higher addresses <b>always win</b>, so the address works as a priority.</span></span></button>
+  </div>
+</section>
+
+<!-- 3. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: four stations count down; drop-outs and winner; later rounds; overhead.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>0010, 0100, 1001 and 1010 count down</h2>
+  <p class="dim">Scroll slowly. The table stays on screen and fills in, one bit time per card.</p>
+  <div class="scrolly" id="bc-scrolly">
+    <figure class="sfig" aria-label="Arbitration table">
+      <div class="tablewrap bcwrap" id="bc-scene" aria-live="polite"></div>
+      <div class="wkey" id="bc-scene-key"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="bc-scene-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The contenders</span>
+        <p>Stations 2, 4, 9 and 10 want the channel. Their 4-bit addresses are 0010, 0100, 1001 and 1010. Each will send its address, leftmost bit first.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Bit 1: the four stations send 0, 0, 1, 1. The channel ORs them. Who drops out?</p>
+        <div class="gopts"><button data-right="1">0010 and 0100</button><button>1001 and 1010</button><button>Nobody</button></div>
+        <div class="gfb">They sent 0 but hear 1: someone has a higher address. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Bit 1</span>
+        <p>0 OR 0 OR 1 OR 1 = <b>1</b>. 0010 and 0100 sent 0 and heard 1, so they know a higher address is present. They <b>drop out</b> (red).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Bit 2</span>
+        <p>1001 and 1010 both send 0. The channel carries 0. A station drops out only when it sends 0 and hears 1, so <b>nobody</b> drops.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Which address will win?</p>
+        <div class="gopts"><button>0010</button><button>0100</button><button>1001</button><button data-right="1">1010</button></div>
+        <div class="gfb">The highest address always wins. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Bit 3</span>
+        <p>1001 sends 0, 1010 sends 1: the channel carries <b>1</b>. 1001 drops out.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Bit 4 and the winner</span>
+        <p>Only 1010 is left. It finishes its address and then sends its frame. Nobody collided, and the winner is <b>1010 = 10</b>, the highest address.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Round 2</span>
+        <p>The three losers try again. Bit 1 gives 1, so 0010 and 0100 drop again. 1001 is alone after that and wins.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Round 3</span>
+        <p>0010 against 0100. Bit 1: both 0, channel 0. Bit 2: 0 against 1, channel 1, so 0010 drops. 0100 wins.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The order</span>
+        <p>0010 finally sends in round 4. The sending order is <b>10, 9, 4, 2</b>: highest first. Low addresses always wait.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The cost</span>
+        <p>Each round costs b = 4 bit times. With N stations, <span class="math">b = log₂N</span>, so</p>
+        <p><span class="math">efficiency = d / (d + log₂N)</span></p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions, the wired-OR rule, efficiency, fairness and limits.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The rule, the cost and the catch</h2>
+
+  <div class="defn" id="d-bc" data-term="Binary countdown" data-short="Contenders broadcast their addresses MSB first; a station that sends 0 and hears 1 gives up; highest address wins.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Binary countdown protocol</span><span class="defn-src">Tanenbaum 4e, ch 4 (collision-free protocols)</span></div>
+    <p class="defn-body">Each station has a binary address of the same length. A station that wants the channel broadcasts its address as a bit string, starting with the <b>high-order bit</b>. The bits sent at the same time are <b>Boolean ORed</b> by the channel. As soon as a station sees that a high-order bit position that is 0 in its own address has been overwritten with a 1, it <b>gives up</b>. The station left at the end, the one with the highest address, sends its frame.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Addresses 0110, 0101 and 0011 contend. Who wins?</p><button class="reveal">Show answer</button><div class="ans"><b>0110</b> (6), the highest. Bit 1: all 0. Bit 2: 1, 1, 0, so 0011 drops. Bit 3: 1 against 0, so 0101 drops.</div></div>
+      <div class="check"><p class="q">2. A station sent 1 and heard 1. Does it drop out?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Only a station that sent 0 and heard 1 drops out.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-or" data-term="Wired OR channel" data-short="Bits sent at the same instant combine by OR: any 1 makes the channel 1.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Wired-OR channel</span><span class="defn-src">Tanenbaum 4e, ch 4</span></div>
+    <p class="defn-body">The protocol needs a channel where bits sent at the same time do not garble each other but combine: if <b>any</b> station sends 1, every station hears 1; the channel carries 0 only when every station sends 0. All stations must hear each bit almost at once, so the bit time must be long compared with the propagation delay.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Three stations send 0, 1 and 0. What does everyone hear?</p><button class="reveal">Show answer</button><div class="ans"><b>1</b>: 0 OR 1 OR 0 = 1.</div></div>
+      <div class="check"><p class="q">2. Why would binary countdown fail on a very long cable?</p><button class="reveal">Show answer</button><div class="ans">A far station would hear a 1 too late, after it had already sent its next bit, so stations would disagree about who is still in.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-bceff" data-term="Efficiency of binary countdown" data-short="d/(d + log₂N): each frame pays one address of log₂N bits.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Channel efficiency</span><span class="defn-src">Tanenbaum 4e, ch 4</span></div>
+    <p class="defn-body">With N stations the addresses need <span class="math">b = log₂N</span> bits (rounded up). Every frame of d bits is preceded by one arbitration of b bits, so <span class="math">efficiency = d / (d + log₂N)</span>. Compare the bitmap protocol: d/(d + N) at low load.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. 64 stations, frames of 120 bits. Efficiency?</p><button class="reveal">Show answer</button><div class="ans">log₂64 = 6, so 120/126 = <b>0.952</b>.</div></div>
+      <div class="check"><p class="q">2. How many address bits for 1000 stations?</p><button class="reveal">Show answer</button><div class="ans"><b>10</b>, since 2⁹ = 512 &lt; 1000 ≤ 1024 = 2¹⁰.</div></div>
+    </div>
+  </div>
+
+  <h3>Fairness</h3>
+  <p>Higher-numbered stations always beat lower-numbered ones. That is useful when the address is meant to be a <b>priority</b>, but unfair otherwise: a low address can wait a long time under heavy load. Tanenbaum describes a variant that renumbers the stations after every transmission, so that each station in turn gets the highest number.</p>
+  <p>The same bit-by-bit idea is used in the <b>CAN bus</b> found in cars, where a 0 bit dominates the bus, so there the <b>lowest</b> identifier wins.</p>
+
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th></th><th>Bitmap (3.7)</th><th>Binary countdown (3.8)</th></tr></thead>
+    <tbody>
+      <tr><td>Overhead per round</td><td>N bits per cycle</td><td>log₂N bits per frame</td></tr>
+      <tr><td>Low-load efficiency</td><td>d/(d + N)</td><td>d/(d + log₂N)</td></tr>
+      <tr><td>Who goes first</td><td>Lowest number in the bitmap</td><td>Highest address</td></tr>
+      <tr><td>Collisions</td><td>None</td><td>None</td></tr>
+      <tr><td>Needs</td><td>Every station hears every slot</td><td>An OR channel with small delay</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Bits go <b>most significant first</b>. Sending the least significant bit first does not find the maximum.</li>
+    <li>A channel bit of 0 removes nobody. Drop out only when you sent 0 and heard 1.</li>
+    <li>The number of address bits is log₂N <b>rounded up</b>: 20 stations need 5 bits, not 4.32.</li>
+  </ol></div>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Step through arbitration for any set of addresses.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The binary countdown simulator</h2>
+
+  <div class="plain guess" id="g-bc"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Addresses 0111 and 1000 contend. 0111 has three 1s, 1000 has only one. After how many bits is the winner decided?</p>
+    <div class="gopts"><button data-right="1">1 bit</button><button>3 bits</button><button>4 bits</button></div>
+    <div class="gfb">At bit 1, 1000 sends 1 and 0111 sends 0, so 0111 drops at once. Try it: press the preset "0111 vs 1000".</div>
+  </div>
+
+  <div class="lab" id="lab-bc">
+    <div class="lab-title"><span class="pill">Simulate</span> Binary countdown</div>
+    <p class="lab-sub">Type the addresses, or tap them in the grid. Then press Next to send one bit at a time.</p>
+    <div class="row">
+      <div class="field"><label>Address bits b</label><div class="seg" id="bc-b"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+      <div class="field"><label for="bc-d">Frame length d = <b id="bc-dv">100</b> bits</label><input type="range" id="bc-d" min="4" max="200" step="4" value="100"></div>
+    </div>
+    <div class="field"><label for="bc-in">Contending addresses (binary, separated by spaces)</label><input type="text" id="bc-in" value="0010 0100 1001 1010" autocomplete="off" spellcheck="false"></div>
+    <div class="msg bad" id="bc-err" style="display:none" role="alert"></div>
+    <div class="field" style="margin-top:8px"><label>Presets</label><div class="seg" id="bc-pre"><button data-p="4|0010 0100 1001 1010">Lecture 10 example</button><button data-p="4|0111 1000">0111 vs 1000</button><button data-p="3|001 011 101 110">Four 3-bit stations</button><button data-p="5|01101 01110 01011 00111">5-bit example</button></div></div>
+    <div class="achips" id="bc-chips" aria-label="Tap an address to add or remove it"></div>
+    <div id="bc-player">
+      <p class="dim" id="bc-round" style="margin:10px 0 0;font-family:var(--mono);font-size:.8rem"></p>
+      <div class="tablewrap bcwrap" id="bc-table" aria-live="polite"></div>
+      <div class="wkey" id="bc-key"></div>
+      <div class="caption" aria-live="polite"></div>
+      <div class="controls"></div>
+    </div>
+    <dl class="readout" aria-live="polite">
+      <div><dt>Round 1 winner</dt><dd id="bc-win"></dd></div>
+      <div><dt>Bits per arbitration</dt><dd id="bc-bits"></dd></div>
+      <div><dt>Efficiency d/(d+b)</dt><dd id="bc-eff"></dd></div>
+    </dl>
+    <p style="margin-top:10px"><b>Order of sending:</b> <span id="bc-order"></span></p>
+    <p class="dim" style="font-size:.85rem">In C, the same run is: <code>./bcd</code> then type <code id="bc-cmd"></code> (b, number of stations, addresses, d).</p>
+    <div class="insight" id="bc-insight" aria-live="polite"></div>
+  </div>
+  <div class="plain"><span class="who">Try these</span>
+    <ol>
+      <li>Add 1111 to the Lecture 10 example. How many bits does it take to win?</li>
+      <li>Find two addresses where the winner is decided only at the last bit.</li>
+      <li>Change b from 4 to 5 with the same stations. What happens to the efficiency?</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 6. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Arbitration and efficiency numericals: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Stations 0010, 0100, 1001 and 1010 use binary countdown. Show the arbitration and find the winner.</h3>
+    <ol>
+      <li>Bit 1: sent 0, 0, 1, 1. OR = 1. 0010 and 0100 drop out.</li>
+      <li>Bit 2: 1001 and 1010 send 0, 0. OR = 0. Nobody drops.</li>
+      <li>Bit 3: 1001 sends 0, 1010 sends 1. OR = 1. 1001 drops.</li>
+      <li>Bit 4: 1010 sends 0. OR = 0. The winner is <b>1010 (10)</b>.</li>
+      <li>Later rounds: 1001, then 0100, then 0010. Order <b>10, 9, 4, 2</b>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>3-bit stations 001, 011, 101 and 110 contend.</h3>
+    <ol>
+      <li>Bit 1: sent 0, 0, 1, 1. OR = 1.</li>
+      <li class="yours"><span class="tag">Your step</span><br>How many stations drop out at bit 1?
+        <div class="ans-in" data-ans="2" data-why="001 and 011 sent 0 and heard 1."><input inputmode="numeric" aria-label="Drops at bit 1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Winner, in binary?
+        <div class="ans-in" data-ans="110" data-why="Bit 2: 101 sends 0, 110 sends 1, so 101 drops. 110 = 6 wins."><input inputmode="numeric" aria-label="Winner"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-c2">Show a hint</button><div class="hint" id="h-c2">Look at the second bit of 101 and 110.</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>5-bit stations 01101, 01110, 01011 and 00111 contend. Frames are 100 bits.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Winner</span><br>Winner, in decimal?
+        <div class="ans-in" data-ans="14" data-why="01110 = 14 is the highest address."><input inputmode="numeric" aria-label="Winner in decimal"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Drop out</span><br>At which bit does 01011 drop out?
+        <div class="ans-in" data-ans="3" data-why="Bit 1: all 0. Bit 2: 00111 drops. Bit 3: 01011 sends 0 while the others send 1, so it drops at bit 3."><input inputmode="numeric" aria-label="Bit at which 01011 drops"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Efficiency</span><br>Efficiency d/(d + b), three decimals?
+        <div class="ans-in" data-ans="0.952|.952" data-why="100 / 105 = 0.952."><input inputmode="decimal" aria-label="Efficiency"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-prog" data-label="The program" data-goal="Algorithm, full C source, compile and run with the real output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">The program</span></div>
+  <h2>binary_countdown.c</h2>
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Read b, the number of stations n, their b-bit addresses and the frame length d. Reject repeated addresses.</li>
+    <li>Mark every station as waiting. Repeat for round = 1 to n:</li>
+    <li>Put every waiting station in the contest.</li>
+    <li>For bit j = 1 to b (MSB first): OR together bit j of every station still in the contest. If the OR is 1, remove every station whose bit j is 0. Print the row.</li>
+    <li>The one station left is the winner: print it, record it in the order, and mark it as no longer waiting.</li>
+    <li>Print the order of sending and the efficiency d/(d + b).</li>
+  </ol>
+  <p class="dim">Bit j of address a is <code>(a &gt;&gt; (b − j)) &amp; 1</code>: shift the wanted bit to the right end, then keep only that bit.</p>
+
+  <div class="codehead"><span>binary_countdown.c · compile: <code>gcc -Wall -Wextra -std=c99 binary_countdown.c -o bcd</code></span><span><a href="binary_countdown.c" download>Download</a> <button class="btn alt copy" type="button" data-copy="code-bcd">Copy</button></span></div>
+  <pre class="code scroll" id="code-bcd">/*
+ * DCN Practical 3.8 : Binary countdown protocol
+ * ----------------------------------------------
+ * Every station has a b-bit binary address. Stations that want the channel
+ * send their addresses one bit at a time, most significant bit first.
+ * The channel ORs the bits: if any station sends a 1, everyone hears a 1.
+ * A station that sent a 0 but hears a 1 gives up for this round.
+ * After b bit times only the highest address is left: it sends its frame.
+ * The losers try again in the next round, so all of them send in the end,
+ * highest address first.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 binary_countdown.c -o bcd
+ * Run     : ./bcd
+ */
+#include &lt;stdio.h&gt;
+#include &lt;string.h&gt;
+
+#define MAXS 16
+#define MAXB 8
+
+int main(void)
+{
+    int b, n, d, i, j, round, addr[MAXS], waiting[MAXS], order[MAXS];
+    char s[64];
+
+    printf("Address width in bits b (1 to 8): ");
+    if (scanf("%d", &amp;b) != 1 || b &lt; 1 || b &gt; MAXB) { printf("Bad b\n"); return 1; }
+    printf("Number of stations that want to send (1 to 16): ");
+    if (scanf("%d", &amp;n) != 1 || n &lt; 1 || n &gt; MAXS || n &gt; (1 &lt;&lt; b)) { printf("Bad n\n"); return 1; }
+    printf("Their addresses in binary, %d bits each: ", b);
+    for (i = 0; i &lt; n; i++) {
+        if (scanf("%63s", s) != 1 || (int)strlen(s) != b) { printf("Each address needs %d bits\n", b); return 1; }
+        addr[i] = 0;
+        for (j = 0; j &lt; b; j++) {
+            if (s[j] != '0' &amp;&amp; s[j] != '1') { printf("Use only 0 and 1\n"); return 1; }
+            addr[i] = addr[i] * 2 + (s[j] - '0');
+        }
+        for (j = 0; j &lt; i; j++)
+            if (addr[j] == addr[i]) { printf("Addresses must be different\n"); return 1; }
+        waiting[i] = 1;
+    }
+    printf("Data frame length d, in bit times (1 to 1000): ");
+    if (scanf("%d", &amp;d) != 1 || d &lt; 1 || d &gt; 1000) { printf("Bad d\n"); return 1; }
+
+    for (round = 1; round &lt;= n; round++) {
+        int in[MAXS], winner = -1, k;
+        printf("\nRound %d\n  bit ", round);
+        for (i = 0; i &lt; n; i++) {
+            in[i] = waiting[i];
+            if (waiting[i]) {
+                printf(" ");
+                for (k = b - 1; k &gt;= 0; k--) printf("%d", (addr[i] &gt;&gt; k) &amp; 1);
+            }
+        }
+        printf("   OR  drops out\n");
+
+        for (j = 0; j &lt; b; j++) {               /* bit j, MSB first */
+            int shift = b - 1 - j, ch = 0, any = 0;
+            for (i = 0; i &lt; n; i++)
+                if (in[i]) ch |= (addr[i] &gt;&gt; shift) &amp; 1;
+            printf("  %3d ", j + 1);
+            for (i = 0; i &lt; n; i++) {
+                if (!waiting[i]) continue;
+                printf(" %*s", b - 1, "");
+                if (in[i]) printf("%d", (addr[i] &gt;&gt; shift) &amp; 1);
+                else printf(".");
+            }
+            printf("    %d  ", ch);
+            for (i = 0; i &lt; n; i++) {
+                if (in[i] &amp;&amp; ch == 1 &amp;&amp; ((addr[i] &gt;&gt; shift) &amp; 1) == 0) {
+                    in[i] = 0;
+                    any = 1;
+                    printf(" ");
+                    for (k = b - 1; k &gt;= 0; k--) printf("%d", (addr[i] &gt;&gt; k) &amp; 1);
+                }
+            }
+            if (!any) printf(" -");
+            printf("\n");
+        }
+        for (i = 0; i &lt; n; i++) if (in[i]) winner = i;
+        printf("  Winner: ");
+        for (k = b - 1; k &gt;= 0; k--) printf("%d", (addr[winner] &gt;&gt; k) &amp; 1);
+        printf(" (station %d) sends its frame\n", addr[winner]);
+        order[round - 1] = addr[winner];
+        waiting[winner] = 0;
+    }
+
+    printf("\nOrder of sending:");
+    for (i = 0; i &lt; n; i++) printf(" %d", order[i]);
+    printf("\nOverhead per frame: %d bits. Efficiency d/(d+b) = %d/(%d+%d) = %.4f\n",
+           b, d, d, b, (double)d / (d + b));
+    return 0;
+}
+</pre>
+  <div class="plain"><span class="who">Compile and run</span>
+    <p><code>gcc binary_countdown.c -o bcd</code> then <code>./bcd</code>. Type the addresses on one line, separated by spaces. In the table a dot means the station has already dropped out.</p>
+    <p>Never built a C program before? <a href="#s-run">Stage 8: Run the program</a> shows every click in Code::Blocks on Windows, and the gcc way on Ubuntu.</p>
+  </div>
+
+  <h3>Output 1 (actual run): the Lecture 10 example</h3>
+  <pre class="code out">Address width in bits b (1 to 8): 4
+Number of stations that want to send (1 to 16): 4
+Their addresses in binary, 4 bits each: 0010 0100 1001 1010
+Data frame length d, in bit times (1 to 1000): 100
+
+Round 1
+  bit  0010 0100 1001 1010   OR  drops out
+    1     0    0    1    1    1   0010 0100
+    2     .    .    0    0    0   -
+    3     .    .    0    1    1   1001
+    4     .    .    .    0    0   -
+  Winner: 1010 (station 10) sends its frame
+
+Round 2
+  bit  0010 0100 1001   OR  drops out
+    1     0    0    1    1   0010 0100
+    2     .    .    0    0   -
+    3     .    .    0    0   -
+    4     .    .    1    1   -
+  Winner: 1001 (station 9) sends its frame
+
+Round 3
+  bit  0010 0100   OR  drops out
+    1     0    0    0   -
+    2     0    1    1   0010
+    3     .    0    0   -
+    4     .    0    0   -
+  Winner: 0100 (station 4) sends its frame
+
+Round 4
+  bit  0010   OR  drops out
+    1     0    0   -
+    2     0    0   -
+    3     1    1   -
+    4     0    0   -
+  Winner: 0010 (station 2) sends its frame
+
+Order of sending: 10 9 4 2
+Overhead per frame: 4 bits. Efficiency d/(d+b) = 100/(100+4) = 0.9615
+</pre>
+  <h3>Output 2 (actual run): four 3-bit stations</h3>
+  <pre class="code out">Address width in bits b (1 to 8): 3
+Number of stations that want to send (1 to 16): 4
+Their addresses in binary, 3 bits each: 001 011 101 110
+Data frame length d, in bit times (1 to 1000): 20
+
+Round 1
+  bit  001 011 101 110   OR  drops out
+    1    0   0   1   1    1   001 011
+    2    .   .   0   1    1   101
+    3    .   .   .   0    0   -
+  Winner: 110 (station 6) sends its frame
+
+Round 2
+  bit  001 011 101   OR  drops out
+    1    0   0   1    1   001 011
+    2    .   .   0    0   -
+    3    .   .   1    1   -
+  Winner: 101 (station 5) sends its frame
+
+Round 3
+  bit  001 011   OR  drops out
+    1    0   0    0   -
+    2    0   1    1   001
+    3    .   1    1   -
+  Winner: 011 (station 3) sends its frame
+
+Round 4
+  bit  001   OR  drops out
+    1    0    0   -
+    2    0    0   -
+    3    1    1   -
+  Winner: 001 (station 1) sends its frame
+
+Order of sending: 6 5 3 1
+Overhead per frame: 3 bits. Efficiency d/(d+b) = 20/(20+3) = 0.8696
+</pre>
+  <h3>Output 3 (actual run): Example 3 of Solve it</h3>
+  <pre class="code out">Address width in bits b (1 to 8): 5
+Number of stations that want to send (1 to 16): 4
+Their addresses in binary, 5 bits each: 01101 01110 01011 00111
+Data frame length d, in bit times (1 to 1000): 100
+
+Round 1
+  bit  01101 01110 01011 00111   OR  drops out
+    1      0     0     0     0    0   -
+    2      1     1     1     0    1   00111
+    3      1     1     0     .    1   01011
+    4      0     1     .     .    1   01101
+    5      .     0     .     .    0   -
+  Winner: 01110 (station 14) sends its frame
+
+Round 2
+  bit  01101 01011 00111   OR  drops out
+    1      0     0     0    0   -
+    2      1     1     0    1   00111
+    3      1     0     .    1   01011
+    4      0     .     .    0   -
+    5      1     .     .    1   -
+  Winner: 01101 (station 13) sends its frame
+
+Round 3
+  bit  01011 00111   OR  drops out
+    1      0     0    0   -
+    2      1     0    1   00111
+    3      0     .    0   -
+    4      1     .    1   -
+    5      1     .    1   -
+  Winner: 01011 (station 11) sends its frame
+
+Round 4
+  bit  00111   OR  drops out
+    1      0    0   -
+    2      0    0   -
+    3      1    1   -
+    4      1    1   -
+    5      1    1   -
+  Winner: 00111 (station 7) sends its frame
+
+Order of sending: 14 13 11 7
+Overhead per frame: 5 bits. Efficiency d/(d+b) = 100/(100+5) = 0.9524
+</pre>
+</section>
+
+<!-- RUN THE PROGRAM (beginner steps, BUILD-GUIDE 13.6) -->
+<section class="part tp" id="s-run" data-label="Run the program" data-goal="Step by step: open Code::Blocks, paste binary_countdown.c, save it, Build and run with F9, type the sample input, read the output; then the same on Ubuntu with gcc; what the common errors mean.">
+  <div class="part-head"><span class="part-num">Stage 8 · 20 min</span><span class="part-tag">Run the program</span></div>
+  <h2>Run binary_countdown.c step by step</h2>
+  <p>This stage takes you from an empty screen to the output in Stage 7, one action per step. Tick each step when it works on your screen. Windows with Code::Blocks comes first; the Ubuntu way is after it.</p>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: a Windows computer with Code::Blocks, or Ubuntu with gcc.</li><li>Finish first: <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a> and <a href="../../start-here/#first-c">Start here: your first C program</a> (Windows), or <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</li><li>Your lab folder: <a href="../../start-here/#lab-folder">Documents\DCN-Lab</a>.</li><li>Time: about 20 minutes.</li></ul></div>
+  <h3 class="howto-part">Part A · Windows: Code::Blocks</h3>
+  <ol class="howto" data-key="run-p38-win">
+    <li>
+      <p class="do">Click the Windows <b class="ui">Start</b> button, type <code class="typ">codeblocks</code>, and click <b class="ui">CodeBlocks</b> in the list.</p>
+      <figure class="shot"><script type="application/json">{"kind":"desk","icons":["Recycle Bin","CodeBlocks"],"search":"codeblocks","hiSearch":false,"results":["CodeBlocks","Settings"],"hiResult":0,"tip":"Click"}</script><figcaption>Type in the search box next to Start, then click CodeBlocks.</figcaption></figure>
+      <p class="see">The Code::Blocks window opens with a <b>Start here</b> tab in the middle.</p>
+      <p class="fix">CodeBlocks is not in the list: it is not installed yet. Do <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a> first.</p>
+      <p class="why">Code::Blocks is the free program we write C in. It comes with the GCC compiler, which turns our C code into a program Windows can run.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Code::Blocks","menu":["File","Edit","View","Build","Settings"],"hiMenu":0,"body":[{"list":["New  >  Empty file   Ctrl+Shift+N","Open...","Save file as..."],"hi":0,"tip":"Or use the menu"}]}</script><figcaption>The shortcut does the same as File, New, Empty file.</figcaption></figure>
+      <p class="see">A new empty tab called <b>*Untitled1</b> (or similar) with line number 1.</p>
+      <p class="tip">The menu way: <b class="ui">File</b>, then <b class="ui">New</b>, then <b class="ui">Empty file</b>.</p>
+      <p class="why">One empty file is all we need. We do not make a Code::Blocks "project" for these practicals.</p>
+    </li>
+    <li>
+      <p class="do">On this page, scroll up to <a href="#s-prog">Stage 7</a> and click the <b class="ui">Copy</b> button on the grey line just above the program (the line that starts <b>binary_countdown.c</b>).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Practical 3.8 web page","body":[{"p":"binary_countdown.c · compile: gcc -Wall -Wextra -std=c99 binary_countdown.c ..."},{"btns":["Download","Copy"],"hi":1,"tip":"Click"},{"note":"/* DCN Practical 3.8 ... */"}]}</script><figcaption>The Copy button sits above the program in Stage 7.</figcaption></figure>
+      <p class="see">The button changes to <b>Copied</b> for a moment.</p>
+      <p class="fix">The button says <b>Select and copy</b>: your browser blocked copying. Drag the mouse over the whole program to select it, then press <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+      <p class="why">Copying the whole program avoids typing mistakes. Type it yourself later if your teacher asks: it is good practice.</p>
+    </li>
+    <li>
+      <p class="do">Click inside the empty Code::Blocks tab and press <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+      <p class="see">The program appears, about <b>93 lines</b>. Line 1 starts with <b>/*</b> and the last line is a single <b>}</b>.</p>
+      <p class="fix">Only part of the program arrived (the last line is not <b>}</b>): press <kbd>Ctrl</kbd>+<kbd>A</kbd>, then <kbd>Delete</kbd>, copy again and paste again.</p>
+      <p class="why">The lines between <b>/*</b> and <b>*/</b> at the top are comments: notes for people, which the compiler skips. They say what the program does and how to run it.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>S</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Save file","body":[{"split":[[{"list":["Desktop","Downloads","Documents"],"sel":2}],[{"list":["DCN-Lab"],"hi":0,"tip":"Double-click"}]]},{"field":"File name","v":"","hi":false},{"btns":["Save","Cancel"],"def":0}]}</script><figcaption>The Save file window, open at Documents.</figcaption></figure>
+      <p class="see">A <b>Save file</b> window opens.</p>
+      <p class="why">A program must be saved as a file whose name ends in .c before it can be built.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Documents</b> on the left, then double-click the <b class="ui">DCN-Lab</b> folder.</p>
+      <p class="see">The window now shows the inside of DCN-Lab (it may already hold files from earlier practicals).</p>
+      <p class="fix">There is no DCN-Lab folder: make it first with <a href="../../start-here/#lab-folder">Start here: a lab folder</a>, or save in Documents for today.</p>
+      <p class="why">Keeping every practical in one folder makes your files easy to find and to show in the viva.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>File name</b> box, type <code class="typ">binary_countdown.c</code> and click <b class="ui">Save</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Save file","body":[{"field":"File name","v":"binary_countdown.c","hi":true},{"btns":["Save","Cancel"],"def":0,"hi":0,"tip":"Then click Save"}]}</script><figcaption>Type the name, then click Save.</figcaption></figure>
+      <p class="see">The tab is now called <b>binary_countdown.c</b>, and the code turns colourful: keywords, text in quotes and numbers each get their own colour.</p>
+      <p class="fix">The code stays plain black: the name did not end in <b>.c</b>. Click <b class="ui">File</b>, <b class="ui">Save file as</b>, and type <code class="typ">binary_countdown.c</code> again.</p>
+      <p class="why">The colours prove that Code::Blocks knows this is a C file. This colouring is called syntax highlighting.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>F9</kbd> (Build and run).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Code::Blocks","menu":["File","Edit","View","Build","Settings"],"hiMenu":3,"body":[{"list":["Build              Ctrl+F9","Run                Ctrl+F10","Build and run      F9"],"hi":2,"tip":"Same as F9"},{"tabs":["Build log","Build messages"],"on":0},{"term":["-------------- Build file: \"no target\" in \"no project\" --------------","gcc.exe -c binary_countdown.c -o binary_countdown.o","gcc.exe -o binary_countdown.exe binary_countdown.o",{"v":"Process terminated with status 0 (0 minute(s), 0 second(s))","ok":true},{"v":"0 error(s), 0 warning(s) (0 minute(s), 0 second(s))","ok":true}]}]}</script><figcaption>The Build menu and the Build log. Your exact log lines may differ a little.</figcaption></figure>
+      <p class="see">At the bottom, the <b>Build log</b> ends with <b>0 error(s), 0 warning(s)</b>. A black window opens with the first question: <b>Address width in bits b (1 to 8):</b></p>
+      <p class="fix">On some laptops <kbd>F9</kbd> changes the brightness or volume. Press <kbd>Fn</kbd>+<kbd>F9</kbd>, or click <b class="ui">Build</b>, then <b class="ui">Build and run</b>.</p>
+      <p class="fix">The Build log shows red lines with <b>error</b>: look at the table <a href="#run-errors">When the build fails</a> below this list.</p>
+      <p class="why"><b>Build</b> means the compiler turns binary_countdown.c into binary_countdown.exe. <b>Run</b> means Windows starts binary_countdown.exe. F9 does both.</p>
+    </li>
+    <li>
+      <p class="do">Click inside the black window, type <code class="typ">4</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\binary_countdown.exe","lines":[{"v":"Address width in bits b (1 to 8): 4","hi":true},"Number of stations that want to send (1 to 16): "]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">Your answer stays on the line, and the next question appears: <b>Number of stations that want to send (1 to 16):</b></p>
+      <p class="fix">The window says <b>Bad b</b> and the program ends: type a whole number from 1 to 8. Press a key, press F9 and start again.</p>
+      <p class="why">b is the number of bits in every station address. With 4 bits there can be up to 16 stations, 0000 to 1111.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">4</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\binary_countdown.exe","lines":["Address width in bits b (1 to 8): 4",{"v":"Number of stations that want to send (1 to 16): 4","hi":true},"Their addresses in binary, 4 bits each: "]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">Your answer stays on the line, and the next question appears: <b>Their addresses in binary, 4 bits each:</b></p>
+      <p class="why">Four stations want the channel at the same moment, so the countdown must pick one of them.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">0010 0100 1001 1010</code> (four addresses with a space between each) and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\binary_countdown.exe","lines":["Address width in bits b (1 to 8): 4","Number of stations that want to send (1 to 16): 4",{"v":"Their addresses in binary, 4 bits each: 0010 0100 1001 1010","hi":true},"Data frame length d, in bit times (1 to 1000): "]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">Your answer stays on the line, and the next question appears: <b>Data frame length d, in bit times (1 to 1000):</b></p>
+      <p class="fix">The window says <b>Each address needs 4 bits</b>: one address has a missing or extra digit, for example 010 instead of 0010. Press a key, press F9 and type the answers again.</p>
+      <p class="why">These are the four station addresses from Lecture 10, written in binary. Each must have exactly b = 4 bits.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">100</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\binary_countdown.exe","lines":["Address width in bits b (1 to 8): 4","Number of stations that want to send (1 to 16): 4","Their addresses in binary, 4 bits each: 0010 0100 1001 1010",{"v":"Data frame length d, in bit times (1 to 1000): 100","hi":true}]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">The program prints its answer straight away (see the next step).</p>
+      <p class="why">d is the length of the data frame in bit times. It is used only for the efficiency at the end: 100 data bits for every 4 bits of countdown.</p>
+    </li>
+    <li>
+      <p class="do">Read the output from top to bottom.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\binary_countdown.exe","lines":["","Round 1","  bit  0010 0100 1001 1010   OR  drops out","    1     0    0    1    1    1   0010 0100","    2     .    .    0    0    0   -","    3     .    .    0    1    1   1001","    4     .    .    .    0    0   -",{"v":"  Winner: 1010 (station 10) sends its frame","hi":true,"ok":true},"","  ...  (rounds 2 to 4)",{"v":"Order of sending: 10 9 4 2","hi":true,"ok":true},"Overhead per frame: 4 bits. Efficiency d/(d+b) = 100/(100+4) = 0.9615","",{"v":"Process returned 0 (0x0)   execution time : 0.031 s","hi":false},"Press any key to continue."]}</script><figcaption>, from the real run shown in Stage 7 (shortened). Your execution time will differ.</figcaption></figure>
+      <p class="see">For Round 1, a table with one row per bit: the OR column and who drops out, then <b>Winner: 1010 (station 10)</b>. After four rounds: <b>Order of sending: 10 9 4 2</b> and <b>Efficiency ... = 0.9615</b>.</p>
+      <p class="why">Each row is one bit time, most significant bit first. All stations still in the contest put their bit on the channel, and the channel shows the OR of the bits. A station that sent 0 but sees 1 drops out (a dot means it already dropped out). The highest address always wins, so the order is 10, 9, 4, 2.</p>
+    </li>
+    <li>
+      <p class="do">Press any key, for example <kbd>Enter</kbd>, to close the black window.</p>
+      <p class="see">The black window closes. Code::Blocks stays open with binary_countdown.c.</p>
+      <p class="fix">Next time you press F9 the log says <b>Permission denied</b> or <b>cannot open output file binary_countdown.exe</b>: the old black window is still open, perhaps hidden behind Code::Blocks. Close it and press F9 again.</p>
+      <p class="why"><b>Process returned 0</b> means the program ended normally. Close the window before the next run: Windows will not let the compiler replace binary_countdown.exe while it is still running.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>F9</kbd> again and type <code class="typ">3</code>, <code class="typ">4</code>, <code class="typ">001 011 101 110</code> and <code class="typ">20</code>, pressing <kbd>Enter</kbd> after each.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\binary_countdown.exe","lines":["Address width in bits b (1 to 8): 3","Number of stations that want to send (1 to 16): 4","Their addresses in binary, 3 bits each: 001 011 101 110","Data frame length d, in bit times (1 to 1000): 20",{"v":"Order of sending: 6 5 3 1","hi":true,"ok":true},"Overhead per frame: 3 bits. Efficiency d/(d+b) = 20/(20+3) = 0.8696"]}</script><figcaption>, from the real run in Stage 7.</figcaption></figure>
+      <p class="see">Four rounds for 3-bit stations, ending with <b>Order of sending: 6 5 3 1</b> and the efficiency 20/(20+3).</p>
+      <p class="why">This is Output 2 for your record book. Check the first winner by hand: 110 is the largest address, so station 6 wins round 1.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Ubuntu: gcc in the Terminal</h3>
+  <ol class="howto" data-key="run-p38-ubu">
+    <li>
+      <p class="do">Open the Terminal (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>), type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>cd ~/DCN-Lab</code></pre>
+      <p class="see">The prompt now ends with <b>~/DCN-Lab$</b>.</p>
+      <p class="fix"><b>No such file or directory</b>: make the folder first with <code class="typ">mkdir -p ~/DCN-Lab</code>, then type the cd line again. Not set up yet? See <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</p>
+      <p class="why">We keep every practical in one folder. <code class="typ">cd</code> means "change directory": go into that folder.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>nano binary_countdown.c</code></pre>
+      <p class="see">The Terminal turns into the <b>GNU nano</b> editor, empty, with binary_countdown.c at the top.</p>
+      <p class="why">nano is a simple text editor inside the Terminal. The <b>^</b> in its list of keys at the bottom means <kbd>Ctrl</kbd>.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copy</b> above the program in <a href="#s-prog">Stage 7</a>, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in nano.</p>
+      <p class="see">The whole program inside nano, ending with <b>}</b>.</p>
+      <p class="why">In the Terminal, paste is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. Plain <kbd>Ctrl</kbd>+<kbd>V</kbd> means something else there.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>O</kbd>, then <kbd>Enter</kbd> to keep the name binary_countdown.c.</p>
+      <p class="see">At the bottom: <b>[ Wrote 93 lines ]</b> (the number may differ by one).</p>
+      <p class="why">"Write Out" is nano's word for Save.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>X</kbd> to leave nano.</p>
+      <p class="see">The normal $ prompt is back.</p>
+      <p class="why">You must leave the editor before you can type commands again.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>gcc -Wall -Wextra -std=c99 binary_countdown.c -o bcd</code></pre>
+      <p class="see">Nothing is printed and the $ prompt comes straight back. No news is good news.</p>
+      <p class="fix">Lines with <b>error:</b> appear: the file name and line number come first, like <b>binary_countdown.c:27:5: error: ...</b>. Check that line in nano, or copy the program again.</p>
+      <p class="why"><code class="typ">-Wall -Wextra</code> turn on warnings. <code class="typ">-o bcd</code> gives the program a short name, bcd (binary countdown), so it is quick to type.</p>
+    </li>
+    <li>
+      <p class="do">Type this, press <kbd>Enter</kbd>, and answer the questions with the same input as on Windows: <code class="typ">4</code>, <code class="typ">4</code>, <code class="typ">0010 0100 1001 1010</code> and <code class="typ">100</code>.</p>
+      <pre class="type"><code>./bcd</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"gcc -Wall -Wextra -std=c99 binary_countdown.c -o bcd","p":"student@dcn-vm:~/DCN-Lab$ "},{"c":"./bcd","p":"student@dcn-vm:~/DCN-Lab$ ","hi":true},"Address width in bits b (1 to 8): 4","Number of stations that want to send (1 to 16): 4","Their addresses in binary, 4 bits each: 0010 0100 1001 1010","Data frame length d, in bit times (1 to 1000): 100","","Round 1","  bit  0010 0100 1001 1010   OR  drops out"]}</script><figcaption>Compile, run, first lines of the output.</figcaption></figure>
+      <p class="see">The same output as on Windows, line for line, without the Process returned line.</p>
+      <p class="fix"><b>bcd: command not found</b>: you typed it without <b>./</b> in front.</p>
+      <p class="why"><b>./</b> means "the program in this folder". The C code is the same; only the compiler and the window change.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part" id="run-errors">When the build fails or the output looks wrong</h3>
+  <p>Find the words on your screen in the left column. Always read the <b>first</b> error first: one mistake can cause several messages below it.</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>You see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><b>error: expected declaration or statement at end of input</b></td><td>The end of the program is missing: the paste stopped early.</td><td>Select everything (<kbd>Ctrl</kbd>+<kbd>A</kbd>), delete, copy the program again with the Copy button and paste.</td></tr>
+      <tr><td><b>error: stray '\302' in program</b> (or '\240')</td><td>The code was copied from WhatsApp, a PDF or a Word file, which put invisible special spaces in it.</td><td>Copy it from this page with the Copy button instead.</td></tr>
+      <tr><td><b>Permission denied</b> or <b>cannot open output file binary_countdown.exe</b></td><td>The black window from the last run is still open.</td><td>Close it (look behind Code::Blocks or on the taskbar) and press F9 again.</td></tr>
+      <tr><td>No black window, and Build and run is greyed out</td><td>The file was never saved with a .c name.</td><td>File, Save file as, binary_countdown.c, then F9.</td></tr>
+      <tr><td>The black window opens but nothing seems to happen</td><td>The program is waiting for you to type an answer.</td><td>Click inside the black window, type the value and press Enter.</td></tr>
+      <tr><td><b>Bad b</b>, <b>Bad n</b> or <b>Bad d</b>, and the program ends</td><td>A letter, or a number outside the range in the question.</td><td>Press a key, press F9, and type the four answers again.</td></tr>
+      <tr><td><b>Each address needs 4 bits</b></td><td>One address is too short or too long.</td><td>Type every address with exactly b digits, leading zeros included: 0010, not 10.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Why there is no Packet Tracer part in this practical</span><p>Packet Tracer models the methods real Ethernet and Wi-Fi use (CSMA/CD and CSMA/CA) and has no binary countdown arbitration to switch on, so this practical stays in C, with the drawn simulator in Stage 5.</p></div>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-expect" data-label="Expected output" data-goal="Checks a correct output must pass.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to check your output</h2>
+  <ol>
+    <li><b>The winner of every round is the largest waiting address.</b> So the order of sending is the addresses sorted from high to low: 10 9 4 2 in Output 1.</li>
+    <li><b>Each OR is right.</b> The OR column is 1 exactly when at least one station still in the contest sent 1.</li>
+    <li><b>Drops are right.</b> A station drops only in a row whose OR is 1 and where it sent 0. Rows with OR = 0 show "-".</li>
+    <li><b>Efficiency.</b> Output 1: 100/(100 + 4) = 0.9615; Output 2: 20/(20 + 3) = 0.8696; Output 3: 100/(100 + 5) = 0.9524.</li>
+  </ol>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud first, then reveal.</p>
+  <div class="qlist">
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q1</span></div><div class="qq">What is the binary countdown protocol?</div><button class="reveal">Show answer</button><div class="ans">A collision-free protocol in which each contending station broadcasts its binary address one bit at a time, most significant bit first. The channel ORs the bits; a station that sends 0 but hears 1 gives up. The highest address wins and sends its frame.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q2</span></div><div class="qq">Why must the address be sent most significant bit first?</div><button class="reveal">Show answer</button><div class="ans">Because a 1 in a higher place is worth more than all the lower bits together. Comparing from the top finds the largest number as soon as two addresses differ.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q3</span></div><div class="qq">What property must the channel have?</div><button class="reveal">Show answer</button><div class="ans">Bits sent at the same time must combine by <b>OR</b> (any 1 gives 1) instead of garbling each other, and every station must hear each bit almost at once, so the propagation delay must be small compared with a bit time.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q4</span></div><div class="qq">When does a station drop out?</div><button class="reveal">Show answer</button><div class="ans">When it sends a <b>0</b> and hears a <b>1</b>. If it sends 1, or if the channel carries 0, it stays in.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q5</span></div><div class="qq">Who wins among 0010, 0100, 1001 and 1010?</div><button class="reveal">Show answer</button><div class="ans"><b>1010</b> (10). 0010 and 0100 drop at bit 1, 1001 drops at bit 3.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q6</span></div><div class="qq">What is the efficiency of binary countdown?</div><button class="reveal">Show answer</button><div class="ans"><b>d/(d + log₂N)</b>, where d is the frame length in bits and log₂N is the address length for N stations.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q7</span></div><div class="qq">Compare the overhead of the bitmap protocol and binary countdown.</div><button class="reveal">Show answer</button><div class="ans">Bitmap: N bits per cycle, one per station. Binary countdown: log₂N bits per frame. For many stations binary countdown is far cheaper, for example 10 bits instead of 1000 bits with 1000 stations.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q8</span></div><div class="qq">Is binary countdown fair?</div><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Higher addresses always win, so low addresses can wait a long time under heavy load. That is fine when the address is meant as a priority.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q9</span></div><div class="qq">Can two stations have the same address?</div><button class="reveal">Show answer</button><div class="ans">No. With equal addresses neither would ever drop out and both would send together. The program rejects repeated addresses.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q10</span></div><div class="qq">Where is a similar bit-by-bit arbitration used in practice?</div><button class="reveal">Show answer</button><div class="ans">In the <b>CAN bus</b> used in cars and machines. There a 0 bit dominates the bus, so the lowest identifier wins.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q11</span></div><div class="qq">How does your program find bit j of an address?</div><button class="reveal">Show answer</button><div class="ans">It shifts the address right by b − j places and ANDs with 1: <code>(addr &gt;&gt; (b − j)) &amp; 1</code>.</div></div>
+  </div>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp record" id="s-record" data-label="Record book" data-goal="Write-up template for the record book.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>What to write in your record book</h2>
+  <div class="box">
+    <h3>Practical 3.8 · Binary countdown protocol</h3>
+    <p><b>Aim.</b> To simulate the binary countdown protocol in C and find which station wins the channel by bit-by-bit arbitration.</p>
+    <p><b>Software.</b> Code::Blocks with the GCC compiler on Windows, or gcc on Ubuntu.</p>
+    <p><b>Theory.</b> Define binary countdown and the wired-OR channel. Draw the arbitration table for 0010, 0100, 1001 and 1010. Write the efficiency d/(d + log₂N) and compare with the bitmap protocol.</p>
+    <p><b>Algorithm.</b> Copy the six steps from Stage 7.</p>
+    <p><b>Program.</b> Paste or write <code>binary_countdown.c</code>.</p>
+    <p><b>Output.</b> Outputs 1, 2 and 3.</p>
+    <p><b>Result.</b> The station with the highest address wins every round; the order of sending is the addresses in decreasing order. Efficiency for each case.</p>
+    <p><b>Conclusion.</b> Binary countdown is collision-free and needs only log₂N bits of arbitration per frame, but it always favours high addresses.</p>
+  </div>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to theory and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 12</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-10.html"><span class="tag">Theory</span><b>Lecture 10 · Controlled access</b><span>Reservation, polling, token passing, channelization and connecting devices.</span></a>
+    <a href="../p09-shortest-path/index.html"><span class="tag">Next practical</span><b>3.9 Shortest path</b><span>Leave the shared channel: find the cheapest route between routers.</span></a>
+    <a href="../p07-bitmap/index.html"><span class="tag">Compare</span><b>3.7 Bitmap protocol</b><span>One bit per station instead of one address per frame.</span></a>
+  </div>
+  <p class="dim">Read more: Tanenbaum, <i>Computer Networks</i> 4e, ch 4 The Medium Access Control Sublayer (collision-free protocols: the bit-map protocol and binary countdown).</p>
+</section>
+
+</main>
+</div>
+<footer class="foot wrap">Data Communication and Networking · PG-C-DSC-422 · Practical 3.8. Every number on this page is recomputed by <code>tools/verify/dcn-p3-06-10.py</code>; the simulator is checked against <code>binary_countdown.c</code> on many runs.</footer>
+</body>
+</html>

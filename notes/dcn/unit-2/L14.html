@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L14 · The transport layer · DCN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../dcn/index.html&#x27;&gt;DCN&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L14&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 2 · Notes for lecture 14</div>
+  <div class="dl"><a class="pdf" href="L14.pdf">PDF</a><a class="word" href="L14.docx">Word (DOCX)</a><a class="alt" href="../../../dcn/unit-2/lecture-14.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l14-the-transport-layer">L14 · The transport layer</h1>
+<p><em>Unit 2 · Syllabus: The transport service (services provided to the upper layers, transport service primitives), elements of transport protocols (addressing, connection establishment, connection release)</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>An order from Meera’s app must reach the right program on the Mumbai branch server, exactly once and in full, even though the network underneath may lose, delay, reorder or duplicate packets. The transport layer gives the application a reliable end-to-end service on top of an unreliable network. Programs use it through a small set of primitives (LISTEN, CONNECT, SEND, RECEIVE, DISCONNECT). Ports pick the right program inside a host. Opening a connection safely needs a three-way handshake, because old delayed packets can look new. Closing a connection safely is harder still: the two-army problem shows that no protocol can make release certain, so real protocols use timers.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="services-provided-to-the-upper-layers">Services provided to the upper layers</h3>
+<p>The transport layer’s hardware and software is called the transport entity. It may live in the operating system kernel, in a library, or on the network interface card. Layers 1 to 4 together are the transport service provider; the application is the transport service user.</p>
+<ul>
+<li>The transport layer runs only on the end hosts, so it talks end to end. The network layer runs in routers owned by carriers, which users cannot control or improve.</li>
+<li>If the network loses packets or a router crashes, the transport entity can detect it and repair it (retransmission, new connection).</li>
+<li>It hides the differences between networks behind one standard set of primitives, so programs work on any network.</li>
+<li>There are two kinds of service, as in the network layer: connection-oriented (TCP: set-up, data transfer, release; reliable, ordered) and connectionless (UDP: each message on its own, no guarantee).</li>
+</ul>
+<h3 id="tpdu-packet-and-frame">TPDU, packet and frame</h3>
+<p>A message between transport entities is a TPDU (transport protocol data unit); in TCP it is a segment and in UDP a user datagram. A TPDU travels inside a packet (network layer), which travels inside a frame (data link layer). Each layer adds its own header.</p>
+<h3 id="transport-service-primitives">Transport service primitives</h3>
+<p>Tanenbaum’s simple set:</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Primitive</th>
+<th>TPDU sent</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>LISTEN</td>
+<td>none</td>
+<td>Block until some process tries to connect</td>
+</tr>
+<tr class="even">
+<td>CONNECT</td>
+<td>CONNECTION REQUEST</td>
+<td>Actively try to set up a connection</td>
+</tr>
+<tr class="odd">
+<td>SEND</td>
+<td>DATA</td>
+<td>Send information</td>
+</tr>
+<tr class="even">
+<td>RECEIVE</td>
+<td>none</td>
+<td>Block until a DATA TPDU arrives</td>
+</tr>
+<tr class="odd">
+<td>DISCONNECT</td>
+<td>DISCONNECTION REQUEST</td>
+<td>This side wants to release the connection</td>
+</tr>
+</tbody>
+</table>
+<p>A typical exchange: the server calls LISTEN; the client calls CONNECT, which sends CONNECTION REQUEST; the server’s entity replies CONNECTION ACCEPTED and the server unblocks; data flows with SEND and RECEIVE; each side calls DISCONNECT. RECEIVE sends nothing; it only waits.</p>
+<p>Berkeley sockets, used in Linux, Windows and Android, are the real-world version: the server calls SOCKET, BIND, LISTEN and ACCEPT; the client calls SOCKET and CONNECT; both use SEND, RECEIVE and CLOSE. LISTEN in sockets only sets up a queue; ACCEPT is the call that blocks.</p>
+<h3 id="addressing">Addressing</h3>
+<ul>
+<li>The IP address (Tanenbaum’s NSAP, network service access point) brings a packet to the right host.</li>
+<li>The port (the TSAP, transport service access point) brings it to the right process in that host.</li>
+<li>A socket is the pair IP address : port. One TCP connection is named by four numbers: source IP, source port, destination IP, destination port. That is how one server port 443 can serve many customers at once: each connection has a different remote half.</li>
+</ul>
+<p>Port ranges (IANA): well-known 0 to 1023 (HTTP 80, HTTPS 443, SMTP 25, FTP 20 and 21, DNS 53, POP3 110, IMAP 143, SSH 22); registered 1024 to 49151; dynamic or ephemeral 49152 to 65535, picked by the client’s operating system.</p>
+<p>If a client does not know a server’s port, Tanenbaum describes two schemes: a portmapper (a directory server at a well-known port that maps a service name to its TSAP), and an initial connection protocol in which one process server (like inetd) listens on many ports and starts the right server on demand.</p>
+<h3 id="headers-in-brief">Headers in brief</h3>
+<ul>
+<li>The UDP header is 8 bytes: source port, destination port, length (header plus data) and checksum, each 16 bits. The largest UDP data in IPv4 is 65,535 − 8 − 20 = 65,507 bytes.</li>
+<li>The TCP header is 20 to 60 bytes. It holds ports, a 32-bit sequence number, a 32-bit acknowledgement number, HLEN (header length in 4-byte words), flags (SYN, ACK, FIN, RST, PSH, URG), the window size, a checksum and an urgent pointer, then options.</li>
+</ul>
+<h3 id="connection-establishment">Connection establishment</h3>
+<p>The danger is the delayed duplicate: a packet held up in a congested router arrives late, after the sender has retried, and looks exactly like a new request. Ideas that fail: throwaway TSAPs (then clients cannot find servers) and remembering every old connection (lost when a host crashes). What works:</p>
+<ol type="1">
+<li>Limit packet lifetime to T (by hop counter, timestamp or network design) so old packets die out.</li>
+<li>Number every TPDU (TCP numbers every byte) and start each connection’s numbers from a clock that keeps ticking through crashes (Tomlinson), so new numbers never overlap with live old ones.</li>
+<li>Use the three-way handshake so each side confirms the other’s starting number.</li>
+</ol>
+<p>Three-way handshake (Tanenbaum): host 1 sends CR (seq = x); host 2 replies ACK (seq = y, ACK = x); host 1 sends DATA (seq = x, ACK = y).</p>
+<ul>
+<li>Old duplicate CR: host 2 replies ACK (seq = y, ACK = x); host 1 knows it never asked and sends REJECT (ACK = y). No false connection.</li>
+<li>Old CR and old DATA: host 2 replies with a fresh y; the old DATA carries an old acknowledgement z, not y, so host 2 rejects it.</li>
+</ul>
+<p>TCP version: SYN (seq = ISN of client), SYN+ACK (seq = ISN of server, ack = client ISN + 1), ACK (seq = client ISN + 1, ack = server ISN + 1). A SYN and a FIN each use up one sequence number; a pure ACK uses none. The acknowledgement number is always the next byte expected.</p>
+<p>SYN flooding is an attack in which a host sends many SYNs and never completes the handshake, filling the server with half-open connections. SYN cookies are one defence.</p>
+<h3 id="connection-release">Connection release</h3>
+<ul>
+<li>Asymmetric release: either side ends the whole connection at once, like hanging up a phone. Data still in flight towards the side that released is lost.</li>
+<li>Symmetric release: each direction is closed separately, as two one-way connections. A side that has finished sending can still receive.</li>
+</ul>
+<p>The two-army problem: two blue armies on two hills must agree on an attack time, but every messenger crosses a valley held by the enemy and may be caught. Whatever protocol they use, its last message might be lost; if the protocol is still safe without it, that message was not needed, so drop it and repeat the argument. No protocol makes both sides certain. Real protocols use a three-way release with timers: host 1 sends DR and starts a timer; host 2 replies DR and starts a timer; host 1 releases and sends ACK; host 2 releases on the ACK. If the last ACK is lost, host 2 releases when its timer runs out; if the reply is lost, host 1 resends DR; after N failures host 1 gives up, and a rule “release if nothing arrives for a long time” removes half-open connections.</p>
+<p>TCP closes with FIN and ACK in each direction (four segments, or three when the second FIN rides with an ACK). The side that closes first waits in TIME_WAIT for twice the maximum segment lifetime (commonly 30 seconds to 2 minutes each), so its last ACK can be resent and old segments die out.</p>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Transport entity.</strong> The hardware or software within the transport layer that does the work of the transport layer; it may be in the kernel, a library or the network card. (Source: Tanenbaum 4e, ch 6)</p>
+<p><strong>TPDU.</strong> Transport protocol data unit: a message sent from one transport entity to another; called a segment in TCP. (Source: Tanenbaum 4e, ch 6)</p>
+<p><strong>Transport service primitives.</strong> The operations a program calls to use the transport service, such as LISTEN, CONNECT, SEND, RECEIVE and DISCONNECT. (Source: Tanenbaum 4e, ch 6)</p>
+<p><strong>TSAP.</strong> Transport service access point: the end point to which a process attaches to be reached by the transport layer; a port in the Internet. (Source: Tanenbaum 4e, ch 6)</p>
+<p><strong>Socket.</strong> The combination of an IP address and a port number; a connection is identified by a pair of sockets. (Source: Forouzan 5e, ch 23)</p>
+<p><strong>Three-way handshake.</strong> A connection set-up in which each side sends its initial sequence number and acknowledges the other’s, so that delayed duplicates cannot open a false connection. (Source: Tanenbaum 4e, ch 6; Forouzan 5e, ch 24)</p>
+<p><strong>Delayed duplicate.</strong> An old copy of a packet that arrives late and could be mistaken for a new one. (Source: Tanenbaum 4e, ch 6)</p>
+<p><strong>Symmetric and asymmetric release.</strong> Asymmetric: either side ends the whole connection at once. Symmetric: each direction is released separately by its own sender. (Source: Tanenbaum 4e, ch 6)</p>
+<p><strong>Two-army problem.</strong> A thought experiment showing that no protocol over an unreliable channel can make two parties certain they have agreed. (Source: Tanenbaum 4e, ch 6)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>SYN+ACK ack number</td>
+<td>client ISN + 1</td>
+<td>ISN initial sequence number</td>
+</tr>
+<tr class="even">
+<td>Last byte of a segment</td>
+<td>seq + length − 1</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Ack for a full segment</td>
+<td>seq + length</td>
+<td>next byte expected</td>
+</tr>
+<tr class="even">
+<td>UDP data length</td>
+<td>total length − 8</td>
+<td>bytes</td>
+</tr>
+<tr class="odd">
+<td>TCP header length</td>
+<td>HLEN × 4</td>
+<td>bytes; HLEN 5 to 15</td>
+</tr>
+<tr class="even">
+<td>TCP option bytes</td>
+<td>HLEN × 4 − 20</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Sequence wrap time</td>
+<td>2³² × 8 / bandwidth</td>
+<td>seconds</td>
+</tr>
+<tr class="even">
+<td>Max UDP data (IPv4)</td>
+<td>65,535 − 8 − 20 = 65,507</td>
+<td>bytes</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-handshake-numbers">Example 1 · Handshake numbers</h3>
+<p>Client ISN 8000, server ISN 15000.</p>
+<ol type="1">
+<li>Client to server: SYN, seq 8000.</li>
+<li>Server to client: SYN+ACK, seq 15000, ack 8001.</li>
+<li>Client to server: ACK, seq 8001, ack 15001.</li>
+<li><strong>The client’s first data byte is 8001; the server’s is 15001.</strong> A 200-byte order then has seq 8001, carries bytes 8001 to 8200, and is acknowledged with ack 8201.</li>
+</ol>
+<h3 id="example-2-decode-a-udp-header">Example 2 · Decode a UDP header</h3>
+<p>Hex: CB84 000D 001C 001C.</p>
+<ol type="1">
+<li>Source port CB84 = 12 × 4096 + 11 × 256 + 8 × 16 + 4 = 52100 (an ephemeral port).</li>
+<li>Destination port 000D = 13 (daytime service).</li>
+<li>Length 001C = 28 bytes, so data = 28 − 8 = 20 bytes.</li>
+<li><strong>A client on port 52100 asks the daytime server for the time, with 20 bytes of data.</strong></li>
+</ol>
+<h3 id="example-3-another-udp-header">Example 3 · Another UDP header</h3>
+<p>Hex: 04D2 0035 002C 1A2B.</p>
+<ol type="1">
+<li>Source port 04D2 = 4 × 256 + 13 × 16 + 2 = 1234.</li>
+<li>Destination port 0035 = 53, which is DNS.</li>
+<li>Length 002C = 44, so data = 44 − 8 = <strong>36 bytes</strong>.</li>
+<li><strong>Client to DNS server.</strong></li>
+</ol>
+<h3 id="example-4-sequence-ranges-and-options">Example 4 · Sequence ranges and options</h3>
+<ol type="1">
+<li>A segment has seq 4001 and carries 1200 bytes. Last byte = 4001 + 1200 − 1 = <strong>5200</strong>. The receiver acknowledges <strong>5201</strong>.</li>
+<li>HLEN = 8: header = 8 × 4 = 32 bytes, so options = <strong>12 bytes</strong>.</li>
+</ol>
+<h3 id="example-5-wrap-round-time">Example 5 · Wrap-round time</h3>
+<p>On a 1 Gbps link: 2³² bytes × 8 = 34,359,738,368 bits; divided by 10⁹ bit/s gives <strong>about 34.4 seconds</strong>. Old packets may live up to about 120 seconds, so on fast links TCP adds timestamps to tell old numbers from new ones.</p>
+<h3 id="example-6-handshake-in-the-exam">Example 6 · Handshake in the exam</h3>
+<p>Client ISN 2400, server ISN 7600; the client sends 500 bytes after the handshake.</p>
+<ol type="1">
+<li>SYN, seq 2400.</li>
+<li>SYN+ACK, seq 7600, ack 2401.</li>
+<li>ACK, seq 2401, ack 7601.</li>
+<li><strong>Data segment: seq 2401, ack 7601; the server replies ack 2901.</strong></li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Transport service:</strong> two hosts with five-layer stacks and a router with three layers between them; a dashed line between the two transport layers labelled “end to end”; layers 1 to 4 bracketed as “transport service provider”.</li>
+<li><strong>Nesting:</strong> a frame header, then a packet header, then a TPDU header, then the payload, drawn as nested boxes.</li>
+<li><strong>Primitives:</strong> two vertical time lines (client and server); arrows CONNECTION REQUEST, CONNECTION ACCEPTED, DATA, DISCONNECTION REQUEST in both directions; primitive names written beside the lines.</li>
+<li><strong>Three-way handshake:</strong> three cases side by side (normal; old duplicate CR rejected; old CR and old DATA rejected), with seq and ACK values on every arrow.</li>
+<li><strong>Release:</strong> the normal timer-based release and the three failure cases (last ACK lost, reply lost, all lost).</li>
+<li><strong>Two-army problem:</strong> two hills with blue armies, a valley with the white army, messengers’ paths drawn across the valley.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>TSAP (1 mark): end point of a transport connection; a port; with the IP address it forms a socket.</li>
+<li>Primitives (2 marks): list the five with the TPDU each sends; mention Berkeley sockets as the real API.</li>
+<li>Two-army problem (3 marks): describe the set-up, the “last message” argument, and the conclusion that release uses timers and accepts a small risk.</li>
+<li>Handshake with delayed duplicates (7 marks): why delayed duplicates are dangerous, packet lifetime and clock-based sequence numbers, then the three scenarios with diagrams; finish with TCP’s SYN, SYN+ACK, ACK and real numbers.</li>
+<li>Numericals: ack = last byte + 1 = seq + length; SYN and FIN use one number; HLEN counts 4-byte words; UDP length includes the 8-byte header.</li>
+<li>Do not confuse asymmetric release (abrupt, can lose data) with symmetric release (each direction separately).</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Tanenbaum, Computer Networks 4e, ch 6 The Transport Layer (6.1 The Transport Service: services provided to the upper layers, transport service primitives, Berkeley sockets; 6.2 Elements of Transport Protocols: addressing, connection establishment, connection release).</li>
+<li>Forouzan, Data Communications and Networking 5e, ch 23 Introduction to the Transport Layer and ch 24 Transport-Layer Protocols (UDP, TCP connection set-up and termination).</li>
+<li>RFC 768 (UDP); RFC 9293 (TCP, which replaced RFC 793).</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

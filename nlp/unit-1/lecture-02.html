@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L2 · Words as points in space: embeddings · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 1, Lecture 2: word embeddings overview: one-hot vectors, the distributional hypothesis, word2vec (skip-gram, CBOW, negative sampling), GloVe, cosine similarity, analogies, static and contextual embeddings.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.n-tiny{font-family:var(--mono);font-size:8px;fill:var(--muted)}
+.cell{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1}
+.cell.on{fill:var(--signal-soft);stroke:var(--signal)}
+.cell.zero{fill:var(--bad-soft);stroke:var(--bad)}
+.cell.good{fill:var(--ok-soft);stroke:var(--ok)}
+.chip{fill:var(--panel-2);stroke:var(--rule-hard)}
+.axis{stroke:var(--rule-hard);stroke-width:1}
+.grid{stroke:var(--rule);stroke-width:1}
+.pt{stroke:var(--panel);stroke-width:2}
+.wpt{cursor:grab}
+.wpt.sel circle{stroke:var(--ink);stroke-width:2.5}
+.lab .row{margin-bottom:6px}
+.lab svg.map{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;max-width:420px;height:auto;display:block;margin:8px auto;touch-action:none}
+.seg{flex-wrap:wrap}
+.seg+.seg{margin-left:6px}
+.vtab{border-collapse:collapse;font-family:var(--mono);font-size:.85rem;margin:8px 0}
+.vtab th,.vtab td{border:1px solid var(--rule-hard);padding:5px 8px;text-align:center;min-width:34px}
+.vtab th{background:var(--panel-2);font-weight:600}
+.vtab td.hi{background:var(--signal-soft);color:var(--signal);font-weight:700}
+.cbar{display:inline-block;height:10px;border-radius:3px;vertical-align:middle;margin-right:6px;background:var(--w1)}
+.cbar.neg{background:var(--wbase)}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.note{background:var(--story-soft);color:var(--story)}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-02.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 1 / <b>Lecture 2</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 1 · Lecture 2 of 16</div>
+  <h1>Words as points in space: embeddings</h1>
+  <p class="lede">Counting gave every word its own island. Today each word becomes a short list of numbers, a point in space, placed so that words used in the same way sit close together. We see how word2vec and GloVe learn those points, how to measure closeness, and why one point per word is still not enough.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Word embeddings overview</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3 ch 5, Embeddings (earlier drafts: Vector Semantics and Embeddings)</dd></div><div><dt>You will be able to</dt><dd>Compute cosine similarity and analogies, explain skip-gram, CBOW and GloVe, and compare one-hot, static and contextual embeddings</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-dense">From counts to points</a></li><li><a href="#s-wmap">Word map lab</a></li><li><a href="#s-w2v">How embeddings learn</a></li><li><a href="#s-bank">Bank card lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: saree, sari and lehenga should be neighbours; invoice should be far away.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>Saree, sari, lehenga and an invoice</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Riya's new search box has a problem. A customer types "silk sari" and gets nothing, because the catalogue says "saree". Another types "lehenga for wedding" and the store shows the GST invoice page, because both contain "for".</p>
+    <p>Riya wants a map of words where "saree", "sari" and "lehenga" sit close together, and "invoice" sits far away. Nobody has time to write that map by hand for every word in English, Hindi and Gujarati.</p>
+    <p class="ask">Can a computer learn where each word belongs, just by reading lots of text?</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 2 fixes the 'no meaning' limit of Lecture 1.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya builds a helper for Meera's store, one idea per lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Riya's word counter scores &quot;Not good, not at all&quot; as positive" data-topic="Limitations of bag-of-words and n-gram models" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Counting words</span></button>
+      <button class="unode here" data-n="2" data-story="&quot;saree&quot;, &quot;sari&quot; and &quot;lehenga&quot; should sit close together" data-topic="Word embeddings overview" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Embeddings</span></button>
+      <button class="unode" data-n="3" data-story="A long complaint: the key word was in the first line" data-topic="RNN, LSTM, GRU limitations; attention motivation" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">RNN to attention</span></button>
+      <button class="unode" data-n="4" data-story="Which word should &quot;torn&quot; look at?" data-topic="Scaled dot-product attention" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Attention</span></button>
+      <button class="unode" data-n="5" data-story="Read a Gujarati message, write an English reply" data-topic="Self-attention, cross-attention, multi-head attention" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Many heads</span></button>
+      <button class="unode" data-n="6" data-story="&quot;Dog bites man&quot; or &quot;man bites dog&quot;?" data-topic="Transformer encoder-decoder, positional encoding" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Transformer</span></button>
+      <button class="unode" data-n="7" data-story="Twelve blocks stacked, and training breaks" data-topic="Feed-forward networks, residual connections, layer normalization" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Inside a block</span></button>
+      <button class="unode" data-n="8" data-story="&quot;sareeee&quot;, &quot;saari&quot; and Gujarati words" data-topic="Tokenization (BPE, WordPiece, SentencePiece), MLM and CLM" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Tokens</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>One-hot vector</b><span>Tap to flip</span></span><span class="b">A vector as long as the vocabulary with a single <b>1</b> in the word's own position and 0 everywhere else.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Embedding</b><span>Tap to flip</span></span><span class="b">A short, <b>dense</b> list of real numbers for a word, for example 300 numbers, learned so that similar words get similar lists.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Distributional hypothesis</b><span>Tap to flip</span></span><span class="b">Words that appear in <b>similar contexts</b> tend to have similar meanings. "saree" and "sari" share neighbours like "silk" and "wedding".</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Context window</b><span>Tap to flip</span></span><span class="b">The few words on <b>each side</b> of a word that count as its context. A window of 2 takes two words left and two words right.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Skip-gram</b><span>Tap to flip</span></span><span class="b">The word2vec task that uses the <b>centre word to predict</b> each word in its window.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>CBOW</b><span>Tap to flip</span></span><span class="b">Continuous bag-of-words: the word2vec task that uses the <b>window words to predict the centre</b> word.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Cosine similarity</b><span>Tap to flip</span></span><span class="b">How closely two vectors <b>point the same way</b>: 1 for the same direction, 0 for right angles, −1 for opposite.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Static vs contextual</b><span>Tap to flip</span></span><span class="b">A <b>static</b> embedding gives a word one vector everywhere. A <b>contextual</b> embedding gives it a new vector in every sentence.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-dense" data-label="From counts to points" data-goal="Scroll scene: one-hot vectors, distributional hypothesis, co-occurrence counts, cosine, dense vectors, the embedding table.">
+  <div class="part-head"><span class="part-num">Stage 4 · 9 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>From one-hot to points on a map</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="dn-scrolly">
+    <figure class="sfig" aria-label="Words turned from one-hot vectors into dense points">
+      <svg id="dn" viewBox="0 0 360 250" role="img" aria-label="Words turned from one-hot vectors into dense points"></svg>
+      <div class="wkey" id="dn-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="dn-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">One-hot</span>
+        <p>Take a vocabulary of 6 words: saree, sari, lehenga, invoice, payment, silk. A <b>one-hot vector</b> puts a 1 in the word's own place and 0 everywhere else.</p><p>"saree" = <span class="math">[1, 0, 0, 0, 0, 0]</span> and "sari" = <span class="math">[0, 1, 0, 0, 0, 0]</span>. This is exactly the bag-of-words column idea from Lecture 1.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-onehot"><span class="k">Guess first</span>
+        <p>What is the cosine similarity of the one-hot vectors of "saree" and "sari"?</p>
+        <div class="gopts"><button data-right="1">0</button><button>0.5</button><button>1</button></div>
+        <div class="gfb">Their 1s are in different places, so the dot product is 0, and so is the cosine.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Every word equally far</span>
+        <p>Any two different one-hot vectors have dot product 0. So "saree" is as far from "sari" as it is from "invoice".</p><p>The grid shows the cosine of every pair: 1 on the diagonal, <b>0 everywhere else</b>. One-hot vectors carry no meaning at all.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Know a word by its company</span>
+        <p>The <b>distributional hypothesis</b>: words used in similar contexts have similar meanings. The linguist J. R. Firth (1957) put it as "you shall know a word by the company it keeps".</p><p>In Meera's messages, "silk saree for wedding" and "silk sari for wedding" have the same neighbours inside a window of 2 words.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Count the company</span>
+        <p>Count how often each word appears within the window of each context word, over many messages. Each row of the table is now a vector.</p><p>"saree" = <span class="math">[4, 3, 3, 0, 0]</span> over the contexts silk, wedding, wear, GST, payment. "invoice" = <span class="math">[0, 0, 0, 3, 4]</span>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-near"><span class="k">Guess first</span>
+        <p>Using these rows, which word is closest to "saree"?</p>
+        <div class="gopts"><button data-right="1">sari</button><button>lehenga</button><button>invoice</button></div>
+        <div class="gfb">"sari" has almost the same pattern of contexts, just smaller counts. Cosine ignores size and looks only at direction.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Cosine of rows</span>
+        <p><span class="math">cos(A, B) = (A · B) / (|A| × |B|)</span>.</p><p>saree and sari: <b>0.998</b>. saree and lehenga: <b>0.823</b>. saree and invoice: <b>0</b>. The meaning came only from counting neighbours.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Still long and sparse</span>
+        <p>A real store has about 10,000 context words, so each row has 10,000 numbers, mostly 0. We want a <b>short, dense</b> vector instead: about 100 to 300 numbers, almost none of them 0.</p><p>Such a vector is called a <b>word embedding</b>. Each number is not a nameable feature; only the pattern matters.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Words as points</span>
+        <p>Squeeze the vectors to 2 numbers so we can draw them. Each word is now a point, and its direction from the origin is what cosine measures.</p><p>Clothes point one way, money words point another. This is the map Riya wanted.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The embedding table</span>
+        <p>All the vectors sit in one table E with V rows and d columns. Multiplying a one-hot vector by E just <b>picks out one row</b>, so in practice we look the row up.</p><p>V = 50,000 words and d = 300 gives <span class="math">50,000 × 300 = 15,000,000</span> numbers to learn. Every Transformer starts with such a table.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-wmap" data-label="Word map lab" data-goal="Explorable: move words on a 2-D map and watch cosine similarity and the analogy arrow update.">
+  <div class="part-head"><span class="part-num">Stage 5 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The word map</h2>
+  <div class="plain guess" id="g-move"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>On the map, drag "sari" into the money corner, right on top of "invoice". What happens to cos(saree, sari)?</p>
+    <div class="gopts"><button>It goes up</button><button data-right="1">It goes down</button><button>It stays 0.997</button></div>
+    <div class="gfb">Cosine follows direction. Point "sari" the way "invoice" points and its cosine with "saree" falls to 0.217, the same as invoice's. Try it below.</div>
+  </div>
+  <div class="lab" id="lab-wmap">
+    <div class="lab-title"><span class="pill">Explore</span> Word map</div>
+    <p class="lab-sub">Toy 2-D vectors chosen by hand so we can draw them. Real embeddings have 100 to 1,000 numbers. Tap or drag a word, or pick it and use the sliders. The table lists its cosine with every other word.</p>
+    <div class="row">
+      <div class="field"><label>Word set</label><div class="seg" id="wm-set"><button data-v="store">Store words</button><button data-v="analogy">Analogy</button></div></div>
+    </div>
+    <div class="field"><label>Selected word</label><div class="seg" id="wm-pick"></div></div>
+    <svg class="map" id="wm-svg" viewBox="0 0 320 320" role="img" aria-label="Word map with draggable words"></svg>
+    <div class="wkey" id="wm-key"></div>
+    <div class="row">
+      <div class="field"><label for="wm-x">x of <b id="wm-sel">saree</b>: <b id="wm-xv">4</b></label><input type="range" id="wm-x" min="-5" max="5" step="0.1" value="4"></div>
+      <div class="field"><label for="wm-y">y: <b id="wm-yv">3</b></label><input type="range" id="wm-y" min="-5" max="5" step="0.1" value="3"></div>
+    </div>
+    <div class="controls"><button class="btn alt" type="button" id="wm-reset">Put every word back</button></div>
+    <dl class="readout">
+      <div><dt id="wm-cosl">cos(saree, sari)</dt><dd id="wm-cos"></dd></div>
+      <div><dt>Nearest to selected</dt><dd id="wm-near"></dd></div>
+      <div><dt>king − man + woman</dt><dd id="wm-an"></dd></div>
+    </dl>
+    <div class="tablewrap" style="min-width:0"><table class="vtab" id="wm-tab" aria-live="polite"></table></div>
+    <p class="insight" id="wm-insight"></p>
+  </div>
+</section>
+
+<section class="part tp" id="s-w2v" data-label="How embeddings learn" data-goal="Scroll scene: skip-gram pairs, dot product and sigmoid, negative sampling, CBOW, GloVe, analogies, the static limit.">
+  <div class="part-head"><span class="part-num">Stage 6 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>How word2vec and GloVe learn the map</h2>
+  <div class="scrolly" id="wv-scrolly">
+    <figure class="sfig" aria-label="Skip-gram training pairs and how vectors move">
+      <svg id="wv" viewBox="0 0 360 250" role="img" aria-label="Skip-gram training pairs and how vectors move"></svg>
+      <div class="wkey" id="wv-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="wv-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">A fake task</span>
+        <p><b>word2vec</b> (Mikolov and colleagues, 2013) learns vectors by solving a made-up task on plain text. Nobody labels anything: the text is its own teacher. This is called <b>self-supervision</b>.</p><p>In <b>skip-gram</b>, the centre word "saree" must predict each word in its window: red, silk, for, wedding.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-pairs"><span class="k">Guess first</span>
+        <p>"red silk saree for wedding" has 5 words. With a window of 2 on each side, how many (centre, context) training pairs does it give?</p>
+        <div class="gopts"><button>10</button><button data-right="1">14</button><button>20</button></div>
+        <div class="gfb">Edge words have fewer neighbours: 2 + 3 + 4 + 3 + 2 = 14.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The training pairs</span>
+        <p>Every word takes a turn as the centre. Each (centre, context) pair is one positive example: "these two words really appeared together".</p><p>A corpus of a billion words gives billions of pairs, for free.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Score with a dot product</span>
+        <p>Each word has a vector w (as a centre) and a vector c (as a context). The model scores a pair by the dot product <span class="math">w · c</span> and turns it into a probability with the sigmoid <span class="math">σ(x) = 1 / (1 + e⁻ˣ)</span>.</p><p>w = [1, 2] and c = [2, 0.5] give <span class="math">w · c = 3</span> and <span class="math">σ(3) ≈ 0.953</span>: "very likely neighbours".</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Negative sampling</span>
+        <p>If we only pushed scores up, every vector would end up the same. So for each true pair we also pick a few random words, for example "invoice" and "GST", as <b>negative samples</b> and push their scores <b>down</b>.</p><p>Loss for one pair: <span class="math">L = −log σ(w · c₊) − Σ log σ(−w · c₋)</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The vectors move</span>
+        <p>Gradient descent nudges "saree" towards the context vectors of silk and wedding, and away from invoice. Words that share contexts get nudged the same way.</p><p>After many passes, "saree" and "sari" end up close, although no rule ever said they mean the same thing.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">CBOW, the mirror task</span>
+        <p><b>CBOW</b> (continuous bag-of-words) turns the task round: average the vectors of the window words, and predict the centre word from that average.</p><p>Skip-gram makes many pairs from each window; CBOW makes one prediction per window. Both give one vector per word at the end.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-dot"><span class="k">Guess first</span>
+        <p>After training, which pair has the larger dot product?</p>
+        <div class="gopts"><button data-right="1">(saree, silk)</button><button>(saree, invoice)</button><button>Both the same</button></div>
+        <div class="gfb">Training pushed true neighbours together and random pairs apart, so (saree, silk) scores higher.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">GloVe: count first</span>
+        <p><b>GloVe</b> (Pennington, Socher and Manning, 2014) starts from the whole co-occurrence table of Stage 4. It fits vectors so that <span class="math">wᵢ · cⱼ + bᵢ + bⱼ ≈ log Xᵢⱼ</span>, where Xᵢⱼ counts how often word j appears near word i.</p><p>word2vec learns from one window at a time; GloVe learns from the global counts. Both give static vectors.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Analogies</span>
+        <p>Directions in the space often carry relations. With toy vectors man = [1, 1], woman = [1, 3], king = [4, 1]:</p><p><span class="math">king − man + woman = [4, 3]</span>, which is exactly queen. The arrow from man to woman is the same arrow as from king to queen.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">One vector, two meanings</span>
+        <p>"I opened an account at the <b>bank</b>" and "we sat on the <b>bank</b> of the Sabarmati" use the same word for different things. A <b>static</b> embedding has only one vector for "bank", so it lands halfway between money and river.</p><p>The fix is a <b>contextual</b> embedding: a fresh vector for each sentence. Try it in the next lab.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-bank" data-label="Bank card lab" data-goal="Explorable: a static vector stays put in every sentence; a contextual vector moves to the right meaning.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The bank card</h2>
+  <div class="plain guess" id="g-bank"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In a static embedding trained on equal amounts of money talk and river talk, is the one "bank" vector closer to "account" or to "river"?</p>
+    <div class="gopts"><button>account</button><button>river</button><button data-right="1">Equally close</button></div>
+    <div class="gfb">It sits between the two meanings: cosine 0.857 with both. It is a blend that fits neither sentence well.</div>
+  </div>
+  <div class="lab" id="lab-bank">
+    <div class="lab-title"><span class="pill">Explore</span> One word, two meanings</div>
+    <p class="lab-sub">Pick a sentence, then switch between a static vector and a toy contextual vector. The contextual vector here is 0.3 × the static vector + 0.7 × the average of the context words' vectors, a stand-in for what a Transformer layer does.</p>
+    <div class="field"><label>Sentence</label><div class="seg" id="bk-s"><button data-v="s1">I opened an account at the bank</button><button data-v="s2">the bank gave me a loan in cash</button><button data-v="s3">we sat on the bank of the Sabarmati</button><button data-v="s4">the river bank flooded after rain</button></div></div>
+    <div class="field"><label>Embedding</label><div class="seg" id="bk-mode"><button data-v="static">Static (word2vec, GloVe)</button><button data-v="context">Contextual (Transformer)</button></div></div>
+    <svg class="map" id="bk-svg" viewBox="0 0 320 320" role="img" aria-label="Money and river words with the bank vector"></svg>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue: money words</span><span><i style="--c:var(--w3)"></i>Purple: river words</span><span><i style="--c:var(--w2)"></i>Orange arrow: the vector for "bank"</span></div>
+    <dl class="readout">
+      <div><dt>bank vector</dt><dd id="bk-v"></dd></div>
+      <div><dt>cos with account</dt><dd id="bk-acc"></dd></div>
+      <div><dt>cos with river</dt><dd id="bk-riv"></dd></div>
+    </dl>
+    <div class="verdict" id="bk-verdict" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in three sets (cosine; analogies and sizes; skip-gram scoring): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · cosine similarity</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Find the cosine similarity of A = [2, 1, 0] and B = [1, 1, 1].</h3>
+    <ol>
+      <li>Dot product: <span class="math">A · B = 2×1 + 1×1 + 0×1 = 3</span>.</li>
+      <li>Length of A: <span class="math">|A| = √(4 + 1 + 0) = √5 ≈ 2.236</span>.</li>
+      <li>Length of B: <span class="math">|B| = √(1 + 1 + 1) = √3 ≈ 1.732</span>.</li>
+      <li>Cosine: <span class="math">3 / (√5 × √3) = 3 / √15 ≈ 0.775</span>.</li>
+      <li>Read it: 0.775 is fairly close to 1, so the vectors point in a similar direction.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Co-occurrence rows over (silk, wedding, wear, GST, payment): saree = [4, 3, 3, 0, 0], lehenga = [1, 4, 2, 0, 0].</h3>
+    <ol>
+      <li><span class="math">|saree| = √34</span> and <span class="math">|lehenga| = √21</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Dot product saree · lehenga?
+        <div class="ans-in" data-ans="22" data-why="4×1 + 3×4 + 3×2 + 0 + 0 = 22."><input inputmode="decimal" aria-label="Dot product"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Multiply place by place: 4×1, 3×4, 3×2, then add.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Cosine similarity (three decimals)?
+        <div class="ans-in" data-ans="0.823|.823|0.82" data-why="22 / (√34 × √21) = 22 / 26.72 ≈ 0.823."><input inputmode="decimal" aria-label="Cosine"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">√34 ≈ 5.831 and √21 ≈ 4.583. Multiply them, then divide 22 by the result.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Two cases.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Dense</span><br>Cosine of [3, 4] and [4, 3] (two decimals)?
+        <div class="ans-in" data-ans="0.96|.96|24/25" data-why="Dot = 12 + 12 = 24, both lengths are 5, so 24/25 = 0.96."><input inputmode="decimal" aria-label="Cosine of two dense vectors"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">One-hot</span><br>Cosine of the one-hot vectors of "saree" and "sari" in a 6-word vocabulary?
+        <div class="ans-in" data-ans="0" data-why="The 1s are in different places, so the dot product, and the cosine, are 0."><input inputmode="decimal" aria-label="One-hot cosine"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Write the two vectors and multiply place by place.</div></li>
+    </ol>
+  </div>
+  <h3>Set B · analogies and sizes</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Toy vectors: man = [1, 1], woman = [1, 3], king = [4, 1], queen = [4, 3], prince = [3.5, 1.2]. Solve king − man + woman.</h3>
+    <ol>
+      <li>Subtract: <span class="math">king − man = [4 − 1, 1 − 1] = [3, 0]</span>. This is the "royal" direction.</li>
+      <li>Add: <span class="math">[3, 0] + woman = [3 + 1, 0 + 3] = [4, 3]</span>.</li>
+      <li>Compare with the other words by cosine (leave out king, man and woman, as word2vec does).</li>
+      <li><span class="math">cos([4, 3], queen) = 25 / (5 × 5) = 1</span>; <span class="math">cos([4, 3], prince) = 17.6 / (5 × 3.700) ≈ 0.951</span>.</li>
+      <li>Nearest word: <b>queen</b>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>An embedding table for Meera's store has V = 50,000 words and d = 300.</h3>
+    <ol>
+      <li>The table has one row per word and one column per dimension.</li>
+      <li class="yours"><span class="tag">Your step</span><br>How many numbers does the table hold?
+        <div class="ans-in" data-ans="15000000|15,000,000|1.5e7|15 million" data-why="50,000 × 300 = 15,000,000."><input inputmode="decimal" aria-label="Numbers in the table"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">Rows × columns.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>How many times longer is a one-hot vector than an embedding here?
+        <div class="ans-in" data-ans="166.67|166.7|167|500/3" data-why="50,000 / 300 ≈ 166.67 times, and the one-hot vector is almost all zeros."><input inputmode="decimal" aria-label="Ratio of lengths"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>Skip-gram pairs.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Window 2</span><br>"red silk saree for wedding", window 2: how many (centre, context) pairs?
+        <div class="ans-in" data-ans="14" data-why="2 + 3 + 4 + 3 + 2 = 14."><input inputmode="decimal" aria-label="Pairs with window 2"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5">Show a hint</button><div class="hint" id="h-5">Go word by word and count the neighbours within 2 places on each side.</div></li>
+      <li class="yours"><span class="tag">Window 1</span><br>Same sentence, window 1?
+        <div class="ans-in" data-ans="8" data-why="1 + 2 + 2 + 2 + 1 = 8, which is 2 × (5 − 1)."><input inputmode="decimal" aria-label="Pairs with window 1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set C · scoring with the sigmoid</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 7 · watch me</span>
+    <h3>Centre "saree": w = [1, 2]. True context "silk": c₊ = [2, 0.5]. Negative sample "invoice": c₋ = [1, −1]. Find the skip-gram loss.</h3>
+    <ol>
+      <li>True pair: <span class="math">w · c₊ = 1×2 + 2×0.5 = 3</span>, so <span class="math">σ(3) = 1 / (1 + e⁻³) ≈ 0.953</span>.</li>
+      <li>Negative pair: <span class="math">w · c₋ = 1×1 + 2×(−1) = −1</span>. We want this low, so we use <span class="math">σ(−w · c₋) = σ(1) ≈ 0.731</span>.</li>
+      <li>Loss: <span class="math">L = −ln 0.953 − ln 0.731 ≈ 0.049 + 0.313 = 0.362</span>.</li>
+      <li>Training lowers L by raising w · c₊ and lowering w · c₋.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 8 · you finish it</span>
+    <h3>w = [2, 1] and c = [1, 1].</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Dot product w · c?
+        <div class="ans-in" data-ans="3" data-why="2×1 + 1×1 = 3."><input inputmode="decimal" aria-label="Dot product"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>σ of that, as a probability (three decimals)?
+        <div class="ans-in" data-ans="0.953|.953|0.95" data-why="σ(3) = 1 / (1 + e⁻³) = 1 / 1.0498 ≈ 0.953."><input inputmode="decimal" aria-label="Sigmoid"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-6">Show a hint</button><div class="hint" id="h-6">e⁻³ ≈ 0.0498.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 9 · on your own</span>
+    <h3>The sigmoid at the middle.</h3>
+    <ol>
+      <li class="yours"><span class="tag">σ(0)</span><br>A pair with dot product 0. What probability does the model give it?
+        <div class="ans-in" data-ans="0.5|.5|1/2" data-why="σ(0) = 1 / (1 + 1) = 0.5: the model cannot tell."><input inputmode="decimal" aria-label="Sigmoid of zero"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Angle</span><br>Two vectors at right angles. Their cosine?
+        <div class="ans-in" data-ans="0" data-why="cos 90° = 0, because the dot product is 0."><input inputmode="decimal" aria-label="Cosine at right angles"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-onehot" data-term="One-hot vector" data-short="A vocabulary-length vector with a single 1 at the word's index.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">One-hot vector</span><span class="defn-src">SLP3, Embeddings</span></div>
+    <p class="defn-body">A <b>one-hot vector</b> represents word number i of a vocabulary of size V as a vector of length V with a 1 in position i and 0 in every other position.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the dot product of the one-hot vectors of two different words?</p><button class="reveal">Show answer</button><div class="ans"><b>0</b>: their 1s never line up.</div></div>
+      <div class="check"><p class="q">2. What does multiplying a one-hot vector by an embedding table do?</p><button class="reveal">Show answer</button><div class="ans">It picks out the one row of the table that belongs to that word: a lookup.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-emb" data-term="Word embedding" data-short="A short dense vector for a word, learned so similar words get similar vectors.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Word embedding</span><span class="defn-src">SLP3, Embeddings</span></div>
+    <p class="defn-body">A <b>word embedding</b> is a short, dense vector of real numbers (typically 50 to 300 for word2vec and GloVe) that represents a word, learned from text so that words used in similar contexts get similar vectors.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give two differences between an embedding and a one-hot vector.</p><button class="reveal">Show answer</button><div class="ans">An embedding is short (hundreds of numbers, not V) and dense (few zeros), and similar words get similar embeddings; one-hot vectors of different words are all equally far apart.</div></div>
+      <div class="check"><p class="q">2. Can you name what dimension 17 of an embedding means?</p><button class="reveal">Show answer</button><div class="ans">Usually not. Single dimensions rarely have a clear meaning; the information is in the pattern and the directions.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dist" data-term="Distributional hypothesis" data-short="Words that occur in similar contexts tend to have similar meanings.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Distributional hypothesis</span><span class="defn-src">SLP3, Embeddings</span></div>
+    <p class="defn-body">The <b>distributional hypothesis</b> states that words which occur in similar contexts tend to have similar meanings. It is the reason we can learn meaning from raw text by looking at each word's neighbours.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give an example from the store.</p><button class="reveal">Show answer</button><div class="ans">"saree" and "sari" both appear near "silk", "wedding" and "wear", so they get similar vectors.</div></div>
+      <div class="check"><p class="q">2. Which methods in this lecture rely on it?</p><button class="reveal">Show answer</button><div class="ans">All of them: co-occurrence counts, word2vec (skip-gram and CBOW) and GloVe.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-cos" data-term="Cosine similarity" data-short="cos(A, B) = A·B / (|A| |B|); 1 same direction, 0 unrelated.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Cosine similarity</span><span class="defn-src">SLP3, Embeddings</span></div>
+    <p class="defn-body">The <b>cosine similarity</b> of two vectors is the cosine of the angle between them: <span class="math">cos(A, B) = (A · B) / (|A| × |B|)</span>. It ranges from −1 to 1 and ignores the lengths of the vectors.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why prefer cosine to the plain dot product for word similarity?</p><button class="reveal">Show answer</button><div class="ans">The dot product grows with vector length, and frequent words tend to have longer vectors. Cosine divides the lengths out and keeps only the direction.</div></div>
+      <div class="check"><p class="q">2. Cosine of [1, 0] and [0, 1]?</p><button class="reveal">Show answer</button><div class="ans"><b>0</b>: they are at right angles.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sg" data-term="Skip-gram" data-short="word2vec task: from the centre word, predict each word in its window.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">word2vec skip-gram</span><span class="defn-src">SLP3, Embeddings; Mikolov et al. 2013</span></div>
+    <p class="defn-body"><b>Skip-gram</b> trains a classifier to tell whether a context word c really appeared within a window of the centre word w, using <span class="math">P(+ | w, c) = σ(w · c)</span>. The learned weights are the embeddings.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Where do the labels for training come from?</p><button class="reveal">Show answer</button><div class="ans">From the text itself: real neighbours are positive examples, random words are negative examples. No human labelling (self-supervision).</div></div>
+      <div class="check"><p class="q">2. A 5-word sentence with window 2 gives how many pairs?</p><button class="reveal">Show answer</button><div class="ans"><b>14</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-cbow" data-term="CBOW" data-short="word2vec task: from the averaged window words, predict the centre word.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Continuous bag-of-words (CBOW)</span><span class="defn-src">Mikolov et al. 2013</span></div>
+    <p class="defn-body"><b>CBOW</b> averages the vectors of the words in the window and uses that average to predict the centre word. Word order inside the window is ignored, hence "bag-of-words".</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How is CBOW the mirror image of skip-gram?</p><button class="reveal">Show answer</button><div class="ans">Skip-gram: centre predicts context. CBOW: context predicts centre.</div></div>
+      <div class="check"><p class="q">2. Why is it called a "bag" of words?</p><button class="reveal">Show answer</button><div class="ans">The context vectors are averaged, so their order inside the window does not matter.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-neg" data-term="Negative sampling" data-short="Training against a few random words per true pair, pushing their scores down.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Negative sampling</span><span class="defn-src">SLP3, Embeddings</span></div>
+    <p class="defn-body">In <b>negative sampling</b>, each true (centre, context) pair is paired with a few randomly chosen words that did not appear with it. The loss pushes <span class="math">σ(w · c₊)</span> towards 1 and <span class="math">σ(w · c₋)</span> towards 0.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What goes wrong without negative samples?</p><button class="reveal">Show answer</button><div class="ans">The easiest way to make every score high is to make all vectors identical and large, which carries no meaning.</div></div>
+      <div class="check"><p class="q">2. Write the loss for one true pair and one negative.</p><button class="reveal">Show answer</button><div class="ans"><span class="math">L = −log σ(w · c₊) − log σ(−w · c₋)</span>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-glove" data-term="GloVe" data-short="Global vectors: fit word vectors to the log of global co-occurrence counts.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">GloVe (global vectors)</span><span class="defn-src">SLP3, Embeddings; Pennington et al. 2014</span></div>
+    <p class="defn-body"><b>GloVe</b> builds the full word-by-context co-occurrence table X from the whole corpus, then learns vectors so that <span class="math">wᵢ · cⱼ + bᵢ + bⱼ ≈ log Xᵢⱼ</span>, weighting frequent pairs more.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. One difference between GloVe and word2vec?</p><button class="reveal">Show answer</button><div class="ans">word2vec learns from local windows one at a time (prediction); GloVe learns from global co-occurrence counts (count-based).</div></div>
+      <div class="check"><p class="q">2. Are GloVe vectors static or contextual?</p><button class="reveal">Show answer</button><div class="ans"><b>Static</b>: one vector per word type.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ctx" data-term="Contextual embedding" data-short="A vector for a word that depends on the sentence it is in.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Static and contextual embeddings</span><span class="defn-src">SLP3, Embeddings; SLP3, Transformers and pretraining</span></div>
+    <p class="defn-body">A <b>static embedding</b> gives each word type one fixed vector. A <b>contextual embedding</b> gives each occurrence of a word its own vector, computed from the whole sentence, usually as the hidden state of a Transformer at that position.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can a static embedding not handle "bank"?</p><button class="reveal">Show answer</button><div class="ans">"bank" has one vector for both meanings, so it becomes a blend that sits between money words and river words.</div></div>
+      <div class="check"><p class="q">2. Name two models that produce contextual embeddings.</p><button class="reveal">Show answer</button><div class="ans">ELMo and BERT (any Transformer encoder's hidden states).</div></div>
+      <div class="check"><p class="q">3. Which practical lets you see them?</p><button class="reveal">Show answer</button><div class="ans">Practical 1.7, Inspecting model outputs: it prints the hidden states.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Cosine needs both lengths in the denominator. Students often divide by only one.</li>
+    <li>A cosine of 0 means "unrelated direction", not "opposite". Opposite is −1.</li>
+    <li>Skip-gram predicts the <b>context</b> from the centre; CBOW predicts the <b>centre</b> from the context. Do not swap them.</li>
+    <li>word2vec and GloVe are <b>static</b>. Only models like ELMo and BERT give contextual embeddings.</li>
+    <li>In an analogy, leave the three input words out when you look for the nearest word.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>State the distributional hypothesis.</p><button class="reveal">Model answer</button><div class="ans">Words that occur in similar contexts tend to have similar meanings.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is a one-hot vector?</p><button class="reveal">Model answer</button><div class="ans">A vector of length V (the vocabulary size) with 1 at the word's index and 0 everywhere else.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Distinguish skip-gram and CBOW.</p><button class="reveal">Model answer</button><div class="ans">Skip-gram uses the centre word to predict each context word in the window (one training pair per neighbour). CBOW averages the context word vectors and predicts the centre word (one prediction per window). Both are word2vec models that give static embeddings.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Why are one-hot vectors poor for measuring word similarity?</p><button class="reveal">Model answer</button><div class="ans">Any two different one-hot vectors have dot product 0, so every pair of words is equally dissimilar ("saree" vs "sari" = "saree" vs "invoice"). They are also as long as the vocabulary and almost all zeros.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Find the cosine similarity of [2, 1, 0] and [1, 1, 1].</p><button class="reveal">Model answer</button><div class="ans">Dot = 2 + 1 + 0 = 3. |A| = √5, |B| = √3. <span class="math">cos = 3 / √15 ≈ 0.775</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>With man = [1, 1], woman = [1, 3], king = [4, 1], queen = [4, 3], compute king − man + woman and show which word it is nearest to.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">king − man = [3, 0]</span>; add woman: <span class="math">[4, 3]</span>. <span class="math">cos([4, 3], queen) = 25/25 = 1</span>, so the answer is queen. The offset man → woman equals the offset king → queen ([0, 2]).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A vocabulary of 50,000 words uses 300-dimensional embeddings. How many numbers are in the embedding table? How many skip-gram pairs does a 5-word sentence give with window 2?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">50,000 × 300 = 15,000,000</span>. Pairs: 2 + 3 + 4 + 3 + 2 = <b>14</b>.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>How does GloVe differ from word2vec?</p><button class="reveal">Model answer</button><div class="ans">word2vec is prediction-based: it slides a window over the text and trains a classifier on (centre, context) pairs with negative sampling. GloVe is count-based: it first builds the global word-context co-occurrence matrix X and fits <span class="math">wᵢ · cⱼ + bᵢ + bⱼ ≈ log Xᵢⱼ</span>. Both give one static vector per word.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Compare one-hot, static and contextual embeddings.</p><button class="reveal">Answer outline</button><div class="ans">One-hot: length V, one 1, no similarity (all cosines 0), not learned. Static (word2vec, GloVe, fastText): dense, about 100 to 300 numbers, learned from co-occurrence by the distributional hypothesis; similar words get high cosine; supports analogies; but one vector per word type, so "bank" (money or river) is a blend. Contextual (ELMo, BERT and other Transformers): a new vector per occurrence, computed from the whole sentence (hidden states), so "bank" in "account at the bank" differs from "bank of the Sabarmati". Draw the three as a table with rows: length, dense or sparse, learned or not, handles many meanings, example.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Explain how word2vec skip-gram with negative sampling learns word embeddings. Include the loss.</p><button class="reveal">Answer outline</button><div class="ans">Self-supervised task from raw text; slide a window (for example ±2) and make (centre, context) positive pairs; for each, draw k random negative words. Each word has a target vector w and a context vector c; score <span class="math">P(+ | w, c) = σ(w · c)</span>. Loss <span class="math">L = −log σ(w · c₊) − Σ log σ(−w · c₋)</span>. Gradient descent raises true-pair scores and lowers random-pair scores, so words sharing contexts move close. Give a numerical: w = [1, 2], c₊ = [2, 0.5], c₋ = [1, −1] gives L ≈ 0.362. Mention CBOW as the mirror and that the result is static.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, the linked practical, the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft (SLP3): the chapter "Embeddings" (ch 5 in the draft the course plan uses; earlier drafts call it "Vector Semantics and Embeddings"): cosine, tf-idf, PPMI, word2vec, GloVe, analogies and bias.</li>
+      <li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1, on how word embeddings led to Transformers.</li>
+      <li>Hugging Face LLM Course, chapter 1: the feature-extraction pipeline, which returns contextual vectors for a sentence.</li>
+      <li>Original papers: Mikolov et al. (2013), "Efficient Estimation of Word Representations in Vector Space" and "Distributed Representations of Words and Phrases and their Compositionality"; Pennington, Socher and Manning (2014), "GloVe: Global Vectors for Word Representation".</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-1/p1-7/index.html"><span class="tag">Practical 1.7</span><b>Inspecting model outputs</b><span>The explainer page: hidden states as contextual embeddings.</span></a>
+    <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.7-inspecting-outputs.ipynb"><span class="tag">Colab 1.7</span><b>Open the notebook in Colab</b><span>Print the hidden state of "bank" in two sentences and compare them by cosine.</span></a>
+    <a href="lecture-03.html"><span class="tag">Next story beat</span><b>Reading in order: RNNs, LSTMs and GRUs</b><span>A long complaint arrives; the key word is in the first line, and Riya's model has forgotten it by the end.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 1. Built for teaching from a phone and a projector. Read with SLP3.</p></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L2 · How do machines agree? Network software · DCN</title>
+<meta name="description" content="DCN Unit 1, Lecture 2: protocol hierarchies, layers, peers, interfaces, encapsulation, design issues for the layers, connection-oriented and connectionless services, and service primitives.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-02.js?v=1" defer></script>
+<style>
+  .math{font-family:var(--mono);font-size:.94em}
+  .prim-stage svg{display:block;width:100%;height:auto;max-height:50vh}
+  .seg-t{font-family:var(--mono);font-size:7.5px;font-weight:700;fill:var(--ink)}
+  .lay-t{font-family:var(--mono);font-size:9px;fill:var(--muted);letter-spacing:.05em}
+  .side-t{font-family:var(--mono);font-size:9px;font-weight:700;fill:var(--ink);letter-spacing:.08em}
+  .seg-m{fill:var(--panel-2);stroke:var(--rule-hard)}
+  .seg-h1,.seg-h2,.seg-h3,.seg-h4,.seg-h5{fill:var(--panel);stroke-width:2}
+  .seg-h1{stroke:var(--w1)} .seg-h2{stroke:var(--w2)} .seg-h3{stroke:var(--w3)} .seg-h4{stroke:var(--w4)} .seg-h5{stroke:var(--w5)}
+  .link.vline{stroke-dasharray:5 5}
+  .tag-pk{font-family:var(--mono);font-size:8px;font-weight:700;fill:var(--ink)}
+  .side-tag{font-family:var(--mono);font-size:8px;font-weight:700;fill:var(--muted)}
+  .side-tag.n-on{fill:var(--signal)}
+  .bits-t{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+  .ovbar{display:flex;height:30px;border-radius:8px;overflow:hidden;border:1px solid var(--rule-hard);margin-top:10px}
+  .ovbar span{display:block;height:100%}
+  .buf{fill:var(--panel-2);stroke:var(--rule-hard)}
+  .buf-fill{fill:var(--signal)}
+  .buf-over{fill:var(--bad)}
+  .prim-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .prim-row code{font-size:.8rem}
+  .prim-row code.on{background:var(--signal-soft);outline:2px solid var(--signal)}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 1 / <b>L2 · Network software</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 1 · Lecture 2 of 16</div>
+  <h1>How do machines agree?</h1>
+  <p class="lede">Hardware joins the computers. Software makes them understand each other. Meera's silk order from Varanasi shows the whole idea: layers, peers, headers, and two kinds of service.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>Network software: protocol hierarchies, design issues for the layers, connection-oriented and connectionless services</dd></div>
+    <div><dt>Time</dt><dd>About 60 minutes, 12 stages</dd></div>
+    <div><dt>Read with</dt><dd>Tanenbaum 4e ch 1 (Network software); Forouzan 5e ch 2 (Protocol layering)</dd></div>
+    <div><dt>You will be able to</dt><dd>Explain layers, peers, interfaces and encapsulation; list the design issues; compare connection-oriented and connectionless services; trace service primitives</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-peers">Layers and peers</a></li>
+    <li><a href="#s-wrap">Headers</a></li>
+    <li><a href="#s-issues">Design issues</a></li>
+    <li><a href="#s-svc">Two services</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: a Gujarati order to a Hindi-reading supplier, through a translator and a courier.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>A silk order across languages</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>1.2</span>
+    <span class="who">Meera's shop, Surat, and a silk mill, Varanasi</span>
+    <p>Meera writes her orders in Gujarati. The silk supplier in Varanasi reads Hindi. So a translator sits on each side, and a courier office on each side. Meera never talks to the couriers about routes, and the couriers never read the order. Each pair only talks to its own partner on the other side.</p>
+    <p class="ask">By the end of this hour you will see why computer networks are built exactly like this, and what each "pair" has to agree on.</p>
+  </div>
+</section>
+
+<!-- 2. MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Show the eight lectures of Unit 1 as one story.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Last time Meera built the hardware. Now the machines must agree on rules. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Three billing PCs share one printer, then a second shop opens" data-topic="Uses of networks; LAN, MAN, WAN; topologies" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Why connect?</span></button>
+      <button class="unode here" data-n="2" data-story="A Gujarati order reaches a Hindi-reading supplier through layers" data-topic="Protocol hierarchies, design issues, services" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Agreeing on rules</span></button>
+      <button class="unode" data-n="3" data-story="An email order goes down seven floors and up seven more" data-topic="OSI model, TCP/IP model, comparison" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">OSI or TCP/IP</span></button>
+      <button class="unode" data-n="4" data-story="A phone call and a WhatsApp photo share one wire" data-topic="Data and signals, analog and digital signals" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Signals</span></button>
+      <button class="unode" data-n="5" data-story="Bills from the far counter arrive garbled" data-topic="Impairment, Nyquist, Shannon, performance" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Limits</span></button>
+      <button class="unode" data-n="6" data-story="One ISP cable for every floor on sale day" data-topic="Multiplexing, spread spectrum, guided media" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Sharing</span></button>
+      <button class="unode" data-n="7" data-story="A phone call, a courier, and a fixed courier route" data-topic="Switching; data link layer, framing, DLC services" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Switching and frames</span></button>
+      <button class="unode" data-n="8" data-story="A bill for 1,250 rupees arrives as 9,250" data-topic="Error detection and correction; data link protocols" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Errors</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words for network software.">
+  <div class="part-head"><span class="part-num">Stage 3 · 2 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Protocol</b><span>Tap to flip</span></span><span class="b">An <b>agreement</b> between two communicating parties on how communication is to go: message format, meaning and order.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Layer</b><span>Tap to flip</span></span><span class="b">One <b>level</b> of the network software. Each layer offers services to the layer above and hides how it does them.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Peer</b><span>Tap to flip</span></span><span class="b">The matching layer on the <b>other machine</b>. Peers talk to each other using a protocol.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Interface</b><span>Tap to flip</span></span><span class="b">The <b>boundary between two layers</b> on the same machine: which operations and services the lower one offers the upper one.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Service</b><span>Tap to flip</span></span><span class="b">What a layer <b>does for the layer above</b>, as a set of operations. It says what, not how.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Protocol stack</b><span>Tap to flip</span></span><span class="b">The <b>list of protocols</b> a system uses, one per layer. TCP/IP is one stack.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Header</b><span>Tap to flip</span></span><span class="b">Control information a layer <b>adds in front</b> of the data it got from above. Wrapping data this way is <b>encapsulation</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Service primitive</b><span>Tap to flip</span></span><span class="b">One <b>operation</b> a user process calls to use a service: LISTEN, CONNECT, SEND, RECEIVE, DISCONNECT.</span></span></button>
+  </div>
+</section>
+
+<!-- 4. LAYERS AND PEERS -->
+<section class="part tp" id="s-peers" data-label="Layers and peers" data-goal="Scroll scene: the translator and courier analogy; layers, peers, interfaces, virtual and real communication.">
+  <div class="part-head"><span class="part-num">Stage 4 · 7 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Three pairs, three agreements</h2>
+  <p class="dim">Scroll slowly. Solid lines show where the order really goes. Dashed lines show who each person thinks they are talking to.</p>
+
+  <div class="scrolly" id="peer-scrolly">
+    <figure class="sfig" aria-label="Two three-layer stacks in Surat and Varanasi">
+      <svg id="peer-svg" viewBox="0 0 360 250" role="img" aria-label="Meera, translator and courier in Surat; supplier, translator and courier in Varanasi"></svg>
+      <div class="wkey" id="peer-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="peer-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Three levels</span>
+        <p>On each side there are three levels: the business owner at the top, a translator in the middle, a courier office at the bottom. In network words these are <b>layers</b>: layer 3, layer 2, layer 1.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Down to the translator</span>
+        <p>Meera writes "Need 50 metres of red silk" in Gujarati and hands it <b>down</b> to her translator. The point where one layer hands work to the layer below is an <b>interface</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The translator's header</span>
+        <p>The two translators have agreed to use English between them. Meera's translator writes the order in English and clips a note on top: "L: English". That note is a <b>header</b>, meant only for the translator on the other side.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The courier's header</span>
+        <p>The courier office puts it in an envelope marked "Speed post, Varanasi". The envelope is a second header, meant only for the courier office on the other side.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Across</span>
+        <p>Only the bottom layer really moves anything across. Here it is the postal network; in a computer network it is the cable or radio, the <b>physical medium</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-up"><span class="k">Guess first</span>
+        <p>The Varanasi courier office receives the envelope. What does it hand up to its translator?</p>
+        <div class="gopts"><button>The whole envelope</button><button data-right="1">The letter, without the envelope</button><button>A Hindi letter</button></div>
+        <div class="gfb">Each layer removes only its own header and passes the rest up. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Up the other side</span>
+        <p>The courier removes the envelope. The translator reads "L: English", removes the note and writes the order in Hindi. The supplier reads it. Each layer removed <b>its own</b> header only.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Peers and protocols</span>
+        <p>The two translators are <b>peers</b>: matching layers on different sides. What they agreed (use English, clip a language note) is their <b>protocol</b>. Each pair of peers has its own protocol.</p>
+        <p>Peers talk <b>virtually</b> (dashed). The real path is down, across and up (solid).</p></div></div>
+      <div class="step"><div class="scard guess" id="g-swap"><span class="k">Guess first</span>
+        <p>The translators decide to switch from English to Marathi between themselves. Must Meera or the couriers change anything?</p>
+        <div class="gopts"><button data-right="1">No</button><button>Only Meera</button><button>Only the couriers</button></div>
+        <div class="gfb">As long as each interface stays the same, a layer can change its protocol freely. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Layers are independent</span>
+        <p>Only the translators' protocol changed. Meera hands over the same order; the couriers carry the same kind of envelope. This independence is the reason networks are built in layers.</p>
+        <p>A set of layers and protocols is a <b>network architecture</b>. The list of protocols used, one per layer, is a <b>protocol stack</b>.</p></div></div>
+    </div>
+  </div>
+
+</section>
+
+<!-- 5. HEADERS -->
+<section class="part tp" id="s-wrap" data-label="Headers" data-goal="Scroll scene: Tanenbaum's five-layer information flow; headers added, message split, trailer, headers removed.">
+  <div class="part-head"><span class="part-num">Stage 5 · 6 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Wrapping and unwrapping a message</h2>
+  <p>Now the same idea with five layers, as Tanenbaum draws it. A message M starts at layer 5 on the sender and must reach layer 5 on the receiver.</p>
+
+  <div class="scrolly" id="wrap-scrolly">
+    <figure class="sfig" aria-label="Headers added at the sender and removed at the receiver">
+      <svg id="wrap-svg" viewBox="0 0 360 240" role="img" aria-label="Five layers on the sender and five on the receiver, with the message and its headers at each layer"></svg>
+      <div class="wkey" id="wrap-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="wrap-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Layer 5</span>
+        <p>A process at layer 5 makes a message <b>M</b>, for example Meera's order, and passes it to layer 4.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Layer 4 adds H4</span>
+        <p>Layer 4 puts a <b>header H4</b> in front. It holds control information such as a sequence number, so the far side can put pieces back in order.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-split"><span class="k">Guess first</span>
+        <p>Layer 3 can carry only a limited size of packet, and H4 + M is too big. What must layer 3 do?</p>
+        <div class="gopts"><button>Throw it away</button><button data-right="1">Cut it into smaller pieces</button><button>Ask Meera to write less</button></div>
+        <div class="gfb">Scroll on and watch M become M1 and M2.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Layer 3 splits, adds H3</span>
+        <p>Layer 3 breaks the data into two packets, <b>M1</b> and <b>M2</b>, and puts its own <b>header H3</b> on each. H3 says, among other things, which outgoing line to use.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Layer 2 adds H2 and T2</span>
+        <p>Layer 2 adds a header <b>H2</b> in front and a <b>trailer T2</b> at the end of each piece. The trailer usually carries an error check.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Layer 1 sends bits</span>
+        <p>Layer 1 sends everything as bits on the wire. It does not care what the bits mean.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The receiver unwraps</span>
+        <p>On the receiver, each layer removes <b>its own</b> header and passes the rest up. Layer 2 removes H2 and T2, layer 3 removes H3 and joins M1 and M2, layer 4 removes H4. Layer 5 gets <b>M</b> back.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-h3"><span class="k">Guess first</span>
+        <p>At the receiver, does layer 4 ever see H3?</p>
+        <div class="gopts"><button>Yes</button><button data-right="1">No</button></div>
+        <div class="gfb">Headers of the lower layers are never passed up. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Encapsulation</span>
+        <p>Adding a header on the way down is <b>encapsulation</b>; removing it on the way up is <b>decapsulation</b>. Each layer thinks it talks straight to its peer (dashed), but the real data goes down, across and up.</p></div></div>
+    </div>
+  </div>
+
+</section>
+
+<!-- 6. DESIGN ISSUES -->
+<section class="part tp" id="s-issues" data-label="Design issues" data-goal="Scroll scene: addressing, direction, error control, flow control, ordering, message size, multiplexing, routing.">
+  <div class="part-head"><span class="part-num">Stage 6 · 8 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Problems every layer must solve</h2>
+  <p>Tanenbaum lists the design issues that come up in several layers. Each card below shows one of them between Meera's computer A and the supplier's computer B.</p>
+
+  <div class="scrolly" id="issue-scrolly">
+    <figure class="sfig" aria-label="Two hosts and a network with two paths">
+      <svg id="issue-svg" viewBox="0 0 360 220" role="img" aria-label="Host A, host B, and two routers between them"></svg>
+      <div class="wkey" id="issue-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="issue-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The setting</span>
+        <p>Host A in Surat, host B in Varanasi, and two routers between them with two possible paths. Every issue below must be solved by some layer.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">1 · Addressing</span>
+        <p>A network has many machines, and each machine runs many processes. Every layer needs a way to say <b>who</b> the data is for: a machine address and a process (port) address.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">2 · Direction of transfer</span>
+        <p>Can data flow one way only (<b>simplex</b>), both ways but one at a time (<b>half-duplex</b>), or both ways at once (<b>full-duplex</b>)? How many logical channels, and with what priority?</p></div></div>
+      <div class="step"><div class="scard"><span class="k">3 · Error control</span>
+        <p>Wires are not perfect. A bit can flip. Both ends must agree on an <b>error-detecting or correcting code</b>, and the receiver must tell the sender which messages arrived correctly.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-flow"><span class="k">Guess first</span>
+        <p>A fast server sends 100 packets a second. Meera's old PC can handle only 40 a second. What happens if nobody does anything?</p>
+        <div class="gopts"><button>The PC speeds up</button><button data-right="1">Its buffer fills and packets are lost</button><button>Nothing</button></div>
+        <div class="gfb">Scroll on and watch the buffer.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">4 · Flow control</span>
+        <p>The receiver's buffer overflows and packets are lost. <b>Flow control</b> keeps a fast sender from swamping a slow receiver, for example by the receiver telling the sender how much more it can take.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">5 · Keeping order</span>
+        <p>Packets on different paths can arrive out of order: 2, 3, 1. The protocol must number them (<b>sequencing</b>) so the receiver can put them back as 1, 2, 3.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">6 · Message size</span>
+        <p>Some processes cannot take very long messages, and some networks cannot carry them. So messages are <b>split</b> into pieces, sent, and <b>reassembled</b>. When messages are too small, several can be joined to save cost.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">7 · Multiplexing</span>
+        <p>Setting up a separate connection for every pair of processes is costly. So one connection carries many conversations, for example email, UPI and a video call, and the far end separates them: <b>multiplexing</b> and <b>demultiplexing</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">8 · Routing</span>
+        <p>When there are several paths, someone must <b>choose</b> one. Here the upper path is shorter. Choosing the path is <b>routing</b>, and it may change when a line fails or gets busy.</p></div></div>
+    </div>
+  </div>
+
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Design issue</th><th>The question it answers</th><th>Mainly solved in</th></tr></thead>
+    <tbody>
+      <tr><td>Addressing</td><td>Who is this for: which machine, which process?</td><td>Data link, network, transport</td></tr>
+      <tr><td>Data transfer rules</td><td>Simplex, half-duplex or full-duplex? How many channels?</td><td>Physical, data link, transport</td></tr>
+      <tr><td>Error control</td><td>Did it arrive correctly? If not, how do we find out and fix it?</td><td>Data link, transport</td></tr>
+      <tr><td>Flow control</td><td>How do we stop a fast sender swamping a slow receiver?</td><td>Data link, transport</td></tr>
+      <tr><td>Sequencing</td><td>How do we put out-of-order pieces back in order?</td><td>Transport</td></tr>
+      <tr><td>Message size</td><td>How do we split long messages and join them again?</td><td>Network, transport</td></tr>
+      <tr><td>Multiplexing</td><td>How do many conversations share one connection?</td><td>Data link, transport</td></tr>
+      <tr><td>Routing</td><td>Which path should the data take?</td><td>Network</td></tr>
+    </tbody>
+  </table></div>
+  <p class="dim" style="font-size:.85rem">The right column is a guide, not a rule; you will meet each layer in Lecture 3. Newer books group the same issues as reliability, evolution (growth), resource allocation and security.</p>
+
+</section>
+
+<!-- 7. TWO SERVICES -->
+<section class="part tp" id="s-svc" data-label="Two services" data-goal="Scroll scene: connection-oriented (telephone) versus connectionless (post); reliability; the six service types.">
+  <div class="part-head"><span class="part-num">Stage 7 · 7 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>A phone call or a letter?</h2>
+  <p>A layer can offer the layer above two kinds of service. Tanenbaum compares them to the telephone and to the post.</p>
+
+  <div class="scrolly" id="svc-scrolly">
+    <figure class="sfig" aria-label="Connection-oriented and connectionless delivery">
+      <svg id="svc-svg" viewBox="0 0 360 220" role="img" aria-label="Host A, host B and three paths between them"></svg>
+      <div class="wkey" id="svc-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="svc-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Two hosts</span>
+        <p>Meera's computer A and the supplier's computer B, with three possible paths through the network.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Set up</span>
+        <p><b>Connection-oriented</b> service works like a phone call. First the user <b>establishes a connection</b>. The two ends may also agree on settings such as the largest message size: this is <b>negotiation</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Use</span>
+        <p>Then the user sends data. The connection acts like a <b>tube</b>: bits go in at one end and come out at the other <b>in the same order</b>: 1, 2, 3.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Release</span>
+        <p>Finally the user <b>releases</b> the connection. Three phases: set up, use, release. TCP gives this kind of service.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-order"><span class="k">Guess first</span>
+        <p>Now no connection. Three packets leave A in the order 1, 2, 3, each on its own. Can they arrive as 2, 1, 3?</p>
+        <div class="gopts"><button data-right="1">Yes</button><button>No</button></div>
+        <div class="gfb">Each packet is routed on its own. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Connectionless</span>
+        <p><b>Connectionless</b> service works like the post. Each message carries the <b>full destination address</b> and is routed independently of the others. Here packet 1 took a slower path, so they arrived as 2, 1, 3.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Reliable or not</span>
+        <p>Either kind of service can be <b>reliable</b>: the receiver sends an <b>acknowledgement</b> so the sender knows the data arrived. Acknowledgements add delay, so voice and video often use an <b>unreliable</b> service and accept a lost bit.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">In real life</span>
+        <p>Connection-oriented: a phone call, TCP. Connectionless: a letter, UDP, IP. The <b>ping</b> command sends single test packets with no connection at all: you will run it in Practical 3.13.</p></div></div>
+    </div>
+  </div>
+
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Kind</th><th>Service</th><th>Example (Tanenbaum)</th><th>Example around you</th></tr></thead>
+    <tbody>
+      <tr><td>Connection-oriented</td><td>Reliable message stream</td><td>Sequence of pages</td><td>A long report sent page by page, boundaries kept</td></tr>
+      <tr><td>Connection-oriented</td><td>Reliable byte stream</td><td>Remote login</td><td>Typing on a server over SSH</td></tr>
+      <tr><td>Connection-oriented</td><td>Unreliable connection</td><td>Digitised voice</td><td>A voice call that tolerates a crackle</td></tr>
+      <tr><td>Connectionless</td><td>Unreliable datagram</td><td>Electronic junk mail</td><td>A promotional SMS blast</td></tr>
+      <tr><td>Connectionless</td><td>Acknowledged datagram</td><td>Registered mail</td><td>Speed post with delivery proof</td></tr>
+      <tr><td>Connectionless</td><td>Request-reply</td><td>Database query</td><td>Asking a server for one stock count</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Message stream or byte stream?</span>
+    <p>In a <b>message stream</b> the boundaries between messages are kept: two 1024-byte messages arrive as two 1024-byte messages. In a <b>byte stream</b> there are no boundaries: the same data may arrive as one 2048-byte block or as 2048 single bytes.</p>
+  </div>
+
+</section>
+
+<!-- 8. PLAY -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Service primitives on a layer stack with a connection-oriented or connectionless toggle; header overhead calculator.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Send one request, then count the cost</h2>
+
+  <div class="plain guess" id="g-six"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Meera's client asks the supplier's server one question over a <b>connection</b>, gets one answer, and hangs up. How many packets cross the wire in all?</p>
+    <div class="gopts"><button>2</button><button>4</button><button data-right="1">6</button><button>8</button></div>
+    <div class="gfb">Connect request, accept, request, reply, and two to release. Press Next below to count them.</div>
+  </div>
+
+  <div class="lab" id="lab-prim">
+    <div class="lab-title"><span class="pill">Step through</span> Service primitives on a layer stack</div>
+    <p class="lab-sub">Pick a service, then press Next. Watch each layer add its header on the way down and remove it on the way up, and count the packets on the wire.</p>
+    <div class="seg" id="prim-mode" role="group" aria-label="Kind of service">
+      <button data-v="co" aria-pressed="true">Connection-oriented</button>
+      <button data-v="cl" aria-pressed="false">Connectionless</button>
+    </div>
+    <div class="stage prim-stage" style="margin-top:12px"><svg id="prim-svg" viewBox="0 0 360 250" role="img" aria-label="Client and server layer stacks with a wire between them"></svg></div>
+    <div class="wkey" id="prim-key"></div>
+    <div class="prim-row" id="prim-row" aria-label="Primitives used so far"></div>
+    <dl class="readout">
+      <div><dt>Packets on the wire</dt><dd id="prim-pk">0</dd></div>
+      <div><dt>Last primitive</dt><dd id="prim-last">none</dd></div>
+    </dl>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+  </div>
+
+  <div class="plain guess" id="g-eff"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A 1000-byte message goes down 4 layers. Each layer adds a 20-byte header. What share of the bytes sent is real data?</p>
+    <div class="gopts"><button>80%</button><button data-right="1">92.6%</button><button>98%</button></div>
+    <div class="gfb">1000 / 1080 = 92.6%. Set the sliders below to 1000, 4 and 20 to check.</div>
+  </div>
+
+  <div class="lab" id="lab-ov">
+    <div class="lab-title"><span class="pill">Explore</span> What do headers cost?</div>
+    <p class="lab-sub">Every header is extra bytes on the wire. Change the message size, the number of layers and the header size.</p>
+    <div class="row">
+      <div class="field"><label for="ov-m">Message, bytes = <b id="ov-mv">1000</b></label><input type="range" id="ov-m" min="100" max="2000" step="100" value="1000"></div>
+      <div class="field"><label for="ov-n">Layers adding a header = <b id="ov-nv">4</b></label><input type="range" id="ov-n" min="1" max="7" value="4"></div>
+      <div class="field"><label for="ov-h">Header per layer, bytes = <b id="ov-hv">20</b></label><input type="range" id="ov-h" min="5" max="60" step="5" value="20"></div>
+    </div>
+    <div class="ovbar" id="ov-bar" aria-hidden="true"></div>
+    <div class="wkey" id="ov-key"></div>
+    <dl class="readout">
+      <div><dt>Bytes sent</dt><dd id="ov-tot">1080</dd></div>
+      <div><dt>Efficiency</dt><dd id="ov-eff">92.6%</dd></div>
+      <div><dt>Header share</dt><dd id="ov-share">7.4%</dd></div>
+    </dl>
+    <div class="insight" id="ov-ins"></div>
+  </div>
+
+</section>
+
+<!-- 9. SOLVE -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Two sets of watch one, finish one, do one: header overhead; then packet counts and the six kinds of service.">
+  <div class="part-head"><span class="part-num">Stage 9 · 9 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · what headers cost</h3>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A 1000-byte message passes 4 layers that each add a 20-byte header. Find the bytes sent and the efficiency.</h3>
+    <ol>
+      <li>Headers: <span class="math">4 × 20 = 80 bytes</span></li>
+      <li>Bytes sent: <span class="math">1000 + 80 = 1080 bytes</span></li>
+      <li>Efficiency = useful bytes / bytes sent: <span class="math">1000 / 1080 = 0.9259 ≈ 92.6%</span></li>
+      <li>So about <span class="math">7.4%</span> of the line is spent on headers.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A system has n = 5 layers. Each adds an h = 20 byte header. Messages are M = 500 bytes. What fraction of the line is filled with headers?</h3>
+    <ol>
+      <li>Headers per message: <span class="math">n × h = 5 × 20 = 100 bytes</span></li>
+      <li class="yours"><span class="tag">Your step</span><br>Total bytes sent per message?
+        <div class="ans-in" data-ans="600" data-why="M + nh = 500 + 100 = 600."><input inputmode="numeric" aria-label="Total bytes sent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Header fraction, in percent, to one decimal place?
+        <div class="ans-in" data-ans="16.7|16.7%" data-why="nh / (M + nh) = 100 / 600 = 16.7%."><input inputmode="decimal" aria-label="Header fraction in percent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Fraction = header bytes / all bytes sent. This is an exercise from Tanenbaum's chapter 1 in numbers: nh / (M + nh).</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Headers of different sizes, and a trailer.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Overhead</span><br>A 2000-byte message gets headers of 30, 20 and 10 bytes and a 4-byte trailer. Bytes sent?
+        <div class="ans-in" data-ans="2064" data-why="2000 + 30 + 20 + 10 + 4 = 2064."><input inputmode="numeric" aria-label="Bytes sent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Overhead</span><br>Its efficiency in percent, to one decimal place?
+        <div class="ans-in" data-ans="96.9|96.9%" data-why="2000 / 2064 = 0.969, so 96.9%."><input inputmode="decimal" aria-label="Efficiency in percent"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3b">Show a hint</button><div class="hint" id="h-3b">Efficiency = data bytes / bytes sent. The trailer counts as overhead too.</div></li>
+    </ol>
+  </div>
+
+  <h3>Set B · packets and services</h3>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Meera's client asks the stock server 10 questions. Count the packets with a connection and without one.</h3>
+    <ol>
+      <li>With a connection, set-up costs <span class="math">2</span> packets (connect request, accept) and release costs <span class="math">2</span> (disconnect, disconnect).</li>
+      <li>Each question costs <span class="math">2</span> packets (request, reply): <span class="math">10 × 2 = 20</span>.</li>
+      <li>Connection-oriented total: <span class="math">2 + 20 + 2 = 24</span> packets.</li>
+      <li>Connectionless total: no set-up, no release: <span class="math">20</span> packets.</li>
+      <li>The fixed cost of the connection is 4 packets. For one question it is 6 against 2; for many questions the difference matters less, and the connection gives order and flow control.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>Over one connection the client sends 3 requests and gets 3 replies, then disconnects.</h3>
+    <ol>
+      <li>Set-up: <span class="math">2</span> packets. Release: <span class="math">2</span> packets.</li>
+      <li class="yours"><span class="tag">Your step</span><br>How many packets cross the wire in all?
+        <div class="ans-in" data-ans="10" data-why="2 to set up + 3 requests + 3 replies + 2 to release = 10."><input inputmode="numeric" aria-label="Packets with a connection"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5a">Show a hint</button><div class="hint" id="h-5a">Set-up costs 2 packets and release costs 2, however many requests go in between.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The same 3 requests with a connectionless service, nothing lost. How many packets?
+        <div class="ans-in" data-ans="6" data-why="3 requests + 3 replies, no set-up and no release."><input inputmode="numeric" aria-label="Packets without a connection"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>Name the kind of service. Type the name from the table in Stage 7.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Classify</span><br>A digitised voice call that accepts an occasional lost bit.
+        <div class="ans-in" data-ans="unreliable connection|unreliable connection service" data-why="Connection-oriented for order and timing, unreliable because a resend would come too late."><input aria-label="Service type for a voice call"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Classify</span><br>The billing counter asks the server for the stock of one item and gets one answer back.
+        <div class="ans-in" data-ans="request-reply|request reply|request-reply service" data-why="One request, one reply, no connection: like a database query."><input aria-label="Service type for one stock query"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Classify</span><br>Each message goes on its own, but the sender wants to know it arrived, like speed post with a delivery proof.
+        <div class="ans-in" data-ans="acknowledged datagram|acknowledged datagram service" data-why="Connectionless, but every message is acknowledged: Tanenbaum's registered mail."><input aria-label="Service type with acknowledgement and no connection"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+</section>
+
+
+<!-- 10. CHECK -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes with recall questions, and the exam traps.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-proto" data-term="Protocol" data-short="An agreement between communicating parties on the format, meaning and order of messages.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Protocol</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">A <b>protocol</b> is an agreement between the communicating parties on how communication is to proceed. It is a set of rules about the <b>format</b> and <b>meaning</b> of the packets or messages exchanged by peer entities in a layer, and about their <b>order</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In the story, what was the translators' protocol?</p><button class="reveal">Show answer</button><div class="ans">Use English between them, and clip a note saying which language is used.</div></div>
+      <div class="check"><p class="q">2. Is a protocol between two layers on one machine, or between peers?</p><button class="reveal">Show answer</button><div class="ans">Between peers: the same layer on different machines.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-layer" data-term="Layer, peers" data-short="Networks are built as a stack of layers; matching layers on two machines are peers.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Layer and peers</span><span class="defn-src">Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">To reduce design complexity, networks are organised as a stack of <b>layers</b>, each built on the one below. Each layer offers services to the layer above and hides the details. Layer n on one machine carries on a conversation with layer n on another machine. The entities in matching layers on different machines are <b>peers</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Do peers exchange data directly?</p><button class="reveal">Show answer</button><div class="ans">No. Only layer 1 moves data across the medium. Peers communicate <b>virtually</b>; the real data goes down, across and up.</div></div>
+      <div class="check"><p class="q">2. Why use layers at all?</p><button class="reveal">Show answer</button><div class="ans">To break one huge problem into small ones, and so that one layer can change without changing the others.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-iface" data-term="Interface" data-short="The boundary between adjacent layers: the operations and services the lower one offers the upper one.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Interface</span><span class="defn-src">Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">Between each pair of adjacent layers is an <b>interface</b>. It defines which primitive operations and services the lower layer makes available to the upper one. Clean interfaces make it easy to replace a layer's implementation with a completely different one.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is an interface horizontal or vertical?</p><button class="reveal">Show answer</button><div class="ans">Vertical: between two layers on the same machine.</div></div>
+      <div class="check"><p class="q">2. What may change inside a layer without disturbing its neighbours?</p><button class="reveal">Show answer</button><div class="ans">Its implementation and its protocol, as long as the interface (the service it offers) stays the same.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-arch" data-term="Network architecture, protocol stack" data-short="Architecture: the set of layers and protocols. Stack: the list of protocols used, one per layer.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Network architecture and protocol stack</span><span class="defn-src">Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">A set of layers and protocols is a <b>network architecture</b>. It must say enough for someone to write software or build hardware for each layer. The list of protocols used by a certain system, one protocol per layer, is a <b>protocol stack</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Are the interfaces part of the architecture?</p><button class="reveal">Show answer</button><div class="ans">No. Interfaces and implementation details are hidden inside each machine; they need not even be the same on every machine.</div></div>
+      <div class="check"><p class="q">2. Name one protocol stack.</p><button class="reveal">Show answer</button><div class="ans">TCP/IP (for example HTTP over TCP over IP over Ethernet).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-svcproto" data-term="Service versus protocol" data-short="Service: what a layer offers the layer above (vertical). Protocol: rules between peers (horizontal).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Service and protocol</span><span class="defn-src">Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">A <b>service</b> is a set of primitives (operations) that a layer provides to the layer above it. It says what the layer can do, not how. A <b>protocol</b> is a set of rules about the format and meaning of the packets exchanged by peers in a layer. A layer uses its protocol to <b>implement</b> its service, and may change the protocol without changing the service.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Tanenbaum compares a service to which idea from programming?</p><button class="reveal">Show answer</button><div class="ans">An abstract data type or object: it defines operations, not how they are done. The protocol is the implementation.</div></div>
+      <div class="check"><p class="q">2. Service between which pair? Protocol between which pair?</p><button class="reveal">Show answer</button><div class="ans">Service: between layer n and layer n + 1 on one machine. Protocol: between layer n on one machine and layer n on another.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-encap" data-term="Encapsulation" data-short="Each layer adds its own header (and maybe a trailer) to the data from above; the peer removes it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Header and encapsulation</span><span class="defn-src">Tanenbaum 4e ch 1 · Forouzan 5e ch 2</span></div>
+    <p class="defn-body">A <b>header</b> is control information a layer puts in front of the data it receives from the layer above; some layers also add a <b>trailer</b>. Wrapping data like this is <b>encapsulation</b>. The peer layer reads and removes the header: <b>decapsulation</b>. Headers of lower layers are never passed up.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give two things a header might carry.</p><button class="reveal">Show answer</button><div class="ans">Any two: addresses, sequence numbers, sizes, times, error-check or control fields.</div></div>
+      <div class="check"><p class="q">2. Which layer in Tanenbaum's figure adds a trailer?</p><button class="reveal">Show answer</button><div class="ans">Layer 2 (data link): H2 in front, T2 at the end.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-issues" data-term="Design issues for the layers" data-short="Addressing, transfer rules, error control, flow control, sequencing, message size, multiplexing, routing.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Design issues for the layers</span><span class="defn-src">Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">The <b>design issues</b> are problems that come up in several layers: <b>addressing</b>; <b>data transfer rules</b> (simplex, half-duplex, full-duplex, channels and priorities); <b>error control</b>; <b>flow control</b>; preserving <b>order</b> (sequencing); handling <b>message size</b> (splitting and reassembling); <b>multiplexing</b>; and <b>routing</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which issue stops a fast sender swamping a slow receiver?</p><button class="reveal">Show answer</button><div class="ans">Flow control.</div></div>
+      <div class="check"><p class="q">2. Which issue lets email, UPI and a video call share one connection?</p><button class="reveal">Show answer</button><div class="ans">Multiplexing (and demultiplexing at the far end).</div></div>
+      <div class="check"><p class="q">3. Which issue chooses between several paths?</p><button class="reveal">Show answer</button><div class="ans">Routing.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-co" data-term="Connection-oriented service" data-short="Set up a connection, use it (data arrives in order), release it. Like a phone call.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Connection-oriented service</span><span class="defn-src">Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">A <b>connection-oriented</b> service is modelled on the telephone system. The user first <b>establishes a connection</b>, then <b>uses</b> it, then <b>releases</b> it. The connection acts like a tube: the sender pushes data in at one end and the receiver takes it out at the other, <b>in the same order</b>. The two sides may negotiate parameters when setting up.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Name the three phases.</p><button class="reveal">Show answer</button><div class="ans">Connection establishment, data transfer, connection release.</div></div>
+      <div class="check"><p class="q">2. Is every connection-oriented service reliable?</p><button class="reveal">Show answer</button><div class="ans">No. An unreliable connection (for digitised voice) keeps order but does not resend lost data.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-cl" data-term="Connectionless service" data-short="Each message carries the full address and is routed on its own. Like the post.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Connectionless service</span><span class="defn-src">Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">A <b>connectionless</b> service is modelled on the postal system. Each message (letter) carries the <b>full destination address</b>, and each is routed through the system <b>independently</b> of the others. Two messages sent to the same place may arrive in a different order. An unreliable connectionless service is often called a <b>datagram</b> service.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can connectionless messages arrive out of order?</p><button class="reveal">Show answer</button><div class="ans">Each is routed on its own and may take a different path with a different delay.</div></div>
+      <div class="check"><p class="q">2. Give one connectionless example from the Internet.</p><button class="reveal">Show answer</button><div class="ans">IP, UDP, or the ping command (ICMP messages carried in IP).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-prim" data-term="Service primitive" data-short="An operation a user process calls to use a service: LISTEN, CONNECT, RECEIVE, SEND, DISCONNECT.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Service primitives</span><span class="defn-src">Tanenbaum 4e ch 1</span></div>
+    <p class="defn-body">A service is formally specified by a set of <b>primitives</b>: operations a user process can call to use the service. For a simple connection-oriented service there are five: <b>LISTEN</b> (wait for an incoming connection), <b>CONNECT</b> (set up a connection with a waiting peer), <b>RECEIVE</b> (wait for a message), <b>SEND</b> (send a message), <b>DISCONNECT</b> (end the connection). One request and one reply over a connection use <b>six packets</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which primitive does the server call first?</p><button class="reveal">Show answer</button><div class="ans">LISTEN: it blocks until a connection request arrives.</div></div>
+      <div class="check"><p class="q">2. List the six packets of one request-reply over a connection.</p><button class="reveal">Show answer</button><div class="ans">1 connect request, 2 accept response, 3 request for data, 4 reply, 5 disconnect, 6 disconnect.</div></div>
+      <div class="check"><p class="q">3. Older OSI-style books name four kinds of primitive. Which?</p><button class="reveal">Show answer</button><div class="ans">Request, indication, response and confirm.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li><b>Service</b> is vertical (layer to the layer above on one machine). <b>Protocol</b> is horizontal (peer to peer). Do not swap them.</li>
+    <li>Connection-oriented does not mean reliable, and connectionless does not mean unreliable: see acknowledged datagram and unreliable connection.</li>
+    <li>Each layer removes only <b>its own</b> header. A layer never sees the headers of the layers below.</li>
+    <li>Efficiency is data / (data + all headers and trailers), not headers / data.</li>
+    <li>Peers do not talk directly; only the physical layer moves bits across.</li>
+  </ol></div>
+
+</section>
+
+<!-- 11. EXAM -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers; no multiple choice.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is a protocol?</p><button class="reveal">Model answer</button><div class="ans">An agreement between communicating parties on how communication is to proceed: rules for the format, meaning and order of messages exchanged by peer entities.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>What is a protocol stack?</p><button class="reveal">Model answer</button><div class="ans">The list of protocols used by a system, one protocol per layer.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Define peer entities.</p><button class="reveal">Model answer</button><div class="ans">The entities (processes or hardware) in the corresponding layer on different machines. Layer n on one machine talks to layer n on the other using the layer n protocol; the two are peers.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate a service and a protocol.</p><button class="reveal">Model answer</button><div class="ans">Service: a set of primitives a layer offers the layer above; it defines what, not how; vertical, between adjacent layers. Protocol: rules for the format and meaning of packets exchanged by peers in a layer; horizontal, between machines; it implements the service and can change without changing the service.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Compare connection-oriented and connectionless services with one example each.</p><button class="reveal">Model answer</button><div class="ans">Connection-oriented: like a telephone call; set up, use, release; data arrives in order through the connection; parameters can be negotiated; example TCP or a file transfer. Connectionless: like the postal system; no set-up; each message carries the full address and is routed independently; may arrive out of order; less overhead; example UDP, IP, or ping.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A 1500-byte message passes 5 layers, each adding a 20-byte header. Find the bytes sent, the efficiency and the share of headers.</p><button class="reveal">Model answer</button><div class="ans">Headers = 5 × 20 = 100 bytes. Bytes sent = 1500 + 100 = <b>1600</b>. Efficiency = 1500 / 1600 = <b>93.75%</b>. Header share = 100 / 1600 = <b>6.25%</b>.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>List the six types of service with an example of each.</p><button class="reveal">Model answer</button><div class="ans">Connection-oriented: reliable message stream (sequence of pages), reliable byte stream (remote login), unreliable connection (digitised voice). Connectionless: unreliable datagram (electronic junk mail), acknowledged datagram (registered mail), request-reply (database query).</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain the design issues for the layers.</p><button class="reveal">Answer outline</button><div class="ans">One or two lines with an example for each: addressing (machine and process); data transfer rules (simplex, half-duplex, full-duplex; logical channels and priority); error control (codes, acknowledgements); flow control (fast sender, slow receiver); sequencing (numbering pieces to restore order); message size (split and reassemble); multiplexing and demultiplexing (many conversations on one connection); routing (choosing among paths).</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Explain service primitives for a connection-oriented service with a client-server example. Draw the packet sequence.</p><button class="reveal">Answer outline</button><div class="ans">List LISTEN, CONNECT, RECEIVE, SEND, DISCONNECT with one line each. Draw two vertical time lines (client, server) and six arrows: (1) connect request, (2) accept response, (3) request for data, (4) reply, (5) disconnect, (6) disconnect. Explain blocking: the server's LISTEN and RECEIVE wait. Add: with a connectionless service two packets would do, but lost or delayed packets make that risky.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>What is a protocol hierarchy? Explain layers, peers, interfaces and the flow of information in a five-layer network with a neat diagram.</p><button class="reveal">Answer outline</button><div class="ans">Why layers (reduce complexity, hide details, change one layer independently). Define layer, peer, protocol, interface, network architecture, protocol stack. Give the translator and courier analogy in four lines. Draw the five-layer figure: M at layer 5; H4 + M at layer 4; layer 3 splits into M1, M2 with H3 each; layer 2 adds H2 and T2; layer 1 sends bits; the receiver strips headers in reverse. Mark virtual (dashed) and real (solid) communication.</div></div>
+  </div>
+</section>
+
+<!-- 12. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Books, practical and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 12 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Tanenbaum, Computer Networks 4e, ch 1 Introduction: network software (protocol hierarchies, design issues for the layers, connection-oriented and connectionless services, service primitives, the relationship of services to protocols).</li>
+      <li>Forouzan, Data Communications and Networking 5e, ch 2 Network Models: protocol layering, its principles and logical connections.</li>
+      <li>For the curious: RFC 3439, "Some Internet Architectural Guidelines and Philosophy", which discusses the good and bad sides of layering.</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p13-network-commands/index.html"><span class="tag">Practical 3.13</span><b>Network commands</b><span>Run ping and see a connectionless service at work, packet by packet.</span></a>
+    <a href="lecture-03.html"><span class="tag">Next · Lecture 3</span><b>Seven floors or four?</b><span>Meera's order now goes by email, down seven floors in Surat and up seven in Varanasi: the OSI and TCP/IP models.</span></a>
+    <a href="lecture-01.html"><span class="tag">Back · Lecture 1</span><b>Why connect computers at all?</b><span>Uses of networks, LAN, MAN, WAN and topologies.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>All DCN lectures</b><span>Every lecture and practical of the course.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>DCN · PG-C-DSC-422 · Unit 1. Built for teaching from a phone and a projector. Read with Tanenbaum 4e and Forouzan 5e.</p></footer>
+</div>
+</body>
+</html>

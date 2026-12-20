@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L5 · Self-attention, cross-attention, many heads · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 1, Lecture 5: self-attention and cross-attention, projection matrices, multi-head attention, head size and parameter counts.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.lab .row{margin-bottom:6px}
+.tok{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.2}
+.tok.q{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2}
+.tok.enc{fill:var(--panel-2)}
+.cellbg{fill:var(--panel);stroke:var(--rule);stroke-width:.8}
+.mtx{fill:var(--def-soft);stroke:var(--def);stroke-width:1.2}
+.arrow{stroke:var(--muted);stroke-width:1.6;fill:none}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.seg .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--c);vertical-align:middle}
+.wbars{display:grid;gap:5px;margin-top:10px}
+.wbars .wr{display:grid;grid-template-columns:70px 1fr 52px;gap:8px;align-items:center;font-family:var(--mono);font-size:.82rem}
+.wbars .wt{height:12px;background:var(--panel-2);border:1px solid var(--rule);border-radius:99px;overflow:hidden}
+.wbars .wt span{display:block;height:100%;background:var(--c,var(--signal))}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.mt{border-collapse:collapse;font-family:var(--mono);font-size:.85rem;margin:6px 0}
+.mt td{border:1px solid var(--rule-hard);padding:4px 8px;text-align:center}
+.headbar{display:flex;height:22px;border:1px solid var(--rule-hard);border-radius:8px;overflow:hidden;margin:8px 0}
+.headbar span{flex:1;border-right:1px solid var(--panel);font-family:var(--mono);font-size:.62rem;display:flex;align-items:center;justify-content:center;color:var(--panel);background:var(--c)}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-05.js?v=1" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 1 / <b>Lecture 5</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 1 · Lecture 5 of 16</div>
+  <h1>Self-attention, cross-attention, many heads</h1>
+  <p class="lede">In Lecture 4 one query looked at a list of keys. Today we let every word of a sentence look at every other word (self-attention), let a reply look back at the message it answers (cross-attention), and run several attentions side by side (multi-head attention).</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Self-attention and cross-attention, multi-head attention</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3, Transformers chapter; Tunstall et al., ch 3 Transformer Anatomy; Vaswani et al. 2017</dd></div><div><dt>You will be able to</dt><dd>Say where Q, K and V come from in self- and cross-attention, compute a head by hand, and count the size of multi-head attention</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-self">Self and cross</a></li><li><a href="#s-heads">Many heads</a></li><li><a href="#s-explore">Head explorer</a></li><li><a href="#s-size">Size lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: read a Gujarati complaint, write an English reply.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>A Gujarati message, an English reply</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>5</span>
+    <span class="who">Meera's online saree store</span>
+    <p>A customer from Rajkot writes on WhatsApp: <b>"સાડી ફાટી ગઈ છે"</b> (saadi phaati gayi chhe: the saree has torn). Meera's staff reply in English.</p>
+    <p>Riya's helper must do two jobs. First it must <b>understand the message</b>: each Gujarati word has to look at the other words of the same message. Then it must <b>write the reply</b>: each English word it writes has to look back at the Gujarati words.</p>
+    <p class="ask">Is this one kind of attention or two? And why do real models run eight or twelve attentions at once instead of one?</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 5 turns one attention (L4) into the attention layers of the Transformer (L6).">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya builds a helper for Meera's store, one idea per lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode" data-n="1" data-story="Riya's word counter scores &quot;Not good, not at all&quot; as positive" data-topic="Limitations of bag-of-words and n-gram models" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Counting words</span></button>
+      <button class="unode" data-n="2" data-story="&quot;saree&quot;, &quot;sari&quot; and &quot;lehenga&quot; should sit close together" data-topic="Word embeddings overview" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Embeddings</span></button>
+      <button class="unode" data-n="3" data-story="A long complaint: the key word was in the first line" data-topic="RNN, LSTM, GRU limitations; attention motivation" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">RNN to attention</span></button>
+      <button class="unode" data-n="4" data-story="Which word should &quot;torn&quot; look at?" data-topic="Scaled dot-product attention" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Attention</span></button>
+      <button class="unode here" data-n="5" data-story="Read a Gujarati message, write an English reply" data-topic="Self-attention, cross-attention, multi-head attention" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Many heads</span></button>
+      <button class="unode" data-n="6" data-story="&quot;Dog bites man&quot; or &quot;man bites dog&quot;?" data-topic="Transformer encoder-decoder, positional encoding" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Transformer</span></button>
+      <button class="unode" data-n="7" data-story="Twelve blocks stacked, and training breaks" data-topic="Feed-forward networks, residual connections, layer normalization" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Inside a block</span></button>
+      <button class="unode" data-n="8" data-story="&quot;sareeeee&quot;, &quot;saari&quot; and Gujarati words" data-topic="Tokenization (BPE, WordPiece, SentencePiece), MLM and CLM" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Tokens</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Self-attention</b><span>Tap to flip</span></span><span class="b">Every word of a sequence looks at every word of the <b>same</b> sequence. Q, K and V all come from it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Cross-attention</b><span>Tap to flip</span></span><span class="b">Words of one sequence look at words of <b>another</b>: Q from the decoder, K and V from the encoder.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Head</b><span>Tap to flip</span></span><span class="b">One complete attention with its <b>own</b> W<sup>Q</sup>, W<sup>K</sup> and W<sup>V</sup>. Each head can learn a different pattern.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>W<sup>Q</sup>, W<sup>K</sup>, W<sup>V</sup></b><span>Tap to flip</span></span><span class="b">Learned <b>projection matrices</b>. Multiply a word vector x by them to get its query, key and value: q = xW<sup>Q</sup>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>W<sup>O</sup></b><span>Tap to flip</span></span><span class="b">The <b>output projection</b>. It mixes the joined outputs of all heads back into one vector of size d<sub>model</sub>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Concatenation</b><span>Tap to flip</span></span><span class="b">Putting vectors <b>end to end</b>: eight vectors of 64 numbers become one vector of 512 numbers.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>d<sub>model</sub></b><span>Tap to flip</span></span><span class="b">The size of every word vector that flows through the model: <b>512</b> in the original Transformer, 768 in BERT-base.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>h and d<sub>k</sub></b><span>Tap to flip</span></span><span class="b"><b>h</b> is the number of heads. <b>d<sub>k</sub></b> is the size of each head's query and key: d<sub>k</sub> = d<sub>model</sub> / h.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-self" data-label="Self and cross" data-goal="Scroll scene: self-attention inside one message, cross-attention from the reply to the message, and their shapes.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Looking inside, looking across</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows under the picture also move you one step. Line thickness shows the attention weight.</p>
+  <div class="scrolly" id="sa-scrolly">
+    <figure class="sfig" aria-label="Self-attention and cross-attention between a Gujarati message and an English reply">
+      <svg id="sa" viewBox="0 0 360 240" role="img" aria-label="Self-attention and cross-attention between a Gujarati message and an English reply"></svg>
+      <div class="wkey" id="sa-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="sa-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">One message</span>
+        <p>The customer's message has four tokens: <b>saadi phaati gayi chhe</b>. To understand "phaati" (torn), the model lets it look at every token of the <b>same</b> message, itself included.</p><p>That is <b>self-attention</b>. The thick line says "phaati" pays most attention to "saadi": the saree is the thing that tore.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Q, K, V from one place</span>
+        <p>Each token vector x (one row of the input X) is multiplied by three learned matrices:</p><p><span class="math">Q = XW<sup>Q</sup></span>, <span class="math">K = XW<sup>K</sup></span>, <span class="math">V = XW<sup>V</sup></span>.</p><p>In self-attention all three come from the <b>same</b> X. Then we use Lecture 4's formula unchanged: <span class="math">softmax(QKᵀ / √dₖ) V</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Everyone asks everyone</span>
+        <p>Every token is a query at the same time. Row i of the grid holds the weights of token i over all tokens. Each row adds up to 1.</p><p>For n tokens the grid is <b>n × n</b>. All rows are computed together in one matrix multiply, which is why Transformers run fast on GPUs, unlike an RNN that reads one word at a time.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-grid"><span class="k">Guess first</span>
+        <p>A message has 10 tokens. How many attention weights does one self-attention head compute?</p>
+        <div class="gopts"><button>10</button><button>20</button><button data-right="1">100</button><button>45</button></div>
+        <div class="gfb">Every token looks at every token: 10 × 10 = 100. The grid grows as n², which is why long documents are expensive.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The reply</span>
+        <p>Now the helper writes the English reply: <b>sorry your saree is torn</b>. When it writes "torn", it should look back at the <b>message</b>, not only at its own earlier words.</p><p>The line from "torn" goes down to "phaati". A reply word looking at the message is <b>cross-attention</b>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Q from here, K and V from there</span>
+        <p>In cross-attention the <b>queries</b> come from the reply (the decoder). The <b>keys and values</b> come from the message (the encoder output).</p><p><span class="math">Q = Y W<sup>Q</sup></span>, <span class="math">K = H W<sup>K</sup></span>, <span class="math">V = H W<sup>V</sup></span>, where Y is the reply so far and H is the encoder's output.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">An m × n grid</span>
+        <p>The reply has m = 5 tokens and the message n = 4. The weight grid is <b>5 × 4 = 20</b> weights: one row per reply token, one column per message token. It need not be square.</p><p>Each row still adds up to 1: every reply word shares out its attention over the message.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-cross"><span class="k">Guess first</span>
+        <p>In cross-attention, where do the <b>values</b> come from?</p>
+        <div class="gopts"><button>From the decoder, like the queries</button><button data-right="1">From the encoder output, like the keys</button><button>From the vocabulary</button></div>
+        <div class="gfb">Keys and values always come in pairs from the same place: here, the encoder output. The answer is mixed from the message's values.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Side by side</span>
+        <p><b>Self-attention</b>: Q, K, V from one sequence; grid n × n; used in the encoder (on the message) and in the decoder (on the reply so far, with a mask we meet in Lecture 6).</p><p><b>Cross-attention</b>: Q from the decoder, K and V from the encoder; grid m × n; used only in the decoder of an encoder-decoder model.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-heads" data-label="Many heads" data-goal="Scroll scene: split d_model into heads, see heads learn different patterns, join them with W_O, and count the weights.">
+  <div class="part-head"><span class="part-num">Stage 5 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Eight attentions at once</h2>
+  <div class="scrolly" id="mh-scrolly">
+    <figure class="sfig" aria-label="Attention heads over the sentence the blouse that came with the saree was torn">
+      <svg id="mh" viewBox="0 0 360 230" role="img" aria-label="Attention heads over one sentence"></svg>
+      <div class="wkey" id="mh-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="mh-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">One head, one habit</span>
+        <p>Lecture 4's sentence: <b>the blouse that came with the saree was torn</b>. Top row: each word as a query. Bottom row: the same words as keys.</p><p>One attention gives each word <b>one</b> set of weights. But "torn" needs to know several things at once: what was torn, which word comes before it, what the sentence is about.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Split into heads</span>
+        <p>Instead of one attention with 512-number queries, we run <b>h = 8 heads</b>, each with 64-number queries and keys: <span class="math">dₖ = d<sub>model</sub> / h = 512 / 8 = 64</span>.</p><p>Each head i has its own small matrices <span class="math">W<sub>i</sub><sup>Q</sup>, W<sub>i</sub><sup>K</sup>, W<sub>i</sub><sup>V</sup></span>, each of size 512 × 64.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A head that looks back one word</span>
+        <p>This head has learned a simple habit: every word looks at the word <b>just before</b> it. Studies of trained BERT models find heads like this.</p><p>It is a cheap way to carry word order and short phrases.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A grammar head</span>
+        <p>This head links verbs to their subject. "came", "was" and "torn" all look at <b>blouse</b>.</p><p>It answers the question from Lecture 4: what was torn? The blouse, not the saree.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A reference head</span>
+        <p>This head links "that" to the noun it stands for: <b>that → blouse</b>. Other words spread their attention thinly.</p><p>One sentence, three heads, three different patterns, all computed at the same time.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-dk"><span class="k">Guess first</span>
+        <p>BERT-base has d<sub>model</sub> = 768 and h = 12 heads. What is dₖ, the size of each head?</p>
+        <div class="gopts"><button>12</button><button>32</button><button data-right="1">64</button><button>768</button></div>
+        <div class="gfb">768 / 12 = 64. BERT-base and the original Transformer both use 64-number heads.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Join the heads</span>
+        <p>Each head gives a 64-number output for every word. We <b>concatenate</b> the 8 outputs: 8 × 64 = 512 numbers.</p><p>Then one more matrix, <span class="math">W<sup>O</sup></span> (512 × 512), mixes them into the final 512-number vector:</p><p><span class="math">MultiHead(Q, K, V) = Concat(head₁, …, head₈) W<sup>O</sup></span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Count the weights</span>
+        <p>Per head, W<sub>i</sub><sup>Q</sup> is 512 × 64. Eight heads together: 8 × 512 × 64 = 512 × 512. The same for keys and values, plus W<sup>O</sup>.</p><p><span class="math">4 × 512 × 512 = 1,048,576</span> weights (biases ignored). With a bias on each of the four, add 4 × 512 = 2,048 to get 1,050,624.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Why not one big head?</span>
+        <p>Eight heads of 64 cost about the <b>same</b> as one head of 512: the same matrices, just cut into pieces.</p><p>But one head gives one averaged pattern per word. Eight heads can attend to different words for different reasons. The original paper says multi-head attention lets the model attend to information from different representation subspaces at different positions.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-explore" data-label="Head explorer" data-goal="Explorable: pick a head and a query word; see the weights and what the head does.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Head explorer</h2>
+  <div class="plain guess" id="g-torn"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In "the blouse that came with the saree was torn", which word should "torn" look at to find out what was torn?</p>
+    <div class="gopts"><button>saree</button><button data-right="1">blouse</button><button>was</button></div>
+    <div class="gfb">The blouse was torn; "that came with the saree" only describes the blouse. Pick head 3 and the word "torn" below to see a head that finds it.</div>
+  </div>
+  <div class="lab" id="lab-heads">
+    <div class="lab-title"><span class="pill">Explore</span> Eight heads over one sentence</div>
+    <p class="lab-sub">Pick a head, then pick the query word. Lines go from the query (top) to every key (bottom); thicker means more attention. "All heads" draws each head's strongest line for the chosen word. These are illustrative patterns, not weights from a trained model.</p>
+    <div class="field"><label>Head</label>
+      <div class="seg wrapseg" id="hx-head"><button data-v="0"><i class="dot" style="--c:var(--w1)"></i>1</button><button data-v="1"><i class="dot" style="--c:var(--w1)"></i>2</button><button data-v="2"><i class="dot" style="--c:var(--w2)"></i>3</button><button data-v="3"><i class="dot" style="--c:var(--w2)"></i>4</button><button data-v="4"><i class="dot" style="--c:var(--w3)"></i>5</button><button data-v="5"><i class="dot" style="--c:var(--w4)"></i>6</button><button data-v="6"><i class="dot" style="--c:var(--w2)"></i>7</button><button data-v="7"><i class="dot" style="--c:var(--w5)"></i>8</button><button data-v="all">All heads</button></div></div>
+    <div class="field" style="margin-top:8px"><label>Query word</label>
+      <div class="seg wrapseg" id="hx-q"><button data-v="0">the</button><button data-v="1">blouse</button><button data-v="2">that</button><button data-v="3">came</button><button data-v="4">with</button><button data-v="5">the</button><button data-v="6">saree</button><button data-v="7">was</button><button data-v="8">torn</button></div></div>
+    <svg id="hx-svg" class="hsvg" viewBox="0 0 360 150" role="img" aria-label="Attention lines from the query word to every word"></svg>
+    <div class="wkey" id="hx-key" aria-live="polite"></div>
+    <div class="wbars" id="hx-bars"></div>
+    <dl class="readout">
+      <div><dt>Strongest key</dt><dd id="hx-top"></dd></div>
+      <div><dt>Its weight</dt><dd id="hx-w"></dd></div>
+      <div><dt>Weights add to</dt><dd id="hx-sum"></dd></div>
+    </dl>
+    <div class="insight" id="hx-insight"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-size" data-label="Size lab" data-goal="Explorable: change d_model, h and the number of tokens; see d_k, the parameter count and the number of attention weights.">
+  <div class="part-head"><span class="part-num">Stage 7 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>How big is multi-head attention?</h2>
+  <div class="plain guess" id="g-more"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>We keep d<sub>model</sub> = 512 and change from 8 heads to 16 heads. What happens to the number of weights in W<sup>Q</sup>, W<sup>K</sup>, W<sup>V</sup> and W<sup>O</sup>?</p>
+    <div class="gopts"><button>It doubles</button><button data-right="1">It stays the same</button><button>It halves</button></div>
+    <div class="gfb">It stays at 4 × 512² = 1,048,576. More heads only cut the same matrices into thinner slices (dₖ falls from 64 to 32). Check it below.</div>
+  </div>
+  <div class="lab" id="lab-size">
+    <div class="lab-title"><span class="pill">Explore</span> Multi-head size calculator</div>
+    <p class="lab-sub">Choose the model width, the number of heads and the length of the input. dₖ must be a whole number, so d<sub>model</sub> must divide evenly by h.</p>
+    <div class="field"><label>d<sub>model</sub></label>
+      <div class="seg wrapseg" id="sz-d"><button data-v="256">256</button><button data-v="512">512</button><button data-v="768">768</button><button data-v="1024">1024</button><button data-v="4096">4096</button></div></div>
+    <div class="field" style="margin-top:8px"><label>Heads h</label>
+      <div class="seg wrapseg" id="sz-h"><button data-v="1">1</button><button data-v="2">2</button><button data-v="5">5</button><button data-v="8">8</button><button data-v="12">12</button><button data-v="16">16</button><button data-v="32">32</button></div></div>
+    <div class="field" style="margin-top:8px"><label for="sz-n">Tokens in the input n: <b id="sz-nv">10</b></label><input type="range" id="sz-n" min="1" max="512" step="1" value="10"></div>
+    <div class="headbar" id="sz-bar" aria-hidden="true"></div>
+    <dl class="readout">
+      <div><dt>dₖ per head</dt><dd id="sz-dk"></dd></div>
+      <div><dt>Weights (no bias)</dt><dd id="sz-p"></dd></div>
+      <div><dt>With biases</dt><dd id="sz-pb"></dd></div>
+      <div><dt>Attention weights</dt><dd id="sz-aw"></dd></div>
+    </dl>
+    <div class="verdict" id="sz-verdict" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in two sets (sizes; one head by hand): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · sizes and counts</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>The original Transformer: d<sub>model</sub> = 512, h = 8. Find dₖ and the number of weights in multi-head attention.</h3>
+    <ol>
+      <li>Head size: <span class="math">dₖ = d<sub>model</sub> / h = 512 / 8 = 64</span>.</li>
+      <li>Each head has W<sub>i</sub><sup>Q</sup> of size 512 × 64. All 8 heads together: <span class="math">8 × 512 × 64 = 262,144 = 512 × 512</span>. The same for W<sup>K</sup> and W<sup>V</sup>.</li>
+      <li>W<sup>O</sup> takes the joined 8 × 64 = 512 numbers back to 512: <span class="math">512 × 512 = 262,144</span>.</li>
+      <li>Total: <span class="math">4 × 512 × 512 = 1,048,576</span> weights. With biases: <span class="math">1,048,576 + 4 × 512 = 1,050,624</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>BERT-base: d<sub>model</sub> = 768, h = 12.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>dₖ = ?
+        <div class="ans-in" data-ans="64" data-why="768 / 12 = 64."><input inputmode="decimal" aria-label="d k"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Divide d<sub>model</sub> by the number of heads.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Weights in W<sup>Q</sup>, W<sup>K</sup>, W<sup>V</sup>, W<sup>O</sup> together, no biases?
+        <div class="ans-in" data-ans="2359296|2,359,296" data-why="4 × 768 × 768 = 4 × 589,824 = 2,359,296."><input inputmode="decimal" aria-label="Weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">Four square matrices of size 768 × 768.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>A model has d<sub>model</sub> = 1024 and h = 16. The input has 128 tokens.</h3>
+    <ol>
+      <li class="yours"><span class="tag">dₖ</span><br>Size of each head?
+        <div class="ans-in" data-ans="64" data-why="1024 / 16 = 64."><input inputmode="decimal" aria-label="d k"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Weights</span><br>Weights of the four projection matrices, no biases?
+        <div class="ans-in" data-ans="4194304|4,194,304" data-why="4 × 1024² = 4 × 1,048,576 = 4,194,304."><input inputmode="decimal" aria-label="Weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Grid</span><br>How many attention weights does one layer compute (all heads)?
+        <div class="ans-in" data-ans="262144|262,144" data-why="16 heads × 128 × 128 = 16 × 16,384 = 262,144."><input inputmode="decimal" aria-label="Attention weights"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">Each head has an n × n grid. Multiply by the number of heads.</div></li>
+    </ol>
+  </div>
+  <h3>Set B · one self-attention head by hand</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Three tokens "saree was torn" with 2-number vectors X = [[1, 0], [0, 1], [1, 1]]. W<sup>Q</sup> = [[1, 1], [0, 1]], W<sup>K</sup> = [[1, 0], [1, 1]], W<sup>V</sup> = [[1, 0], [0, 2]], dₖ = 2. Find the output for "torn".</h3>
+    <ol>
+      <li>Project. Q = XW<sup>Q</sup> = [[1, 1], [0, 1], [1, 2]]. K = XW<sup>K</sup> = [[1, 0], [1, 1], [2, 1]]. V = XW<sup>V</sup> = [[1, 0], [0, 2], [1, 2]].</li>
+      <li>The query of "torn" is q₃ = [1, 2]. Scores with each key: <span class="math">q₃·k₁ = 1</span>, <span class="math">q₃·k₂ = 1 + 2 = 3</span>, <span class="math">q₃·k₃ = 2 + 2 = 4</span>.</li>
+      <li>Scale by √2 ≈ 1.414: <span class="math">[0.707, 2.121, 2.828]</span>.</li>
+      <li>Softmax: e^0.707 = 2.028, e^2.121 = 8.342, e^2.828 = 16.92; sum 27.29. Weights <span class="math">[0.074, 0.306, 0.620]</span>.</li>
+      <li>Output = 0.074 × [1, 0] + 0.306 × [0, 2] + 0.620 × [1, 2] = <span class="math">[0.694, 1.851]</span>. "torn" now carries most of its own value and some of "was".</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>A query's scaled scores are [2, 1, 0]. The values are v₁ = [1, 0], v₂ = [0, 1], v₃ = [1, 1].</h3>
+    <ol>
+      <li>Exponentials: e² = 7.389, e¹ = 2.718, e⁰ = 1; sum 11.107.</li>
+      <li class="yours"><span class="tag">Your step</span><br>First weight, two decimals?
+        <div class="ans-in" data-ans="0.67|.67|0.665" data-why="7.389 / 11.107 = 0.665, about 0.67. The others are 0.245 and 0.090."><input inputmode="decimal" aria-label="First weight"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">Divide e² by the sum of all three exponentials.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>First number of the output, two decimals?
+        <div class="ans-in" data-ans="0.76|.76|0.755|0.75" data-why="0.665 × 1 + 0.245 × 0 + 0.090 × 1 = 0.755. The output is [0.755, 0.335]."><input inputmode="decimal" aria-label="Output first number"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5">Show a hint</button><div class="hint" id="h-5">Multiply each weight by the first number of its value and add.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own (cross-attention shapes)</span>
+    <h3>The message has n = 4 tokens; the reply so far has m = 5 tokens; d<sub>model</sub> = 512 and h = 8.</h3>
+    <ol>
+      <li class="yours"><span class="tag">One head</span><br>How many cross-attention weights in one head?
+        <div class="ans-in" data-ans="20" data-why="m × n = 5 × 4 = 20, one row per reply token."><input inputmode="decimal" aria-label="Weights per head"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">All heads</span><br>And over all 8 heads?
+        <div class="ans-in" data-ans="160" data-why="8 × 20 = 160."><input inputmode="decimal" aria-label="Weights all heads"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Output</span><br>How many rows does the cross-attention output have: m or n?
+        <div class="ans-in" data-ans="m|5" data-why="One output row per query, and the queries come from the reply: m = 5 rows, each of 512 numbers."><input aria-label="Rows of the output"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-6">Show a hint</button><div class="hint" id="h-6">The output has one row for each query. Where do the queries come from?</div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 6 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-self" data-term="Self-attention" data-short="Attention in which queries, keys and values all come from the same sequence.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Self-attention</span><span class="defn-src">SLP3, Transformers chapter · Vaswani et al. 2017</span></div>
+    <p class="defn-body"><b>Self-attention</b> is attention in which the queries, keys and values are all computed from the <b>same</b> sequence: <span class="math">Q = XW<sup>Q</sup>, K = XW<sup>K</sup>, V = XW<sup>V</sup></span>. Each position builds its new vector as a weighted sum of the values of all positions of that sequence.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Does a token attend to itself in self-attention?</p><button class="reveal">Show answer</button><div class="ans">Yes. Its own key is one of the keys, so it gets a weight like any other position (often a large one).</div></div>
+      <div class="check"><p class="q">2. For a sequence of n tokens, what is the shape of the weight matrix?</p><button class="reveal">Show answer</button><div class="ans"><b>n × n</b>, one row per query and one column per key; each row sums to 1.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-cross" data-term="Cross-attention" data-short="Attention with queries from one sequence (decoder) and keys and values from another (encoder output).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Cross-attention (encoder-decoder attention)</span><span class="defn-src">SLP3, Transformers chapter · Vaswani et al. 2017</span></div>
+    <p class="defn-body"><b>Cross-attention</b> is attention in which the queries come from one sequence (the decoder's) and the keys and values come from another (the encoder's output). It lets each output position look at the whole input. The weight matrix is m × n for m decoder positions and n encoder positions.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which model type has cross-attention: encoder-only, decoder-only or encoder-decoder?</p><button class="reveal">Show answer</button><div class="ans"><b>Encoder-decoder</b> (for example the original Transformer and T5). Encoder-only and decoder-only models use self-attention only.</div></div>
+      <div class="check"><p class="q">2. The input has 30 tokens and the output so far 7. Shape of one head's weights?</p><button class="reveal">Show answer</button><div class="ans"><b>7 × 30</b>: 7 query rows from the decoder, 30 key columns from the encoder.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-proj" data-term="Projection matrices" data-short="Learned matrices WQ, WK, WV that turn a token vector into its query, key and value.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Projection matrices W<sup>Q</sup>, W<sup>K</sup>, W<sup>V</sup></span><span class="defn-src">SLP3, Transformers chapter</span></div>
+    <p class="defn-body">The <b>projection matrices</b> are learned weight matrices that map each input vector x (size d<sub>model</sub>) to a query <span class="math">q = xW<sup>Q</sup></span>, a key <span class="math">k = xW<sup>K</sup></span> and a value <span class="math">v = xW<sup>V</sup></span>. They let one word play three roles: what it is looking for, what it offers to be matched on, and what it passes on.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why not use x itself as the query, key and value?</p><button class="reveal">Show answer</button><div class="ans">Then every word's score with itself would be its length squared, and the model could not learn what to look for. Separate learned matrices let "looking for" differ from "offering".</div></div>
+      <div class="check"><p class="q">2. In one head of a 512-wide, 8-head model, what is the size of W<sub>i</sub><sup>Q</sup>?</p><button class="reveal">Show answer</button><div class="ans"><b>512 × 64</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-head" data-term="Attention head" data-short="One complete scaled dot-product attention with its own projection matrices.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Attention head</span><span class="defn-src">Vaswani et al. 2017 · Tunstall et al., ch 3</span></div>
+    <p class="defn-body">An <b>attention head</b> is one scaled dot-product attention with its own projection matrices: <span class="math">headᵢ = Attention(QWᵢ<sup>Q</sup>, KWᵢ<sup>K</sup>, VWᵢ<sup>V</sup>)</span>. Different heads, trained together, tend to learn different patterns, such as looking at the previous word or linking a verb to its subject.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Do the heads of one layer run one after another or side by side?</p><button class="reveal">Show answer</button><div class="ans">Side by side (in parallel) on the same input. Their outputs are joined at the end.</div></div>
+      <div class="check"><p class="q">2. Does every head learn a pattern a human can name?</p><button class="reveal">Show answer</button><div class="ans">No. Some do (previous word, subject of a verb); many spread attention broadly, and studies show some heads can be removed with little loss.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-mha" data-term="Multi-head attention" data-short="h attention heads run in parallel; outputs concatenated and multiplied by WO.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Multi-head attention</span><span class="defn-src">Vaswani et al. 2017 · SLP3, Transformers chapter</span></div>
+    <p class="defn-body"><b>Multi-head attention</b> runs h attention heads in parallel on the same input, concatenates their outputs and multiplies by an output matrix: <span class="math">MultiHead(Q, K, V) = Concat(head₁, …, head<sub>h</sub>) W<sup>O</sup></span>. It lets the model attend to different kinds of information at different positions at the same time.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give the two steps after the heads have computed their outputs.</p><button class="reveal">Show answer</button><div class="ans">Concatenate the h outputs (h × d<sub>v</sub> numbers per token), then multiply by W<sup>O</sup> to get d<sub>model</sub> numbers.</div></div>
+      <div class="check"><p class="q">2. Does multi-head attention change the size of a token vector?</p><button class="reveal">Show answer</button><div class="ans">No. d<sub>model</sub> numbers go in and d<sub>model</sub> numbers come out, so layers can be stacked.</div></div>
+      <div class="check"><p class="q">3. With d<sub>model</sub> fixed, does doubling h double the weights?</p><button class="reveal">Show answer</button><div class="ans">No. The total stays 4 × d<sub>model</sub>²; each head just gets thinner.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-wo" data-term="Output projection WO" data-short="Matrix that mixes the concatenated head outputs back to d_model numbers.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Output projection W<sup>O</sup></span><span class="defn-src">Vaswani et al. 2017</span></div>
+    <p class="defn-body"><b>W<sup>O</sup></b> is a learned matrix of size (h·d<sub>v</sub>) × d<sub>model</sub>. It takes the concatenation of all head outputs for a token and mixes them into one vector of size d<sub>model</sub>, so information found by different heads is combined.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Size of W<sup>O</sup> when h = 12, d<sub>v</sub> = 64, d<sub>model</sub> = 768?</p><button class="reveal">Show answer</button><div class="ans">(12 × 64) × 768 = <b>768 × 768</b>.</div></div>
+      <div class="check"><p class="q">2. What would be lost if we skipped W<sup>O</sup> and only concatenated?</p><button class="reveal">Show answer</button><div class="ans">Each slice of the output would hold only one head's result; nothing would mix what different heads found.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dmodel" data-term="d_model" data-short="The width of every token vector in the model, e.g. 512 or 768.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">d<sub>model</sub> (model dimension)</span><span class="defn-src">Vaswani et al. 2017</span></div>
+    <p class="defn-body"><b>d<sub>model</sub></b> is the number of values in each token vector as it flows between layers: the size of the embeddings, of the attention output and of the block output. It was 512 in the original Transformer and is 768 in BERT-base.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why must every sub-layer output d<sub>model</sub> numbers?</p><button class="reveal">Show answer</button><div class="ans">So that its output can be added back to its input (the residual connection of Lecture 7) and passed to the next layer.</div></div>
+      <div class="check"><p class="q">2. If d<sub>model</sub> doubles, what happens to 4 × d<sub>model</sub>²?</p><button class="reveal">Show answer</button><div class="ans">It grows <b>four times</b>, because d<sub>model</sub> is squared.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-dk" data-term="d_k" data-short="Size of each head's queries and keys: d_model / h.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">dₖ (head dimension)</span><span class="defn-src">Vaswani et al. 2017 · SLP3, Transformers chapter</span></div>
+    <p class="defn-body"><b>dₖ</b> is the number of values in each head's query and key vectors (d<sub>v</sub> for its values). Usually <span class="math">dₖ = d<sub>v</sub> = d<sub>model</sub> / h</span>. It is also the dₖ in the scaling factor √dₖ of Lecture 4.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. d<sub>model</sub> = 512, h = 16. dₖ?</p><button class="reveal">Show answer</button><div class="ans"><b>32</b>.</div></div>
+      <div class="check"><p class="q">2. In multi-head attention, do we scale scores by √d<sub>model</sub> or by √dₖ?</p><button class="reveal">Show answer</button><div class="ans">By <b>√dₖ</b>, the size of the vectors actually multiplied in each head: √64 = 8 in the original model.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>"Self-attention" does not mean a word attends only to itself. It means Q, K and V come from the same sequence.</li>
+    <li>In cross-attention, Q comes from the <b>decoder</b>; K and V come from the <b>encoder</b>. Writing it the other way round loses the marks.</li>
+    <li>More heads do <b>not</b> mean more weights when d<sub>model</sub> is fixed: always 4 × d<sub>model</sub>² (plus 4 × d<sub>model</sub> biases).</li>
+    <li>Scale by √dₖ of one head, not √d<sub>model</sub>.</li>
+    <li>The cross-attention grid is m × n (decoder × encoder), and the output has m rows.</li>
+    <li>Do not forget W<sup>O</sup> when you count weights: it is the fourth matrix.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals and long answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 6 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is self-attention?</p><button class="reveal">Model answer</button><div class="ans">Attention in which the queries, keys and values all come from the same sequence, so every position attends to every position of that sequence.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>In cross-attention, where do the queries, keys and values come from?</p><button class="reveal">Model answer</button><div class="ans">Queries from the decoder; keys and values from the encoder output.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate self-attention and cross-attention.</p><button class="reveal">Model answer</button><div class="ans">Self-attention: Q, K, V from one sequence; n × n weights; used in encoder and decoder. Cross-attention: Q from the decoder, K and V from the encoder output; m × n weights; used only in the decoder of an encoder-decoder model, to look at the input.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Why does the Transformer use many attention heads?</p><button class="reveal">Model answer</button><div class="ans">One head gives one averaged pattern per word. Several heads, each with its own projections, can attend to different positions for different reasons (previous word, subject of a verb, reference) at the same time, at about the same cost as one big head.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A model has d<sub>model</sub> = 512 and 8 heads. Find dₖ and the number of weights in multi-head attention (ignore biases).</p><button class="reveal">Model answer</button><div class="ans"><span class="math">dₖ = 512 / 8 = 64</span>. W<sup>Q</sup>, W<sup>K</sup>, W<sup>V</sup> (all heads) and W<sup>O</sup> are each 512 × 512. Total <span class="math">4 × 512² = 1,048,576</span> (1,050,624 with biases).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>BERT-base has d<sub>model</sub> = 768 and 12 heads, and reads 128 tokens. Find dₖ, the projection weights, and the number of attention weights in one layer.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">dₖ = 768 / 12 = 64</span>. Weights <span class="math">4 × 768² = 2,359,296</span>. Attention weights <span class="math">12 × 128² = 196,608</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A query has scaled scores [2, 1, 0] against three keys whose values are [1, 0], [0, 1] and [1, 1]. Find the attention weights and the output.</p><button class="reveal">Model answer</button><div class="ans">Softmax: <span class="math">e² : e¹ : e⁰ = 7.389 : 2.718 : 1</span>, sum 11.107, weights <span class="math">[0.665, 0.245, 0.090]</span>. Output <span class="math">= [0.665 + 0.090, 0.245 + 0.090] = [0.755, 0.335]</span>.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Write the formula of multi-head attention and explain each symbol.</p><button class="reveal">Model answer</button><div class="ans"><span class="math">MultiHead(Q, K, V) = Concat(head₁, …, head<sub>h</sub>) W<sup>O</sup></span>, with <span class="math">headᵢ = softmax((QWᵢ<sup>Q</sup>)(KWᵢ<sup>K</sup>)ᵀ / √dₖ) VWᵢ<sup>V</sup></span>. Wᵢ<sup>Q</sup>, Wᵢ<sup>K</sup>, Wᵢ<sup>V</sup> are head i's projections (d<sub>model</sub> × dₖ), h is the number of heads, dₖ = d<sub>model</sub>/h, W<sup>O</sup> mixes the joined outputs back to d<sub>model</sub>.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain multi-head attention with a neat diagram.</p><button class="reveal">Answer outline</button><div class="ans">Diagram: input X at the bottom; h parallel boxes "Linear (Wᵢ<sup>Q</sup>, Wᵢ<sup>K</sup>, Wᵢ<sup>V</sup>) → scaled dot-product attention"; a Concat box; a Linear W<sup>O</sup> box; output at the top. Points: split d<sub>model</sub> into h heads of dₖ; each head computes softmax(QKᵀ/√dₖ)V; concatenate; multiply by W<sup>O</sup>; size in = size out. Why: different heads learn different relations in parallel. Numbers: 512, 8, 64, 4 × 512² = 1,048,576.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Explain self-attention and cross-attention in an encoder-decoder Transformer, with the shapes of Q, K, V and the weight matrices, and how multi-head attention is applied to both.</p><button class="reveal">Answer outline</button><div class="ans">1. Self-attention in the encoder: X (n × d<sub>model</sub>), Q = XW<sup>Q</sup>, K = XW<sup>K</sup>, V = XW<sup>V</sup>, weights n × n. 2. Self-attention in the decoder on the output so far (masked, so a word cannot see later words). 3. Cross-attention: Q from the decoder (m rows), K and V from the encoder output (n rows), weights m × n, output m × d<sub>model</sub>. 4. Each of the three is multi-head: h heads of dₖ = d<sub>model</sub>/h, concat, W<sup>O</sup>. 5. Example: Gujarati message → English reply, "torn" attends to "phaati". Diagram: encoder stack and decoder stack with arrows from encoder output into every decoder cross-attention.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, free sources, the linked practical and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 3 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft), the Transformers chapter: attention, multi-head attention. Free at <a href="https://web.stanford.edu/~jurafsky/slp3/">web.stanford.edu/~jurafsky/slp3</a>.</li>
+      <li>Tunstall, von Werra and Wolf, NLP with Transformers, ch 3 Transformer Anatomy: self-attention and multi-head attention in code.</li>
+      <li>Rothman, Transformers for NLP 2e: the chapter on the architecture of the Transformer.</li>
+      <li>The original paper: Vaswani et al., "Attention Is All You Need" (2017), section on multi-head attention: <a href="https://arxiv.org/abs/1706.03762">arxiv.org/abs/1706.03762</a>.</li>
+      <li>For the curious: Clark et al., "What Does BERT Look At? An Analysis of BERT's Attention" (2019), which found heads for previous and next words and for grammar relations.</li>
+      <li>Hugging Face LLM Course, chapter 1 Transformer models: how attention layers fit into encoder and decoder models.</li>
+    </ul>
+  </div>
+  <div class="plain"><span class="who">Practical</span>
+    <p>Practical 1.7 Inspecting model outputs and attention: load a pretrained model with <span class="math">output_attentions=True</span> and draw the weight grid of each head for your own sentence.</p>
+    <p><a href="../practicals/unit-1/p1-7/index.html">Open the Practical 1.7 guide</a> · <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.7-inspecting-outputs.ipynb">Open notebook 1.7 in Colab</a></p>
+  </div>
+  <div class="ahead">
+    <a href="lecture-04.html"><span class="tag">Back</span><b>Lecture 4 · Scaled dot-product attention</b><span>Query, key, value, softmax and √dₖ: the single attention that each head runs.</span></a>
+    <a href="lecture-06.html"><span class="tag">Next story beat</span><b>"Dog bites man" or "man bites dog"?</b><span>Attention alone cannot tell them apart. The full Transformer, and how it knows where each word sits.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 1. Built for teaching from a phone and a projector. Read with SLP3 and the Hugging Face course.</p></footer>
+</div>
+</body>
+</html>

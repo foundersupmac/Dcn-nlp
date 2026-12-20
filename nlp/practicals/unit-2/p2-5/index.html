@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 2.5 · Full fine-tuning against PEFT · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Unit 2, Practical 2.5: train DistilBERT three ways on the same data (full fine-tuning, LoRA, head only) on a free Colab T4 GPU, and compare trainable parameters, peak GPU memory, time, accuracy and storage per task in one table. The memory rule scaled up to BERT-base and a 7 B-class model.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* NLP practical pages 2.1 to 2.5 (own to these pages; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.92rem}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid var(--wbase)}
+.anno pre.code .al:hover,.anno pre.code .al.on{border-left-color:var(--signal);outline:1px solid var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:12px 0 12px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:12px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+ol.proc .task{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-left:6px}
+ol.proc .see{font-size:.9rem;background:var(--panel-2);border-radius:10px;padding:8px 11px;margin:8px 0 4px}
+li.ticked::before{background:var(--ok)!important}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.colab a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard);min-width:160px}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.mono{font-family:var(--mono)}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+svg .fn rect{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.4;transition:fill .3s,stroke .3s}
+svg .fn.on rect{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.4}
+svg .fn.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2.4}
+svg .fn.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+svg .fn.dim{opacity:.35}
+svg .fn text{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+svg .fn text.s{font-size:8.5px;fill:var(--muted)}
+svg .cap{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .capm{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .cell{stroke:var(--panel);stroke-width:1}
+.pmap .unode .dot{font-size:.74rem}
+svg .lbl{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .lblm{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+svg .wsq{stroke-width:1.4;transition:fill .3s}
+svg .wsq.train{fill:var(--signal-soft);stroke:var(--signal)}
+svg .wsq.frozen{fill:var(--panel-2);stroke:var(--wbase)}
+svg .stripA{fill:var(--w2);stroke:var(--w2)}
+svg .stripB{fill:var(--w3);stroke:var(--w3)}
+svg .actbox{fill:var(--bad-soft);stroke:var(--bad);stroke-width:1.2}
+svg .actbox.none{fill:none;stroke:var(--wbase);stroke-dasharray:2 2}
+svg .track{fill:var(--panel)}
+svg .limit{stroke:var(--wbase);stroke-width:1.4;stroke-dasharray:4 3;fill:none}
+svg .choice{fill:var(--panel);stroke-width:1.8}
+svg .choice.w1{stroke:var(--w1)} svg .choice.w2{stroke:var(--w2)} svg .choice.w3{stroke:var(--w3)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>2.5 · Full vs PEFT</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 2 · Practical 2.5</div>
+  <h1>One table: full, LoRA or the head only?</h1>
+  <p class="lede">Riya trains DistilBERT three times on the same reviews with the same seed: every weight, LoRA, and the head alone. She measures the trainable weights, the peak GPU memory, the time, the accuracy and the file each task needs, puts them in one table, and checks the memory against the rule of Lectures 12 and 13.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>To compare full fine-tuning, LoRA and head-only training on the same task by trainable parameters, memory, time and accuracy.</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-12.html">Lecture 12</a> (full fine-tuning, feature extraction, 16 bytes per weight) and <a href="../../../unit-2/lecture-13.html">Lecture 13: PEFT</a> (LoRA, the memory wall)</dd></div><div><dt>Lab time</dt><dd>2 hours · Colab T4 GPU (all three runs about 5 minutes), or Codespaces CPU with the small settings</dd></div><div><dt>Submit</dt><dd>The comparison table of Stage 12, the Task 1 predictions worked by hand, your recommendation for Meera, and the quiz answers</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Aim and story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch it happen</a></li><li><a href="#s-play">Play with it</a></li><li><a href="#s-cells">Notebook walk-through</a></li><li><a href="#s-output">Expected output</a></li><li><a href="#s-errors">Errors and fixes</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: Meera wants one table to choose a method; set the aim, the GPU and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Which method should Meera pay for?</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.5</span>
+    <span class="who">Meera's saree store, Surat</span>
+    <p>Meera has seen two trained models: the full one from Practical 2.2 and the LoRA one from Practical 2.4. "Which is more accurate, which is faster, and which needs the smaller GPU? I want it in one table, measured the same way." Riya adds a third, cheapest option: train only the head and keep all of DistilBERT frozen.</p>
+    <p class="ask">By the end of this practical you will have one table with trainable weights, peak memory, time, accuracy and storage for three methods, your own prediction next to each measurement, and a reasoned recommendation.</p>
+  </div>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.5-full-vs-peft.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.5-full-vs-peft.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.5-full-vs-peft.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Runtime:</b> <i>Runtime, Change runtime type, T4 GPU</i>. Memory can only be measured on a GPU.</li>
+      <li><b>Data:</b> the same reviews and settings as Practicals 2.2 and 2.4. Bring your 2.2 and 2.4 numbers to compare.</li>
+      <li><b>Time:</b> the three runs take about 5 minutes together; the rest of the notebook is quick.</li>
+    </ul>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 2.5 after LoRA and before prompting and small models.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 2: nine notebooks</h3>
+    <p class="sub">Each practical uses what the one before it built. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 practicals">
+      <button class="unode" data-n="2.1" data-story="Load, clean, split and tokenize reviews; data collators" data-topic="Practical 2.1" data-href="../p2-1/index.html"><span class="dot">2.1</span><span class="nm">Data prep</span></button>
+      <button class="unode" data-n="2.2" data-story="Fine-tune DistilBERT for review sentiment" data-topic="Practical 2.2" data-href="../p2-2/index.html"><span class="dot">2.2</span><span class="nm">Trainer</span></button>
+      <button class="unode" data-n="2.3" data-story="Accuracy, precision, recall, F1; seqeval; ROUGE, BLEU; perplexity" data-topic="Practical 2.3" data-href="../p2-3/index.html"><span class="dot">2.3</span><span class="nm">Metrics</span></button>
+      <button class="unode" data-n="2.4" data-story="Wrap a model with LoRA, count, train, merge" data-topic="Practical 2.4" data-href="../p2-4/index.html"><span class="dot">2.4</span><span class="nm">LoRA</span></button>
+      <button class="unode here" data-n="2.5" data-story="Same task both ways, one comparison table" data-topic="Practical 2.5" data-href="../p2-5/index.html"><span class="dot">2.5</span><span class="nm">Full vs PEFT</span></button>
+      <button class="unode" data-n="2.6" data-story="Zero-shot, few-shot and grounded prompts; hosted APIs" data-topic="Practical 2.6" data-href="../p2-6/index.html"><span class="dot">2.6</span><span class="nm">Prompts, APIs</span></button>
+      <button class="unode" data-n="2.7" data-story="Small models locally in 8-bit and 4-bit" data-topic="Practical 2.7" data-href="../p2-7/index.html"><span class="dot">2.7</span><span class="nm">SLM, 4-bit</span></button>
+      <button class="unode" data-n="2.8" data-story="A Gradio app around the classifier" data-topic="Practical 2.8" data-href="../p2-8/index.html"><span class="dot">2.8</span><span class="nm">Deploy</span></button>
+      <button class="unode" data-n="2.9" data-story="Chatbot, classifier or domain model, with a model card" data-topic="Practical 2.9" data-href="../p2-9/index.html"><span class="dot">2.9</span><span class="nm">Mini project</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p><a href="../p2-2/index.html">2.2</a> trained every weight and <a href="../p2-4/index.html">2.4</a> trained a LoRA adapter, each on its own. Today both run again, with a third method, under exactly the same conditions, and <a href="../p2-3/index.html">2.3</a>'s lesson applies: measure on data the model never saw. Next, <a href="../p2-6/index.html">2.6</a> asks whether a prompt to a large model can do the job without any training.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-12.html">Lecture 12</a> (the freeze map and the 16-bytes rule) and <a href="../../../unit-2/lecture-13.html">Lecture 13</a> (the memory wall and the rank lab).</p>
+
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words needed before the notebook.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Full fine-tuning</b><span>Tap to flip</span></span><span class="b">Train every weight of the pre-trained model and the new head.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Head only</b><span>Tap to flip</span></span><span class="b">Feature extraction: freeze the encoder and train only the new head.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>LoRA</b><span>Tap to flip</span></span><span class="b">Freeze the encoder; train low-rank matrices B A beside chosen matrices, and the head.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Trainable weights</b><span>Tap to flip</span></span><span class="b">Weights with requires_grad = True: they get slopes and optimiser state.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Peak GPU memory</b><span>Tap to flip</span></span><span class="b">The highest memory in use during training, from torch.cuda.max_memory_allocated.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Activations</b><span>Tap to flip</span></span><span class="b">Outputs of each layer kept from the forward pass so the backward pass can use them.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Memory rule</b><span>Tap to flip</span></span><span class="b">16 bytes per trained weight, 4 per frozen weight (fp32 with Adam); no activations.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Fair comparison</b><span>Tap to flip</span></span><span class="b">Same data, seed, epochs, batch and schedule; only the method changes.</span></span></button>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: a fair comparison, the memory rule for three methods, activations, storage per task; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Three methods, one rule, one table</h2>
+  <div class="defn" id="d-fair" data-term="A fair comparison" data-short="Change one thing, the method, and hold everything else fixed.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">A fair comparison</span><span class="defn-src">Lecture 12 (choosing a method) · Hugging Face Trainer docs</span></div>
+    <p class="defn-body">All three runs use the same 1,600 training reviews, 400 validation and 500 test reviews, seed 42, 2 epochs, batch 16 and a linear schedule with 10% warmup: <span class="math">⌈1,600 / 16⌉ × 2 = 200</span> steps with 20 warmup steps. Only the method and its learning rate change: <span class="math">2 × 10⁻⁵</span> for full, <span class="math">5 × 10⁻⁴</span> for LoRA, <span class="math">10⁻³</span> for the head. The GPU is cleared and the peak counter reset before each run.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why not give all three the same learning rate?</p><button class="reveal">Show answer</button><div class="ans">A good rate depends on the method: tiny steps barely move new weights, and large steps can damage pre-trained ones. Each method gets its usual rate; that is part of the method.</div></div><div class="check"><p class="q">2. Why is the test split used only once per method?</p><button class="reveal">Show answer</button><div class="ans">So that no choice is tuned on it: it stays an honest estimate of new reviews (Practical 2.3).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-rule" data-term="The memory rule for three methods" data-short="16 bytes per trained weight, 4 per frozen weight; activations not counted.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">The memory rule for three methods</span><span class="defn-src">Lecture 12 (16 bytes per weight) · Lecture 13 (frozen weights at 4 or 2 bytes)</span></div>
+    <p class="defn-body">Full: <span class="math">66,955,010 × 16 = 1,071,280,160 B ≈ 1.07 GB</span>. LoRA (PEFT also keeps the frozen original head): <span class="math">66,955,010 × 4 + 739,586 × 16 = 279,653,416 B ≈ 0.28 GB</span>. Head only: <span class="math">66,362,880 × 4 + 592,130 × 16 = 274,925,600 B ≈ 0.27 GB</span>. The frozen encoder dominates both small methods.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Frozen weights kept in fp16 (2 bytes): LoRA on DistilBERT by the rule?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">66,955,010 × 2 + 739,586 × 16 = 145,743,396 B ≈ 0.15 GB</span>.</div></div><div class="check"><p class="q">2. Which share of full fine-tuning's rule memory does LoRA need?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">0.28 / 1.07</span>: about 26%, a little over a quarter.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-act" data-term="Activations" data-short="What the rule leaves out: layer outputs kept for the backward pass.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Activations</span><span class="defn-src">Lecture 13 (activations still stored) · PyTorch docs, torch.cuda.max_memory_allocated</span></div>
+    <p class="defn-body">To compute the slopes of layer 1, the backward pass needs the outputs of every layer above it. Full fine-tuning and LoRA both need slopes in layer 1 (weights or LoRA matrices), so they keep the activations of <b>all 6 layers</b>; their size grows with batch × tokens. With the encoder frozen, no slope flows into it, so head-only training keeps almost none. The measured peak is the rule plus these activations, half-precision copies and buffers.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Batch 16 becomes 32. Which methods' peak memory grows most?</p><button class="reveal">Show answer</button><div class="ans">Full and LoRA: their stored activations double. The head-only peak hardly changes.</div></div><div class="check"><p class="q">2. Does LoRA store fewer activations than full fine-tuning?</p><button class="reveal">Show answer</button><div class="ans">About the same: its saving is in slopes and Adam state, not in activations.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-store" data-term="Storage per task" data-short="What has to be kept on disk for each extra task.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Storage per task</span><span class="defn-src">Lecture 13 (one base, many adapters) · Hugging Face PEFT docs, save_pretrained</span></div>
+    <p class="defn-body">File per task = trained weights × 4 bytes. Full: <span class="math">66,955,010 × 4 = 267,820,040 B ≈ 267.82 MB</span>; LoRA: <span class="math">739,586 × 4 ≈ 2.96 MB</span>; head: <span class="math">592,130 × 4 = 2,368,520 B ≈ 2.37 MB</span>. For ten tasks, full needs <span class="math">10 × 267.82 = 2,678.2 MB</span>; LoRA needs one shared base and ten adapters: <span class="math">267.82 + 10 × 2.96 = 297.4 MB</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Ten tasks with the head only?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">267.82 + 10 × 2.37 = 291.5 MB</span>: a little less than LoRA, usually with lower accuracy.</div></div><div class="check"><p class="q">2. Why does the base model count only once for LoRA?</p><button class="reveal">Show answer</button><div class="ans">It is frozen, so every task uses the same copy; each task adds only its adapter.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Traps</span><ol>
+    <li>Comparing runs with different data, seeds or epochs: the difference may not come from the method.</li>
+    <li>Forgetting to reset the peak counter: every later run then reports the first run's peak.</li>
+    <li>Expecting the measured memory to equal the rule: activations come on top.</li>
+    <li>Reading "head only needs about the same memory as LoRA" as "head only is as good": compare the accuracy too.</li>
+    <li>Using the 7 B "112 GB" of Lecture 12 as exact: it rounds the size to 7 × 10⁹; the 6.57 × 10⁹ estimate gives 105.18 GB.</li>
+  </ol></div>
+
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: three methods, their trainable weights, memory by the rule, activations, files, ten tasks, the 7 B model; one guess.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Same data, three methods</h2>
+  <p class="dim">Scroll slowly. Each step shows one part of the comparison. The key under the picture says what each colour means at that step.</p>
+  <div class="scrolly" id="cmp">
+    <figure class="sfig" aria-label="Three copies of DistilBERT trained in different ways, then bars comparing them">
+      <svg id="cmp-svg" viewBox="0 0 360 230" role="img" aria-label="Three copies of DistilBERT trained in different ways, then bars comparing them"></svg>
+      <div class="wkey" id="cmp-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="cmp-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Three ways to train</span><p>One model, DistilBERT, on one set of reviews with one seed. The only things that change are the method and its learning rate.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Full fine-tuning</span><p>Every layer and the head train: 66,955,010 weights, each with a slope and two Adam averages. Learning rate 2 × 10⁻⁵, as in Practical 2.2.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Head only</span><p>The encoder is frozen by hand with <code>requires_grad = False</code>. Only <code>pre_classifier</code> and <code>classifier</code> train: 592,130 weights, learning rate 10⁻³.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">LoRA</span><p>The encoder is frozen by PEFT; LoRA pairs sit beside <code>q_lin</code> and <code>v_lin</code>, and the head trains in full: 147,456 + 592,130 = 739,586 weights, learning rate 5 × 10⁻⁴.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Trainable weights</span><p>On a log scale, because the numbers are so far apart: full trains about 90 times more weights than LoRA, and LoRA only a quarter more than the head.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-head"><span class="k">Guess first</span><p>By the memory rule, how does head-only training compare with LoRA on DistilBERT?</p><div class="gopts"><button>Head only needs a quarter</button><button data-right="1">About the same</button><button>Head only needs more</button><button>Head only needs 100 times less</button></div><div class="gfb">Both keep 66 million frozen weights at 4 bytes; that dominates. 0.27 GB against 0.28 GB. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Memory by the rule</span><p>1.07 GB for full fine-tuning; 0.28 GB for LoRA; 0.27 GB for the head. The frozen encoder at 4 bytes per weight is most of both small numbers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">What the rule leaves out</span><p>Activations. Full fine-tuning and LoRA keep the outputs of all 6 layers for the backward pass; head-only training keeps none, because no slope flows into the frozen encoder. So the measured gap between LoRA and full is smaller than the rule suggests, and the head is far lighter.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">File per task</span><p>Only the trained weights need saving: 267.82 MB for full, 2.96 MB for LoRA, 2.37 MB for the head.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Ten tasks</span><p>Full fine-tuning stores ten whole models: 2,678.2 MB. LoRA stores one shared base and ten adapters: 297.4 MB. The head: 291.5 MB.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Scale it up</span><p>The same rule for the 7 B-class model of Lectures 12 and 13: full fine-tuning needs about 105 GB, LoRA with fp32 frozen weights 26.36 GB, and with fp16 frozen weights 13.21 GB, which fits a 16 GB T4 before activations.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Choose</span><p>No method wins on everything. Measure accuracy, memory, time and disk in one table, then choose for the task: for Meera, LoRA if it is within a point of full fine-tuning.</p></div></div>
+    </div>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Two labs: a method calculator (model, frozen bytes, number of tasks) and a results checker for your own table.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Size the three methods, then read your own table</h2>
+  <div class="plain guess" id="g-store"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Meera will have ten tasks. With LoRA on DistilBERT, how much disk for the base model and all ten adapters?</p>
+    <div class="gopts"><button>About 30 MB</button><button data-right="1">About 297 MB</button><button>About 2,678 MB</button><button>About 3 MB</button></div>
+    <div class="gfb">One shared base, 267.82 MB, plus ten adapters of 2.96 MB: 297.4 MB. Set 10 tasks in the calculator below.</div>
+  </div>
+  <div class="lab" id="lab-cmp">
+    <div class="lab-title"><span class="pill">Explore</span> Method calculator</div>
+    <p class="lab-sub">Choose the model, how the frozen weights are stored and how many tasks Meera has. Memory uses 16 bytes per trained weight and the chosen bytes per frozen weight, without activations; LoRA is r = 8 on the query and value matrices; disk stores trained weights at 4 bytes. The 7 B-class size is the estimate of Lectures 12 and 13.</p>
+    <div class="field"><label>Model</label><div class="seg wrapseg" id="cp-m"><button data-v="distil">DistilBERT</button><button data-v="base">BERT-base</button><button data-v="dec7">7 B-class decoder</button></div></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label>Frozen weights stored in</label><div class="seg" id="cp-b"><button data-v="4">fp32 (4 bytes)</button><button data-v="2">fp16 (2 bytes)</button></div></div>
+      <div class="field"><label>Tasks</label><div class="seg" id="cp-n"><button data-v="1">1</button><button data-v="3">3</button><button data-v="10">10</button></div></div>
+    </div>
+    <svg id="cp-svg" class="hsvg" viewBox="0 0 360 130" role="img" aria-label="Training memory of the three methods against the 16 GB of a T4"></svg>
+    <div class="wkey" id="cp-key" aria-live="polite"></div>
+    <div class="tablewrap"><table class="t">
+      <thead><tr><th>Method</th><th>Trainable</th><th>Memory by the rule</th><th>Disk for <span id="cp-n-out"></span></th></tr></thead>
+      <tbody>
+        <tr><td>Full fine-tuning</td><td id="cp-full-tr" class="mono"></td><td id="cp-full-mem" class="mono"></td><td id="cp-full-disk" class="mono"></td></tr>
+        <tr><td>LoRA</td><td id="cp-lora-tr" class="mono"></td><td id="cp-lora-mem" class="mono"></td><td id="cp-lora-disk" class="mono"></td></tr>
+        <tr><td>Head only</td><td id="cp-head-tr" class="mono"></td><td id="cp-head-mem" class="mono"></td><td id="cp-head-disk" class="mono"></td></tr>
+      </tbody></table></div>
+    <div class="verdict" id="cp-verdict" aria-live="polite"></div>
+  </div>
+  <p class="dim" style="font-size:.88rem">Try these: BERT-base (full fine-tuning 1.75 GB, as in Lecture 12); the 7 B-class model in fp32, then in fp16; DistilBERT with 10 tasks.</p>
+  <div class="lab" id="lab-res">
+    <div class="lab-title"><span class="pill">Explore</span> Results checker</div>
+    <p class="lab-sub">Type the peak memory and test accuracy from your Task 5 table. The boxes start with made-up practice values, not real results: replace them with your own. The checker compares each peak with the rule (1.07, 0.28 and 0.27 GB) and LoRA's accuracy with full fine-tuning.</p>
+    <div class="row cmrow" style="margin-top:8px">
+      <div class="field"><label for="rs-pf">Peak GB, full</label><input type="number" id="rs-pf" min="0" max="16" step="0.01" value="2.6"></div>
+      <div class="field"><label for="rs-pl">Peak GB, LoRA</label><input type="number" id="rs-pl" min="0" max="16" step="0.01" value="1.7"></div>
+      <div class="field"><label for="rs-ph">Peak GB, head</label><input type="number" id="rs-ph" min="0" max="16" step="0.01" value="0.5"></div>
+    </div>
+    <div class="row cmrow">
+      <div class="field"><label for="rs-af">Test acc, full</label><input type="number" id="rs-af" min="0" max="1" step="0.001" value="0.886"></div>
+      <div class="field"><label for="rs-al">Test acc, LoRA</label><input type="number" id="rs-al" min="0" max="1" step="0.001" value="0.878"></div>
+      <div class="field"><label for="rs-ah">Test acc, head</label><input type="number" id="rs-ah" min="0" max="1" step="0.001" value="0.804"></div>
+    </div>
+    <dl class="readout">
+      <div><dt>LoRA memory saved</dt><dd id="rs-save"></dd></div>
+      <div><dt>Full minus LoRA</dt><dd id="rs-gap"></dd></div>
+      <div><dt>Full minus head</dt><dd id="rs-gaph"></dd></div>
+      <div><dt>Above the rule, full</dt><dd id="rs-xf"></dd></div>
+      <div><dt>Above the rule, LoRA</dt><dd id="rs-xl"></dd></div>
+      <div><dt>Above the rule, head</dt><dd id="rs-xh"></dd></div>
+    </dl>
+    <div class="verdict" id="rs-verdict" aria-live="polite"></div>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-cells" data-label="Notebook walk-through" data-goal="Run the notebook cell by cell; tick each cell; compare with the expected output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 35 min</span><span class="part-tag">Notebook walk-through</span></div>
+  <h2>Run the notebook, cell by cell</h2>
+  <p>Open the notebook, run each cell in order and tick it here. The code below is the same as in the notebook. Counts, rule memory, file sizes and steps are exact; accuracies, times and measured memory are approximate.</p>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.5-full-vs-peft.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.5-full-vs-peft.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.5-full-vs-peft.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <ol class="proc" data-count="cw-count">
+    <li><b>Install the libraries</b><span class="task">Setup</span>
+      <p>The libraries of Practical 2.4, plus <code>pandas</code> for the table and <code>matplotlib</code> for the bar charts (both already on Colab).</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-1">Copy</button></div>
+<pre class="code" id="cw-1"><code>%pip install -q transformers datasets evaluate accelerate peft scikit-learn pandas matplotlib
+# Codespaces only (no PyTorch yet): remove the # from the next line to get the small CPU build
+# %pip install -q torch --index-url https://download.pytorch.org/whl/cpu</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a few pip lines. If pip upgraded <code>transformers</code> or <code>accelerate</code>, use <i>Runtime, Restart session</i> and run from the top.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Which GPU do I have?</b><span class="task">Setup</span>
+      <p>The same check as in Practicals 2.2 and 2.4. 15,360 MiB is about 16.1 × 10⁹ bytes: the "16 GB" of the lectures.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-2">Copy</button></div>
+<pre class="code" id="cw-2"><code>!nvidia-smi --query-gpu=name,memory.total --format=csv || echo "No GPU: the SMALL settings will be used"</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Tesla T4, 15360 MiB</code> on a Colab T4 runtime; the "No GPU" message in Codespaces.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>CONFIG cell</b><span class="task">Setup</span>
+      <p>The data settings of Practicals 2.2 and 2.4. <code>METHODS</code> lists the three runs and <code>LRS</code> gives each its usual learning rate: small for full fine-tuning, larger for the few new weights of LoRA and of the head.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-3">Copy</button></div>
+<pre class="code" id="cw-3"><code># ===================== CONFIG =====================
+import gc, math, os, time, torch
+from transformers import set_seed
+
+ON_GPU = torch.cuda.is_available()
+SMALL = not ON_GPU                 # True = quick CPU settings (Codespaces)
+
+MODEL_NAME = "distilbert-base-uncased"
+DATA_DIR = "data/imdb_tok"         # folder saved by Practical 2.1 (rebuilt if missing)
+SEED = 42
+SUBSET = 600 if SMALL else 2000    # reviews in train + validation (80 / 20), as in Practicals 2.2 and 2.4
+TEST_SUBSET = 200 if SMALL else 500
+MAX_LEN = 128 if SMALL else 256
+EPOCHS = 1 if SMALL else 2
+BATCH = 16
+WARMUP_SHARE = 0.1
+METHODS = ["full", "lora", "head"] # full fine-tuning, LoRA, head only (feature extraction)
+LRS = {"full": 2e-5, "lora": 5e-4, "head": 1e-3}   # each method gets its usual learning rate
+LORA_R = 8
+LORA_ALPHA = 16
+LORA_DROPOUT = 0.1
+TARGETS = ["q_lin", "v_lin"]
+OUT_DIR = "models/compare"
+T4_GB = 16                         # memory of a free Colab T4, as in Lectures 12 and 13
+set_seed(SEED)
+print("GPU:", ON_GPU, "| SMALL:", SMALL, "| methods:", METHODS, "| learning rates:", LRS)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>GPU: True | SMALL: False | methods: ['full', 'lora', 'head'] | learning rates: {'full': 2e-05, 'lora': 0.0005, 'head': 0.001}</code> on a T4.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Predict with the rule</b><span class="task">Task 1</span>
+      <p><code>rule_bytes</code> is the rule of Lectures 12 and 13. The LoRA count is r × (d + k) × 2 matrices × 6 layers = 147,456. The file per task holds only the trained weights, 4 bytes each.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-4">Copy</button></div>
+<pre class="code" id="cw-4"><code>def rule_bytes(total, trainable, frozen_bytes=4):
+    """16 bytes per trained weight (fp32 weight, slope, two Adam averages), frozen_bytes per frozen one; no activations"""
+    return 16 * trainable + frozen_bytes * (total - trainable)
+
+ENCODER, HEAD, LORA = 66_362_880, 592_130, 8 * (768 + 768) * 2 * 6
+plans = {"full": (ENCODER + HEAD, ENCODER + HEAD),
+         "lora": (ENCODER + 2 * HEAD + LORA, HEAD + LORA),   # PEFT also keeps the frozen original head
+         "head": (ENCODER + HEAD, HEAD)}
+for m, (total, trainable) in plans.items():
+    print(f"{m:4s} | trainable {trainable:&gt;10,} | memory by the rule {rule_bytes(total, trainable) / 1e9:.2f} GB"
+          f" | file per task {4 * trainable / 1e6:6.2f} MB")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> three lines: <code>full | trainable 66,955,010 | memory by the rule 1.07 GB | file per task 267.82 MB</code>, then 739,586, 0.28 GB and 2.96 MB for LoRA, and 592,130, 0.27 GB and 2.37 MB for the head (exact).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Load or rebuild the data</b><span class="task">Task 2</span>
+      <p>Identical to Practicals 2.2 and 2.4, so the three methods see exactly the same reviews.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-5">Copy</button></div>
+<pre class="code" id="cw-5"><code>import os
+from datasets import load_dataset, load_from_disk, DatasetDict
+from transformers import AutoTokenizer, DataCollatorWithPadding
+
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+collator = DataCollatorWithPadding(tokenizer=tokenizer)
+
+if os.path.isdir(DATA_DIR) and not SMALL:
+    tokenized = load_from_disk(DATA_DIR)          # saved by Practical 2.1
+    print("Loaded the dataset saved in Practical 2.1")
+else:                                             # the same recipe as 2.1, in one cell
+    raw = load_dataset("stanfordnlp/imdb")
+    clean = lambda b: {"text": [" ".join(t.replace("&lt;br /&gt;", " ").split()) for t in b["text"]]}
+    pool = raw["train"].map(clean, batched=True).shuffle(seed=SEED).select(range(SUBSET))
+    parts = pool.train_test_split(test_size=0.2, seed=SEED, stratify_by_column="label")
+    test = raw["test"].map(clean, batched=True).shuffle(seed=SEED).select(range(TEST_SUBSET))
+    data = DatasetDict({"train": parts["train"], "validation": parts["test"], "test": test})
+    tokenized = data.map(lambda b: tokenizer(b["text"], truncation=True, max_length=MAX_LEN),
+                         batched=True, remove_columns=["text"])
+    print("Built the dataset with the 2.1 recipe")
+print({k: v.num_rows for k, v in tokenized.items()})</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>{'train': 1600, 'validation': 400, 'test': 500}</code> (480, 120 and 200 when <code>SMALL</code>).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>compute_metrics</b><span class="task">Task 2</span>
+      <p>Accuracy and F1 from the argmax of the logits, as before.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-6">Copy</button></div>
+<pre class="code" id="cw-6"><code>import numpy as np
+import evaluate
+
+accuracy = evaluate.load("accuracy")
+f1 = evaluate.load("f1")
+
+def compute_metrics(eval_pred):
+    logits, labels = eval_pred
+    preds = np.argmax(logits, axis=-1)
+    return {"accuracy": accuracy.compute(predictions=preds, references=labels)["accuracy"],
+            "f1": f1.compute(predictions=preds, references=labels)["f1"]}</code></pre>
+      <p class="see"><b>You should see (approximately):</b> nothing printed; two metrics are loaded.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>build_model and the counts</b><span class="task">Task 3</span>
+      <p>Head only: every weight under <code>model.distilbert</code> gets <code>requires_grad = False</code>, so only <code>pre_classifier</code> and <code>classifier</code> train. LoRA: the wrapper of Practical 2.4. <code>set_seed</code> first, so every method starts from the same random head.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-7">Copy</button></div>
+<pre class="code" id="cw-7"><code>from transformers import AutoModelForSequenceClassification
+from peft import LoraConfig, TaskType, get_peft_model
+
+id2label = {0: "NEGATIVE", 1: "POSITIVE"}
+label2id = {v: k for k, v in id2label.items()}
+
+def build_model(method):
+    set_seed(SEED)                                    # the same new head for every method
+    model = AutoModelForSequenceClassification.from_pretrained(
+        MODEL_NAME, num_labels=2, id2label=id2label, label2id=label2id)
+    if method == "head":                              # feature extraction: freeze the encoder
+        for p in model.distilbert.parameters():
+            p.requires_grad = False
+    elif method == "lora":
+        cfg = LoraConfig(task_type=TaskType.SEQ_CLS, r=LORA_R, lora_alpha=LORA_ALPHA,
+                         lora_dropout=LORA_DROPOUT, target_modules=TARGETS,
+                         modules_to_save=["pre_classifier", "classifier"])
+        model = get_peft_model(model, cfg)
+    return model
+
+def count_params(m):
+    total = sum(p.numel() for p in m.parameters())
+    trainable = sum(p.numel() for p in m.parameters() if p.requires_grad)
+    return total, trainable
+
+for method in METHODS:
+    m = build_model(method)
+    total, trainable = count_params(m)
+    print(f"{method:4s} | total {total:&gt;10,} | trainable {trainable:&gt;10,} | {100 * trainable / total:7.3f}%")
+    del m</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>full | total 66,955,010 | trainable 66,955,010 | 100.000%</code>, <code>lora | total 67,694,596 | trainable 739,586 | 1.093%</code> and <code>head | total 66,955,010 | trainable 592,130 | 0.884%</code> (exact), after the usual warnings about the new head.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>The run function</b><span class="task">Task 4</span>
+      <p>Everything but the learning rate is the same for all three methods. <code>reset_peak_memory_stats</code> starts the count from what is on the GPU now (the model), and <code>max_memory_allocated</code> gives the highest point during training. <code>save_strategy="no"</code> keeps the disk free; the file size is worked out as trainable weights × 4 bytes.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-8">Copy</button></div>
+<pre class="code" id="cw-8"><code>from transformers import TrainingArguments, Trainer
+
+steps_per_epoch = math.ceil(tokenized["train"].num_rows / BATCH)
+total_steps = steps_per_epoch * EPOCHS
+warmup_steps = int(WARMUP_SHARE * total_steps)
+print(f"Each method: {total_steps} steps ({steps_per_epoch} per epoch), {warmup_steps} warmup steps")
+
+def run(method):
+    model = build_model(method)
+    total, trainable = count_params(model)
+    args = TrainingArguments(
+        output_dir=f"{OUT_DIR}/{method}", num_train_epochs=EPOCHS,
+        per_device_train_batch_size=BATCH, per_device_eval_batch_size=2 * BATCH,
+        learning_rate=LRS[method], lr_scheduler_type="linear", warmup_steps=warmup_steps,
+        weight_decay=0.01, eval_strategy="epoch", save_strategy="no",
+        logging_steps=max(1, total_steps // 10), fp16=ON_GPU, report_to="none", seed=SEED)
+    trainer = Trainer(model=model, args=args, train_dataset=tokenized["train"],
+                      eval_dataset=tokenized["validation"], data_collator=collator,
+                      compute_metrics=compute_metrics)
+    if ON_GPU:                                        # the Trainer has put the model on the GPU
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats()
+    start = time.perf_counter()
+    trainer.train()
+    minutes = (time.perf_counter() - start) / 60
+    peak = torch.cuda.max_memory_allocated() / 1e9 if ON_GPU else float("nan")
+    val = trainer.evaluate()["eval_accuracy"]
+    test = trainer.predict(tokenized["test"]).metrics["test_accuracy"]
+    row = {"method": method, "lr": LRS[method], "trainable": trainable,
+           "trainable_pct": round(100 * trainable / total, 3), "minutes": round(minutes, 2),
+           "peak_gb": round(peak, 2), "val_acc": round(val, 3), "test_acc": round(test, 3),
+           "file_mb": round(4 * trainable / 1e6, 2)}
+    del trainer, model                                # free the GPU before the next method
+    gc.collect()
+    if ON_GPU:
+        torch.cuda.empty_cache()
+    return row</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Each method: 200 steps (100 per epoch), 20 warmup steps</code> (30, 30 and 3 when <code>SMALL</code>).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Train all three and make the table</b><span class="task">Task 5</span>
+      <p>The three runs go one after another; the GPU is cleared between them, so each peak belongs to one method only.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-9">Copy</button></div>
+<pre class="code" id="cw-9"><code>import pandas as pd
+
+results = []
+for method in METHODS:
+    print("=" * 20, method, "=" * 20)
+    results.append(run(method))
+table = pd.DataFrame(results).set_index("method")
+table</code></pre>
+      <p class="see"><b>You should see (approximately):</b> three epoch tables, then one table with a row per method. Exact: <code>trainable</code>, <code>trainable_pct</code> and <code>file_mb</code> (267.82, 2.96 and 2.37). Approximate: test accuracy about 0.88 for full, 0.87 for LoRA and 0.80 for the head; peak memory roughly 2 to 3 GB for full, 1.3 to 2 GB for LoRA and under 1 GB for the head; about 0.5 to 2 minutes each.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Rule against measurement</b><span class="task">Task 6</span>
+      <p><code>extra_gb</code> is what the rule leaves out: mostly the stored activations, plus half-precision copies and temporary buffers. It is large for full fine-tuning and LoRA, which keep activations for every layer, and small for the head, which does not.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-10">Copy</button></div>
+<pre class="code" id="cw-10"><code>table["rule_gb"] = [round(rule_bytes(*plans[m]) / 1e9, 2) for m in table.index]
+table["extra_gb"] = (table["peak_gb"] - table["rule_gb"]).round(2)   # activations, fp16 copies, buffers
+print(table[["trainable", "rule_gb", "peak_gb", "extra_gb"]])</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>rule_gb</code> 1.07, 0.28 and 0.27 (exact); <code>peak_gb</code> and <code>extra_gb</code> from your run (approximate; on a CPU they show <code>NaN</code>).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Plot the comparison</b><span class="task">Task 7</span>
+      <p>Trainable weights need a log scale: 66,955,010 against 739,586 and 592,130. The memory chart shows the rule and the measurement side by side.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-11">Copy</button></div>
+<pre class="code" id="cw-11"><code>import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(1, 3, figsize=(12, 3.2))
+table["trainable"].plot.bar(ax=ax[0], logy=True, title="Trainable weights (log scale)")
+table[["rule_gb", "peak_gb"]].plot.bar(ax=ax[1], title="GPU memory (GB): rule and measured")
+table["test_acc"].plot.bar(ax=ax[2], ylim=(0.5, 1.0), title="Test accuracy")
+for a in ax:
+    a.set_xlabel("")
+plt.tight_layout()
+plt.show()</code></pre>
+      <p class="see"><b>You should see (approximately):</b> three small bar charts: trainable weights, memory and test accuracy for full, lora and head.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>What fits a 16 GB GPU?</b><span class="task">Task 8</span>
+      <p>Full fine-tuning has nothing frozen, so the frozen bytes do not change it. For the 7 B-class model only LoRA or the head with fp16 frozen weights fits, and only before activations: Lecture 14 goes further with 8-bit and 4-bit weights.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-12">Copy</button></div>
+<pre class="code" id="cw-12"><code>MODELS = {"DistilBERT": (6, 768, 66_362_880, 592_130),        # layers, d, pre-trained weights, new head
+          "BERT-base": (12, 768, 109_482_240, 1_538),
+          "7B-class": (32, 4096, 6_573_522_944, 8_194)}        # estimate, as in Lectures 12 and 13
+
+def plan_bytes(name, method, frozen_bytes=4, r=8):
+    L, d, base, head = MODELS[name]
+    if method == "full":
+        return 16 * (base + head)
+    if method == "head":
+        return 16 * head + frozen_bytes * base
+    lora = L * 2 * r * (d + d)                                 # LoRA on the query and value matrices
+    return 16 * (lora + head) + frozen_bytes * (base + head)
+
+for name in MODELS:
+    for fb in (4, 2):
+        cells = []
+        for method in METHODS:
+            b = plan_bytes(name, method, fb)
+            cells.append(f"{method} {b / 1e9:6.2f} GB {'fits' if b &lt;= T4_GB * 1e9 else 'too big'}")
+        print(f"{name:10s} frozen {fb} B | " + " | ".join(cells))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> six lines. <code>7B-class   frozen 4 B | full 105.18 GB too big | lora  26.36 GB too big | head  26.29 GB too big</code> and with 2 bytes <code>lora  13.21 GB fits | head  13.15 GB fits</code> (exact).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Save the comparison</b><span class="task">Task 9</span>
+      <p>The table goes to a CSV file for your record book and for Practical 2.9.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-13">Copy</button></div>
+<pre class="code" id="cw-13"><code>os.makedirs(OUT_DIR, exist_ok=True)
+table.to_csv(f"{OUT_DIR}/comparison.csv")
+print("Saved", f"{OUT_DIR}/comparison.csv")
+print(table[["trainable", "minutes", "peak_gb", "test_acc", "file_mb"]].to_string())</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Saved models/compare/comparison.csv</code> and the five main columns of the table.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+  </ol>
+  <p class="msg" id="cw-count" aria-live="polite">0 of 13 cells run</p>
+
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the key printed lines; exact and approximate values are marked.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What a correct run prints</h2>
+  <p>Key lines of a correct T4 run with the default settings. The note on each line says whether the value is exact or approximate. The three table rows are shortened to the main columns.</p>
+  <div class="anno">
+<div class="codebar"><span>Key lines from Tasks 1 to 8</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Exact. 66,955,010 × 16 bytes and × 4 bytes.">full | trainable 66,955,010 | memory by the rule 1.07 GB | file per task 267.82 MB</span><span class="al" tabindex="0" data-note="Exact. 66,955,010 × 4 + 739,586 × 16 bytes; the adapter of Practical 2.4.">lora | trainable    739,586 | memory by the rule 0.28 GB | file per task   2.96 MB</span><span class="al" tabindex="0" data-note="Exact. 66,362,880 × 4 + 592,130 × 16 bytes.">head | trainable    592,130 | memory by the rule 0.27 GB | file per task   2.37 MB</span><span class="al" tabindex="0" data-note="Exact. The PEFT count of Practical 2.4: the base, the LoRA matrices and a trainable copy of the head.">lora | total 67,694,596 | trainable    739,586 |   1.093%</span><span class="al" tabindex="0" data-note="Exact. The model is unchanged; only requires_grad was switched off in the encoder.">head | total 66,955,010 | trainable    592,130 |   0.884%</span><span class="al" tabindex="0" data-note="Exact. The same plan for all three methods.">Each method: 200 steps (100 per epoch), 20 warmup steps</span><span class="al" tabindex="0" data-note="Approximate, except file_mb. Highest memory: weights, slopes, Adam and the activations of all 6 layers.">full: minutes 1.4 | peak_gb 2.5 | test_acc 0.88 | file_mb 267.82</span><span class="al" tabindex="0" data-note="Approximate, except file_mb. Less memory than full, but the activations remain; accuracy usually within a point or two.">lora: minutes 1.1 | peak_gb 1.6 | test_acc 0.87 | file_mb 2.96</span><span class="al" tabindex="0" data-note="Approximate, except file_mb. Least memory and time; the frozen features cost several points of accuracy.">head: minutes 0.5 | peak_gb 0.5 | test_acc 0.80 | file_mb 2.37</span><span class="al" tabindex="0" data-note="Exact (by the rule, for the size estimate). Nothing fits with fp32 frozen weights.">7B-class   frozen 4 B | full 105.18 GB too big | lora  26.36 GB too big | head  26.29 GB too big</span><span class="al" tabindex="0" data-note="Exact (by the rule). With fp16 frozen weights LoRA fits, before activations.">7B-class   frozen 2 B | full 105.18 GB too big | lora  13.21 GB fits | head  13.15 GB fits</span></code></pre>
+<div class="anote" aria-live="polite">Tap a line of the output to see what it means.</div>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the cause and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>When a cell fails</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>What you see</th><th>Why it happens</th><th>Fix</th></tr></thead>
+    <tbody><tr><td><code>torch.OutOfMemoryError: CUDA out of memory</code> in the second or third run</td><td>The model of the previous run is still on the GPU.</td><td>Keep the <code>del</code>, <code>gc.collect()</code> and <code>torch.cuda.empty_cache()</code> lines in <code>run</code>; if it still fails, restart the session and run from the top.</td></tr><tr><td>All three runs show almost the same <code>peak_gb</code></td><td>The peak counter was not reset, so every run reports the highest point since the start.</td><td>Call <code>torch.cuda.reset_peak_memory_stats()</code> inside <code>run</code>, after the Trainer is built and before <code>trainer.train()</code>.</td></tr><tr><td><code>peak_gb</code> shows <code>NaN</code></td><td>There is no GPU (Codespaces or a CPU runtime), so nothing is measured.</td><td>Expected on a CPU. On Colab choose *Runtime, Change runtime type, T4 GPU*.</td></tr><tr><td>Head-only accuracy stays near 0.5</td><td>The learning rate of full fine-tuning (2e-5) is far too small for a head trained from random values.</td><td>Keep <code>LRS["head"] = 1e-3</code>.</td></tr><tr><td>Head-only trainable count is 66,955,010</td><td>The loop froze nothing: for example <code>model.bert</code> was used, which DistilBERT does not have, or the cell was edited.</td><td>Freeze <code>model.distilbert.parameters()</code>, then check Task 3: 592,130 must train.</td></tr><tr><td><code>RuntimeError: element 0 of tensors does not require grad</code></td><td>Every parameter was frozen, the head too, so there is nothing to train.</td><td>Freeze only <code>model.distilbert</code>, not <code>model</code>.</td></tr><tr><td>LoRA trainable count is larger than 739,586</td><td><code>get_peft_model</code> was applied to a model that was already wrapped.</td><td>Always call <code>build_model</code>, which loads a fresh model each time.</td></tr><tr><td><code>TypeError: ... unexpected keyword argument 'eval_strategy'</code></td><td>An old <code>transformers</code> (before version 4.41) calls it <code>evaluation_strategy</code>.</td><td>Run <code>%pip install -U transformers</code>, restart the session, and run from the top.</td></tr></tbody></table></div>
+
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Trainable weights, memory by the rule and disk for three methods: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>DistilBERT (66,362,880 pre-trained weights, head 592,130). Memory by the rule for the three methods, frozen weights in fp32.</h3>
+    <ol>
+      <li>Full: everything trains. <span class="math">66,955,010 × 16 = 1,071,280,160 B ≈ 1.07 GB</span>.</li>
+      <li>LoRA: 739,586 train; PEFT keeps 66,955,010 frozen. <span class="math">66,955,010 × 4 + 739,586 × 16 = 279,653,416 B ≈ 0.28 GB</span>.</li>
+      <li>Head only: 592,130 train; 66,362,880 frozen. <span class="math">66,362,880 × 4 + 592,130 × 16 = 274,925,600 B ≈ 0.27 GB</span>.</li>
+      <li>Both small methods are about a quarter of full fine-tuning; the frozen encoder is most of their memory.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>BERT-base (12 layers, d = 768, 109,482,240 weights with the pooler) and a 2-class head of 1,538 weights. LoRA with r = 8 on the query and value matrices; frozen weights in fp32.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Trainable weights with LoRA (LoRA matrices plus the head)?
+        <div class="ans-in" data-ans="296450|296,450" data-why="12 layers × 2 matrices × 8 × (768 + 768) = 294,912; plus 1,538 = 296,450."><input inputmode="decimal" aria-label="Trainable with LoRA"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h25-1">Show a hint</button><div class="hint" id="h25-1">r × (d + k) per matrix, 2 matrices per layer, 12 layers; then add the head.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>LoRA memory by the rule, in GB (two decimals)?
+        <div class="ans-in" data-ans="0.44|.44|0.443" data-why="(109,482,240 + 1,538) × 4 + 296,450 × 16 = 437,935,112 + 4,743,200 = 442,678,312 B ≈ 0.44 GB."><input inputmode="decimal" aria-label="LoRA memory in GB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Full fine-tuning memory by the rule, in GB (two decimals)?
+        <div class="ans-in" data-ans="1.75|1.752" data-why="109,483,778 × 16 = 1,751,740,448 B ≈ 1.75 GB, as in Lecture 12."><input inputmode="decimal" aria-label="Full fine-tuning memory in GB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · your turn</span>
+    <h3>Disk and scale. Files store trained weights at 4 bytes; 1 MB = 10⁶ bytes and 1 GB = 10⁹ bytes.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Ten tasks on DistilBERT with full fine-tuning: MB on disk (one decimal)?
+        <div class="ans-in" data-ans="2678.2|2,678.2" data-why="10 × 66,955,010 × 4 B = 2,678,200,400 B ≈ 2,678.2 MB."><input inputmode="decimal" aria-label="Disk for ten full models in MB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Ten tasks with LoRA: one shared base plus ten adapters, MB (one decimal)?
+        <div class="ans-in" data-ans="297.4|297.40" data-why="267.82 MB + 10 × 2.958344 MB = 297.4 MB."><input inputmode="decimal" aria-label="Disk for base and ten adapters in MB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h25-2">Show a hint</button><div class="hint" id="h25-2">The frozen base is stored once; each task adds 739,586 × 4 bytes.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>7 B-class model (6,573,522,944 weights, head 8,194), LoRA r = 8 on the query and value matrices of 32 layers with d = 4,096, frozen weights in fp16: GB by the rule (two decimals)?
+        <div class="ans-in" data-ans="13.21|13.2" data-why="LoRA 32 × 2 × 8 × 8,192 = 4,194,304; trainable 4,202,498. (6,573,522,944 + 8,194) × 2 + 4,202,498 × 16 = 13,147,062,276 + 67,239,968 = 13,214,302,244 B ≈ 13.21 GB: fits 16 GB before activations."><input inputmode="decimal" aria-label="7 B LoRA memory in GB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Eleven viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>Why must the three runs use the same data, seed, epochs, batch and schedule?</p><button class="reveal">Model answer</button><div class="ans">So that any difference in accuracy, memory or time comes from the method alone. Only the method and its learning rate change. <code>set_seed</code> before each model load also gives every method the same random head.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>How many weights train in each method on DistilBERT with a 2-class head?</p><button class="reveal">Model answer</button><div class="ans">Full fine-tuning: all <b>66,955,010</b>. LoRA with r = 8 on <code>q_lin</code> and <code>v_lin</code> plus the head: 147,456 + 592,130 = <b>739,586</b>. Head only: <code>pre_classifier</code> + <code>classifier</code> = <b>592,130</b>.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>How do you train only the head, without PEFT?</p><button class="reveal">Model answer</button><div class="ans">Set <code>requires_grad = False</code> on every parameter under <code>model.distilbert</code>. The Trainer gives the optimiser only the parameters that still need slopes, so only <code>pre_classifier</code> and <code>classifier</code> change.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>State the memory rule and give its value for the three methods.</p><button class="reveal">Model answer</button><div class="ans">16 bytes per trained weight (fp32 weight, slope, two Adam averages) and 4 bytes per frozen weight; activations not counted. Full: 66,955,010 × 16 ≈ <b>1.07 GB</b>. LoRA: 66,955,010 × 4 + 739,586 × 16 ≈ <b>0.28 GB</b>. Head only: 66,362,880 × 4 + 592,130 × 16 ≈ <b>0.27 GB</b>.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Why is the measured peak memory larger than the rule, and why is the gap smallest for the head?</p><button class="reveal">Model answer</button><div class="ans">The rule leaves out the activations kept for the backward pass, half-precision copies and buffers. Full fine-tuning and LoRA keep activations for all 6 layers, because the slopes must flow back to layer 1. With the encoder frozen, no slopes flow into it, so head-only training keeps almost none.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>How do you measure peak GPU memory and training time in PyTorch?</p><button class="reveal">Model answer</button><div class="ans"><code>torch.cuda.reset_peak_memory_stats()</code> before training, then <code>torch.cuda.max_memory_allocated()</code> after it, in bytes. Time with <code>time.perf_counter()</code> before and after <code>trainer.train()</code>. Free the GPU between runs (<code>del</code>, <code>gc.collect()</code>, <code>torch.cuda.empty_cache()</code>), or the next peak includes the old model.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>Why does each method get a different learning rate?</p><button class="reveal">Model answer</button><div class="ans">Full fine-tuning nudges good pre-trained weights, so it uses a small rate (2 × 10⁻⁵). LoRA (5 × 10⁻⁴) and the head (10⁻³) train a few new weights that start at zero or at random values, so they need larger steps to move in 200 steps.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Head only and LoRA need about the same memory by the rule. Why is LoRA usually more accurate?</p><button class="reveal">Model answer</button><div class="ans">LoRA changes the attention inside every layer, so the features themselves adapt to the task. Head-only training must work with features that were never adapted, so it usually stays several points behind.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Meera will have ten tasks on DistilBERT. How much disk does each method need?</p><button class="reveal">Model answer</button><div class="ans">Full: 10 × 267.82 MB = <b>2,678.2 MB</b>. LoRA: one shared base (267.82 MB) + 10 × 2.96 MB = <b>297.4 MB</b>. Head only: 267.82 + 10 × 2.37 = <b>291.5 MB</b>.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Can a 7 B-class model be trained on a 16 GB T4? Use the rule.</p><button class="reveal">Model answer</button><div class="ans">Full fine-tuning: about <b>105.18 GB</b>, no. LoRA with frozen weights in fp32: <b>26.36 GB</b>, no. LoRA with frozen weights in fp16: <b>13.21 GB</b>, yes by the rule, but activations come on top. 4-bit frozen weights (QLoRA, Lecture 14) leave more room.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>Which method would you recommend for Meera, and how do you decide?</p><button class="reveal">Model answer</button><div class="ans">Decide from the table: if LoRA is within about a point of full fine-tuning, choose LoRA, because it needs less memory and stores a 3 MB file per task instead of 268 MB. Choose full fine-tuning when the last point of accuracy matters and there is only one task; head only when the GPU is tiny and a rough answer is enough.</div></div>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To compare full fine-tuning, LoRA and head-only training on the same task by trainable parameters, memory, time and accuracy.</p>
+    <p><b>Apparatus:</b> Google Colab with a T4 GPU (or Codespaces CPU with the small settings, without memory figures); Python 3 with <code>transformers</code>, <code>peft</code>, <code>datasets</code>, <code>evaluate</code>, <code>accelerate</code>, <code>torch</code>, <code>pandas</code> and <code>matplotlib</code> (write the versions); the <code>distilbert-base-uncased</code> model; the IMDb reviews prepared in Practical 2.1.</p>
+    <p><b>Theory (half a page):</b> the three methods in one line each with a sketch of what is frozen; the memory rule (16 bytes per trained weight, 4 per frozen weight) worked for each method; why activations are left out of the rule; file per task and disk for ten tasks.</p>
+    <p><b>Procedure:</b> the tasks of the notebook in your own words, one line per cell, with the settings you used (model, data size, seed).</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody><tr><td>Task 1 predictions: trainable, rule memory and file per task for each method</td><td class="blank"></td><td>Task 1</td></tr><tr><td>Total and trainable counts for each method</td><td class="blank"></td><td>Task 3</td></tr><tr><td>Steps per method and learning rate of each method</td><td class="blank"></td><td>Tasks 4 and CONFIG</td></tr><tr><td>The comparison table: trainable %, minutes, peak GB, validation and test accuracy, file MB</td><td class="blank"></td><td>Task 5</td></tr><tr><td>Rule against measurement, and the extra GB for each method</td><td class="blank"></td><td>Task 6</td></tr><tr><td>The 7 B-class lines for fp32 and fp16 frozen weights</td><td class="blank"></td><td>Task 8</td></tr><tr><td>Your 2.2 and 2.4 numbers next to today's full and LoRA rows</td><td class="blank"></td><td>Practicals 2.2 and 2.4</td></tr></tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> Full fine-tuning reached ______ test accuracy with ______ GB peak memory in ______ min; LoRA reached ______ with ______ GB (______% of the weights); the head alone reached ______ with ______ GB. For Meera's ten tasks I recommend ______ because ______.</p>
+    <p><b>Precautions:</b> change only the method and its learning rate; free the GPU and reset the peak counter before each run; use the test split once per method; say which numbers are by the rule and which are measured.</p>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Books, documentation, linked lectures and practicals, and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Hu et al. 2021, "LoRA: Low-Rank Adaptation of Large Language Models" (the tables comparing LoRA with full fine-tuning).</li>
+    <li>Hugging Face <b>PEFT</b> documentation: the LoRA guide and the section on memory savings.</li>
+    <li>PyTorch documentation: <code>torch.cuda.max_memory_allocated</code>, <code>reset_peak_memory_stats</code> and the CUDA memory notes.</li>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i>, the chapter on making transformers efficient in production.</li>
+    <li>Dettmers et al. 2023, "QLoRA: Efficient Finetuning of Quantized LLMs" (the next step: 4-bit frozen weights).</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-13.html"><span class="tag">Theory</span><b>Lecture 13 · PEFT</b><span>The memory wall, LoRA and the other PEFT methods, with the counts worked by hand.</span></a>
+    <a href="../../../unit-2/lecture-14.html"><span class="tag">Theory</span><b>Lecture 14</b><span>Smaller numbers per weight: 8-bit and 4-bit frozen models.</span></a>
+    <a href="../p2-6/index.html"><span class="tag">Next practical</span><b>2.6 Prompting and APIs</b><span>Can a prompt do the job without training at all?</span></a>
+    <a href="../../../notebooks/2.5-full-vs-peft.ipynb"><span class="tag">Notebook</span><b>2.5-full-vs-peft.ipynb</b><span>The notebook file itself.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>2.6</span>
+    <span class="who">Next</span>
+    <p>Meera has her table and picks LoRA. Then she asks: "Could a big model just read the review and tell us, with no training at all?" Riya tries prompts next.</p>
+  </div>
+
+</section>
+
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.9 · Shortest path (Dijkstra) · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.9: Dijkstra shortest path simulator on preset or student-built graphs, distance table filled step by step, shortest path tree, C program with real output, viva and record-book template. Step-by-step Code::Blocks and gcc guide; Part 2 in Packet Tracer: four routers running OSPF with the same costs find the same shortest path.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical page: shared bits (only theme variables) */
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.codehead .btn{min-height:36px;padding:6px 14px;font-size:.85rem}
+pre.code.out{box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+pre.code.scroll{max-height:440px}
+.record{counter-reset:rec}
+.record h3{margin-top:18px}
+.record .box{border:1.5px dashed var(--rule-hard);border-radius:var(--radius-s);padding:10px 14px;background:var(--panel)}
+.tlwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px;background:var(--panel-2);padding:4px}
+.tlwrap svg{display:block;max-width:none;height:auto}
+.vq .qq{margin-bottom:6px}
+.grid{stroke:var(--rule);stroke-width:1}
+.lab .row{margin-bottom:10px}
+.field input[type=number]{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:1rem;min-height:44px;width:100%}
+#dj-g,#dj-scene{display:block;width:100%;max-width:520px;margin:0 auto}
+.link.thin{stroke-width:2;opacity:.55}
+.link.tree{stroke-width:4.4}
+.link.tent{stroke-dasharray:7 5;stroke-width:3}
+.link.rel{stroke-width:3.4}
+.wlab rect{fill:var(--panel);stroke:var(--rule-hard)}
+.wlab{cursor:pointer}
+.node .n-body{fill:var(--panel)}
+.node.tent .n-body{stroke:var(--w2);stroke-width:2.4}
+.node.perm .n-body{fill:var(--signal-soft);stroke:var(--w1);stroke-width:2.6}
+.dlab rect{fill:var(--panel-2);stroke:var(--rule-hard)}
+.dwrap{margin:6px 0 4px;box-shadow:none}
+table.dtab{min-width:0;font-family:var(--mono);font-size:.8rem}
+table.dtab th,table.dtab td{padding:5px 7px;text-align:center}
+table.dtab td.p{font-weight:700;color:var(--w1)}
+table.dtab td.f{background:var(--signal-soft)}
+table.dtab td.ch{color:var(--w2);font-weight:700}
+table.dtab tr.cur td{border-bottom:2px solid var(--signal)}
+.sfig .dwrap{max-height:22vh;overflow:auto}
+select{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);min-height:44px}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.9 · Shortest path</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.9</div>
+  <h1>The cheapest road: shortest path routing</h1>
+  <p class="lede">Every router must know the least-cost path to every other router. Run Dijkstra's algorithm on a graph you can change, fill the distance table one step at a time, and draw the shortest path tree, then do the same in C.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To write and run a C program that finds the shortest (least-cost) path from one router to every other router using Dijkstra's algorithm.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-13.html">Lecture 13: Finding the path, routing</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours for the C program, plus about 75 minutes for Part 2 in Packet Tracer (it can be a second lab session)</dd></div>
+    <div><dt>Submit in the record book</dt><dd>Aim, theory, algorithm, program, step table and tree for two graphs, conclusion</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-prog">The program</a></li>
+    <li><a href="#s-run">Run the program</a></li>
+    <li><a href="#s-expect">Expected output</a></li>
+    <li><a href="#s-pt">Part 2 · Packet Tracer</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Hook: the saree truck needs the cheapest route; state the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>The saree truck and six cities</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.13</span>
+    <span class="who">Meera's branches · Surat to everywhere</span>
+    <p>Meera's truck carries sarees from Surat to her branches. Each road has a cost: fuel and toll together. The direct road is not always the cheapest; sometimes going through Vadodara first saves money. Meera wants one table that gives the cheapest route from Surat to <b>every</b> branch.</p>
+    <p class="ask">Routers face the same question for packets. How does a router find the least-cost path to every other router, without trying every possible route?</p>
+  </div>
+  <p>The answer is <b>Dijkstra's algorithm</b>. In <b>link state routing</b> (for example OSPF) every router learns the whole map of links and costs, then runs Dijkstra with itself as the source to build its own <b>shortest path tree</b> and its routing table.</p>
+  <div class="plain"><span class="who">What you will do in this lab</span>
+    <ol>
+      <li>Watch Dijkstra fix one node per step on the Lecture 13 graph.</li>
+      <li>Use the simulator: change costs, add or remove links, pick the source.</li>
+      <li>Type, compile and run <code>dijkstra.c</code> on two graphs.</li>
+      <li>Draw the shortest path tree and write the routing table.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-teach six words used in the scene and the program.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Graph</b><span>Tap to flip</span></span><span class="b"><b>Nodes</b> (routers) joined by <b>edges</b> (links), each edge with a cost.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Least-cost path</b><span>Tap to flip</span></span><span class="b">The path between two nodes whose link costs add up to the <b>smallest total</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Tentative</b><span>Tap to flip</span></span><span class="b">A distance that is the <b>best found so far</b> and may still get smaller.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Permanent</b><span>Tap to flip</span></span><span class="b">A distance that is <b>final</b>: no path can beat it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Relax</b><span>Tap to flip</span></span><span class="b">Check if going <b>through</b> a node gives a shorter path to its neighbour, and update if so.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Shortest path tree</b><span>Tap to flip</span></span><span class="b">The tree of best paths from the source to every node. It has <b>n − 1</b> links.</span></span></button>
+  </div>
+</section>
+
+<!-- 3. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: Dijkstra on the Lecture 13 graph, table filled step by step, tree at the end.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Dijkstra from A, one node per step</h2>
+  <p class="dim">Graph: A-B 2, A-C 5, B-C 1, B-D 4, C-D 1, C-E 3, D-E 1. Scroll slowly.</p>
+  <div class="scrolly" id="dj-scrolly">
+    <figure class="sfig" aria-label="Graph and distance table">
+      <svg id="dj-scene" viewBox="0 0 360 260" role="img" aria-label="Five routers A to E with link costs and current distances"></svg>
+      <div class="wkey" id="dj-scene-key" aria-live="polite"></div>
+      <div class="tablewrap dwrap" id="dj-scene-tab"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="dj-scene-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Start</span>
+        <p>The source A has distance 0. Every other node is ∞: we know no path to it yet. Nothing is permanent.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 1</span>
+        <p>The smallest tentative distance is A = 0, so A becomes <b>permanent</b>. Relax A's links: B = 0 + 2 = 2, C = 0 + 5 = 5. Both are tentative, shown by orange links.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Tentative: B = 2, C = 5, D = ∞, E = ∞. Which node becomes permanent next?</p>
+        <div class="gopts"><button data-right="1">B</button><button>C</button><button>D</button></div>
+        <div class="gfb">Always the smallest tentative distance. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 2</span>
+        <p>B = 2 becomes permanent. Relax B's links: C via B is 2 + 1 = 3 &lt; 5, so C <b>improves</b> to 3 and now comes via B. D = 2 + 4 = 6.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 3</span>
+        <p>C = 3 is the smallest, so C becomes permanent. D via C is 3 + 1 = 4 &lt; 6, so D improves to 4. E = 3 + 3 = 6.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Tentative: D = 4, E = 6. Which is fixed next, and can its distance still change later?</p>
+        <div class="gopts"><button data-right="1">D, and 4 is final</button><button>E, and 6 is final</button><button>D, but 4 may still drop</button></div>
+        <div class="gfb">All costs are positive, so any other path to D would pass a node that is already at least 4 away. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 4</span>
+        <p>D = 4 becomes permanent. E via D is 4 + 1 = 5 &lt; 6, so E improves to 5.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Step 5</span>
+        <p>E = 5 becomes permanent. Every node is permanent, so the algorithm stops after n = 5 steps.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The tree</span>
+        <p>The blue links A-B, B-C, C-D, D-E form the <b>shortest path tree</b>. Read each path backwards from the "via" column: E ← D ← C ← B ← A. Routing table at A: B 2, C 3, D 4, E 5, every next hop is B.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions, the algorithm, why it is correct, cost, link state routing.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The algorithm and why it works</h2>
+
+  <div class="defn" id="d-lcp" data-term="Least-cost path" data-short="The path whose link costs add to the smallest total.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Least-cost path</span><span class="defn-src">Forouzan 5e, ch 20 Unicast Routing</span></div>
+    <p class="defn-body">A network is modelled as a <b>weighted graph</b>: routers are nodes, links are edges, and each edge has a <b>cost</b> (for example delay, distance or a value set by the administrator). The <b>least-cost path</b> between two routers is the path whose total cost is the minimum among all possible paths.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In the Lecture 13 graph, what is the cost of the path A-C-E?</p><button class="reveal">Show answer</button><div class="ans">5 + 3 = <b>8</b>. It is not least-cost: A-B-C-D-E costs 5.</div></div>
+      <div class="check"><p class="q">2. Is the least-cost path always the one with fewest hops?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> A-E needs 4 hops for cost 5, while A-C-E has 2 hops but cost 8.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-dij" data-term="Dijkstra's algorithm" data-short="Repeatedly make the smallest tentative node permanent and relax its links.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Dijkstra's algorithm</span><span class="defn-src">Tanenbaum 4e, ch 5 (shortest path algorithm); Forouzan 5e, ch 20</span></div>
+    <p class="defn-body">Dijkstra's algorithm (1959) finds the least-cost path from one <b>source</b> to every node of a graph with non-negative costs. It keeps a set of <b>permanent</b> nodes. At each step it makes permanent the tentative node with the <b>smallest</b> distance, then <b>relaxes</b> each link to a tentative neighbour: if <span class="math">D(u) + c(u, v) &lt; D(v)</span>, it sets <span class="math">D(v) = D(u) + c(u, v)</span> and remembers u as v's previous node.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many steps does Dijkstra take for n nodes, if all can be reached?</p><button class="reveal">Show answer</button><div class="ans"><b>n</b>: one node becomes permanent in each step.</div></div>
+      <div class="check"><p class="q">2. Why does Dijkstra fail with negative costs?</p><button class="reveal">Show answer</button><div class="ans">A node made permanent could later be reached more cheaply through a negative link, so "permanent" would no longer mean final.</div></div>
+      <div class="check"><p class="q">3. What does the "previous node" of each node give you?</p><button class="reveal">Show answer</button><div class="ans">The <b>shortest path tree</b>: follow previous nodes back to the source to read the path.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ls" data-term="Link state routing" data-short="Every router learns the whole topology and runs Dijkstra from itself.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Link state routing</span><span class="defn-src">Forouzan 5e, ch 20; Tanenbaum 4e, ch 5</span></div>
+    <p class="defn-body">In <b>link state routing</b> each router sends the state of its own links (neighbours and costs) to all routers by flooding. Every router then holds the same map of the network, the <b>link state database</b>, and runs Dijkstra with itself as the source to build its shortest path tree and routing table. OSPF works this way.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which algorithm does distance vector routing use instead?</p><button class="reveal">Show answer</button><div class="ans"><b>Bellman-Ford</b>: each router shares its distance vector only with its neighbours.</div></div>
+      <div class="check"><p class="q">2. Name a protocol that uses link state routing.</p><button class="reveal">Show answer</button><div class="ans"><b>OSPF</b> (Open Shortest Path First).</div></div>
+    </div>
+  </div>
+
+  <h3>The algorithm in steps</h3>
+  <ol>
+    <li>Set D(source) = 0 and D(v) = ∞ for every other node. All nodes are tentative.</li>
+    <li>Pick the tentative node u with the smallest D(u). If none has a finite distance, stop.</li>
+    <li>Make u permanent.</li>
+    <li>For every tentative neighbour v of u: if D(u) + c(u, v) &lt; D(v), set D(v) = D(u) + c(u, v) and prev(v) = u.</li>
+    <li>Go back to step 2.</li>
+  </ol>
+  <p>With a simple array the search in step 2 takes n checks, done n times, so the cost is about <span class="math">n²</span> operations. With a priority queue (heap) it falls to about <span class="math">(n + m) log n</span> for m links.</p>
+  <p><b>Ties.</b> When two tentative nodes have the same smallest distance, either may go first; the final distances are the same. This lab always picks the earlier letter, so the C program and the simulator give the same table.</p>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Pick the smallest <b>tentative</b> distance in the whole table, not the cheapest link from the last fixed node.</li>
+    <li>Update a neighbour only when the new distance is <b>strictly smaller</b>. Copy the old value forward otherwise.</li>
+    <li>A permanent node's distance never changes again. Do not relax links back into permanent nodes.</li>
+    <li>The tree has n − 1 links. If you have more, you have drawn a non-tree link.</li>
+  </ol></div>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Run Dijkstra on a graph students change; table and tree update.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The Dijkstra simulator</h2>
+
+  <div class="plain guess" id="g-dj"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In the Lecture 13 graph, the link B-C goes up from 1 to 4. What is the new least cost from A to E?</p>
+    <div class="gopts"><button>5</button><button>6</button><button data-right="1">7</button><button>8</button></div>
+    <div class="gfb">Select the link B-C (tap its cost), type 4, press Set link and run to the end: E = 7 via A-B-D-E.</div>
+  </div>
+
+  <div class="lab" id="lab-dj">
+    <div class="lab-title"><span class="pill">Simulate</span> Dijkstra's algorithm</div>
+    <p class="lab-sub">Pick a graph, change it, then press Next to make one node permanent per step. Tap a cost on the graph to select that link.</p>
+    <div class="field"><label>Graph</label><div class="seg" id="dj-pre"><button data-v="l13">Lecture 13 graph</button><button data-v="meera">Meera's branches</button><button data-v="own">Draw your own</button></div></div>
+    <div class="row" style="margin-top:10px">
+      <div class="field"><label for="dj-a">From</label><select id="dj-a"></select></div>
+      <div class="field"><label for="dj-b">To</label><select id="dj-b"></select></div>
+      <div class="field"><label for="dj-w">Cost (1 to 99)</label><input type="number" id="dj-w" min="1" max="99" value="3" inputmode="numeric"></div>
+    </div>
+    <div class="controls" style="margin-top:0"><button class="btn sig" id="dj-set" type="button">Set link</button><button class="btn alt" id="dj-del" type="button">Remove link</button>
+      <span class="field" style="flex-direction:row;align-items:center;gap:8px;margin-left:auto"><label for="dj-src" style="margin:0">Source</label><select id="dj-src" style="width:auto"></select></span></div>
+    <div class="msg" id="dj-msg" style="display:none" aria-live="polite"></div>
+    <div id="dj-player">
+      <svg id="dj-g" viewBox="0 0 360 285" role="img" aria-label="The graph with link costs, distances and the tree"></svg>
+      <div class="wkey" id="dj-key" aria-live="polite"></div>
+      <div class="tablewrap dwrap" id="dj-tab"></div>
+      <div class="caption" aria-live="polite"></div>
+      <div class="controls"></div>
+    </div>
+    <h3>Result: least-cost paths</h3>
+    <div class="tablewrap"><table class="t" style="min-width:300px"><thead><tr><th>Router</th><th>Cost</th><th>Path</th></tr></thead><tbody id="dj-final"></tbody></table></div>
+    <p class="dim" style="font-size:.85rem">In C, the same run is: <code>./dijkstra</code> then type <code id="dj-cmd"></code> (n, number of links, each link, source).</p>
+    <div class="insight" id="dj-insight" aria-live="polite"></div>
+  </div>
+  <div class="plain"><span class="who">Try these</span>
+    <ol>
+      <li>Meera's branches from Surat (A): C and D are both 5 after step 2. Which is fixed first, and does it matter?</li>
+      <li>Remove the link D-E in the Lecture 13 graph. What is the new path to E?</li>
+      <li>Draw your own: join the six routers in a ring with cost 1 and add one shortcut of cost 2. Predict the tree before you run it.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 6. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Dijkstra numericals: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Lecture 13 graph: A-B 2, A-C 5, B-C 1, B-D 4, C-D 1, C-E 3, D-E 1. Find least-cost paths from A.</h3>
+    <ol>
+      <li>Fix A (0). B = 2 via A, C = 5 via A.</li>
+      <li>Fix B (2). C: 2 + 1 = 3 &lt; 5, so C = 3 via B. D = 2 + 4 = 6 via B.</li>
+      <li>Fix C (3). D: 3 + 1 = 4 &lt; 6, so D = 4 via C. E = 3 + 3 = 6 via C.</li>
+      <li>Fix D (4). E: 4 + 1 = 5 &lt; 6, so E = 5 via D. Fix E (5).</li>
+      <li>Answer: <b>B 2, C 3 (via B), D 4 (via C), E 5 (via D)</b>. Tree links A-B, B-C, C-D, D-E.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Meera's branches from Surat (A): A-B 3, A-D 5, B-C 2, C-F 4, B-D 7, D-E 3, A-E 9, B-F 8.</h3>
+    <ol>
+      <li>Fix A: B = 3, D = 5, E = 9. Fix B (3): C = 5, F = 11; D stays 5 (3 + 7 = 10 is not smaller).</li>
+      <li>Fix C (5, earlier letter than D): F = 5 + 4 = 9 &lt; 11. Fix D (5): E = 5 + 3 = 8 &lt; 9.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Least cost from Surat to Pune (E)?
+        <div class="ans-in" data-ans="8" data-why="A-D-E: 5 + 3 = 8."><input inputmode="numeric" aria-label="Cost to E"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Least cost from Surat to Rajkot (F)?
+        <div class="ans-in" data-ans="9" data-why="A-B-C-F: 3 + 2 + 4 = 9."><input inputmode="numeric" aria-label="Cost to F"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-d2">Show a hint</button><div class="hint" id="h-d2">Compare B-F (3 + 8) with C-F (5 + 4).</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>The Lecture 13 graph, but B-C now costs 4. Source A.</h3>
+    <ol>
+      <li class="yours"><span class="tag">C</span><br>Least cost to C?
+        <div class="ans-in" data-ans="5" data-why="Direct A-C = 5 beats A-B-C = 6."><input inputmode="numeric" aria-label="Cost to C"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">D</span><br>Least cost to D?
+        <div class="ans-in" data-ans="6" data-why="A-B-D = 2 + 4 = 6; A-C-D = 5 + 1 = 6 too, but B is fixed first and 6 is not smaller than 6."><input inputmode="numeric" aria-label="Cost to D"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">E</span><br>Least cost to E?
+        <div class="ans-in" data-ans="7" data-why="A-B-D-E = 2 + 4 + 1 = 7."><input inputmode="numeric" aria-label="Cost to E"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-prog" data-label="The program" data-goal="Algorithm, full C source, compile and run with the real output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">The program</span></div>
+  <h2>dijkstra.c</h2>
+  <h3>How the program stores the graph</h3>
+  <p>An <b>adjacency matrix</b> <code>cost[u][v]</code>: 0 means no link, otherwise the cost. Links are two-way, so the program sets both <code>cost[u][v]</code> and <code>cost[v][u]</code>. Routers are typed as letters; <code>'C' − 'A'</code> gives index 2.</p>
+  <ol>
+    <li>Read n, m, the m links and the source.</li>
+    <li>Set dist[v] = ∞ (a large number), prev[v] = none and done[v] = 0 for every v; set dist[source] = 0.</li>
+    <li>Repeat: find the node best with done = 0 and the smallest finite dist (earlier letter on a tie). If there is none, stop.</li>
+    <li>Set done[best] = 1. For every v with done[v] = 0 and a link to best: if dist[best] + cost[best][v] &lt; dist[v], update dist[v] and prev[v] = best.</li>
+    <li>Print the table row for this step.</li>
+    <li>At the end, print each router's cost and its path, found by following prev back to the source.</li>
+  </ol>
+
+  <div class="codehead"><span>dijkstra.c · compile: <code>gcc -Wall -Wextra -std=c99 dijkstra.c -o dijkstra</code></span><span><a href="dijkstra.c" download>Download</a> <button class="btn alt copy" type="button" data-copy="code-dj">Copy</button></span></div>
+  <pre class="code scroll" id="code-dj">/*
+ * DCN Practical 3.9 : Shortest path (Dijkstra's algorithm)
+ * --------------------------------------------------------
+ * Nodes are routers named A, B, C ... Links are two-way and have a cost.
+ * From the source router, Dijkstra's algorithm makes one node permanent at
+ * each step: the tentative node with the smallest distance (ties go to the
+ * earlier letter). It then relaxes the links out of that node:
+ *     if dist[u] + cost(u, v) &lt; dist[v]  then  dist[v] = dist[u] + cost,
+ *                                               prev[v] = u
+ * The table printed after every step shows d/P = distance d via node P,
+ * [d] = permanent, inf = not reached yet.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 dijkstra.c -o dijkstra
+ * Run     : ./dijkstra
+ */
+#include &lt;stdio.h&gt;
+#include &lt;ctype.h&gt;
+
+#define MAXN 10
+#define INF 1000000
+
+static int n, cost[MAXN][MAXN], dist[MAXN], prev[MAXN], done[MAXN];
+
+static void printRow(int step, int fixed)
+{
+    int v;
+    char cell[16];
+    printf("%4d   %c    ", step, fixed &lt; 0 ? '-' : 'A' + fixed);
+    for (v = 0; v &lt; n; v++) {
+        if (done[v]) sprintf(cell, "[%d]", dist[v]);
+        else if (dist[v] &gt;= INF) sprintf(cell, "inf");
+        else sprintf(cell, "%d/%c", dist[v], prev[v] &lt; 0 ? '-' : 'A' + prev[v]);
+        printf("%-7s", cell);
+    }
+    printf("\n");
+}
+
+static void printPath(int v)
+{
+    if (prev[v] &gt;= 0) { printPath(prev[v]); printf(" -&gt; "); }
+    printf("%c", 'A' + v);
+}
+
+int main(void)
+{
+    int m, i, u, v, c, step;
+    char a, b, s;
+
+    printf("Number of routers n (2 to 10): ");
+    if (scanf("%d", &amp;n) != 1 || n &lt; 2 || n &gt; MAXN) { printf("Bad n\n"); return 1; }
+    printf("Number of links m: ");
+    if (scanf("%d", &amp;m) != 1 || m &lt; 0 || m &gt; n * (n - 1) / 2) { printf("Bad m\n"); return 1; }
+    printf("Each link as: router router cost (example: A B 2)\n");
+    for (i = 0; i &lt; m; i++) {
+        printf("Link %d: ", i + 1);
+        if (scanf(" %c %c %d", &amp;a, &amp;b, &amp;c) != 3) { printf("Bad link\n"); return 1; }
+        u = toupper((unsigned char)a) - 'A';
+        v = toupper((unsigned char)b) - 'A';
+        if (u &lt; 0 || u &gt;= n || v &lt; 0 || v &gt;= n || u == v || c &lt; 1 || c &gt; 999) { printf("Bad link\n"); return 1; }
+        cost[u][v] = cost[v][u] = c;      /* two-way link */
+    }
+    printf("Source router: ");
+    if (scanf(" %c", &amp;s) != 1) { printf("Bad source\n"); return 1; }
+    u = toupper((unsigned char)s) - 'A';
+    if (u &lt; 0 || u &gt;= n) { printf("Bad source\n"); return 1; }
+
+    for (v = 0; v &lt; n; v++) { dist[v] = INF; prev[v] = -1; done[v] = 0; }
+    dist[u] = 0;
+
+    printf("\nStep Fixed  ");
+    for (v = 0; v &lt; n; v++) printf("%-7c", 'A' + v);
+    printf("\n");
+    printRow(0, -1);
+
+    for (step = 1; step &lt;= n; step++) {
+        int best = -1;
+        for (v = 0; v &lt; n; v++)            /* smallest tentative distance */
+            if (!done[v] &amp;&amp; dist[v] &lt; INF &amp;&amp; (best &lt; 0 || dist[v] &lt; dist[best]))
+                best = v;
+        if (best &lt; 0) break;               /* the rest cannot be reached */
+        done[best] = 1;
+        for (v = 0; v &lt; n; v++)            /* relax links out of best */
+            if (!done[v] &amp;&amp; cost[best][v] &amp;&amp; dist[best] + cost[best][v] &lt; dist[v]) {
+                dist[v] = dist[best] + cost[best][v];
+                prev[v] = best;
+            }
+        printRow(step, best);
+    }
+
+    printf("\nShortest paths from %c\n", 'A' + u);
+    printf("Router  Cost  Path\n");
+    for (v = 0; v &lt; n; v++) {
+        printf("  %c     ", 'A' + v);
+        if (dist[v] &gt;= INF) { printf("inf   not reachable\n"); continue; }
+        printf("%-5d ", dist[v]);
+        printPath(v);
+        printf("\n");
+    }
+    return 0;
+}
+</pre>
+  <div class="plain"><span class="who">Compile and run</span>
+    <p><code>gcc dijkstra.c -o dijkstra</code> then <code>./dijkstra</code>. Type one link per line, like <code>A B 2</code>. In the table, <code>6/B</code> means "distance 6, reached via B", <code>[4]</code> means permanent with distance 4.</p>
+    <p>Never built a C program before? <a href="#s-run">Stage 8: Run the program</a> shows every click in Code::Blocks on Windows, and the gcc way on Ubuntu.</p>
+  </div>
+
+  <h3>Output 1 (actual run): the Lecture 13 graph</h3>
+  <pre class="code out">Number of routers n (2 to 10): 5
+Number of links m: 7
+Each link as: router router cost (example: A B 2)
+Link 1: A B 2
+Link 2: A C 5
+Link 3: B C 1
+Link 4: B D 4
+Link 5: C D 1
+Link 6: C E 3
+Link 7: D E 1
+Source router: A
+
+Step Fixed  A      B      C      D      E      
+   0   -    0/-    inf    inf    inf    inf    
+   1   A    [0]    2/A    5/A    inf    inf    
+   2   B    [0]    [2]    3/B    6/B    inf    
+   3   C    [0]    [2]    [3]    4/C    6/C    
+   4   D    [0]    [2]    [3]    [4]    5/D    
+   5   E    [0]    [2]    [3]    [4]    [5]    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     2     A -&gt; B
+  C     3     A -&gt; B -&gt; C
+  D     4     A -&gt; B -&gt; C -&gt; D
+  E     5     A -&gt; B -&gt; C -&gt; D -&gt; E
+</pre>
+  <h3>Output 2 (actual run): Meera's branches</h3>
+  <pre class="code out">Number of routers n (2 to 10): 6
+Number of links m: 8
+Each link as: router router cost (example: A B 2)
+Link 1: A B 3
+Link 2: A D 5
+Link 3: B C 2
+Link 4: C F 4
+Link 5: B D 7
+Link 6: D E 3
+Link 7: A E 9
+Link 8: B F 8
+Source router: A
+
+Step Fixed  A      B      C      D      E      F      
+   0   -    0/-    inf    inf    inf    inf    inf    
+   1   A    [0]    3/A    inf    5/A    9/A    inf    
+   2   B    [0]    [3]    5/B    5/A    9/A    11/B   
+   3   C    [0]    [3]    [5]    5/A    9/A    9/C    
+   4   D    [0]    [3]    [5]    [5]    8/D    9/C    
+   5   E    [0]    [3]    [5]    [5]    [8]    9/C    
+   6   F    [0]    [3]    [5]    [5]    [8]    [9]    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     3     A -&gt; B
+  C     5     A -&gt; B -&gt; C
+  D     5     A -&gt; D
+  E     8     A -&gt; D -&gt; E
+  F     9     A -&gt; B -&gt; C -&gt; F
+</pre>
+  <h3>Output 3 (actual run): B-C costs 4 (Example 3)</h3>
+  <pre class="code out">Number of routers n (2 to 10): 5
+Number of links m: 7
+Each link as: router router cost (example: A B 2)
+Link 1: A B 2
+Link 2: A C 5
+Link 3: B C 4
+Link 4: B D 4
+Link 5: C D 1
+Link 6: C E 3
+Link 7: D E 1
+Source router: A
+
+Step Fixed  A      B      C      D      E      
+   0   -    0/-    inf    inf    inf    inf    
+   1   A    [0]    2/A    5/A    inf    inf    
+   2   B    [0]    [2]    5/A    6/B    inf    
+   3   C    [0]    [2]    [5]    6/B    8/C    
+   4   D    [0]    [2]    [5]    [6]    7/D    
+   5   E    [0]    [2]    [5]    [6]    [7]    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     2     A -&gt; B
+  C     5     A -&gt; C
+  D     6     A -&gt; B -&gt; D
+  E     7     A -&gt; B -&gt; D -&gt; E
+</pre>
+  <h3>Output 4 (actual run): a router that cannot be reached</h3>
+  <pre class="code out">Number of routers n (2 to 10): 4
+Number of links m: 2
+Each link as: router router cost (example: A B 2)
+Link 1: A B 1
+Link 2: B C 2
+Source router: A
+
+Step Fixed  A      B      C      D      
+   0   -    0/-    inf    inf    inf    
+   1   A    [0]    1/A    inf    inf    
+   2   B    [0]    [1]    3/B    inf    
+   3   C    [0]    [1]    [3]    inf    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     1     A -&gt; B
+  C     3     A -&gt; B -&gt; C
+  D     inf   not reachable
+</pre>
+  <h3>Output 5 (actual run): the four-router graph built in Part 2</h3>
+  <pre class="code out">Number of routers n (2 to 10): 4
+Number of links m: 5
+Each link as: router router cost (example: A B 2)
+Link 1: A B 2
+Link 2: A C 5
+Link 3: B C 1
+Link 4: B D 4
+Link 5: C D 1
+Source router: A
+
+Step Fixed  A      B      C      D      
+   0   -    0/-    inf    inf    inf    
+   1   A    [0]    2/A    5/A    inf    
+   2   B    [0]    [2]    3/B    6/B    
+   3   C    [0]    [2]    [3]    4/C    
+   4   D    [0]    [2]    [3]    [4]    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     2     A -&gt; B
+  C     3     A -&gt; B -&gt; C
+  D     4     A -&gt; B -&gt; C -&gt; D
+</pre>
+  <p class="dim">Output 5 is the Lecture 13 graph without router E. The direct link A to C (cost 5) is not on any shortest path.</p>
+  <h3>Output 6 (actual run): the same graph with C-D costing 6 (Part 2, Part I)</h3>
+  <pre class="code out">Number of routers n (2 to 10): 4
+Number of links m: 5
+Each link as: router router cost (example: A B 2)
+Link 1: A B 2
+Link 2: A C 5
+Link 3: B C 1
+Link 4: B D 4
+Link 5: C D 6
+Source router: A
+
+Step Fixed  A      B      C      D      
+   0   -    0/-    inf    inf    inf    
+   1   A    [0]    2/A    5/A    inf    
+   2   B    [0]    [2]    3/B    6/B    
+   3   C    [0]    [2]    [3]    6/B    
+   4   D    [0]    [2]    [3]    [6]    
+
+Shortest paths from A
+Router  Cost  Path
+  A     0     A
+  B     2     A -&gt; B
+  C     3     A -&gt; B -&gt; C
+  D     6     A -&gt; B -&gt; D
+</pre>
+</section>
+
+<!-- RUN THE PROGRAM (beginner steps, BUILD-GUIDE 13.6) -->
+<section class="part tp" id="s-run" data-label="Run the program" data-goal="Step by step: open Code::Blocks, paste dijkstra.c, save it, Build and run with F9, type the sample input, read the output; then the same on Ubuntu with gcc; what the common errors mean.">
+  <div class="part-head"><span class="part-num">Stage 8 · 25 min</span><span class="part-tag">Run the program</span></div>
+  <h2>Run dijkstra.c step by step</h2>
+  <p>This stage takes you from an empty screen to the output in Stage 7, one action per step. Tick each step when it works on your screen. Windows with Code::Blocks comes first; the Ubuntu way is after it.</p>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: a Windows computer with Code::Blocks, or Ubuntu with gcc.</li><li>Finish first: <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a> and <a href="../../start-here/#first-c">Start here: your first C program</a> (Windows), or <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</li><li>Your lab folder: <a href="../../start-here/#lab-folder">Documents\DCN-Lab</a>.</li><li>Time: about 25 minutes.</li></ul></div>
+  <h3 class="howto-part">Part A · Windows: Code::Blocks</h3>
+  <ol class="howto" data-key="run-p39-win">
+    <li>
+      <p class="do">Click the Windows <b class="ui">Start</b> button, type <code class="typ">codeblocks</code>, and click <b class="ui">CodeBlocks</b> in the list.</p>
+      <figure class="shot"><script type="application/json">{"kind":"desk","icons":["Recycle Bin","CodeBlocks"],"search":"codeblocks","hiSearch":false,"results":["CodeBlocks","Settings"],"hiResult":0,"tip":"Click"}</script><figcaption>Type in the search box next to Start, then click CodeBlocks.</figcaption></figure>
+      <p class="see">The Code::Blocks window opens with a <b>Start here</b> tab in the middle.</p>
+      <p class="fix">CodeBlocks is not in the list: it is not installed yet. Do <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a> first.</p>
+      <p class="why">Code::Blocks is the free program we write C in. It comes with the GCC compiler, which turns our C code into a program Windows can run.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Code::Blocks","menu":["File","Edit","View","Build","Settings"],"hiMenu":0,"body":[{"list":["New  >  Empty file   Ctrl+Shift+N","Open...","Save file as..."],"hi":0,"tip":"Or use the menu"}]}</script><figcaption>The shortcut does the same as File, New, Empty file.</figcaption></figure>
+      <p class="see">A new empty tab called <b>*Untitled1</b> (or similar) with line number 1.</p>
+      <p class="tip">The menu way: <b class="ui">File</b>, then <b class="ui">New</b>, then <b class="ui">Empty file</b>.</p>
+      <p class="why">One empty file is all we need. We do not make a Code::Blocks "project" for these practicals.</p>
+    </li>
+    <li>
+      <p class="do">On this page, scroll up to <a href="#s-prog">Stage 7</a> and click the <b class="ui">Copy</b> button on the grey line just above the program (the line that starts <b>dijkstra.c</b>).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Practical 3.9 web page","body":[{"p":"dijkstra.c · compile: gcc -Wall -Wextra -std=c99 dijkstra.c ..."},{"btns":["Download","Copy"],"hi":1,"tip":"Click"},{"note":"/* DCN Practical 3.9 ... */"}]}</script><figcaption>The Copy button sits above the program in Stage 7.</figcaption></figure>
+      <p class="see">The button changes to <b>Copied</b> for a moment.</p>
+      <p class="fix">The button says <b>Select and copy</b>: your browser blocked copying. Drag the mouse over the whole program to select it, then press <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+      <p class="why">Copying the whole program avoids typing mistakes. Type it yourself later if your teacher asks: it is good practice.</p>
+    </li>
+    <li>
+      <p class="do">Click inside the empty Code::Blocks tab and press <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+      <p class="see">The program appears, about <b>100 lines</b>. Line 1 starts with <b>/*</b> and the last line is a single <b>}</b>.</p>
+      <p class="fix">Only part of the program arrived (the last line is not <b>}</b>): press <kbd>Ctrl</kbd>+<kbd>A</kbd>, then <kbd>Delete</kbd>, copy again and paste again.</p>
+      <p class="why">The lines between <b>/*</b> and <b>*/</b> at the top are comments: notes for people, which the compiler skips. They say what the program does and how to run it.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>S</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Save file","body":[{"split":[[{"list":["Desktop","Downloads","Documents"],"sel":2}],[{"list":["DCN-Lab"],"hi":0,"tip":"Double-click"}]]},{"field":"File name","v":"","hi":false},{"btns":["Save","Cancel"],"def":0}]}</script><figcaption>The Save file window, open at Documents.</figcaption></figure>
+      <p class="see">A <b>Save file</b> window opens.</p>
+      <p class="why">A program must be saved as a file whose name ends in .c before it can be built.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Documents</b> on the left, then double-click the <b class="ui">DCN-Lab</b> folder.</p>
+      <p class="see">The window now shows the inside of DCN-Lab (it may already hold files from earlier practicals).</p>
+      <p class="fix">There is no DCN-Lab folder: make it first with <a href="../../start-here/#lab-folder">Start here: a lab folder</a>, or save in Documents for today.</p>
+      <p class="why">Keeping every practical in one folder makes your files easy to find and to show in the viva.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>File name</b> box, type <code class="typ">dijkstra.c</code> and click <b class="ui">Save</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Save file","body":[{"field":"File name","v":"dijkstra.c","hi":true},{"btns":["Save","Cancel"],"def":0,"hi":0,"tip":"Then click Save"}]}</script><figcaption>Type the name, then click Save.</figcaption></figure>
+      <p class="see">The tab is now called <b>dijkstra.c</b>, and the code turns colourful: keywords, text in quotes and numbers each get their own colour.</p>
+      <p class="fix">The code stays plain black: the name did not end in <b>.c</b>. Click <b class="ui">File</b>, <b class="ui">Save file as</b>, and type <code class="typ">dijkstra.c</code> again.</p>
+      <p class="why">The colours prove that Code::Blocks knows this is a C file. This colouring is called syntax highlighting.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>F9</kbd> (Build and run).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Code::Blocks","menu":["File","Edit","View","Build","Settings"],"hiMenu":3,"body":[{"list":["Build              Ctrl+F9","Run                Ctrl+F10","Build and run      F9"],"hi":2,"tip":"Same as F9"},{"tabs":["Build log","Build messages"],"on":0},{"term":["-------------- Build file: \"no target\" in \"no project\" --------------","gcc.exe -c dijkstra.c -o dijkstra.o","gcc.exe -o dijkstra.exe dijkstra.o",{"v":"Process terminated with status 0 (0 minute(s), 0 second(s))","ok":true},{"v":"0 error(s), 0 warning(s) (0 minute(s), 0 second(s))","ok":true}]}]}</script><figcaption>The Build menu and the Build log. Your exact log lines may differ a little.</figcaption></figure>
+      <p class="see">At the bottom, the <b>Build log</b> ends with <b>0 error(s), 0 warning(s)</b>. A black window opens with the first question: <b>Number of routers n (2 to 10):</b></p>
+      <p class="fix">On some laptops <kbd>F9</kbd> changes the brightness or volume. Press <kbd>Fn</kbd>+<kbd>F9</kbd>, or click <b class="ui">Build</b>, then <b class="ui">Build and run</b>.</p>
+      <p class="fix">The Build log shows red lines with <b>error</b>: look at the table <a href="#run-errors">When the build fails</a> below this list.</p>
+      <p class="why"><b>Build</b> means the compiler turns dijkstra.c into dijkstra.exe. <b>Run</b> means Windows starts dijkstra.exe. F9 does both.</p>
+    </li>
+    <li>
+      <p class="do">Click inside the black window, type <code class="typ">5</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\dijkstra.exe","lines":[{"v":"Number of routers n (2 to 10): 5","hi":true},"Number of links m: "]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">Your answer stays on the line, and the next question appears: <b>Number of links m:</b></p>
+      <p class="fix">The window says <b>Bad n</b> and the program ends: type a whole number from 2 to 10. Press a key, press F9 and start again.</p>
+      <p class="why">Five routers. The program calls them A, B, C, D and E. This is the Lecture 13 graph.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">7</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\dijkstra.exe","lines":["Number of routers n (2 to 10): 5",{"v":"Number of links m: 7","hi":true},{"v":"Each link as: router router cost (example: A B 2)","hi":true},"Link 1: "]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">Your answer stays on the line, and the next question appears: <b>Link 1:</b></p>
+      <p class="why">Seven links join the five routers. The program will now ask for each one.</p>
+    </li>
+    <li>
+      <p class="do">Type the seven links, one per line, pressing <kbd>Enter</kbd> after each: <code class="typ">A B 2</code>, <code class="typ">A C 5</code>, <code class="typ">B C 1</code>, <code class="typ">B D 4</code>, <code class="typ">C D 1</code>, <code class="typ">C E 3</code>, <code class="typ">D E 1</code>.</p>
+      <pre class="type"><code>A B 2
+A C 5
+B C 1
+B D 4
+C D 1
+C E 3
+D E 1</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\dijkstra.exe","lines":["Number of routers n (2 to 10): 5","Number of links m: 7","Each link as: router router cost (example: A B 2)",{"v":"Link 1: A B 2","hi":true},{"v":"Link 2: A C 5","hi":true},{"v":"Link 3: B C 1","hi":true},{"v":"Link 4: B D 4","hi":true},{"v":"Link 5: C D 1","hi":true},{"v":"Link 6: C E 3","hi":true},{"v":"Link 7: D E 1","hi":true},"Source router: "]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">Your answer stays on the line, and the next question appears: <b>Source router:</b></p>
+      <p class="fix">The window says <b>Bad link</b>: a letter beyond the routers you have (with n = 5, only A to E), the same router twice, or a cost that is not a whole number from 1 to 999. Press a key, press F9 and start again.</p>
+      <p class="fix">To save typing you may click Copy on the block above and paste into the black window (right-click, or <kbd>Ctrl</kbd>+<kbd>V</kbd> on Windows 10 and 11). Each line goes in as if you pressed Enter. If the paste does nothing, type the lines.</p>
+      <p class="why">Each line is one two-way link: the two routers and the cost. "A B 2" means A and B are joined and the link costs 2. The program stores the cost both ways.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">A</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\dijkstra.exe","lines":["Number of routers n (2 to 10): 5","Number of links m: 7","Each link as: router router cost (example: A B 2)","Link 1: A B 2","Link 2: A C 5","Link 3: B C 1","Link 4: B D 4","Link 5: C D 1","Link 6: C E 3","Link 7: D E 1",{"v":"Source router: A","hi":true}]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">The program prints its answer straight away (see the next step).</p>
+      <p class="why">The source is the router we start from. The program finds the cheapest path from A to every other router.</p>
+    </li>
+    <li>
+      <p class="do">Read the output from top to bottom.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\dijkstra.exe","lines":["","Step Fixed  A      B      C      D      E      ","   0   -    0/-    inf    inf    inf    inf    ","   1   A    [0]    2/A    5/A    inf    inf    ","   2   B    [0]    [2]    3/B    6/B    inf    ","   3   C    [0]    [2]    [3]    4/C    6/C    ","   4   D    [0]    [2]    [3]    [4]    5/D    ","   5   E    [0]    [2]    [3]    [4]    [5]    ","","Shortest paths from A","Router  Cost  Path","  A     0     A","  B     2     A -> B","  C     3     A -> B -> C","  D     4     A -> B -> C -> D",{"v":"  E     5     A -> B -> C -> D -> E","hi":true,"ok":true},"",{"v":"Process returned 0 (0x0)   execution time : 0.031 s","hi":false},"Press any key to continue."]}</script><figcaption>, from the real run shown in Stage 7. Your execution time will differ.</figcaption></figure>
+      <p class="see">A table with one row per step, then <b>Shortest paths from A</b>: B 2, C 3, D 4, and <b>E 5 by A -&gt; B -&gt; C -&gt; D -&gt; E</b>. This matches Output 1.</p>
+      <p class="why">Each table row is one step of Dijkstra: one more router becomes permanent (shown in [ ]). <b>6/B</b> means "distance 6 so far, reached through B". The last block reads each router's path backwards from its previous router, then prints it forwards.</p>
+    </li>
+    <li>
+      <p class="do">Press any key, for example <kbd>Enter</kbd>, to close the black window.</p>
+      <p class="see">The black window closes. Code::Blocks stays open with dijkstra.c.</p>
+      <p class="fix">Next time you press F9 the log says <b>Permission denied</b> or <b>cannot open output file dijkstra.exe</b>: the old black window is still open, perhaps hidden behind Code::Blocks. Close it and press F9 again.</p>
+      <p class="why"><b>Process returned 0</b> means the program ended normally. Close the window before the next run: Windows will not let the compiler replace dijkstra.exe while it is still running.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>F9</kbd> again and type the four-router graph used in Part 2: <code class="typ">4</code>, <code class="typ">5</code>, then the links <code class="typ">A B 2</code>, <code class="typ">A C 5</code>, <code class="typ">B C 1</code>, <code class="typ">B D 4</code>, <code class="typ">C D 1</code>, and the source <code class="typ">A</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\dijkstra.exe","lines":["Number of routers n (2 to 10): 4","Number of links m: 5","Shortest paths from A","Router  Cost  Path","  A     0     A","  B     2     A -> B","  C     3     A -> B -> C",{"v":"  D     4     A -> B -> C -> D","hi":true,"ok":true}]}</script><figcaption>, from the real run in Stage 7.</figcaption></figure>
+      <p class="see">Output 5: <b>D 4 by A -&gt; B -&gt; C -&gt; D</b>. The direct link A to C (cost 5) is not used: going round through B costs only 3.</p>
+      <p class="why">Keep this output on screen. In Part 2 you build these four routers in Packet Tracer and check that OSPF finds the same path.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Ubuntu: gcc in the Terminal</h3>
+  <ol class="howto" data-key="run-p39-ubu">
+    <li>
+      <p class="do">Open the Terminal (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>), type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>cd ~/DCN-Lab</code></pre>
+      <p class="see">The prompt now ends with <b>~/DCN-Lab$</b>.</p>
+      <p class="fix"><b>No such file or directory</b>: make the folder first with <code class="typ">mkdir -p ~/DCN-Lab</code>, then type the cd line again. Not set up yet? See <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</p>
+      <p class="why">We keep every practical in one folder. <code class="typ">cd</code> means "change directory": go into that folder.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>nano dijkstra.c</code></pre>
+      <p class="see">The Terminal turns into the <b>GNU nano</b> editor, empty, with dijkstra.c at the top.</p>
+      <p class="why">nano is a simple text editor inside the Terminal. The <b>^</b> in its list of keys at the bottom means <kbd>Ctrl</kbd>.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copy</b> above the program in <a href="#s-prog">Stage 7</a>, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in nano.</p>
+      <p class="see">The whole program inside nano, ending with <b>}</b>.</p>
+      <p class="why">In the Terminal, paste is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. Plain <kbd>Ctrl</kbd>+<kbd>V</kbd> means something else there.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>O</kbd>, then <kbd>Enter</kbd> to keep the name dijkstra.c.</p>
+      <p class="see">At the bottom: <b>[ Wrote 100 lines ]</b> (the number may differ by one).</p>
+      <p class="why">"Write Out" is nano's word for Save.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>X</kbd> to leave nano.</p>
+      <p class="see">The normal $ prompt is back.</p>
+      <p class="why">You must leave the editor before you can type commands again.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>gcc -Wall -Wextra -std=c99 dijkstra.c -o dijkstra</code></pre>
+      <p class="see">Nothing is printed and the $ prompt comes straight back. No news is good news.</p>
+      <p class="fix">Lines with <b>error:</b> appear: the file name and line number come first, like <b>dijkstra.c:51:9: error: ...</b>. Check that line in nano, or copy the program again.</p>
+      <p class="why"><code class="typ">-Wall -Wextra</code> turn on warnings. <code class="typ">-o dijkstra</code> names the program dijkstra.</p>
+    </li>
+    <li>
+      <p class="do">Type this, press <kbd>Enter</kbd>, and answer the questions with the same input as on Windows: <code class="typ">5</code>, <code class="typ">7</code>, the seven links and <code class="typ">A</code> (in the Terminal, paste the links with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>).</p>
+      <pre class="type"><code>./dijkstra</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"gcc -Wall -Wextra -std=c99 dijkstra.c -o dijkstra","p":"student@dcn-vm:~/DCN-Lab$ "},{"c":"./dijkstra","p":"student@dcn-vm:~/DCN-Lab$ ","hi":true},"Number of routers n (2 to 10): 5","Number of links m: 7","Each link as: router router cost (example: A B 2)","Link 1: A B 2","..."]}</script><figcaption>Compile, run, first lines of the output.</figcaption></figure>
+      <p class="see">The same output as on Windows, line for line, without the Process returned line.</p>
+      <p class="fix"><b>dijkstra: command not found</b>: you typed it without <b>./</b> in front.</p>
+      <p class="why"><b>./</b> means "the program in this folder". The C code is the same; only the compiler and the window change.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part" id="run-errors">When the build fails or the output looks wrong</h3>
+  <p>Find the words on your screen in the left column. Always read the <b>first</b> error first: one mistake can cause several messages below it.</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>You see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><b>error: expected declaration or statement at end of input</b></td><td>The end of the program is missing: the paste stopped early.</td><td>Select everything (<kbd>Ctrl</kbd>+<kbd>A</kbd>), delete, copy the program again with the Copy button and paste.</td></tr>
+      <tr><td><b>error: stray '\302' in program</b> (or '\240')</td><td>The code was copied from WhatsApp, a PDF or a Word file, which put invisible special spaces in it.</td><td>Copy it from this page with the Copy button instead.</td></tr>
+      <tr><td><b>Permission denied</b> or <b>cannot open output file dijkstra.exe</b></td><td>The black window from the last run is still open.</td><td>Close it (look behind Code::Blocks or on the taskbar) and press F9 again.</td></tr>
+      <tr><td>No black window, and Build and run is greyed out</td><td>The file was never saved with a .c name.</td><td>File, Save file as, dijkstra.c, then F9.</td></tr>
+      <tr><td>The black window opens but nothing seems to happen</td><td>The program is waiting for you to type an answer.</td><td>Click inside the black window, type the value and press Enter.</td></tr>
+      <tr><td><b>Bad n</b>, <b>Bad m</b>, <b>Bad link</b> or <b>Bad source</b></td><td>A number out of range, a router letter you do not have, or a link from a router to itself.</td><td>Press a key, press F9, and type the answers again. Routers are letters: with n = 5, A to E.</td></tr>
+      <tr><td>A path that costs more than Output 1</td><td>A link was typed with the wrong cost, or one link was left out.</td><td>Count the Link lines in the black window: there must be seven, matching the list.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-expect" data-label="Expected output" data-goal="Checks a correct output must pass.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to check your output</h2>
+  <ol>
+    <li><b>Lecture 13 graph from A:</b> B 2, C 3, D 4, E 5, and the fixing order A, B, C, D, E.</li>
+    <li><b>Distances only go down.</b> In each column a tentative value never increases from one row to the next.</li>
+    <li><b>Fixed values grow.</b> The distances of the nodes fixed at steps 1, 2, 3 ... never decrease: 0, 2, 3, 4, 5.</li>
+    <li><b>Every path adds up.</b> The cost of each printed path equals the sum of its link costs. A-B-C-D-E: 2 + 1 + 1 + 1 = 5.</li>
+    <li><b>Unreachable routers stay at inf</b> and the program stops early, as in Output 4.</li>
+  </ol>
+</section>
+
+<!-- PART 2 · PACKET TRACER -->
+<section class="part tp" id="s-pt" data-label="Part 2 · Packet Tracer" data-goal="Four 2911 routers joined like the C program's four-router graph, OSPF with ip ospf cost set to the graph's weights; show ip route and tracert show the same shortest path the C program printed; change one cost and the path moves; break it and fix it.">
+  <div class="part-head"><span class="part-num">Stage 10 · 75 min</span><span class="part-tag">Part 2 · See it in Packet Tracer</span></div>
+  <h2>Part 2 · See it in Packet Tracer: OSPF finds the same path</h2>
+  <p>Real routers run Dijkstra too. <b>OSPF</b> (Open Shortest Path First) is a link-state routing protocol: every router learns the whole map of links and costs, then runs Dijkstra on it, exactly like your program. Here you build the four-router graph of Output 5 in Cisco Packet Tracer, type the same costs, and check that the routers choose the path your program printed.</p>
+  <div class="defn" id="d-ospf" data-term="OSPF" data-short="Open Shortest Path First: a link-state routing protocol; each router floods its links and costs, builds the full map and runs Dijkstra on it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">OSPF (Open Shortest Path First)</span><span class="defn-src">Forouzan 5e, ch 20 Unicast Routing (OSPF); RFC 2328</span></div>
+    <p class="defn-body"><b>OSPF</b> is a <b>link-state</b> routing protocol used inside an organisation. Each router finds its neighbours with small Hello messages, tells every other router about its own links and their costs (link-state advertisements), so that every router holds the same map of the network. Each router then runs <b>Dijkstra's algorithm</b> with itself as the source and puts the first hop of each shortest path in its routing table. When a link or a cost changes, the news is flooded again and every router recomputes.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which algorithm does each OSPF router run on its map?</p><button class="reveal">Show answer</button><div class="ans">Dijkstra's shortest path algorithm, with itself as the source: the same algorithm as dijkstra.c.</div></div>
+      <div class="check"><p class="q">2. Your C program is given the whole graph as input. How does an OSPF router get the graph?</p><button class="reveal">Show answer</button><div class="ans">From the other routers: each router floods link-state advertisements describing its own links and costs, so every router builds the same map.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-cost" data-term="OSPF cost and wildcard mask" data-short="Cost: the number OSPF adds up for each outgoing port. Wildcard mask: 255 minus each part of the subnet mask; 0 bits must match.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">OSPF cost and the wildcard mask</span><span class="defn-src">Cisco IOS OSPF commands; RFC 2328</span></div>
+    <p class="defn-body">The <b>cost</b> of a router port is the number OSPF adds when a packet leaves through that port. By default Cisco works it out from the port's speed; the command <code>ip ospf cost N</code> sets it by hand. The <b>metric</b> of a route is the sum of the costs of the ports along it. In the <code>network</code> command, the <b>wildcard mask</b> says which part of the address must match: write 255 minus each number of the subnet mask, so 255.255.255.0 becomes <b>0.0.0.255</b> (match the first three numbers, any last number).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the wildcard mask for the subnet mask 255.255.255.0?</p><button class="reveal">Show answer</button><div class="ans"><b>0.0.0.255</b>: 255 − 255 = 0 three times, and 255 − 0 = 255.</div></div>
+      <div class="check"><p class="q">2. Why do we type the same cost at both ends of a link?</p><button class="reveal">Show answer</button><div class="ans">OSPF costs are for leaving through a port, so each direction has its own cost. Setting both ends the same makes the link cost the same both ways, like the two-way links in the C program.</div></div>
+      <div class="check"><p class="q">3. The C program says A to D costs 4, but show ip route on A says [110/5] for PC1's network. Why?</p><button class="reveal">Show answer</button><div class="ans">The route is to PC1's network, one step beyond router D. OSPF adds the cost of D's own port into that network (1). 2 + 1 + 1 + 1 = 5.</div></div>
+    </div>
+  </div>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>dijkstra.c</th><th>OSPF in Packet Tracer</th></tr></thead>
+    <tbody>
+      <tr><td>You type the links: A B 2, A C 5, B C 1, B D 4, C D 1</td><td>You cable the routers and type <code>ip ospf cost</code> on each end</td></tr>
+      <tr><td>The program holds the whole graph</td><td>Each router learns the whole map from the others (OSPF neighbours, state FULL)</td></tr>
+      <tr><td>Dijkstra runs once, from source A</td><td>Every router runs Dijkstra, each from itself</td></tr>
+      <tr><td>Output: D 4 by A -&gt; B -&gt; C -&gt; D</td><td><code>show ip route</code>: 192.168.4.0/24 [110/5] via B; <code>tracert</code>: A, B, C, D</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: Cisco Packet Tracer, installed and signed in. If not, do <a href="../p17-packet-tracer/#s-install">3.17: get Packet Tracer and install it</a> first.</li><li>Finish first: <a href="../p17-packet-tracer/#s-build">3.17 Stage 8, your first network</a>, and Output 5 of the C program (the last step of Stage 8 above).</li><li>Time: about 75 minutes. If the lab is short, two students can share: one sets up A and B, the other C and D.</li><li>New words: the CLI prompts (Router&gt;, Router#, Router(config)#) are explained in the steps as they appear.</li></ul></div>
+  <figure class="shot"><script type="application/json">{"kind":"topo","w":420,"h":240,"nodes":[{"id":"PC0","type":"pc","x":40,"y":120,"label":"PC0","sub":"192.168.1.10"},{"id":"A","type":"router","x":120,"y":120,"label":"A (Router0)","lpos":"up"},{"id":"B","type":"router","x":210,"y":45,"label":"B (Router1)","lpos":"up"},{"id":"C","type":"router","x":210,"y":195,"label":"C (Router2)"},{"id":"D","type":"router","x":300,"y":120,"label":"D (Router3)","lpos":"up"},{"id":"PC1","type":"pc","x":380,"y":120,"label":"PC1","sub":"192.168.4.10"}],"links":[{"a":"PC0","b":"A","kind":"cross","state":"up","pa":"Fa0","pb":"Gi0/0"},{"a":"A","b":"B","kind":"cross","state":"up","pa":"Gi0/1","pb":"Gi0/0"},{"a":"A","b":"C","kind":"cross","state":"up","pa":"Gi0/2","pb":"Gi0/0"},{"a":"B","b":"C","kind":"cross","state":"up","pa":"Gi0/1","pb":"Gi0/1"},{"a":"B","b":"D","kind":"cross","state":"up","pa":"Gi0/2","pb":"Gi0/1"},{"a":"C","b":"D","kind":"cross","state":"up","pa":"Gi0/2","pb":"Gi0/2"},{"a":"D","b":"PC1","kind":"cross","state":"up","pa":"Gi0/0","pb":"Fa0"}]}</script><figcaption>What you will build: PC0, routers A to D (Router0 to Router3, all 2911) and PC1. Port names at each end. Every cable is Copper Cross-Over.</figcaption></figure>
+  <figure class="shot"><script type="application/json">{"kind":"topo","key":false,"w":420,"h":240,"nodes":[{"id":"PC0","type":"pc","x":40,"y":120,"label":"PC0"},{"id":"A","type":"router","x":120,"y":120,"label":"A","lpos":"up"},{"id":"B","type":"router","x":210,"y":45,"label":"B","lpos":"up"},{"id":"C","type":"router","x":210,"y":195,"label":"C"},{"id":"D","type":"router","x":300,"y":120,"label":"D","lpos":"up"},{"id":"PC1","type":"pc","x":380,"y":120,"label":"PC1"}],"links":[{"a":"PC0","b":"A","kind":"cross","state":"up","pa":"","pb":"1"},{"a":"A","b":"B","kind":"cross","state":"up","pa":"2","pb":"2"},{"a":"A","b":"C","kind":"cross","state":"up","pa":"5","pb":"5"},{"a":"B","b":"C","kind":"cross","state":"up","pa":"1","pb":"1"},{"a":"B","b":"D","kind":"cross","state":"up","pa":"4","pb":"4"},{"a":"C","b":"D","kind":"cross","state":"up","pa":"1","pb":"1"},{"a":"D","b":"PC1","kind":"cross","state":"up","pa":"1","pb":""}]}</script><figcaption>The OSPF cost typed on each end of each router link: the same graph as Output 5 (A-B 2, A-C 5, B-C 1, B-D 4, C-D 1). The ports facing the PCs keep the default cost, 1.</figcaption></figure>
+  <h3>IP plan</h3>
+  <p class="dim">Every network is 10.0.XY.0 between routers X and Y (A = 1, B = 2, C = 3, D = 4), and each router's address ends in its own number. So B's address on the B to D link is 10.0.24.2.</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Device</th><th>Port</th><th>Goes to</th><th>IP address</th><th>Mask</th><th>OSPF cost</th></tr></thead>
+    <tbody>
+      <tr><td>A (Router0)</td><td>GigabitEthernet0/0</td><td>PC0</td><td>192.168.1.1</td><td>255.255.255.0</td><td>1 (default)</td></tr>
+      <tr><td>A (Router0)</td><td>GigabitEthernet0/1</td><td>B</td><td>10.0.12.1</td><td>255.255.255.0</td><td>2</td></tr>
+      <tr><td>A (Router0)</td><td>GigabitEthernet0/2</td><td>C</td><td>10.0.13.1</td><td>255.255.255.0</td><td>5</td></tr>
+      <tr><td>B (Router1)</td><td>GigabitEthernet0/0</td><td>A</td><td>10.0.12.2</td><td>255.255.255.0</td><td>2</td></tr>
+      <tr><td>B (Router1)</td><td>GigabitEthernet0/1</td><td>C</td><td>10.0.23.2</td><td>255.255.255.0</td><td>1</td></tr>
+      <tr><td>B (Router1)</td><td>GigabitEthernet0/2</td><td>D</td><td>10.0.24.2</td><td>255.255.255.0</td><td>4</td></tr>
+      <tr><td>C (Router2)</td><td>GigabitEthernet0/0</td><td>A</td><td>10.0.13.3</td><td>255.255.255.0</td><td>5</td></tr>
+      <tr><td>C (Router2)</td><td>GigabitEthernet0/1</td><td>B</td><td>10.0.23.3</td><td>255.255.255.0</td><td>1</td></tr>
+      <tr><td>C (Router2)</td><td>GigabitEthernet0/2</td><td>D</td><td>10.0.34.3</td><td>255.255.255.0</td><td>1</td></tr>
+      <tr><td>D (Router3)</td><td>GigabitEthernet0/0</td><td>PC1</td><td>192.168.4.1</td><td>255.255.255.0</td><td>1 (default)</td></tr>
+      <tr><td>D (Router3)</td><td>GigabitEthernet0/1</td><td>B</td><td>10.0.24.4</td><td>255.255.255.0</td><td>4</td></tr>
+      <tr><td>D (Router3)</td><td>GigabitEthernet0/2</td><td>C</td><td>10.0.34.4</td><td>255.255.255.0</td><td>1</td></tr>
+      <tr><td>PC0</td><td>FastEthernet0</td><td>A</td><td>192.168.1.10</td><td>255.255.255.0</td><td>gateway 192.168.1.1</td></tr>
+      <tr><td>PC1</td><td>FastEthernet0</td><td>D</td><td>192.168.4.10</td><td>255.255.255.0</td><td>gateway 192.168.4.1</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Cable table</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>#</th><th>From</th><th>Port</th><th>To</th><th>Port</th><th>Cable</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>PC0</td><td>FastEthernet0</td><td>Router0 (A)</td><td>GigabitEthernet0/0</td><td>Copper Cross-Over</td></tr>
+      <tr><td>2</td><td>Router0 (A)</td><td>GigabitEthernet0/1</td><td>Router1 (B)</td><td>GigabitEthernet0/0</td><td>Copper Cross-Over</td></tr>
+      <tr><td>3</td><td>Router0 (A)</td><td>GigabitEthernet0/2</td><td>Router2 (C)</td><td>GigabitEthernet0/0</td><td>Copper Cross-Over</td></tr>
+      <tr><td>4</td><td>Router1 (B)</td><td>GigabitEthernet0/1</td><td>Router2 (C)</td><td>GigabitEthernet0/1</td><td>Copper Cross-Over</td></tr>
+      <tr><td>5</td><td>Router1 (B)</td><td>GigabitEthernet0/2</td><td>Router3 (D)</td><td>GigabitEthernet0/1</td><td>Copper Cross-Over</td></tr>
+      <tr><td>6</td><td>Router2 (C)</td><td>GigabitEthernet0/2</td><td>Router3 (D)</td><td>GigabitEthernet0/2</td><td>Copper Cross-Over</td></tr>
+      <tr><td>7</td><td>Router3 (D)</td><td>GigabitEthernet0/0</td><td>PC1</td><td>FastEthernet0</td><td>Copper Cross-Over</td></tr>
+    </tbody>
+  </table></div>
+  <h3 class="howto-part">Part A · Place the routers and PCs</h3>
+  <ol class="howto" data-key="pt39-place">
+    <li>
+      <p class="do">Click <b class="ui">File</b>, then <b class="ui">New</b>.</p>
+      <p class="see">An empty white workspace.</p>
+      <p class="fix">Packet Tracer asks whether to save the file that was open: click <b class="ui">Yes</b> to keep it, otherwise <b class="ui">No</b>.</p>
+      <p class="why">A new file makes Packet Tracer number the devices from Router0 and PC0, matching the drawings.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">File</b>, then <b class="ui">Save As</b>, and save the empty file in your lab folder as <code class="typ">3.9-ospf.pkt</code>.</p>
+      <p class="see">The title bar shows 3.9-ospf.pkt.</p>
+      <p class="why">Saving early means a crash cannot lose your work. Press <kbd>Ctrl</kbd>+<kbd>S</kbd> after every part.</p>
+    </li>
+    <li>
+      <p class="do">At the bottom left click <b class="ui">Network Devices</b>, then <b class="ui">Routers</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sub:Routers","cat":"Network Devices","sub":"Routers","models":["4331","4321","1941","2901","2911","PT-Router"],"key":false,"topo":{"w":420,"h":120,"nodes":[],"links":[]}}</script><figcaption>The Routers group. The order of models may differ.</figcaption></figure>
+      <p class="see">A row of router models with names such as 4331, 1941, 2901 and 2911.</p>
+      <p class="why">A router joins different networks and chooses the path for each packet. That choice is what OSPF and your C program compute.</p>
+    </li>
+    <li>
+      <p class="do">Drag the <b>2911</b> router onto the workspace four times: Router0 on the left, Router1 at the top, Router2 at the bottom, Router3 on the right, as in the drawing.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:4","tip":"Drag","cat":"Network Devices","sub":"Routers","models":["4331","4321","1941","2901","2911","PT-Router"],"key":false,"topo":{"w":420,"h":240,"nodes":[{"id":"A","type":"router","x":120,"y":120,"label":"A (Router0)","lpos":"up"},{"id":"B","type":"router","x":210,"y":45,"label":"B (Router1)","lpos":"up"},{"id":"C","type":"router","x":210,"y":195,"label":"C (Router2)"},{"id":"D","type":"router","x":300,"y":120,"label":"D (Router3)","lpos":"up"}],"links":[]}}</script><figcaption>Four 2911 routers placed.</figcaption></figure>
+      <p class="see">Four routers labelled <b>Router0</b>, <b>Router1</b>, <b>Router2</b> and <b>Router3</b>. In this practical we call them <b>A</b>, <b>B</b>, <b>C</b> and <b>D</b>.</p>
+      <p class="fix">You cannot find 2911: point at each model and read its name. If a router you placed shows only two Gigabit ports later, it is another model: delete it and drag a 2911.</p>
+      <p class="why">The 2911 has three GigabitEthernet ports (Gi0/0, Gi0/1, Gi0/2). B and C need all three, for their three links.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">End Devices</b>, then the <b class="ui">End Devices</b> group, and drag a <b>PC</b> to the left of Router0 and another to the right of Router3.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"End Devices","sub":"End Devices","models":["PC","Laptop","Server","Printer"],"key":false,"topo":{"w":420,"h":240,"nodes":[{"id":"PC0","type":"pc","x":40,"y":120,"label":"PC0","sub":"192.168.1.10"},{"id":"A","type":"router","x":120,"y":120,"label":"A (Router0)","lpos":"up"},{"id":"B","type":"router","x":210,"y":45,"label":"B (Router1)","lpos":"up"},{"id":"C","type":"router","x":210,"y":195,"label":"C (Router2)"},{"id":"D","type":"router","x":300,"y":120,"label":"D (Router3)","lpos":"up"},{"id":"PC1","type":"pc","x":380,"y":120,"label":"PC1","sub":"192.168.4.10"}],"links":[]}}</script><figcaption>All six devices placed.</figcaption></figure>
+      <p class="see"><b>PC0</b> beside router A and <b>PC1</b> beside router D.</p>
+      <p class="why">The PCs let us test the whole path with ping and tracert, from one end of the network to the other.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Lay the seven cables</h3>
+  <ol class="howto" data-key="pt39-cable">
+    <li>
+      <p class="do">Click <b class="ui">Connections</b> (the lightning bolt), then <b class="ui">Copper Cross-Over</b> (a dashed line).</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Serial DCE","Serial DTE"],"key":false,"topo":{"w":420,"h":240,"nodes":[{"id":"PC0","type":"pc","x":40,"y":120,"label":"PC0","sub":"192.168.1.10"},{"id":"A","type":"router","x":120,"y":120,"label":"A (Router0)","lpos":"up"},{"id":"B","type":"router","x":210,"y":45,"label":"B (Router1)","lpos":"up"},{"id":"C","type":"router","x":210,"y":195,"label":"C (Router2)"},{"id":"D","type":"router","x":300,"y":120,"label":"D (Router3)","lpos":"up"},{"id":"PC1","type":"pc","x":380,"y":120,"label":"PC1","sub":"192.168.4.10"}],"links":[]}}</script><figcaption>Copper Cross-Over is the dashed line.</figcaption></figure>
+      <p class="see">The mouse pointer changes to a plug or cross.</p>
+      <p class="why">Routers and PCs are in the same group, so every cable in this network is cross-over: PC to router and router to router (see the cable rule in <a href="../p17-packet-tracer/#s-cable">3.17</a>). Never pick the Automatic cable.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b> and choose <b class="ui">FastEthernet0</b>, then click <b>Router0</b> and choose <b class="ui">GigabitEthernet0/0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0 ports","body":[{"list":["GigabitEthernet0/0","GigabitEthernet0/1","GigabitEthernet0/2"],"hi":0,"tip":"Click"}]}</script><figcaption>The port list of a 2911. Other ports such as Console or USB may also be listed.</figcaption></figure>
+      <p class="see">A dashed cable from PC0 to Router0 with <b>red</b> lights at both ends.</p>
+      <p class="why">Red is normal here: a router's ports start switched off. They turn green when we type <code class="typ">no shutdown</code> in Part D.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Cross-Over</b>, click <b>Router0</b> and choose <b class="ui">GigabitEthernet0/1</b>, then click <b>Router1</b> and choose <b class="ui">GigabitEthernet0/0</b> (A to B).</p>
+      <figure class="shot"><script type="application/json">{"kind":"topo","w":420,"h":240,"nodes":[{"id":"PC0","type":"pc","x":40,"y":120,"label":"PC0","sub":"192.168.1.10"},{"id":"A","type":"router","x":120,"y":120,"label":"A (Router0)","lpos":"up"},{"id":"B","type":"router","x":210,"y":45,"label":"B (Router1)","lpos":"up"},{"id":"C","type":"router","x":210,"y":195,"label":"C (Router2)"},{"id":"D","type":"router","x":300,"y":120,"label":"D (Router3)","lpos":"up"},{"id":"PC1","type":"pc","x":380,"y":120,"label":"PC1","sub":"192.168.4.10"}],"links":[{"a":"PC0","b":"A","kind":"cross","state":"down","pa":"Fa0","pb":"Gi0/0"},{"a":"A","b":"B","kind":"cross","state":"down","pa":"Gi0/1","pb":"Gi0/0"}]}</script><figcaption>2 of 7 cables laid. Red until the ports are switched on.</figcaption></figure>
+      <p class="see">A new dashed cable, red at both ends.</p>
+      <p class="why">Pick the cable type again before each cable. Check the port names against the cable table: a wrong port is the most common reason a router link stays red later.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Cross-Over</b>, click <b>Router0</b> and choose <b class="ui">GigabitEthernet0/2</b>, then click <b>Router2</b> and choose <b class="ui">GigabitEthernet0/0</b> (A to C).</p>
+      <p class="see">A new dashed cable, red at both ends.</p>
+      <p class="why">Cable 3 of 7, A to C.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Cross-Over</b>, click <b>Router1</b> and choose <b class="ui">GigabitEthernet0/1</b>, then click <b>Router2</b> and choose <b class="ui">GigabitEthernet0/1</b> (B to C).</p>
+      <p class="see">A new dashed cable, red at both ends.</p>
+      <p class="why">Cable 4 of 7, B to C.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Cross-Over</b>, click <b>Router1</b> and choose <b class="ui">GigabitEthernet0/2</b>, then click <b>Router3</b> and choose <b class="ui">GigabitEthernet0/1</b> (B to D).</p>
+      <p class="see">A new dashed cable, red at both ends.</p>
+      <p class="why">Cable 5 of 7, B to D.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Cross-Over</b>, click <b>Router2</b> and choose <b class="ui">GigabitEthernet0/2</b>, then click <b>Router3</b> and choose <b class="ui">GigabitEthernet0/2</b> (C to D).</p>
+      <p class="see">A new dashed cable, red at both ends.</p>
+      <p class="why">Cable 6 of 7, C to D.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Cross-Over</b>, click <b>Router3</b> and choose <b class="ui">GigabitEthernet0/0</b>, then click <b>PC1</b> and choose <b class="ui">FastEthernet0</b> (D to PC1).</p>
+      <figure class="shot"><script type="application/json">{"kind":"topo","w":420,"h":240,"nodes":[{"id":"PC0","type":"pc","x":40,"y":120,"label":"PC0","sub":"192.168.1.10"},{"id":"A","type":"router","x":120,"y":120,"label":"A (Router0)","lpos":"up"},{"id":"B","type":"router","x":210,"y":45,"label":"B (Router1)","lpos":"up"},{"id":"C","type":"router","x":210,"y":195,"label":"C (Router2)"},{"id":"D","type":"router","x":300,"y":120,"label":"D (Router3)","lpos":"up"},{"id":"PC1","type":"pc","x":380,"y":120,"label":"PC1","sub":"192.168.4.10"}],"links":[{"a":"PC0","b":"A","kind":"cross","state":"down","pa":"Fa0","pb":"Gi0/0"},{"a":"A","b":"B","kind":"cross","state":"down","pa":"Gi0/1","pb":"Gi0/0"},{"a":"A","b":"C","kind":"cross","state":"down","pa":"Gi0/2","pb":"Gi0/0"},{"a":"B","b":"C","kind":"cross","state":"down","pa":"Gi0/1","pb":"Gi0/1"},{"a":"B","b":"D","kind":"cross","state":"down","pa":"Gi0/2","pb":"Gi0/1"},{"a":"C","b":"D","kind":"cross","state":"down","pa":"Gi0/2","pb":"Gi0/2"},{"a":"D","b":"PC1","kind":"cross","state":"down","pa":"Gi0/0","pb":"Fa0"}]}</script><figcaption>7 of 7 cables laid. Red until the ports are switched on.</figcaption></figure>
+      <p class="see">A new dashed cable, red at both ends. All seven cables are now laid, as in the drawing below.</p>
+      <p class="why">Cable 7 of 7, D to PC1.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part C · Give the PCs their addresses</h3>
+  <ol class="howto" data-key="pt39-pcs">
+    <li>
+      <p class="do">Click <b>PC0</b>, then <b class="ui">Desktop</b>, then <b class="ui">IP Configuration</b>, and check that <b class="ui">Static</b> is chosen.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1,"hi":1},{"field":"IPv4 Address","v":""},{"field":"Subnet Mask","v":""},{"field":"Default Gateway","v":""}]}</script><figcaption></figcaption></figure>
+      <p class="see">The IP Configuration form with boxes for IPv4 Address, Subnet Mask and Default Gateway.</p>
+      <p class="why">This time the PC needs a default gateway as well, because PC1 is on another network.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">192.168.1.10</code> in the IPv4 Address box, then click the Subnet Mask box.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1},{"field":"IPv4 Address","v":"192.168.1.10","hi":true},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Default Gateway","v":""}]}</script><figcaption></figcaption></figure>
+      <p class="see">IPv4 Address 192.168.1.10, and Subnet Mask fills in 255.255.255.0 by itself.</p>
+      <p class="fix">The mask box stays empty: type <code class="typ">255.255.255.0</code> yourself.</p>
+      <p class="why">PC0 is host .10 on network 192.168.1.0, the network on router A's Gi0/0.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>Default Gateway</b> box and type <code class="typ">192.168.1.1</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1},{"field":"IPv4 Address","v":"192.168.1.10"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Default Gateway","v":"192.168.1.1","hi":true}]}</script><figcaption>PC0 filled in.</figcaption></figure>
+      <p class="see">Default Gateway 192.168.1.1.</p>
+      <p class="why">The default gateway is the router port on the PC's own network: router A's Gi0/0. Any packet for another network goes there first.</p>
+    </li>
+    <li>
+      <p class="do">Close PC0's window with the <b class="ui">X</b> at its top right.</p>
+      <p class="see">Back to the workspace.</p>
+      <p class="why">Packet Tracer keeps each setting as soon as you type it. There is no OK button.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b> and do the same with IPv4 Address <code class="typ">192.168.4.10</code>, mask 255.255.255.0 and Default Gateway <code class="typ">192.168.4.1</code>. Close the window.</p>
+      <p class="see">PC1 has 192.168.4.10, mask 255.255.255.0, gateway 192.168.4.1.</p>
+      <p class="fix">You typed 192.168.1.1 as PC1's gateway by mistake: PC1 can only reach a gateway on its own network, 192.168.4.x. Correct it.</p>
+      <p class="why">PC1's gateway is router D's Gi0/0. PC0 and PC1 are on different networks, so only the routers can join them.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part D · Set up router A (Router0)</h3>
+  <ol class="howto" data-key="pt39-ra">
+    <li>
+      <p class="do">Click <b>Router0</b> (router A) once, then click the <b class="ui">CLI</b> tab at the top of its window.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2,"hi":2,"tip":"Click CLI"},{"term":["...",{"v":"Would you like to enter the initial configuration dialog? [yes/no]:","hi":true}]}]}</script><figcaption>The router window with its CLI tab.</figcaption></figure>
+      <p class="see">A black text area. After a few seconds of start-up text it asks: <b>Would you like to enter the initial configuration dialog? [yes/no]:</b></p>
+      <p class="fix">The window opens on the Physical tab and you see a picture of the router box: click <b class="ui">CLI</b> in the row of tabs.</p>
+      <p class="why">CLI means command-line interface: we set up the router by typing commands, the same way as on a real Cisco router.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">no</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">A few lines, then <b>Press RETURN to get started!</b></p>
+      <p class="why">The dialog is a question-and-answer setup. We say no because we will type each command ourselves and understand it.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":["Press RETURN to get started!","",{"c":"","p":"Router>","hi":true}]}]}</script><figcaption></figcaption></figure>
+      <p class="see">The prompt <b>Router&gt;</b></p>
+      <p class="why">The &gt; prompt is user mode: you can look but not change settings.</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>enable
+configure terminal
+hostname A</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"enable","p":"Router>"},{"c":"configure terminal","p":"Router#"},{"c":"hostname A","p":"Router(config)#"},{"c":"","p":"A(config)#","hi":true}]}]}</script><figcaption>Watch the prompt change after each line.</figcaption></figure>
+      <p class="see">The prompt changes to <b>A(config)#</b></p>
+      <p class="why"><code class="typ">enable</code> moves to privileged mode (prompt #), <code class="typ">configure terminal</code> moves to configuration mode, and <code class="typ">hostname A</code> names the router A, the same letter as in the C program. The label under the router in the workspace stays Router0; the prompt shows the new name.</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>router ospf 1
+router-id 1.1.1.1
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router ospf 1","p":"A(config)#"},{"c":"router-id 1.1.1.1","p":"A(config-router)#"},{"c":"exit","p":"A(config-router)#"},{"c":"","p":"A(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt goes to <b>A(config-router)#</b> and back to <b>A(config)#</b>.</p>
+      <p class="fix">A message such as <b>%OSPF-4-NORTRID: OSPF process 1 failed to allocate unique router-id and cannot start</b> appears after the first line: that is expected, because the router has no addresses yet. The router-id line fixes it.</p>
+      <p class="fix">A message says <b>Reload or use "clear ip ospf process" command, for this to take effect</b>: carry on. After the network lines below, type <code class="typ">clear ip ospf process</code> and answer <code class="typ">yes</code>.</p>
+      <p class="why"><code class="typ">router ospf 1</code> starts OSPF (1 is just a local process number). <code class="typ">router-id 1.1.1.1</code> gives this router a fixed OSPF name, so the neighbour lists below are easy to read: A is 1.1.1.1, B 2.2.2.2, C 3.3.3.3, D 4.4.4.4. We do it now, before any address exists, so it is used at once.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/0</b> (the port to PC0), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/0
+ip address 192.168.1.1 255.255.255.0
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/0","p":"A(config)#"},{"c":"ip address 192.168.1.1 255.255.255.0","p":"A(config-if)#"},{"c":"no shutdown","p":"A(config-if)#"},"%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up",{"c":"","p":"A(config-if)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">A message like <b>%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up</b>, and the lights on the cable to PC0 turn green.</p>
+      <p class="fix"><b>% Invalid input detected at '^' marker</b>: a typing mistake at the place of the ^. Press the up arrow key to get the line back, correct it and press Enter.</p>
+      <p class="why">This is the port that faces PC0. Its address is PC0's default gateway. We leave its OSPF cost at the default, 1. <code class="typ">no shutdown</code> switches the port on: router ports start switched off, which is why the lights were red.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/1</b> (the port to B), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/1
+ip address 10.0.12.1 255.255.255.0
+ip ospf cost 2
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/1","p":"A(config)#"},{"c":"ip address 10.0.12.1 255.255.255.0","p":"A(config-if)#"},{"c":"ip ospf cost 2","p":"A(config-if)#"},{"c":"no shutdown","p":"A(config-if)#"},{"c":"exit","p":"A(config-if)#"},{"c":"","p":"A(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>A(config)#</b>. The cable to router B stays red for now, because B's port is still switched off.</p>
+      <p class="tip">Messages that start with % can appear in the middle of your typing. Just keep typing, or press <kbd>Enter</kbd> to get a clean prompt.</p>
+      <p class="why">The link from A to B. <code class="typ">ip ospf cost 2</code> sets the cost of sending out of this port to 2, the same as the link A-B in the C program. We type the same cost at both ends, because OSPF counts each direction separately.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/2</b> (the port to C), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/2
+ip address 10.0.13.1 255.255.255.0
+ip ospf cost 5
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/2","p":"A(config)#"},{"c":"ip address 10.0.13.1 255.255.255.0","p":"A(config-if)#"},{"c":"ip ospf cost 5","p":"A(config-if)#"},{"c":"no shutdown","p":"A(config-if)#"},{"c":"exit","p":"A(config-if)#"},{"c":"","p":"A(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>A(config)#</b>. The cable to router C stays red for now, because C's port is still switched off.</p>
+      <p class="why">The link from A to C. <code class="typ">ip ospf cost 5</code> sets the cost of sending out of this port to 5, the same as the link A-C in the C program. We type the same cost at both ends, because OSPF counts each direction separately.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>router ospf 1
+network 192.168.1.0 0.0.0.255 area 0
+network 10.0.12.0 0.0.0.255 area 0
+network 10.0.13.0 0.0.0.255 area 0
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router ospf 1","p":"A(config)#"},{"c":"network 192.168.1.0 0.0.0.255 area 0","p":"A(config-router)#"},{"c":"network 10.0.12.0 0.0.0.255 area 0","p":"A(config-router)#"},{"c":"network 10.0.13.0 0.0.0.255 area 0","p":"A(config-router)#"},{"c":"end","p":"A(config-router)#"},{"c":"","p":"A#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt ends as <b>A#</b>.</p>
+      <p class="fix"><b>% Invalid input detected</b>: check the spaces: network, the address, the wildcard, area, 0.</p>
+      <p class="fix">Earlier you saw the message about <b>clear ip ospf process</b>: type <code class="typ">clear ip ospf process</code> now, press <kbd>Enter</kbd>, and answer <code class="typ">yes</code> to <b>Reset ALL OSPF processes? [no]:</b></p>
+      <p class="why">Each <code class="typ">network</code> line tells OSPF: use every port whose address is in this network, and tell the other routers about it. <b>0.0.0.255</b> is the wildcard mask: 255 minus each number of the subnet mask 255.255.255.0. <b>area 0</b> is the main OSPF area; small networks use only area 0. <code class="typ">end</code> goes back to the # prompt.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>, then press <kbd>Enter</kbd> again when it asks <b>Destination filename [startup-config]?</b></p>
+      <pre class="type"><code>copy running-config startup-config</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"copy running-config startup-config","p":"A#"},"Destination filename [startup-config]? ","Building configuration...",{"v":"[OK]","ok":true},{"c":"","p":"A#","hi":true}]}]}</script><figcaption></figcaption></figure>
+      <p class="see"><b>Building configuration...</b> and <b>[OK]</b>.</p>
+      <p class="why">This saves the settings inside the router, so they survive if the router is switched off. Saving the .pkt file also keeps them.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>show ip interface brief</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip interface brief","p":"A#"},"Interface              IP-Address      OK? Method Status                Protocol",{"v":"GigabitEthernet0/0     192.168.1.1     YES manual up                    up","ok":true},"GigabitEthernet0/1     10.0.12.1       YES manual down                  down","GigabitEthernet0/2     10.0.13.1       YES manual down                  down"]}]}</script><figcaption>, shortened. Other rows (such as Vlan1) may also appear.</figcaption></figure>
+      <p class="see">A table of ports: <b>GigabitEthernet0/0 192.168.1.1 ... up up</b>, and Gi0/1 and Gi0/2 with their addresses but <b>down down</b> (their other ends are not set up yet).</p>
+      <p class="fix">A port shows <b>administratively down</b>: you missed <code class="typ">no shutdown</code> for it. Type <code class="typ">configure terminal</code>, <code class="typ">interface</code> and its name, <code class="typ">no shutdown</code>, <code class="typ">end</code>.</p>
+      <p class="why">show ip interface brief is the quickest check of every port: its address, whether it is switched on (Status) and whether it is working (Protocol).</p>
+    </li>
+  </ol>
+  <p>Routers B, C and D are set up exactly like A. Only the name, the router-id, the addresses, the costs and the network lines change; copy each block from its own step.</p>
+  <h3 class="howto-part">Part E · Set up router B (Router1)</h3>
+  <ol class="howto" data-key="pt39-rb">
+    <li>
+      <p class="do">Click <b>Router1</b> (router B) once, then click the <b class="ui">CLI</b> tab at the top of its window.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2,"hi":2,"tip":"Click CLI"},{"term":["...",{"v":"Would you like to enter the initial configuration dialog? [yes/no]:","hi":true}]}]}</script><figcaption>The router window with its CLI tab.</figcaption></figure>
+      <p class="see">A black text area. After a few seconds of start-up text it asks: <b>Would you like to enter the initial configuration dialog? [yes/no]:</b></p>
+      <p class="why">Every router is set up the same way; only the addresses and costs change.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">no</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">A few lines, then <b>Press RETURN to get started!</b></p>
+      <p class="why">Same as router A.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Enter</kbd>.</p>
+      <p class="see">The prompt <b>Router&gt;</b></p>
+      <p class="why">User mode, as on router A.</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>enable
+configure terminal
+hostname B</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"enable","p":"Router>"},{"c":"configure terminal","p":"Router#"},{"c":"hostname B","p":"Router(config)#"},{"c":"","p":"B(config)#","hi":true}]}]}</script><figcaption>Watch the prompt change after each line.</figcaption></figure>
+      <p class="see">The prompt changes to <b>B(config)#</b></p>
+      <p class="why">Privileged mode, configuration mode, and the name B.</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>router ospf 1
+router-id 2.2.2.2
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router ospf 1","p":"B(config)#"},{"c":"router-id 2.2.2.2","p":"B(config-router)#"},{"c":"exit","p":"B(config-router)#"},{"c":"","p":"B(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt goes to <b>B(config-router)#</b> and back to <b>B(config)#</b>.</p>
+      <p class="fix">A message such as <b>%OSPF-4-NORTRID: OSPF process 1 failed to allocate unique router-id and cannot start</b> appears after the first line: that is expected, because the router has no addresses yet. The router-id line fixes it.</p>
+      <p class="fix">A message says <b>Reload or use "clear ip ospf process" command, for this to take effect</b>: carry on. After the network lines below, type <code class="typ">clear ip ospf process</code> and answer <code class="typ">yes</code>.</p>
+      <p class="why">The OSPF name of router B is 2.2.2.2.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/0</b> (the port to A), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/0
+ip address 10.0.12.2 255.255.255.0
+ip ospf cost 2
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/0","p":"B(config)#"},{"c":"ip address 10.0.12.2 255.255.255.0","p":"B(config-if)#"},{"c":"ip ospf cost 2","p":"B(config-if)#"},{"c":"no shutdown","p":"B(config-if)#"},"%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up",{"c":"","p":"B(config-if)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">A message like <b>%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up</b>, and the cable to router A turns green at both ends.</p>
+      <p class="why">The link A-B, cost 2, the same number as at A's end and in the C program.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/1</b> (the port to C), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/1
+ip address 10.0.23.2 255.255.255.0
+ip ospf cost 1
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/1","p":"B(config)#"},{"c":"ip address 10.0.23.2 255.255.255.0","p":"B(config-if)#"},{"c":"ip ospf cost 1","p":"B(config-if)#"},{"c":"no shutdown","p":"B(config-if)#"},{"c":"exit","p":"B(config-if)#"},{"c":"","p":"B(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>B(config)#</b>. The cable to router C stays red for now, because C's port is still switched off.</p>
+      <p class="why">The link B-C, cost 1, the same number as at C's end and in the C program.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/2</b> (the port to D), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/2
+ip address 10.0.24.2 255.255.255.0
+ip ospf cost 4
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/2","p":"B(config)#"},{"c":"ip address 10.0.24.2 255.255.255.0","p":"B(config-if)#"},{"c":"ip ospf cost 4","p":"B(config-if)#"},{"c":"no shutdown","p":"B(config-if)#"},{"c":"exit","p":"B(config-if)#"},{"c":"","p":"B(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>B(config)#</b>. The cable to router D stays red for now, because D's port is still switched off.</p>
+      <p class="why">The link B-D, cost 4, the same number as at D's end and in the C program.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>router ospf 1
+network 10.0.12.0 0.0.0.255 area 0
+network 10.0.23.0 0.0.0.255 area 0
+network 10.0.24.0 0.0.0.255 area 0
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router ospf 1","p":"B(config)#"},{"c":"network 10.0.12.0 0.0.0.255 area 0","p":"B(config-router)#"},{"c":"network 10.0.23.0 0.0.0.255 area 0","p":"B(config-router)#"},{"c":"network 10.0.24.0 0.0.0.255 area 0","p":"B(config-router)#"},{"c":"end","p":"B(config-router)#"},"%OSPF-5-ADJCHG: Process 1, Nbr 1.1.1.1 on ... from LOADING to FULL, Loading Done",{"c":"","p":"B#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt ends as <b>B#</b>. Within a minute, a message ending in <b>to FULL, Loading Done</b> appears for each neighbour that is already set up (for B: router A).</p>
+      <p class="fix"><b>% Invalid input detected</b>: check the spaces: network, the address, the wildcard, area, 0.</p>
+      <p class="fix">Earlier you saw the message about <b>clear ip ospf process</b>: type <code class="typ">clear ip ospf process</code> now, press <kbd>Enter</kbd>, and answer <code class="typ">yes</code> to <b>Reset ALL OSPF processes? [no]:</b></p>
+      <p class="why">The three networks of router B, each with the wildcard 0.0.0.255, all in area 0.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>, then press <kbd>Enter</kbd> again when it asks <b>Destination filename [startup-config]?</b></p>
+      <pre class="type"><code>copy running-config startup-config</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router1","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"copy running-config startup-config","p":"B#"},"Destination filename [startup-config]? ","Building configuration...",{"v":"[OK]","ok":true},{"c":"","p":"B#","hi":true}]}]}</script><figcaption></figcaption></figure>
+      <p class="see"><b>Building configuration...</b> and <b>[OK]</b>.</p>
+      <p class="why">Saves router B's settings.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part F · Set up router C (Router2)</h3>
+  <ol class="howto" data-key="pt39-rc">
+    <li>
+      <p class="do">Click <b>Router2</b> (router C) once, then click the <b class="ui">CLI</b> tab at the top of its window.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2,"hi":2,"tip":"Click CLI"},{"term":["...",{"v":"Would you like to enter the initial configuration dialog? [yes/no]:","hi":true}]}]}</script><figcaption>The router window with its CLI tab.</figcaption></figure>
+      <p class="see">A black text area. After a few seconds of start-up text it asks: <b>Would you like to enter the initial configuration dialog? [yes/no]:</b></p>
+      <p class="why">Every router is set up the same way; only the addresses and costs change.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">no</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">A few lines, then <b>Press RETURN to get started!</b></p>
+      <p class="why">Same as router A.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Enter</kbd>.</p>
+      <p class="see">The prompt <b>Router&gt;</b></p>
+      <p class="why">User mode, as on router A.</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>enable
+configure terminal
+hostname C</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"enable","p":"Router>"},{"c":"configure terminal","p":"Router#"},{"c":"hostname C","p":"Router(config)#"},{"c":"","p":"C(config)#","hi":true}]}]}</script><figcaption>Watch the prompt change after each line.</figcaption></figure>
+      <p class="see">The prompt changes to <b>C(config)#</b></p>
+      <p class="why">Privileged mode, configuration mode, and the name C.</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>router ospf 1
+router-id 3.3.3.3
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router ospf 1","p":"C(config)#"},{"c":"router-id 3.3.3.3","p":"C(config-router)#"},{"c":"exit","p":"C(config-router)#"},{"c":"","p":"C(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt goes to <b>C(config-router)#</b> and back to <b>C(config)#</b>.</p>
+      <p class="fix">A message such as <b>%OSPF-4-NORTRID: OSPF process 1 failed to allocate unique router-id and cannot start</b> appears after the first line: that is expected, because the router has no addresses yet. The router-id line fixes it.</p>
+      <p class="fix">A message says <b>Reload or use "clear ip ospf process" command, for this to take effect</b>: carry on. After the network lines below, type <code class="typ">clear ip ospf process</code> and answer <code class="typ">yes</code>.</p>
+      <p class="why">The OSPF name of router C is 3.3.3.3.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/0</b> (the port to A), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/0
+ip address 10.0.13.3 255.255.255.0
+ip ospf cost 5
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/0","p":"C(config)#"},{"c":"ip address 10.0.13.3 255.255.255.0","p":"C(config-if)#"},{"c":"ip ospf cost 5","p":"C(config-if)#"},{"c":"no shutdown","p":"C(config-if)#"},"%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up",{"c":"","p":"C(config-if)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">A message like <b>%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up</b>, and the cable to router A turns green at both ends.</p>
+      <p class="why">The link A-C, cost 5, the same number as at A's end and in the C program.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/1</b> (the port to B), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/1
+ip address 10.0.23.3 255.255.255.0
+ip ospf cost 1
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/1","p":"C(config)#"},{"c":"ip address 10.0.23.3 255.255.255.0","p":"C(config-if)#"},{"c":"ip ospf cost 1","p":"C(config-if)#"},{"c":"no shutdown","p":"C(config-if)#"},"%LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to up",{"c":"","p":"C(config-if)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">A message like <b>%LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to up</b>, and the cable to router B turns green at both ends.</p>
+      <p class="why">The link B-C, cost 1, the same number as at B's end and in the C program.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/2</b> (the port to D), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/2
+ip address 10.0.34.3 255.255.255.0
+ip ospf cost 1
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/2","p":"C(config)#"},{"c":"ip address 10.0.34.3 255.255.255.0","p":"C(config-if)#"},{"c":"ip ospf cost 1","p":"C(config-if)#"},{"c":"no shutdown","p":"C(config-if)#"},{"c":"exit","p":"C(config-if)#"},{"c":"","p":"C(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>C(config)#</b>. The cable to router D stays red for now, because D's port is still switched off.</p>
+      <p class="why">The link C-D, cost 1, the same number as at D's end and in the C program.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>router ospf 1
+network 10.0.13.0 0.0.0.255 area 0
+network 10.0.23.0 0.0.0.255 area 0
+network 10.0.34.0 0.0.0.255 area 0
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router ospf 1","p":"C(config)#"},{"c":"network 10.0.13.0 0.0.0.255 area 0","p":"C(config-router)#"},{"c":"network 10.0.23.0 0.0.0.255 area 0","p":"C(config-router)#"},{"c":"network 10.0.34.0 0.0.0.255 area 0","p":"C(config-router)#"},{"c":"end","p":"C(config-router)#"},"%OSPF-5-ADJCHG: Process 1, Nbr 2.2.2.2 on ... from LOADING to FULL, Loading Done",{"c":"","p":"C#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt ends as <b>C#</b>. Within a minute, a message ending in <b>to FULL, Loading Done</b> appears for each neighbour that is already set up (for C: routers A and B).</p>
+      <p class="fix"><b>% Invalid input detected</b>: check the spaces: network, the address, the wildcard, area, 0.</p>
+      <p class="fix">Earlier you saw the message about <b>clear ip ospf process</b>: type <code class="typ">clear ip ospf process</code> now, press <kbd>Enter</kbd>, and answer <code class="typ">yes</code> to <b>Reset ALL OSPF processes? [no]:</b></p>
+      <p class="why">The three networks of router C, each with the wildcard 0.0.0.255, all in area 0.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>, then press <kbd>Enter</kbd> again when it asks <b>Destination filename [startup-config]?</b></p>
+      <pre class="type"><code>copy running-config startup-config</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"copy running-config startup-config","p":"C#"},"Destination filename [startup-config]? ","Building configuration...",{"v":"[OK]","ok":true},{"c":"","p":"C#","hi":true}]}]}</script><figcaption></figcaption></figure>
+      <p class="see"><b>Building configuration...</b> and <b>[OK]</b>.</p>
+      <p class="why">Saves router C's settings.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part G · Set up router D (Router3)</h3>
+  <ol class="howto" data-key="pt39-rd">
+    <li>
+      <p class="do">Click <b>Router3</b> (router D) once, then click the <b class="ui">CLI</b> tab at the top of its window.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2,"hi":2,"tip":"Click CLI"},{"term":["...",{"v":"Would you like to enter the initial configuration dialog? [yes/no]:","hi":true}]}]}</script><figcaption>The router window with its CLI tab.</figcaption></figure>
+      <p class="see">A black text area. After a few seconds of start-up text it asks: <b>Would you like to enter the initial configuration dialog? [yes/no]:</b></p>
+      <p class="why">Every router is set up the same way; only the addresses and costs change.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">no</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">A few lines, then <b>Press RETURN to get started!</b></p>
+      <p class="why">Same as router A.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Enter</kbd>.</p>
+      <p class="see">The prompt <b>Router&gt;</b></p>
+      <p class="why">User mode, as on router A.</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>enable
+configure terminal
+hostname D</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"enable","p":"Router>"},{"c":"configure terminal","p":"Router#"},{"c":"hostname D","p":"Router(config)#"},{"c":"","p":"D(config)#","hi":true}]}]}</script><figcaption>Watch the prompt change after each line.</figcaption></figure>
+      <p class="see">The prompt changes to <b>D(config)#</b></p>
+      <p class="why">Privileged mode, configuration mode, and the name D.</p>
+    </li>
+    <li>
+      <p class="do">Type these three lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>router ospf 1
+router-id 4.4.4.4
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router ospf 1","p":"D(config)#"},{"c":"router-id 4.4.4.4","p":"D(config-router)#"},{"c":"exit","p":"D(config-router)#"},{"c":"","p":"D(config)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt goes to <b>D(config-router)#</b> and back to <b>D(config)#</b>.</p>
+      <p class="fix">A message such as <b>%OSPF-4-NORTRID: OSPF process 1 failed to allocate unique router-id and cannot start</b> appears after the first line: that is expected, because the router has no addresses yet. The router-id line fixes it.</p>
+      <p class="fix">A message says <b>Reload or use "clear ip ospf process" command, for this to take effect</b>: carry on. After the network lines below, type <code class="typ">clear ip ospf process</code> and answer <code class="typ">yes</code>.</p>
+      <p class="why">The OSPF name of router D is 4.4.4.4.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/0</b> (the port to PC1), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/0
+ip address 192.168.4.1 255.255.255.0
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/0","p":"D(config)#"},{"c":"ip address 192.168.4.1 255.255.255.0","p":"D(config-if)#"},{"c":"no shutdown","p":"D(config-if)#"},"%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up",{"c":"","p":"D(config-if)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">A message like <b>%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up</b>, and the lights on the cable to PC1 turn green.</p>
+      <p class="why">The port that faces PC1, default cost 1.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/1</b> (the port to B), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/1
+ip address 10.0.24.4 255.255.255.0
+ip ospf cost 4
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/1","p":"D(config)#"},{"c":"ip address 10.0.24.4 255.255.255.0","p":"D(config-if)#"},{"c":"ip ospf cost 4","p":"D(config-if)#"},{"c":"no shutdown","p":"D(config-if)#"},"%LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to up",{"c":"","p":"D(config-if)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">A message like <b>%LINK-5-CHANGED: Interface GigabitEthernet0/1, changed state to up</b>, and the cable to router B turns green at both ends.</p>
+      <p class="why">The link B-D, cost 4, the same number as at B's end and in the C program.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines for <b>Gi0/2</b> (the port to C), pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>interface GigabitEthernet0/2
+ip address 10.0.34.4 255.255.255.0
+ip ospf cost 1
+no shutdown
+exit</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"interface GigabitEthernet0/2","p":"D(config)#"},{"c":"ip address 10.0.34.4 255.255.255.0","p":"D(config-if)#"},{"c":"ip ospf cost 1","p":"D(config-if)#"},{"c":"no shutdown","p":"D(config-if)#"},"%LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to up",{"c":"","p":"D(config-if)#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">A message like <b>%LINK-5-CHANGED: Interface GigabitEthernet0/2, changed state to up</b>, and the cable to router C turns green at both ends.</p>
+      <p class="why">The link C-D, cost 1, the same number as at C's end and in the C program.</p>
+    </li>
+    <li>
+      <p class="do">Type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>router ospf 1
+network 192.168.4.0 0.0.0.255 area 0
+network 10.0.24.0 0.0.0.255 area 0
+network 10.0.34.0 0.0.0.255 area 0
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"router ospf 1","p":"D(config)#"},{"c":"network 192.168.4.0 0.0.0.255 area 0","p":"D(config-router)#"},{"c":"network 10.0.24.0 0.0.0.255 area 0","p":"D(config-router)#"},{"c":"network 10.0.34.0 0.0.0.255 area 0","p":"D(config-router)#"},{"c":"end","p":"D(config-router)#"},"%OSPF-5-ADJCHG: Process 1, Nbr 3.3.3.3 on ... from LOADING to FULL, Loading Done",{"c":"","p":"D#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt ends as <b>D#</b>. Within a minute, a message ending in <b>to FULL, Loading Done</b> appears for each neighbour that is already set up (for D: routers B and C).</p>
+      <p class="fix"><b>% Invalid input detected</b>: check the spaces: network, the address, the wildcard, area, 0.</p>
+      <p class="fix">Earlier you saw the message about <b>clear ip ospf process</b>: type <code class="typ">clear ip ospf process</code> now, press <kbd>Enter</kbd>, and answer <code class="typ">yes</code> to <b>Reset ALL OSPF processes? [no]:</b></p>
+      <p class="why">The three networks of router D, each with the wildcard 0.0.0.255, all in area 0.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>, then press <kbd>Enter</kbd> again when it asks <b>Destination filename [startup-config]?</b></p>
+      <pre class="type"><code>copy running-config startup-config</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"copy running-config startup-config","p":"D#"},"Destination filename [startup-config]? ","Building configuration...",{"v":"[OK]","ok":true},{"c":"","p":"D#","hi":true}]}]}</script><figcaption></figcaption></figure>
+      <p class="see"><b>Building configuration...</b> and <b>[OK]</b>.</p>
+      <p class="why">Saves router D's settings.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part H · Check the path: show ip route and tracert</h3>
+  <ol class="howto" data-key="pt39-check">
+    <li>
+      <p class="do">In router A's CLI (click <b>Router0</b>, <b class="ui">CLI</b>), type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>show ip ospf neighbor</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip ospf neighbor","p":"A#"},"","Neighbor ID     Pri   State           Dead Time   Address         Interface",{"v":"2.2.2.2           1   FULL/BDR        00:00:35    10.0.12.2       GigabitEthernet0/1","ok":true},{"v":"3.3.3.3           1   FULL/BDR        00:00:31    10.0.13.3       GigabitEthernet0/2","ok":true}]}]}</script><figcaption>DR or BDR and the dead time will differ on your screen.</figcaption></figure>
+      <p class="see">Two neighbours: <b>2.2.2.2</b> (B) and <b>3.3.3.3</b> (C), each with State <b>FULL</b> (followed by /DR or /BDR; either is fine).</p>
+      <p class="fix">No neighbours, or a state other than FULL: OSPF needs up to a minute. Click <b class="ui">Fast Forward Time</b> a few times and try again. Still nothing: check that the cable lights are green and that each router has the three network lines.</p>
+      <p class="fix">The Neighbor IDs are addresses such as 10.0.12.2 instead of 2.2.2.2: the router-id has not taken effect on that router. On it, type <code class="typ">clear ip ospf process</code> and answer <code class="typ">yes</code>. Routing works either way; only the names differ.</p>
+      <p class="fix">If you see a prompt ending in &gt; instead of #, type <code class="typ">enable</code> first.</p>
+      <p class="why">A only talks OSPF with the routers it has a cable to. FULL means the two routers have swapped their whole map of links. That map is the graph your C program was given as input.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>show ip route</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip route","p":"A#"},"Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP","       ... O - OSPF ...","","Gateway of last resort is not set","","     10.0.0.0/8 is variably subnetted, 7 subnets, 2 masks","C       10.0.12.0/24 is directly connected, GigabitEthernet0/1","C       10.0.13.0/24 is directly connected, GigabitEthernet0/2","O       10.0.23.0/24 [110/3] via 10.0.12.2, 00:01:05, GigabitEthernet0/1","O       10.0.24.0/24 [110/6] via 10.0.12.2, 00:01:05, GigabitEthernet0/1","O       10.0.34.0/24 [110/4] via 10.0.12.2, 00:01:05, GigabitEthernet0/1","C    192.168.1.0/24 is directly connected, GigabitEthernet0/0",{"v":"O    192.168.4.0/24 [110/5] via 10.0.12.2, 00:01:05, GigabitEthernet0/1","hi":true,"ok":true}]}]}</script><figcaption>and shortened. The times (00:01:05) will differ.</figcaption></figure>
+      <p class="see">Lines that start with <b>C</b> (connected) and lines that start with <b>O</b> (learned by OSPF). The last one is <b>O 192.168.4.0/24 [110/5] via 10.0.12.2</b>.</p>
+      <p class="fix">No O lines at all: OSPF has not finished. Fast Forward Time, then run show ip ospf neighbor again. Some lines (the L lines for A's own addresses) are left out of the drawing.</p>
+      <p class="why">This is A's routing table: for every network, which neighbour to send to. Every <b>O</b> route says <b>via 10.0.12.2</b>, which is router B: from A, everything goes through B first, as in your C program's tree.</p>
+    </li>
+    <li>
+      <p class="do">Read the line for <b>192.168.4.0/24</b> slowly, part by part.</p>
+      <p class="see"><b>O</b> = learned by OSPF; <b>[110/5]</b> = administrative distance 110 (the number Cisco gives OSPF) and metric <b>5</b>; <b>via 10.0.12.2</b> = next hop, router B; <b>GigabitEthernet0/1</b> = the port A sends it out of.</p>
+      <p class="why">The metric 5 is the total OSPF cost: A to B 2, B to C 1, C to D 1, plus 1 for D's own port into PC1's network. Your C program printed <b>4</b> for A to D; OSPF adds that last port, so it says 5. Same path, A, B, C, D.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>, then <b class="ui">Desktop</b>, <b class="ui">Command Prompt</b>. Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>ping 192.168.4.10</code></pre>
+      <p class="see"><b>Reply from 192.168.4.10</b> lines. The first one or two may say Request timed out while the routers find each other's MAC addresses.</p>
+      <p class="fix">All four time out: run show ip route on A again and look for the 192.168.4.0 line; check PC1's default gateway.</p>
+      <p class="why">PC0 and PC1 are on different networks, joined only by OSPF's routes. Replies prove the routes work both ways.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>tracert 192.168.4.10</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"tracert 192.168.4.10"},"","Tracing route to 192.168.4.10 over a maximum of 30 hops:","","  1   0 ms      0 ms      0 ms      192.168.1.1",{"v":"  2   0 ms      0 ms      0 ms      10.0.12.2","hi":true},{"v":"  3   0 ms      0 ms      0 ms      10.0.23.3","hi":true},{"v":"  4   0 ms      0 ms      0 ms      10.0.34.4","hi":true},"  5   0 ms      0 ms      0 ms      192.168.4.10","","Trace complete."]}</script><figcaption>Your times will differ. The ringed lines are routers B, C and D.</figcaption></figure>
+      <p class="see">Five numbered lines: <b>192.168.1.1</b>, <b>10.0.12.2</b>, <b>10.0.23.3</b>, <b>10.0.34.4</b>, <b>192.168.4.10</b>, then Trace complete.</p>
+      <p class="fix">A line shows <b>*   *   *</b> or Request timed out: wait a moment and run tracert again; the first try can lose a packet while ARP finishes.</p>
+      <p class="why">tracert lists every router a packet passes. The addresses are A, B, C and D in that order: exactly the path <b>A -&gt; B -&gt; C -&gt; D</b> that your C program printed in Output 5. The direct link A to C (cost 5) is not used.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save, and copy the show ip route line and the tracert output into your record book.</p>
+      <p class="see">The title bar shows 3.9-ospf.pkt with no star.</p>
+      <p class="why">These two outputs, beside your C program's Output 5, are the proof that OSPF and Dijkstra agree.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part I · Change one cost and watch the path move</h3>
+  <ol class="howto" data-key="pt39-change">
+    <li>
+      <p class="do">Click <b>Router2</b> (C), <b class="ui">CLI</b>, and type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+interface GigabitEthernet0/2
+ip ospf cost 6
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router2","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"configure terminal","p":"C#"},{"c":"interface GigabitEthernet0/2","p":"C(config)#"},{"c":"ip ospf cost 6","p":"C(config-if)#"},{"c":"end","p":"C(config-if)#"},{"c":"","p":"C#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>C#</b>.</p>
+      <p class="why">We make the link C to D expensive: cost 6 instead of 1, on C's end of it.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Router3</b> (D), <b class="ui">CLI</b>, and type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+interface GigabitEthernet0/2
+ip ospf cost 6
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"configure terminal","p":"D#"},{"c":"interface GigabitEthernet0/2","p":"D(config)#"},{"c":"ip ospf cost 6","p":"D(config-if)#"},{"c":"end","p":"D(config-if)#"},{"c":"","p":"D#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>D#</b>.</p>
+      <p class="why">The same cost on D's end. OSPF counts each direction separately, so we change both ends to keep the link the same both ways, like the C program.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Fast Forward Time</b> two or three times.</p>
+      <p class="see">Nothing visible changes in the workspace.</p>
+      <p class="why">The routers tell each other about the new cost and each one runs Dijkstra again. This takes a few seconds in the simulated clock.</p>
+    </li>
+    <li>
+      <p class="do">In router A's CLI type <code class="typ">show ip route</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"show ip route","p":"A#"},"...",{"v":"O    192.168.4.0/24 [110/7] via 10.0.12.2, 00:00:12, GigabitEthernet0/1","hi":true,"ok":true}]}]}</script><figcaption>Only the changed line is shown.</figcaption></figure>
+      <p class="see">The line is now <b>O 192.168.4.0/24 [110/7] via 10.0.12.2</b>.</p>
+      <p class="why">The next hop is still B, but the metric is 7: A to B 2, B to D 4, plus D's port 1. Going through C would now cost 2 + 1 + 6 + 1 = 10.</p>
+    </li>
+    <li>
+      <p class="do">In PC0's Command Prompt type <code class="typ">tracert 192.168.4.10</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"tracert 192.168.4.10"},"","  1   0 ms      0 ms      0 ms      192.168.1.1","  2   0 ms      0 ms      0 ms      10.0.12.2",{"v":"  3   0 ms      0 ms      0 ms      10.0.24.4","hi":true},"  4   0 ms      0 ms      0 ms      192.168.4.10","","Trace complete."]}</script><figcaption></figcaption></figure>
+      <p class="see">Four lines now: <b>192.168.1.1</b>, <b>10.0.12.2</b>, <b>10.0.24.4</b>, <b>192.168.4.10</b>.</p>
+      <p class="why">The path moved: A, B, then straight to D (10.0.24.4 is D's port on the B to D link). C is skipped.</p>
+    </li>
+    <li>
+      <p class="do">Run your C program again (<kbd>F9</kbd> in Code::Blocks) with the same graph but <code class="typ">C D 6</code> as the last link.</p>
+      <p class="see">Output 6: <b>D 6 by A -&gt; B -&gt; D</b>, the same path as tracert.</p>
+      <p class="why">Change one cost and both the C program and OSPF move the path the same way, because OSPF runs the same algorithm inside every router.</p>
+    </li>
+  </ol>
+  <div class="cols2">
+    <div class="plain"><span class="who" style="color:var(--ok)">What you should see</span><p>With the C program's costs, A's route to PC1's network goes via B with metric 5, and tracert passes A, B, C, D. After C-D becomes 6, the metric is 7 and tracert passes A, B, D. Both match the C program's Output 5 and Output 6.</p></div>
+    <div class="plain"><span class="who" style="color:var(--def)">Why</span><p>OSPF gives every router the same map, and every router runs Dijkstra on it. The algorithm you wrote is the one inside the routers; only the way the graph arrives is different.</p></div>
+  </div>
+  <h3 class="howto-part">Break it and fix it · a missing network line</h3>
+  <ol class="howto" data-key="pt39-break">
+    <li>
+      <p class="do">Click <b>Router3</b> (D), <b class="ui">CLI</b>, and type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+router ospf 1
+no network 192.168.4.0 0.0.0.255 area 0
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"configure terminal","p":"D#"},{"c":"router ospf 1","p":"D(config)#"},{"c":"no network 192.168.4.0 0.0.0.255 area 0","p":"D(config-router)#"},{"c":"end","p":"D(config-router)#"},{"c":"","p":"D#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>D#</b>.</p>
+      <p class="why">We plant a fault on purpose: D stops telling the other routers about PC1's network, as if someone forgot that network line.</p>
+    </li>
+    <li>
+      <p class="do">In PC0's Command Prompt type <code class="typ">ping 192.168.4.10</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.4.10"},"","Pinging 192.168.4.10 with 32 bytes of data:","",{"v":"Reply from 192.168.1.1: Destination host unreachable.","bad":true},{"v":"Reply from 192.168.1.1: Destination host unreachable.","bad":true}]}</script><figcaption>and shortened.</figcaption></figure>
+      <p class="see"><b>Reply from 192.168.1.1: Destination host unreachable.</b> four times.</p>
+      <p class="fix">You see <b>Request timed out</b> instead: the same fault, reported differently. Go on to the next step.</p>
+      <p class="why">The reply comes from router A (192.168.1.1), not from PC1: A is saying "I have no route to that network".</p>
+    </li>
+    <li>
+      <p class="do">In router A's CLI type <code class="typ">show ip route</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">There is <b>no line</b> for 192.168.4.0/24 any more. The other O lines are still there.</p>
+      <p class="why">Routers only know networks that some router announces. The cables and lights are all fine: the fault is in one line of D's settings. This is why we read the routing table, not just the lights.</p>
+    </li>
+    <li>
+      <p class="do">Fix it: in router D's CLI type these lines, pressing <kbd>Enter</kbd> after each.</p>
+      <pre class="type"><code>configure terminal
+router ospf 1
+network 192.168.4.0 0.0.0.255 area 0
+end</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router3","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":2},{"term":[{"c":"configure terminal","p":"D#"},{"c":"router ospf 1","p":"D(config)#"},{"c":"network 192.168.4.0 0.0.0.255 area 0","p":"D(config-router)#"},{"c":"end","p":"D(config-router)#"},{"c":"","p":"D#","hi":true}]}]}</script><figcaption>Each line you type, with the prompt it is typed at.</figcaption></figure>
+      <p class="see">The prompt returns to <b>D#</b>.</p>
+      <p class="why">The network line is back, so D announces PC1's network again.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Fast Forward Time</b> two or three times, then type <code class="typ">ping 192.168.4.10</code> again in PC0's Command Prompt.</p>
+      <p class="see">Four <b>Reply from 192.168.4.10</b> lines, and the 192.168.4.0 line is back in A's routing table.</p>
+      <p class="why">Fault found by reading the routing table, fixed with one line, proved with a ping.</p>
+    </li>
+  </ol>
+  <div class="checks"><span class="lbl">Question for the class</span>
+    <div class="check"><p class="q">Router C has two equal routes to the B to D link network (10.0.24.0/24) in its table, both with metric 5. Is that a mistake?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> From C, going through B (1 + 4) or through D (1 + 4) costs the same. Dijkstra in the C program keeps only one on a tie; OSPF keeps both and shares traffic between them (equal-cost multipath).</div></div>
+  </div>
+  <div class="plain"><span class="who">Write in your record book (Part 2)</span><ul>
+    <li>Software: Cisco Packet Tracer, version (Help, About). File: 3.9-ospf.pkt.</li>
+    <li>The IP plan table and the cost drawing.</li>
+    <li>The configuration you typed for router A (the commands only).</li>
+    <li>Output of <code>show ip ospf neighbor</code> and the 192.168.4.0/24 line of <code>show ip route</code> on A.</li>
+    <li>Output of <code>tracert 192.168.4.10</code> before and after the cost change, beside the C program's Output 5 and Output 6.</li>
+    <li>Result: "OSPF chose A, B, C, D (metric 5), the same path as Dijkstra (cost 4, plus 1 for D's port). With C-D = 6 both chose A, B, D."</li>
+  </ul></div>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud first, then reveal.</p>
+  <div class="qlist">
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q1</span></div><div class="qq">What problem does Dijkstra's algorithm solve?</div><button class="reveal">Show answer</button><div class="ans">It finds the <b>least-cost path</b> from one source node to every other node in a graph whose link costs are not negative.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q2</span></div><div class="qq">What is the difference between a tentative and a permanent node?</div><button class="reveal">Show answer</button><div class="ans">A tentative node has the best distance found so far, which may still decrease. A permanent node's distance is final and never changes.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q3</span></div><div class="qq">Which node is made permanent at each step?</div><button class="reveal">Show answer</button><div class="ans">The tentative node with the <b>smallest</b> distance in the whole table (in this program, the earlier letter on a tie).</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q4</span></div><div class="qq">Write the relaxation rule.</div><button class="reveal">Show answer</button><div class="ans">If D(u) + c(u, v) &lt; D(v), then D(v) = D(u) + c(u, v) and prev(v) = u.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q5</span></div><div class="qq">Why does Dijkstra not work with negative link costs?</div><button class="reveal">Show answer</button><div class="ans">A permanent node could later be reached more cheaply through a negative link, so its "final" distance would be wrong.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q6</span></div><div class="qq">What is a shortest path tree?</div><button class="reveal">Show answer</button><div class="ans">The tree formed by the links from each node to its previous node. It holds the least-cost path from the source to every node and has n − 1 links.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q7</span></div><div class="qq">Which routing method uses Dijkstra? Name a protocol.</div><button class="reveal">Show answer</button><div class="ans"><b>Link state routing</b>: each router learns the full topology and runs Dijkstra from itself. <b>OSPF</b> is an example.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q8</span></div><div class="qq">How is distance vector routing different?</div><button class="reveal">Show answer</button><div class="ans">Distance vector routers share their whole distance table only with neighbours and use <b>Bellman-Ford</b>; link state routers flood their own link costs to everyone and use Dijkstra.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q9</span></div><div class="qq">What is the time complexity of your program?</div><button class="reveal">Show answer</button><div class="ans">About <b>n²</b>: n steps, and each step scans all n nodes to find the minimum and to relax links. A heap reduces it to about (n + m) log n.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q10</span></div><div class="qq">How does the program store the graph, and why both cost[u][v] and cost[v][u]?</div><button class="reveal">Show answer</button><div class="ans">In an adjacency matrix. Links are two-way, so the cost is stored in both directions.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q11</span></div><div class="qq">In your Packet Tracer network, show ip route on router A says [110/5] for PC1's network, but the C program says A to D costs 4. Explain.</div><button class="reveal">Show answer</button><div class="ans">Both choose the same path, A, B, C, D. The C program adds only the router-to-router links: 2 + 1 + 1 = 4. OSPF's route goes one step further, to PC1's network, so it adds the cost of D's own port into that network (1): metric <b>5</b>. The 110 is OSPF's administrative distance.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q12</span></div><div class="qq">What happens to a router that is not connected to the source?</div><button class="reveal">Show answer</button><div class="ans">Its distance stays infinite; the loop stops when no tentative node has a finite distance, and the program prints "not reachable".</div></div>
+  </div>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp record" id="s-record" data-label="Record book" data-goal="Write-up template for the record book.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>What to write in your record book</h2>
+  <div class="box">
+    <h3>Practical 3.9 · Shortest path routing (Dijkstra)</h3>
+    <p><b>Aim.</b> To write and run a C program that finds the shortest (least-cost) path from one router to every other router using Dijkstra's algorithm.</p>
+    <p><b>Software.</b> Code::Blocks with the GCC compiler on Windows, or gcc on Ubuntu, and Cisco Packet Tracer for Part 2.</p>
+    <p><b>Theory.</b> Define least-cost path, Dijkstra's algorithm and link state routing. Write the relaxation rule D(v) = min(D(v), D(u) + c(u, v)).</p>
+    <p><b>Algorithm.</b> Copy the five steps from Stage 4.</p>
+    <p><b>Program.</b> Paste or write <code>dijkstra.c</code>.</p>
+    <p><b>Output.</b> Outputs 1, 2 and 5. Below each, draw the graph and mark the shortest path tree.</p>
+    <p><b>Result.</b> The routing table from the source: router, cost, path, next hop.</p>
+    <p><b>Part 2 (Packet Tracer).</b> The IP plan, the cost drawing, router A's commands, the 192.168.4.0/24 line of <code>show ip route</code> and <code>tracert 192.168.4.10</code> before and after C-D = 6, beside Outputs 5 and 6. Result: OSPF and Dijkstra choose the same paths.</p>
+    <p><b>Conclusion.</b> Dijkstra's algorithm fixes one router per step and finds all least-cost paths from the source in n steps; the previous-node links form the shortest path tree used by link state routing.</p>
+  </div>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to theory and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 13</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-13.html"><span class="tag">Theory</span><b>Lecture 13 · Routing</b><span>Distance vector, link state, path vector and multicast trees.</span></a>
+    <a href="../p10-encryption/index.html"><span class="tag">Next practical</span><b>3.10 Encryption</b><span>Keep the order secret on its way: Caesar, substitution and XOR.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Units 3 and 4.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan, <i>Data Communications and Networking</i> 5e, ch 20 Unicast Routing; Tanenbaum, <i>Computer Networks</i> 4e, ch 5 The Network Layer (shortest path routing, link state routing); RFC 2328, OSPF Version 2.</p>
+</section>
+
+</main>
+</div>
+<footer class="foot wrap">Data Communication and Networking · PG-C-DSC-422 · Practical 3.9. Every number on this page is recomputed by <code>tools/verify/dcn-p3-06-10.py</code>; the simulator is checked against <code>dijkstra.c</code> on many graphs. The OSPF metrics, next hops and tracert hops of Part 2 are recomputed by <code>tools/verify/c-pt-b.py</code>.</footer>
+</body>
+</html>

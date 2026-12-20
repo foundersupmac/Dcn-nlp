@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 2.4 · LoRA with the PEFT library · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Unit 2, Practical 2.4: fine-tune DistilBERT with LoRA using the Hugging Face PEFT library on a free Colab T4 GPU. LoraConfig, get_peft_model, trainable-parameter counts by hand, the A and B matrices, saving a 3 MB adapter, and merging it with merge_and_unload.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* NLP practical pages 2.1 to 2.5 (own to these pages; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.92rem}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid var(--wbase)}
+.anno pre.code .al:hover,.anno pre.code .al.on{border-left-color:var(--signal);outline:1px solid var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:12px 0 12px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:12px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+ol.proc>li>b:first-child{font-family:var(--display)}
+ol.proc .task{font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-left:6px}
+ol.proc .see{font-size:.9rem;background:var(--panel-2);border-radius:10px;padding:8px 11px;margin:8px 0 4px}
+li.ticked::before{background:var(--ok)!important}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.colab a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard);min-width:160px}
+.hl-ok{color:var(--ok);font-weight:700} .hl-bad{color:var(--bad);font-weight:700}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.mono{font-family:var(--mono)}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.wait{background:var(--panel-2);color:var(--muted)}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.hsvg{background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;width:100%;height:auto;display:block;margin-top:10px}
+svg .fn rect{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1.4;transition:fill .3s,stroke .3s}
+svg .fn.on rect{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.4}
+svg .fn.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2.4}
+svg .fn.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+svg .fn.dim{opacity:.35}
+svg .fn text{font-family:var(--mono);font-size:10px;fill:var(--ink)}
+svg .fn text.s{font-size:8.5px;fill:var(--muted)}
+svg .cap{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .capm{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .cell{stroke:var(--panel);stroke-width:1}
+.pmap .unode .dot{font-size:.74rem}
+svg .lbl{font-family:var(--mono);font-size:9.5px;fill:var(--ink)}
+svg .lblm{font-family:var(--mono);font-size:8.5px;fill:var(--muted)}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .wsq{stroke-width:1.6;transition:fill .3s}
+svg .wsq.train{fill:var(--signal-soft);stroke:var(--signal)}
+svg .wsq.frozen{fill:var(--panel-2);stroke:var(--wbase)}
+svg .wsq.merged{fill:var(--ok-soft);stroke:var(--ok)}
+svg .stripA{fill:var(--w2);stroke:var(--w2)}
+svg .stripB{fill:var(--w3);stroke:var(--w3)}
+svg .stripB.zero{fill:var(--panel);stroke:var(--w3);stroke-dasharray:3 2}
+svg .track{fill:var(--panel)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>2.4 · LoRA</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 2 · Practical 2.4</div>
+  <h1>Train one per cent: LoRA on a free GPU</h1>
+  <p class="lede">Riya freezes all 66,955,010 weights of DistilBERT and trains a small add-on instead: two thin matrices beside the query and value matrices of every layer, plus the classification head. The PEFT library does the wrapping; the Trainer from Practical 2.2 does the rest. At the end the add-on is saved as a 3 MB file and merged back into the model.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>To fine-tune DistilBERT with LoRA using the PEFT library, count its trainable parameters, and save and merge the adapter.</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-13.html">Lecture 13: PEFT</a> (adapters, LoRA, prefix and prompt tuning) and <a href="../../../unit-2/lecture-12.html">Lecture 12</a> (full fine-tuning, memory per weight)</dd></div><div><dt>Lab time</dt><dd>2 hours · Colab T4 GPU (training about 1 to 3 minutes), or Codespaces CPU with the small settings</dd></div><div><dt>Submit</dt><dd>The record-book table of Stage 12, the counts of Task 3 worked by hand, and the quiz answers</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Aim and story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-scene">Watch it happen</a></li><li><a href="#s-play">Play with it</a></li><li><a href="#s-cells">Notebook walk-through</a></li><li><a href="#s-output">Expected output</a></li><li><a href="#s-errors">Errors and fixes</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: train without changing all 67 million weights; set the aim, the GPU and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Can we train without touching every weight?</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.4</span>
+    <span class="who">Meera's saree store, Surat</span>
+    <p>Meera now trusts the numbers from Practical 2.3. Her next worry is cost: "Every time we add a task, do we store another 268 MB model and pay for a GPU that holds all of it?" Riya has read about LoRA in Lecture 13: keep the big model frozen and train a tiny add-on.</p>
+    <p class="ask">By the end of this practical you will have trained DistilBERT with LoRA, checked by hand that only 739,586 weights train, saved a 3 MB adapter, and merged it back into a normal model.</p>
+  </div>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.4-lora-peft.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.4-lora-peft.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.4-lora-peft.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Runtime:</b> <i>Runtime, Change runtime type, T4 GPU</i>.</li>
+      <li><b>Data:</b> the same reviews and settings as Practical 2.2, so you can compare in 2.5. Keep your 2.2 numbers (accuracy, time, peak memory) at hand.</li>
+      <li><b>No token needed.</b> The upload in Task 11 is optional, off by default, and reads your own token from Colab Secrets.</li>
+    </ul>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 2.4 after metrics and before the comparison in 2.5.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 2: nine notebooks</h3>
+    <p class="sub">Each practical uses what the one before it built. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 practicals">
+      <button class="unode" data-n="2.1" data-story="Load, clean, split and tokenize reviews; data collators" data-topic="Practical 2.1" data-href="../p2-1/index.html"><span class="dot">2.1</span><span class="nm">Data prep</span></button>
+      <button class="unode" data-n="2.2" data-story="Fine-tune DistilBERT for review sentiment" data-topic="Practical 2.2" data-href="../p2-2/index.html"><span class="dot">2.2</span><span class="nm">Trainer</span></button>
+      <button class="unode" data-n="2.3" data-story="Accuracy, precision, recall, F1; seqeval; ROUGE, BLEU; perplexity" data-topic="Practical 2.3" data-href="../p2-3/index.html"><span class="dot">2.3</span><span class="nm">Metrics</span></button>
+      <button class="unode here" data-n="2.4" data-story="Wrap a model with LoRA, count, train, merge" data-topic="Practical 2.4" data-href="../p2-4/index.html"><span class="dot">2.4</span><span class="nm">LoRA</span></button>
+      <button class="unode" data-n="2.5" data-story="Same task both ways, one comparison table" data-topic="Practical 2.5" data-href="../p2-5/index.html"><span class="dot">2.5</span><span class="nm">Full vs PEFT</span></button>
+      <button class="unode" data-n="2.6" data-story="Zero-shot, few-shot and grounded prompts; hosted APIs" data-topic="Practical 2.6" data-href="../p2-6/index.html"><span class="dot">2.6</span><span class="nm">Prompts, APIs</span></button>
+      <button class="unode" data-n="2.7" data-story="Small models locally in 8-bit and 4-bit" data-topic="Practical 2.7" data-href="../p2-7/index.html"><span class="dot">2.7</span><span class="nm">SLM, 4-bit</span></button>
+      <button class="unode" data-n="2.8" data-story="A Gradio app around the classifier" data-topic="Practical 2.8" data-href="../p2-8/index.html"><span class="dot">2.8</span><span class="nm">Deploy</span></button>
+      <button class="unode" data-n="2.9" data-story="Chatbot, classifier or domain model, with a model card" data-topic="Practical 2.9" data-href="../p2-9/index.html"><span class="dot">2.9</span><span class="nm">Mini project</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p><a href="../p2-2/index.html">2.2</a> trained every weight. <a href="../p2-3/index.html">2.3</a> showed how to measure the result. Today we train about 1% of the weights with LoRA, on the same data. <a href="../p2-5/index.html">2.5</a> runs both methods side by side and puts trainable weights, memory, time and accuracy in one table.</p>
+  <p>Theory: <a href="../../../unit-2/lecture-13.html">Lecture 13</a>, the LoRA scene and the rank lab (choose DistilBERT there to see today's counts).</p>
+
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words needed before the notebook.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>PEFT</b><span>Tap to flip</span></span><span class="b">Parameter-efficient fine-tuning: train a small number of new or chosen weights and freeze the rest.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>LoRA</b><span>Tap to flip</span></span><span class="b">Low-rank adaptation: learn the change of a frozen matrix W as B × A, two thin matrices.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Rank r</b><span>Tap to flip</span></span><span class="b">The inner size of B × A. A is r × k and B is d × r. Here r = 8.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Alpha α</b><span>Tap to flip</span></span><span class="b">A scale: the update is multiplied by α / r. Here 16 / 8 = 2.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Target modules</b><span>Tap to flip</span></span><span class="b">The matrices that get LoRA. For DistilBERT: q_lin and v_lin.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>modules_to_save</b><span>Tap to flip</span></span><span class="b">Modules trained in full and saved with the adapter, such as a new head.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Adapter</b><span>Tap to flip</span></span><span class="b">The saved add-on: the trained LoRA matrices and head, a few MB.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Merge</b><span>Tap to flip</span></span><span class="b">Add (α / r) B A into W once, so the model is plain again: W′ = W + (α / r) B A.</span></span></button>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: the LoRA update and its count, the PEFT wrapper and its count, memory and storage, merging; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The update, the wrapper, the savings, the merge</h2>
+  <div class="defn" id="d-lora" data-term="LoRA update and its count" data-short="A frozen matrix W plus a learned low-rank change B A, scaled by α / r.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">LoRA update and its count</span><span class="defn-src">Lecture 13 · Hu et al. 2021, LoRA: Low-Rank Adaptation of Large Language Models</span></div>
+    <p class="defn-body">For a frozen W of size d × k, LoRA learns <span class="math">A</span> (r × k) and <span class="math">B</span> (d × r) and computes <span class="math">h = W x + (α / r) B A x</span>. It trains <span class="math">r × (d + k)</span> weights instead of <span class="math">d × k</span>. For DistilBERT's <code>q_lin</code> (768 × 768) with r = 8: <span class="math">8 × (768 + 768) = 12,288</span> instead of 589,824, about 2.1%. A starts random and B starts at zero, so <span class="math">B A = 0</span> and training begins from the pre-trained model.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. r = 16 on one 768 × 768 matrix. How many LoRA weights?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">16 × (768 + 768) = 24,576</span>.</div></div><div class="check"><p class="q">2. Why not start both A and B at zero?</p><button class="reveal">Show answer</button><div class="ans">Then the slope of B would be zero too (it is multiplied by A x = 0), and nothing would ever learn. One of the two must be random.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-peft" data-term="The PEFT wrapper and its count" data-short="LoraConfig says where LoRA goes; get_peft_model freezes the base and adds it.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">The PEFT wrapper and its count</span><span class="defn-src">Hugging Face PEFT docs: LoraConfig, get_peft_model, print_trainable_parameters</span></div>
+    <p class="defn-body"><code>LoraConfig(task_type=TaskType.SEQ_CLS, r=8, lora_alpha=16, lora_dropout=0.1, target_modules=["q_lin", "v_lin"], modules_to_save=["pre_classifier", "classifier"])</code>. LoRA weights: <span class="math">12,288 × 2 × 6 = 147,456</span>. The head trains in full: <span class="math">590,592 + 1,538 = 592,130</span>. Trainable: <span class="math">147,456 + 592,130 = 739,586</span>. PEFT keeps the frozen original head beside the trainable copy, so it reports all params <span class="math">66,955,010 + 147,456 + 592,130 = 67,694,596</span> and trainable% <span class="math">739,586 / 67,694,596 = 1.0925%</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Without pre_classifier in modules_to_save, how many weights train?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">147,456 + 1,538 = 148,994</span>. The random <code>pre_classifier</code> then stays frozen, which hurts accuracy.</div></div><div class="check"><p class="q">2. Which share of the weights trains, to one decimal place?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">1.1%</span> (1.0925% of all, as PEFT prints it).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-mem" data-term="Memory and storage" data-short="Frozen weights need no slopes and no optimiser state; the adapter file holds only what was trained.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Memory and storage</span><span class="defn-src">Lecture 12 (about 16 bytes per trained weight) · Lecture 13 · Hugging Face PEFT docs, Checkpoint format</span></div>
+    <p class="defn-body">Rule of thumb in fp32 with Adam: <b>16 bytes</b> per trained weight (weight, slope, two Adam averages) and <b>4 bytes</b> per frozen weight; activations not counted. Full fine-tuning: <span class="math">66,955,010 × 16 = 1,071,280,160 B ≈ 1.07 GB</span>. LoRA: <span class="math">66,955,010 × 4 + 739,586 × 16 = 279,653,416 B ≈ 0.28 GB</span>. The saved adapter: <span class="math">739,586 × 4 = 2,958,344 B ≈ 2.96 MB</span>, against 267.8 MB for the full model, about 90 times smaller.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is the real saving in peak GPU memory smaller than 1.07 GB against 0.28 GB?</p><button class="reveal">Show answer</button><div class="ans">The activations of all layers are still stored for the backward pass, and they are the same for both methods.</div></div><div class="check"><p class="q">2. Ten tasks with LoRA: how much disk for the adapters?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">10 × 2.96 MB ≈ 29.6 MB</span>, plus one shared 267.8 MB base model.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-merge" data-term="Merging an adapter" data-short="W′ = W + (α / r) B A, computed once after training; the LoRA layers are then removed.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Merging an adapter</span><span class="defn-src">Hu et al. 2021 (no extra inference latency) · Hugging Face PEFT docs, merge_and_unload</span></div>
+    <p class="defn-body">Toy example with r = 1 and α / r = 2: <span class="math">W = [[1, 0], [0, 1]]</span>, <span class="math">A = [1, 2]</span>, <span class="math">B = [0.5, 0.25]ᵀ</span>. Then <span class="math">B A = [[0.5, 1], [0.25, 0.5]]</span> and <span class="math">W′ = W + 2 B A = [[2, 2], [0.5, 2]]</span>. For <span class="math">x = [1, 1]</span>: the two paths give <span class="math">W x + 2 B (A x) = [1, 1] + 2 × 3 × [0.5, 0.25] = [4, 2.5]</span>, and the merged matrix gives <span class="math">W′ x = [4, 2.5]</span>: the same.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. After merging, how many extra weights does the model have at inference?</p><button class="reveal">Show answer</button><div class="ans">None: W′ has the same shape as W. DistilBERT is back to 66,955,010 weights.</div></div><div class="check"><p class="q">2. Why might you keep the adapter separate instead of merging?</p><button class="reveal">Show answer</button><div class="ans">To switch tasks by swapping a 3 MB adapter on one shared base model, or to keep training it later.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Traps</span><ol>
+    <li>Using BERT's module names (<code>query</code>, <code>value</code>) for DistilBERT (<code>q_lin</code>, <code>v_lin</code>).</li>
+    <li>Counting LoRA as d × r only: it is <span class="math">r × (d + k)</span>, both A and B.</li>
+    <li>Reading "all params 67,694,596" as the size of DistilBERT: it includes the LoRA matrices and a second copy of the head.</li>
+    <li>Using the full fine-tuning rate 2 × 10⁻⁵ for LoRA: the model hardly moves.</li>
+    <li>Saying LoRA makes inference slower: after merging it costs nothing extra.</li>
+  </ol></div>
+
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: freeze W, add A and B, count, two paths, the head, memory, the adapter file and the merge; one guess.">
+  <div class="part-head"><span class="part-num">Stage 5 · 12 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>LoRA inside one layer, then the whole model</h2>
+  <p class="dim">Scroll slowly. The square is one 768 × 768 weight matrix of DistilBERT; the strips are the LoRA matrices. The key under the picture says what each colour means at that step.</p>
+  <div class="scrolly" id="lora">
+    <figure class="sfig" aria-label="A frozen weight matrix with two thin LoRA matrices beside it">
+      <svg id="lora-svg" viewBox="0 0 360 230" role="img" aria-label="A frozen weight matrix with two thin LoRA matrices beside it"></svg>
+      <div class="wkey" id="lora-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="lora-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Full fine-tuning, again</span><p>In Practical 2.2 every one of the 66,955,010 weights got a slope and two Adam averages. One square here stands for one 768 × 768 matrix, such as <code>q_lin</code> of layer 1, which alone has 589,824 weights.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Freeze W</span><p>LoRA freezes W. A frozen weight gets no slope and no Adam averages, so it needs only its 4 bytes of storage during training.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Two thin strips</span><p>Beside W, LoRA adds A (8 × 768) and B (768 × 8). Their product B A is a full 768 × 768 matrix, but of rank at most 8.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-count"><span class="k">Guess first</span><p>How many weights do A and B have together, for one 768 × 768 matrix with r = 8?</p><div class="gopts"><button>64</button><button>6,144</button><button data-right="1">12,288</button><button>589,824</button></div><div class="gfb">A has 8 × 768 = 6,144 and B has 768 × 8 = 6,144: together 12,288. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">The count</span><p><span class="math">r × (d + k) = 8 × (768 + 768) = 12,288</span>, which is 2.1% of the 589,824 weights of W. Doubling r doubles the count.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">B starts at zero</span><p>A starts random and B starts at zero, so <span class="math">B A = 0</span>. On the first step the wrapped model gives exactly the outputs of the pre-trained model.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Two paths</span><p>The layer computes <span class="math">h = W x + (α / r) B A x</span>. With α = 16 and r = 8 the scale is 2. Only the lower path learns.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Twelve pairs</span><p><code>target_modules=["q_lin", "v_lin"]</code> puts a LoRA pair on 2 matrices in each of the 6 layers: <span class="math">12 × 12,288 = 147,456</span> LoRA weights.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">The head trains in full</span><p>The new head has no pre-trained values, so <code>modules_to_save</code> trains it in full: 592,130 more. Trainable: <b>739,586</b>, which PEFT prints as 1.0925% of 67,694,596.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Memory</span><p>At 16 bytes per trained weight and 4 per frozen one: full fine-tuning needs about 1.07 GB for weights, slopes and Adam; LoRA about 0.28 GB. Activations come on top for both.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A 3 MB adapter</span><p><code>save_pretrained</code> writes only the 739,586 trained weights: about 2.96 MB, against 267.8 MB for the whole model.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Merge</span><p><code>merge_and_unload</code> computes <span class="math">W′ = W + 2 B A</span> once and removes the strips. The model is a plain DistilBERT with 66,955,010 weights, as fast as before.</p></div></div>
+    </div>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Two labs: a LoRA calculator (rank, targets, head) and a merge checker on a 2 × 2 toy.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Size the adapter, then check the merge</h2>
+  <div class="plain guess" id="g-rank"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Riya doubles the rank from 8 to 16 on the same matrices. What happens to the number of LoRA weights?</p>
+    <div class="gopts"><button>It stays the same</button><button data-right="1">It doubles</button><button>It goes up four times</button><button>It goes up by 8</button></div>
+    <div class="gfb">The count is r × (d + k): linear in r. 147,456 becomes 294,912. Check it with the rank buttons below.</div>
+  </div>
+  <div class="lab" id="lab-lora">
+    <div class="lab-title"><span class="pill">Explore</span> LoRA calculator for DistilBERT</div>
+    <p class="lab-sub">Choose the rank, the matrices that get LoRA and how much of the head trains. The counts use r × (d + k) per matrix in all 6 layers; memory uses 16 bytes per trained weight and 4 per frozen weight, without activations.</p>
+    <div class="field"><label>Rank r</label><div class="seg wrapseg" id="lo-r"><button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button><button data-v="8">8</button><button data-v="16">16</button><button data-v="32">32</button><button data-v="64">64</button></div></div>
+    <div class="field"><label>Target modules</label><div class="seg wrapseg" id="lo-t"><button data-v="qv">q_lin, v_lin</button><button data-v="qkvo">q, k, v, out_lin</button><button data-v="all">all linear (with lin1, lin2)</button></div></div>
+    <div class="field"><label>modules_to_save</label><div class="seg wrapseg" id="lo-h"><button data-v="both">pre_classifier and classifier</button><button data-v="cls">classifier only</button></div></div>
+    <svg id="lo-svg" class="hsvg" viewBox="0 0 360 130" role="img" aria-label="Bars for trainable weights and for training memory, LoRA against full fine-tuning"></svg>
+    <div class="wkey" id="lo-key" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>LoRA weights</dt><dd id="lo-lora"></dd></div>
+      <div><dt>Trainable</dt><dd id="lo-train"></dd></div>
+      <div><dt>trainable%</dt><dd id="lo-share"></dd></div>
+      <div><dt>Training memory</dt><dd id="lo-mem"></dd></div>
+      <div><dt>Adapter file</dt><dd id="lo-file"></dd></div>
+    </dl>
+    <div class="verdict" id="lo-verdict" aria-live="polite"></div>
+  </div>
+  <p class="dim" style="font-size:.88rem">Try these: r = 32 on q and v gives the same count as r = 16 on q, k, v and out_lin (why?); all linear layers at r = 64; classifier only (the red warning is Try it yourself 4 of the notebook).</p>
+  <div class="lab" id="lab-merge">
+    <div class="lab-title"><span class="pill">Explore</span> Merge checker</div>
+    <p class="lab-sub">The 2 × 2 toy of the definition box: W = [[1, 0], [0, 1]], A = [1, 2], B = [0.5, 0.25]ᵀ, r = 1. Choose the scale α / r and an input x. The two-path answer and the merged answer are computed separately.</p>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label>Scale α / r</label><div class="seg" id="mg-s"><button data-v="0">0</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button></div></div>
+      <div class="field"><label>Input x</label><div class="seg wrapseg" id="mg-x"><button data-v="1,1">[1, 1]</button><button data-v="1,0">[1, 0]</button><button data-v="0,1">[0, 1]</button><button data-v="2,-1">[2, −1]</button></div></div>
+    </div>
+    <dl class="readout">
+      <div><dt>W′ = W + s B A</dt><dd id="mg-w" class="mono"></dd></div>
+      <div><dt>W x + s B (A x)</dt><dd id="mg-two" class="mono"></dd></div>
+      <div><dt>W′ x</dt><dd id="mg-one" class="mono"></dd></div>
+    </dl>
+    <div class="verdict" id="mg-verdict" aria-live="polite"></div>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-cells" data-label="Notebook walk-through" data-goal="Run the notebook cell by cell; tick each cell; compare with the expected output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 35 min</span><span class="part-tag">Notebook walk-through</span></div>
+  <h2>Run the notebook, cell by cell</h2>
+  <p>Open the notebook, run each cell in order and tick it here. The code below is the same as in the notebook. Counts, shapes and steps are exact; losses, accuracies, times and memory are approximate.</p>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.4-lora-peft.ipynb" target="_blank" rel="noopener">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/2.4-lora-peft.ipynb">Download the notebook</a>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces (no GPU)</span>
+    <ol>
+      <li>Open the course repository on GitHub and choose <b>Code, Codespaces, Create codespace on main</b> (or open <a href="https://codespaces.new/foundersupmac/Dcn-nlp" target="_blank" rel="noopener">codespaces.new for this repository</a>).</li>
+      <li>In the file list open <code>nlp/notebooks/2.4-lora-peft.ipynb</code>. If VS Code asks, install the Python and Jupyter extensions and pick the <b>Python 3</b> kernel.</li>
+      <li>In the first code cell, also run the commented line that installs the small CPU build of PyTorch.</li>
+      <li>Leave <code>SMALL = True</code> in the <b>CONFIG</b> cell. It is set for you when no GPU is found, and it shrinks the data and the steps so the run fits a few minutes on a CPU.</li>
+    </ol>
+  </div>
+  <ol class="proc" data-count="cw-count">
+    <li><b>Install the libraries</b><span class="task">Setup</span>
+      <p><code>peft</code> is the Hugging Face library for parameter-efficient fine-tuning; the rest is the same as in Practical 2.2.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-1">Copy</button></div>
+<pre class="code" id="cw-1"><code>%pip install -q transformers datasets evaluate accelerate peft scikit-learn
+# Codespaces only (no PyTorch yet): remove the # from the next line to get the small CPU build
+# %pip install -q torch --index-url https://download.pytorch.org/whl/cpu</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a few pip lines. If pip upgraded <code>transformers</code> or <code>accelerate</code>, use <i>Runtime, Restart session</i> and run from the top.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Which GPU do I have?</b><span class="task">Setup</span>
+      <p>The same check as in Practical 2.2.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-2">Copy</button></div>
+<pre class="code" id="cw-2"><code>!nvidia-smi --query-gpu=name,memory.total --format=csv || echo "No GPU: the SMALL settings will be used"</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Tesla T4, 15360 MiB</code> on a Colab T4 runtime; the "No GPU" message in Codespaces.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>CONFIG cell</b><span class="task">Setup</span>
+      <p>The data settings are those of Practical 2.2, so the results can be compared in 2.5. New: the rank r, the scale α, the LoRA dropout, the target matrices, and a learning rate 25 times larger.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-3">Copy</button></div>
+<pre class="code" id="cw-3"><code># ===================== CONFIG =====================
+import math, os, time, torch
+from transformers import set_seed
+
+ON_GPU = torch.cuda.is_available()
+SMALL = not ON_GPU                 # True = quick CPU settings (Codespaces)
+
+MODEL_NAME = "distilbert-base-uncased"
+DATA_DIR = "data/imdb_tok"         # folder saved by Practical 2.1 (rebuilt if missing)
+SEED = 42
+SUBSET = 600 if SMALL else 2000    # reviews in train + validation (80 / 20), as in Practical 2.2
+TEST_SUBSET = 200 if SMALL else 500
+MAX_LEN = 128 if SMALL else 256
+EPOCHS = 1 if SMALL else 2
+BATCH = 16
+LR = 5e-4                          # LoRA takes a larger rate than full fine-tuning (2e-5)
+WARMUP_SHARE = 0.1                 # first 10% of the steps warm up
+LORA_R = 8                         # rank r of the update B A
+LORA_ALPHA = 16                    # the update is scaled by alpha / r = 2
+LORA_DROPOUT = 0.1
+TARGETS = ["q_lin", "v_lin"]       # DistilBERT's query and value matrices in every layer
+OUT_DIR = "models/distilbert-imdb-lora"
+PUSH_TO_HUB = False                # True only if you want the adapter on the Hub (needs HF_TOKEN)
+set_seed(SEED)
+print("GPU:", ON_GPU, "| SMALL:", SMALL, "| r:", LORA_R, "| alpha:", LORA_ALPHA, "| targets:", TARGETS)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>GPU: True | SMALL: False | r: 8 | alpha: 16 | targets: ['q_lin', 'v_lin']</code> on a T4.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Load or rebuild the data</b><span class="task">Task 1</span>
+      <p>Identical to Practical 2.2, so that LoRA and full fine-tuning see exactly the same reviews.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-4">Copy</button></div>
+<pre class="code" id="cw-4"><code>import os
+from datasets import load_dataset, load_from_disk, DatasetDict
+from transformers import AutoTokenizer, DataCollatorWithPadding
+
+tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+collator = DataCollatorWithPadding(tokenizer=tokenizer)
+
+if os.path.isdir(DATA_DIR) and not SMALL:
+    tokenized = load_from_disk(DATA_DIR)          # saved by Practical 2.1
+    print("Loaded the dataset saved in Practical 2.1")
+else:                                             # the same recipe as 2.1, in one cell
+    raw = load_dataset("stanfordnlp/imdb")
+    clean = lambda b: {"text": [" ".join(t.replace("&lt;br /&gt;", " ").split()) for t in b["text"]]}
+    pool = raw["train"].map(clean, batched=True).shuffle(seed=SEED).select(range(SUBSET))
+    parts = pool.train_test_split(test_size=0.2, seed=SEED, stratify_by_column="label")
+    test = raw["test"].map(clean, batched=True).shuffle(seed=SEED).select(range(TEST_SUBSET))
+    data = DatasetDict({"train": parts["train"], "validation": parts["test"], "test": test})
+    tokenized = data.map(lambda b: tokenizer(b["text"], truncation=True, max_length=MAX_LEN),
+                         batched=True, remove_columns=["text"])
+    print("Built the dataset with the 2.1 recipe")
+print({k: v.num_rows for k, v in tokenized.items()})</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>{'train': 1600, 'validation': 400, 'test': 500}</code> (480, 120 and 200 when <code>SMALL</code>).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Base model and its count</b><span class="task">Task 2</span>
+      <p>Before LoRA every weight can train. <code>q_lin</code> is the query matrix of the first layer: 768 inputs, 768 outputs.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-5">Copy</button></div>
+<pre class="code" id="cw-5"><code>from transformers import AutoModelForSequenceClassification
+
+id2label = {0: "NEGATIVE", 1: "POSITIVE"}
+label2id = {v: k for k, v in id2label.items()}
+base = AutoModelForSequenceClassification.from_pretrained(
+    MODEL_NAME, num_labels=2, id2label=id2label, label2id=label2id)
+
+def count_params(m):
+    total = sum(p.numel() for p in m.parameters())
+    trainable = sum(p.numel() for p in m.parameters() if p.requires_grad)
+    return total, trainable
+
+total, trainable = count_params(base)
+print(f"Before LoRA: total {total:,} | trainable {trainable:,}")
+print(base.distilbert.transformer.layer[0].attention.q_lin)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> the warning about the new head, then <code>Before LoRA: total 66,955,010 | trainable 66,955,010</code> and <code>Linear(in_features=768, out_features=768, bias=True)</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>LoraConfig and get_peft_model</b><span class="task">Task 3</span>
+      <p><code>task_type=TaskType.SEQ_CLS</code> tells PEFT this is a classifier. <code>target_modules</code> names the matrices that get LoRA; <code>modules_to_save</code> names modules that train in full. PEFT keeps the original head frozen beside its trainable copy, which is why "all params" grows by 147,456 + 592,130.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-6">Copy</button></div>
+<pre class="code" id="cw-6"><code>from peft import LoraConfig, TaskType, get_peft_model
+
+lora_cfg = LoraConfig(
+    task_type=TaskType.SEQ_CLS,
+    r=LORA_R,
+    lora_alpha=LORA_ALPHA,
+    lora_dropout=LORA_DROPOUT,
+    target_modules=TARGETS,
+    modules_to_save=["pre_classifier", "classifier"],   # the new head is trained in full
+)
+model = get_peft_model(base, lora_cfg)
+model.print_trainable_parameters()
+total, trainable = count_params(model)
+lora_only = sum(p.numel() for n, p in model.named_parameters() if "lora_" in n)
+print(f"By hand: total {total:,} | trainable {trainable:,} | LoRA matrices {lora_only:,} | {100 * trainable / total:.2f}%")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>trainable params: 739,586 || all params: 67,694,596 || trainable%: 1.0925</code>, then <code>By hand: total 67,694,596 | trainable 739,586 | LoRA matrices 147,456 | 1.09%</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Inside one LoRA layer</b><span class="task">Task 4</span>
+      <p>The original matrix is now <code>base_layer</code> and is frozen. <code>lora_A</code> maps 768 numbers down to r = 8; <code>lora_B</code> maps them back up to 768. PyTorch stores a weight as (outputs, inputs).</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-7">Copy</button></div>
+<pre class="code" id="cw-7"><code>q0 = model.base_model.model.distilbert.transformer.layer[0].attention.q_lin
+A = q0.lora_A["default"].weight
+B = q0.lora_B["default"].weight
+print("W:", tuple(q0.base_layer.weight.shape), "| trains:", q0.base_layer.weight.requires_grad)
+print("A:", tuple(A.shape), "| B:", tuple(B.shape), "| B is all zero:", bool((B == 0).all()))
+print("scale alpha / r =", q0.scaling["default"])</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>W: (768, 768) | trains: False</code>, <code>A: (8, 768) | B: (768, 8) | B is all zero: True</code> and <code>scale alpha / r = 2.0</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>compute_metrics</b><span class="task">Task 5</span>
+      <p>Accuracy and F1 from the argmax of the logits, exactly as in 2.2.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-8">Copy</button></div>
+<pre class="code" id="cw-8"><code>import numpy as np
+import evaluate
+
+accuracy = evaluate.load("accuracy")
+f1 = evaluate.load("f1")
+
+def compute_metrics(eval_pred):
+    logits, labels = eval_pred
+    preds = np.argmax(logits, axis=-1)
+    return {"accuracy": accuracy.compute(predictions=preds, references=labels)["accuracy"],
+            "f1": f1.compute(predictions=preds, references=labels)["f1"]}</code></pre>
+      <p class="see"><b>You should see (approximately):</b> nothing printed; two metrics are loaded.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>TrainingArguments, Trainer and a score before training</b><span class="task">Task 6</span>
+      <p>Steps are worked out as in 2.2. Before training the LoRA update is zero and the head is random, so the model is a coin toss.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-9">Copy</button></div>
+<pre class="code" id="cw-9"><code>from transformers import TrainingArguments, Trainer
+
+steps_per_epoch = math.ceil(tokenized["train"].num_rows / BATCH)
+total_steps = steps_per_epoch * EPOCHS
+warmup_steps = int(WARMUP_SHARE * total_steps)
+print(f"Steps per epoch: {steps_per_epoch} | total steps: {total_steps} | warmup steps: {warmup_steps}")
+
+args = TrainingArguments(
+    output_dir=OUT_DIR,
+    num_train_epochs=EPOCHS,
+    per_device_train_batch_size=BATCH,
+    per_device_eval_batch_size=2 * BATCH,
+    learning_rate=LR,
+    lr_scheduler_type="linear",
+    warmup_steps=warmup_steps,
+    weight_decay=0.01,
+    eval_strategy="epoch",
+    save_strategy="epoch",
+    load_best_model_at_end=True,
+    metric_for_best_model="accuracy",
+    save_total_limit=1,
+    logging_steps=max(1, total_steps // 10),
+    fp16=ON_GPU,
+    report_to="none",
+    seed=SEED,
+)
+trainer = Trainer(model=model, args=args, train_dataset=tokenized["train"],
+                  eval_dataset=tokenized["validation"], data_collator=collator,
+                  compute_metrics=compute_metrics)
+before = trainer.evaluate()
+print({k: round(v, 3) for k, v in before.items() if k in ("eval_loss", "eval_accuracy", "eval_f1")})</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>Steps per epoch: 100 | total steps: 200 | warmup steps: 20</code> (30, 30 and 3 when <code>SMALL</code>), then <code>eval_loss</code> near 0.69 and <code>eval_accuracy</code> near 0.5.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Train</b><span class="task">Task 7</span>
+      <p>Only 739,586 weights get slopes and Adam averages. The activations of all 6 layers are still stored, because the slopes must flow back to the LoRA matrices of the first layer.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-10">Copy</button></div>
+<pre class="code" id="cw-10"><code>if ON_GPU:
+    torch.cuda.reset_peak_memory_stats()
+start = time.perf_counter()
+result = trainer.train()
+minutes = (time.perf_counter() - start) / 60
+print(result)
+print(f"Training time: {minutes:.1f} min")
+if ON_GPU:
+    print(f"Peak GPU memory: {torch.cuda.max_memory_allocated() / 1e9:.2f} GB")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> a table with one row per epoch, validation accuracy roughly 0.85 to 0.89; <code>global_step=200</code>; about 1 to 3 minutes on a T4; peak GPU memory somewhat below your 2.2 run (all approximate).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Test once</b><span class="task">Task 8</span>
+      <p>The untouched test split, used once, as in 2.2.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-11">Copy</button></div>
+<pre class="code" id="cw-11"><code>from sklearn.metrics import confusion_matrix
+
+pred = trainer.predict(tokenized["test"])
+print({k: round(v, 3) for k, v in pred.metrics.items() if k in ("test_loss", "test_accuracy", "test_f1")})
+print(confusion_matrix(pred.label_ids, pred.predictions.argmax(axis=-1)))</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>test_accuracy</code> roughly 0.85 to 0.89 and a 2 × 2 confusion matrix with most counts on the diagonal (approximate).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Save the adapter</b><span class="task">Task 9</span>
+      <p><code>adapter_config.json</code> records r, α and the targets; <code>adapter_model.safetensors</code> holds the 739,586 trained weights: 739,586 × 4 bytes ≈ 2.96 MB.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-12">Copy</button></div>
+<pre class="code" id="cw-12"><code>ADAPTER_DIR = OUT_DIR + "/adapter"
+model.save_pretrained(ADAPTER_DIR)          # saves only what was trained: LoRA matrices and the head
+tokenizer.save_pretrained(ADAPTER_DIR)
+for name in sorted(os.listdir(ADAPTER_DIR)):
+    print(f"{name:28s} {os.path.getsize(os.path.join(ADAPTER_DIR, name)) / 1e6:8.2f} MB")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>adapter_config.json</code> (under 0.01 MB), <code>adapter_model.safetensors</code> about 2.96 MB, the tokenizer files, and in recent PEFT versions a short <code>README.md</code> model card.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Reload: fresh base plus adapter</b><span class="task">Task 9</span>
+      <p>Anyone with the public base model and your 3 MB folder gets your trained model back. <code>PeftModel.from_pretrained</code> adds the LoRA layers and the saved head to the fresh base.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-13">Copy</button></div>
+<pre class="code" id="cw-13"><code>from peft import PeftModel
+
+fresh = AutoModelForSequenceClassification.from_pretrained(
+    MODEL_NAME, num_labels=2, id2label=id2label, label2id=label2id)
+reloaded = PeftModel.from_pretrained(fresh, ADAPTER_DIR).eval()
+
+texts = ["The saree is gorgeous and arrived early.",
+         "Fabric is thin and the zari came off after one wash."]
+enc = tokenizer(texts, return_tensors="pt", padding=True)
+with torch.no_grad():
+    probs = reloaded(**enc).logits.softmax(-1)
+for t, p in zip(texts, probs):
+    print(f"{id2label[int(p.argmax())]:9s} {p.max():.2f}  {t}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>POSITIVE</code> for the gorgeous saree and <code>NEGATIVE</code> for the thin fabric, with high scores (approximate).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Merge and compare</b><span class="task">Task 10</span>
+      <p>We take the logits of the LoRA model, merge, and take them again. The difference is only rounding error. The trained head copies replace the original head, so the count is back to that of plain DistilBERT.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-14">Copy</button></div>
+<pre class="code" id="cw-14"><code>model.eval()
+enc = tokenizer(texts, return_tensors="pt", padding=True).to(model.device)
+with torch.no_grad():
+    logits_lora = model(**enc).logits
+merged = model.merge_and_unload()           # W' = W + (alpha / r) B A, then the LoRA layers are removed
+with torch.no_grad():
+    logits_merged = merged(**enc).logits
+print(type(merged).__name__, f"| total {count_params(merged)[0]:,}")
+print("largest change in the logits:", f"{(logits_lora - logits_merged).abs().max().item():.1e}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>DistilBertForSequenceClassification | total 66,955,010</code> and a largest change of about <code>1e-06</code> (any value below 0.001 is fine).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Save the merged model and use it</b><span class="task">Task 10</span>
+      <p>The merged model is an ordinary Transformers model: no <code>peft</code> needed to use it, and no extra time per review. The price is the full file size again.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-15">Copy</button></div>
+<pre class="code" id="cw-15"><code>from transformers import pipeline
+
+MERGED_DIR = OUT_DIR + "/merged"
+merged.save_pretrained(MERGED_DIR)
+tokenizer.save_pretrained(MERGED_DIR)
+print(f"model.safetensors: {os.path.getsize(os.path.join(MERGED_DIR, 'model.safetensors')) / 1e6:.1f} MB")
+
+clf = pipeline("text-classification", model=MERGED_DIR, device=0 if ON_GPU else -1)
+shop = ["Beautiful Banarasi saree, colour exactly as shown. Fast delivery to Surat!",
+        "Blouse piece was missing and customer care did not reply.",
+        "Paisa vasool! Kanjivaram look at half the price."]
+for text, out in zip(shop, clf(shop)):
+    print(f"{out['label']:9s} {out['score']:.2f}  {text}")</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>model.safetensors: 267.8 MB</code>, then POSITIVE for the Banarasi review and NEGATIVE for the missing blouse piece (scores approximate).</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+    <li><b>Optional upload of the adapter</b><span class="task">Task 11</span>
+      <p>Only the 3 MB adapter folder is uploaded, as a private repository. The token is read from Colab Secrets or the environment, never from the notebook.</p>
+      <div class="codebar"><span>Python cell</span><button class="cpy" type="button" data-copy="cw-16">Copy</button></div>
+<pre class="code" id="cw-16"><code>if PUSH_TO_HUB:
+    token = None
+    try:
+        from google.colab import userdata
+        token = userdata.get("HF_TOKEN")
+    except Exception:
+        token = os.environ.get("HF_TOKEN")
+    if not token:
+        print("No HF_TOKEN found. Add it under Colab Secrets (key icon) or as an environment variable.")
+    else:
+        from huggingface_hub import login, create_repo, upload_folder
+        login(token=token)
+        repo = create_repo("distilbert-imdb-lora-meera", private=True, exist_ok=True)
+        upload_folder(folder_path=ADAPTER_DIR, repo_id=repo.repo_id)
+        print("Uploaded the adapter as a private repository:", repo.repo_id)
+else:
+    print("PUSH_TO_HUB is False: the adapter stays in", ADAPTER_DIR)</code></pre>
+      <p class="see"><b>You should see (approximately):</b> <code>PUSH_TO_HUB is False: the adapter stays in models/distilbert-imdb-lora/adapter</code>.</p>
+      <label class="tick"><input type="checkbox"> I ran this cell</label></li>
+  </ol>
+  <p class="msg" id="cw-count" aria-live="polite">0 of 16 cells run</p>
+
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the key printed lines; exact and approximate values are marked.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What a correct run prints</h2>
+  <p>Key lines of a correct T4 run with the default settings. The note on each line says whether the value is exact or approximate. Colab shows the epoch log as a small table; here each row of it is written as one line.</p>
+  <div class="anno">
+<div class="codebar"><span>Key lines from Tasks 2 to 10</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Exact. The same model as in Practical 2.2: every weight trains.">Before LoRA: total 66,955,010 | trainable 66,955,010</span><span class="al" tabindex="0" data-note="Exact for this setting. 147,456 LoRA + 592,130 head. All params adds the LoRA matrices and the trainable copy of the head to 66,955,010. Older PEFT versions may print the line in a slightly different form.">trainable params: 739,586 || all params: 67,694,596 || trainable%: 1.0925</span><span class="al" tabindex="0" data-note="Exact. Our own count agrees with PEFT.">By hand: total 67,694,596 | trainable 739,586 | LoRA matrices 147,456 | 1.09%</span><span class="al" tabindex="0" data-note="Exact. PyTorch stores (outputs, inputs). B is zero, so the update starts at zero.">A: (8, 768) | B: (768, 8) | B is all zero: True</span><span class="al" tabindex="0" data-note="Exact. 16 / 8.">scale alpha / r = 2.0</span><span class="al" tabindex="0" data-note="Exact. The same data and batch as in 2.2.">Steps per epoch: 100 | total steps: 200 | warmup steps: 20</span><span class="al" tabindex="0" data-note="Approximate. LoRA learns fast with its larger learning rate.">Epoch 1 | Training Loss 0.50 | Validation Loss 0.33 | Accuracy 0.86 | F1 0.86</span><span class="al" tabindex="0" data-note="Approximate. Usually within a point or two of full fine-tuning on this task.">Epoch 2 | Training Loss 0.33 | Validation Loss 0.31 | Accuracy 0.87 | F1 0.87</span><span class="al" tabindex="0" data-note="Exact to rounding: 739,586 weights × 4 bytes = 2,958,344 bytes, plus a small header.">adapter_model.safetensors        2.96 MB</span><span class="al" tabindex="0" data-note="Exact. After merging, the model is plain DistilBERT again.">DistilBertForSequenceClassification | total 66,955,010</span><span class="al" tabindex="0" data-note="Approximate. Only rounding error: merging does not change the predictions.">largest change in the logits: 1.2e-06</span><span class="al" tabindex="0" data-note="Exact to rounding: the merged model is full size again.">model.safetensors: 267.8 MB</span></code></pre>
+<div class="anote" aria-live="polite">Tap a line of the output to see what it means.</div>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the cause and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>When a cell fails</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>What you see</th><th>Why it happens</th><th>Fix</th></tr></thead>
+    <tbody><tr><td><code>ValueError: Target modules {'query', 'value'} not found in the base model</code></td><td>Those are BERT's names. DistilBERT calls its matrices <code>q_lin</code>, <code>k_lin</code>, <code>v_lin</code> and <code>out_lin</code>.</td><td>Print <code>model</code> to see the names, and use <code>TARGETS = ["q_lin", "v_lin"]</code>.</td></tr><tr><td><code>ModuleNotFoundError: No module named 'peft'</code></td><td>The install cell was skipped or the session was restarted after a different install.</td><td>Run the first cell again, then run from the CONFIG cell.</td></tr><tr><td>Loss stays near 0.69 and accuracy near 0.5</td><td>The learning rate of full fine-tuning (2e-5) is too small for LoRA, or the head is not in <code>modules_to_save</code> and stays random.</td><td>Use <code>LR = 5e-4</code> and keep <code>modules_to_save=["pre_classifier", "classifier"]</code>.</td></tr><tr><td>Trainable count is 148,994 instead of 739,586</td><td><code>pre_classifier</code> is not trained: only LoRA (147,456) and <code>classifier</code> (1,538) are.</td><td>Add <code>"pre_classifier"</code> to <code>modules_to_save</code>, rebuild the model from Task 2, and wrap it again.</td></tr><tr><td><code>AttributeError: ... has no attribute 'lora_A'</code> after merging</td><td><code>merge_and_unload</code> removed the LoRA layers; the model is a plain DistilBERT now.</td><td>Save the adapter (Task 9) before merging. To look inside again, rerun from Task 2.</td></tr><tr><td>Running Task 3 twice gives strange counts</td><td><code>get_peft_model</code> changes <code>base</code> in place, so the second call wraps a model that already has LoRA layers.</td><td>Rerun Task 2 to load a fresh base model before Task 3.</td></tr><tr><td><code>TypeError: ... unexpected keyword argument 'eval_strategy'</code></td><td>An old <code>transformers</code> (before version 4.41) calls it <code>evaluation_strategy</code>.</td><td>Run <code>%pip install -U transformers</code>, restart the session, and run from the top.</td></tr><tr><td><code>torch.OutOfMemoryError: CUDA out of memory</code></td><td>An earlier model is still on the GPU, or the batch is too large.</td><td>Restart the session to free the GPU, or lower <code>BATCH</code> to 8.</td></tr></tbody></table></div>
+
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="LoRA counts, shares, memory and file size: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>DistilBERT, LoRA with r = 8 on q_lin and v_lin, head in modules_to_save. Find the trainable weights and the share PEFT prints.</h3>
+    <ol>
+      <li>One matrix: <span class="math">8 × (768 + 768) = 12,288</span>.</li>
+      <li>All LoRA: <span class="math">12,288 × 2 × 6 = 147,456</span>.</li>
+      <li>Head: <span class="math">590,592 + 1,538 = 592,130</span>. Trainable: <span class="math">147,456 + 592,130 = 739,586</span>.</li>
+      <li>All params as PEFT counts them: <span class="math">66,955,010 + 739,586 = 67,694,596</span>; share <span class="math">739,586 / 67,694,596 = 1.0925%</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Riya tries r = 16 on all four attention matrices (q_lin, k_lin, v_lin, out_lin), head in modules_to_save.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>LoRA weights for one 768 × 768 matrix?
+        <div class="ans-in" data-ans="24576|24,576" data-why="16 × (768 + 768) = 16 × 1,536 = 24,576."><input inputmode="decimal" aria-label="LoRA weights per matrix"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h24-1">Show a hint</button><div class="hint" id="h24-1">r × (d + k), with d = k = 768.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>LoRA weights in the whole model?
+        <div class="ans-in" data-ans="589824|589,824" data-why="24,576 × 4 matrices × 6 layers = 589,824."><input inputmode="decimal" aria-label="LoRA weights in all"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Trainable weights with the head?
+        <div class="ans-in" data-ans="1181954|1,181,954" data-why="589,824 + 592,130 = 1,181,954."><input inputmode="decimal" aria-label="Trainable with the head"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · your turn</span>
+    <h3>Memory and storage for the setting of Example 1 (739,586 trainable, 66,955,010 in DistilBERT). Use 16 bytes per trained weight, 4 per frozen weight, 1 GB = 10⁹ bytes and 1 MB = 10⁶ bytes.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Full fine-tuning: GB for weights, slopes and Adam (two decimals)?
+        <div class="ans-in" data-ans="1.07|1.071" data-why="66,955,010 × 16 = 1,071,280,160 bytes ≈ 1.07 GB."><input inputmode="decimal" aria-label="Full fine-tuning memory in GB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>LoRA: GB (two decimals)?
+        <div class="ans-in" data-ans="0.28|.28|0.280" data-why="66,955,010 × 4 + 739,586 × 16 = 267,820,040 + 11,833,376 = 279,653,416 bytes ≈ 0.28 GB."><input inputmode="decimal" aria-label="LoRA memory in GB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h24-2">Show a hint</button><div class="hint" id="h24-2">All of DistilBERT stays in memory at 4 bytes; only the 739,586 trained weights cost 16 bytes.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Adapter file in MB at 4 bytes per weight (two decimals)?
+        <div class="ans-in" data-ans="2.96|2.958" data-why="739,586 × 4 = 2,958,344 bytes ≈ 2.96 MB."><input inputmode="decimal" aria-label="Adapter file in MB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Eleven viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is LoRA, and what does the layer compute?</p><button class="reveal">Model answer</button><div class="ans">Low-Rank Adaptation (Hu et al. 2021). A weight matrix W (d × k) is frozen, and its change is learned as ΔW = B A, with A of size r × k and B of size d × r, where the rank r is small. The layer computes h = W x + (α / r) B A x.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>How many weights does LoRA train in DistilBERT with r = 8 on <code>q_lin</code> and <code>v_lin</code>?</p><button class="reveal">Model answer</button><div class="ans">Each 768 × 768 matrix gets r × (d + k) = 8 × 1,536 = 12,288. Two matrices in each of 6 layers: 12 × 12,288 = <b>147,456</b>. With the head trained in full (590,592 + 1,538) the trainable total is <b>739,586</b>.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>Why does <code>print_trainable_parameters</code> report 67,694,596 parameters, more than DistilBERT has?</p><button class="reveal">Model answer</button><div class="ans">It counts the base model (66,955,010), the new LoRA matrices (147,456) and the trainable copy of the head that <code>modules_to_save</code> keeps next to the frozen original (592,130). 739,586 / 67,694,596 = 1.0925%.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Why is B set to zero at the start?</p><button class="reveal">Model answer</button><div class="ans">Then B A = 0, so the wrapped model gives exactly the same outputs as the pre-trained model on the first step. Training moves away from a known good start. A is random so that the slopes for B are not zero.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What do <code>target_modules</code> and <code>modules_to_save</code> mean in <code>LoraConfig</code>?</p><button class="reveal">Model answer</button><div class="ans"><code>target_modules</code> names the layers that get a LoRA pair, here DistilBERT's <code>q_lin</code> and <code>v_lin</code>. <code>modules_to_save</code> names modules that are trained in full and saved with the adapter, here the new head <code>pre_classifier</code> and <code>classifier</code>, which start random and have no pre-trained values to keep.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What is the role of α and of the rank r?</p><button class="reveal">Model answer</button><div class="ans">r sets the size of the update: the count grows in proportion to r. α scales the update by α / r, here 16 / 8 = 2. Keeping α / r fixed while changing r keeps the size of the update roughly the same, so the learning rate need not be retuned for every r.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>Why does LoRA use a learning rate of 5 × 10⁻⁴ instead of 2 × 10⁻⁵?</p><button class="reveal">Model answer</button><div class="ans">Only small new matrices train, and B starts at zero, so tiny steps would hardly move the model in 200 steps. The large frozen weights cannot be damaged by the larger rate, because they do not change.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>How does LoRA save memory during training? Give the numbers for DistilBERT.</p><button class="reveal">Model answer</button><div class="ans">Frozen weights need no slopes and no Adam averages. With 16 bytes per trained weight and 4 per frozen weight (fp32, activations not counted): full fine-tuning 66,955,010 × 16 ≈ <b>1.07 GB</b>; LoRA 66,955,010 × 4 + 739,586 × 16 ≈ <b>0.28 GB</b>. The activations are still stored, so the measured saving on a small model is smaller.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>What does <code>save_pretrained</code> write for a PEFT model, and how big is it?</p><button class="reveal">Model answer</button><div class="ans"><code>adapter_config.json</code> (r, α, targets, base model name) and <code>adapter_model.safetensors</code> with only the trained weights: 739,586 × 4 bytes ≈ <b>2.96 MB</b>, against 267.8 MB for the full model. To use it you load the public base model and then the adapter with <code>PeftModel.from_pretrained</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>What does <code>merge_and_unload</code> do, and why is it useful?</p><button class="reveal">Model answer</button><div class="ans">It computes W′ = W + (α / r) B A once for every target matrix, replaces the head with its trained copy and removes the LoRA layers. The result is a plain DistilBERT with 66,955,010 weights: no <code>peft</code> needed and no extra time at inference. The logits change only by rounding error.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>Give one advantage and one limit of LoRA compared with full fine-tuning.</p><button class="reveal">Model answer</button><div class="ans">Advantage: far fewer trainable weights, less memory, and tiny adapter files, so one base model can serve many tasks. Limit: the update is restricted to rank r in the chosen matrices, so on some tasks it can fall a little short of full fine-tuning, and the frozen model and its activations still have to fit in memory.</div></div>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To fine-tune DistilBERT with LoRA using the PEFT library, count its trainable parameters, and save and merge the adapter.</p>
+    <p><b>Apparatus:</b> Google Colab with a T4 GPU (or Codespaces CPU with the small settings); Python 3 with <code>transformers</code>, <code>peft</code>, <code>datasets</code>, <code>evaluate</code>, <code>accelerate</code>, <code>torch</code> and <code>scikit-learn</code> (write the versions); the <code>distilbert-base-uncased</code> model; the IMDb reviews prepared in Practical 2.1.</p>
+    <p><b>Theory (half a page):</b> the LoRA update h = W x + (α / r) B A x with a diagram of W, A and B; the count r × (d + k) worked for DistilBERT; why B starts at zero; <code>target_modules</code> and <code>modules_to_save</code>; memory per trained and frozen weight; merging W′ = W + (α / r) B A.</p>
+    <p><b>Procedure:</b> the tasks of the notebook in your own words, one line per cell, with the settings you used (model, data size, seed).</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody><tr><td>Total and trainable before and after wrapping (and your own count)</td><td class="blank"></td><td>Tasks 2 and 3</td></tr><tr><td>Shapes of A and B; the scale α / r</td><td class="blank"></td><td>Task 4</td></tr><tr><td>Steps per epoch, total steps, warmup steps</td><td class="blank"></td><td>Task 6</td></tr><tr><td>Validation loss and accuracy before training</td><td class="blank"></td><td>Task 6</td></tr><tr><td>For each epoch: training loss, validation loss, accuracy, F1</td><td class="blank"></td><td>Task 7 table</td></tr><tr><td>Training time and peak GPU memory (and your 2.2 values)</td><td class="blank"></td><td>Task 7</td></tr><tr><td>Test accuracy and confusion matrix</td><td class="blank"></td><td>Task 8</td></tr><tr><td>Adapter file size; merged model size; largest change in the logits</td><td class="blank"></td><td>Tasks 9 and 10</td></tr></tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> DistilBERT was fine-tuned with LoRA (r = ______, ______ trainable weights, ______% of all) for ______ epochs in ______ minutes. Test accuracy was ______ (Practical 2.2: ______). The adapter file is ______ MB; after merging, the logits changed by at most ______.</p>
+    <p><b>Precautions:</b> use DistilBERT's module names; keep the head in <code>modules_to_save</code>; use a LoRA learning rate; save the adapter before merging; do not paste tokens into cells.</p>
+  </div>
+
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Books, documentation, linked lectures and practicals, and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Hu et al. 2021, "LoRA: Low-Rank Adaptation of Large Language Models" (the W, A, B picture and the section on applying LoRA to Transformer attention).</li>
+    <li>Hugging Face <b>PEFT</b> documentation: LoRA, LoraConfig, get_peft_model, PeftModel.from_pretrained, merge_and_unload.</li>
+    <li>Hugging Face LLM Course, the chapter on fine-tuning with LoRA.</li>
+    <li>Dettmers et al. 2023, "QLoRA: Efficient Finetuning of Quantized LLMs" (LoRA on a 4-bit frozen model).</li>
+    <li>Raschka, <i>Build a Large Language Model (From Scratch)</i>, the appendix on parameter-efficient fine-tuning with LoRA.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-13.html"><span class="tag">Theory</span><b>Lecture 13 · PEFT</b><span>Adapters, LoRA, prefix tuning and prompt tuning, with the counts worked by hand.</span></a>
+    <a href="../p2-5/index.html"><span class="tag">Next practical</span><b>2.5 Full fine-tuning against PEFT</b><span>Both methods on the same data, in one table.</span></a>
+    <a href="../p2-2/index.html"><span class="tag">Compare</span><b>2.2 Trainer API</b><span>The full fine-tuning run that today's numbers are compared with.</span></a>
+    <a href="../../../notebooks/2.4-lora-peft.ipynb"><span class="tag">Notebook</span><b>2.4-lora-peft.ipynb</b><span>The notebook file itself.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>2.5</span>
+    <span class="who">Next</span>
+    <p>Meera asks for one table: "Full training or LoRA: which is more accurate, which is faster, and which needs the smaller GPU?" Riya runs both on the same reviews, with the same seed.</p>
+  </div>
+
+</section>
+
+</main>
+</div>
+</body>
+</html>

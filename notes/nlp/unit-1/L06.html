@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L6 · The Transformer, and where each word sits · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L6&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · Notes for lecture 6</div>
+  <div class="dl"><a class="pdf" href="L06.pdf">PDF</a><a class="word" href="L06.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-1/lecture-06.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l6-the-transformer-and-where-each-word-sits">L6 · The Transformer, and where each word sits</h1>
+<p><em>Unit 1 · Syllabus: Transformer encoder-decoder architecture, positional encoding (sinusoidal and learned)</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Riya joins her attention layers into one model and tests it on “Meera paid the tailor” and “the tailor paid Meera”. The two messages mean opposite things, yet her model gives “Meera” exactly the same vector in both. The textbook pair “dog bites man” and “man bites dog” fails the same way. Today has two halves. First we assemble the full Transformer of Vaswani et al. (2017): an encoder that reads the whole input and a decoder that writes the output one token at a time. Then we fix its blind spot: attention has no idea of word order, so we add a position vector to every token, either from a sine and cosine formula or from a learned table.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="the-two-halves">The two halves</h3>
+<p>The Transformer was built for translation. For Riya, the input is a Gujarati message (“saadi phaati gayi chhe”) and the output is an English reply (“sorry your saree is torn”).</p>
+<ul>
+<li>The <strong>encoder</strong> reads the whole input at once and turns each input token into a contextual vector.</li>
+<li>The <strong>decoder</strong> writes the output one token at a time. At each step it looks at what it has written so far and at the encoder’s vectors.</li>
+</ul>
+<h3 id="into-vectors">Into vectors</h3>
+<p>Each token is turned into a vector of d_model numbers by an embedding table (Lecture 2). A positional encoding of the same size is then <strong>added</strong> to it, so the vector also says where the token sits. In the original model d_model = 512.</p>
+<h3 id="one-encoder-layer">One encoder layer</h3>
+<p>An encoder layer has two sub-layers:</p>
+<ol type="1">
+<li>multi-head self-attention (Lecture 5), in which every input token may look at every input token;</li>
+<li>a position-wise feed-forward network (Lecture 7).</li>
+</ol>
+<p>Each sub-layer is followed by <strong>add and norm</strong>: a residual connection and layer normalization (Lecture 7). Every layer keeps the shape of its input: n tokens of d_model numbers go in, n tokens of d_model numbers come out. That is why layers can be stacked. The original model stacks <strong>N = 6</strong> encoder layers. The output of the last layer (often called the memory) is sent to every decoder layer.</p>
+<h3 id="one-decoder-layer">One decoder layer</h3>
+<p>A decoder layer has three sub-layers, each followed by add and norm:</p>
+<ol type="1">
+<li><strong>masked</strong> multi-head self-attention over the output written so far;</li>
+<li>multi-head <strong>cross-attention</strong>: queries from the decoder, keys and values from the encoder output;</li>
+<li>a position-wise feed-forward network.</li>
+</ol>
+<p>The decoder also has N = 6 layers. On top sits a <strong>linear</strong> layer with one output per word of the vocabulary, then a <strong>softmax</strong>, which gives a probability for every possible next token.</p>
+<h3 id="shifted-right-teacher-forcing-and-the-mask">Shifted right, teacher forcing and the mask</h3>
+<p>To produce the target “sorry your saree is torn”, the decoder is fed “<code>&lt;s&gt;</code> sorry your saree is”: the target shifted one place to the right, started by a special start token. At each position it must predict the next word.</p>
+<p>During training we feed the true target in this way, so all positions are trained in one pass. This is <strong>teacher forcing</strong>. But then position 2 (“sorry”) could simply look at position 3 (“your”) and copy the answer. The <strong>mask</strong> stops this: in the decoder’s self-attention, the scores of all later positions are set to −∞ before the softmax. Since e^(−∞) = 0, those weights become exactly 0. Position i may look only at positions 1 to i.</p>
+<ul>
+<li>For n tokens, the mask allows n(n + 1)/2 cells and blocks n(n − 1)/2 cells. For n = 5: 15 allowed, 10 blocked.</li>
+<li>The encoder needs no such mask: the whole message is known. (Padding tokens are masked, but that is a different mask.)</li>
+<li>Cross-attention needs no such mask either: every reply word may look at the whole message, an m × n rectangle.</li>
+</ul>
+<h3 id="writing-the-reply-auto-regressive-decoding">Writing the reply (auto-regressive decoding)</h3>
+<p>At test time there is no true target. The decoder runs again and again: start with “<code>&lt;s&gt;</code>”, predict a token, append it, predict the next, until it writes the end token “<code>&lt;/s&gt;</code>”. This is <strong>auto-regressive</strong> decoding. The encoder runs only once; its output is reused at every step.</p>
+<h3 id="counting-the-attention-blocks">Counting the attention blocks</h3>
+<p>Each encoder layer has 1 attention block; each decoder layer has 2. In the original model: 6 × 1 + 6 × 2 = 18 multi-head attention blocks, 18 × 8 = 144 heads, and 18 × 4 × 512² = 18,874,368 attention weights (biases ignored).</p>
+<h3 id="families-preview-of-unit-2">Families (preview of Unit 2)</h3>
+<p>BERT keeps only the encoder. GPT keeps only the decoder, without cross-attention. T5 keeps both.</p>
+<h3 id="attention-alone-ignores-word-order">Attention alone ignores word order</h3>
+<p>Give the words tiny 2-number embeddings: dog = [1, 0], bites = [0, 1], man = [1, 1]. Run one self-attention head with W^Q = W^K = W^V = identity and dₖ = 2.</p>
+<p>For “dog” in “dog bites man”, the scaled scores with dog, bites, man are [0.707, 0, 0.707], the weights are [0.401, 0.198, 0.401] and the output is [0.802, 0.599]. In “man bites dog” the keys and values are the same three vectors in another order, so “dog” gets exactly the same weights and the same output, [0.802, 0.599]. The model cannot tell the biter from the bitten.</p>
+<p>In maths language, self-attention is <strong>permutation equivariant</strong>: shuffle the input rows and the output rows are shuffled in the same way, nothing more. An RNN does not have this problem, because it reads tokens one after another (Lecture 3).</p>
+<h3 id="the-fix-add-a-position-vector">The fix: add a position vector</h3>
+<p>Add a vector p_pos that depends only on the position: input = embedding + p_pos. With p_pos = [sin pos, cos pos]:</p>
+<ul>
+<li>“dog” at position 0 becomes [1, 0] + [0, 1] = [1, 1];</li>
+<li>“dog” at position 2 becomes [1 + 0.909, 0 − 0.416] = [1.909, −0.416].</li>
+</ul>
+<p>Now the output of “dog” is [1.290, 1.032] in “dog bites man” and [1.696, 0.060] in “man bites dog”. Order is kept.</p>
+<p>Why not simply add the position number 0, 1, 2, …? Position 500 would add 500 to every number and drown the word’s meaning, which is about ±1. Dividing by the length keeps values small, but then position 3 means 0.3 in a 10-word message and 0.03 in a 100-word one. We want small, bounded values that mean the same in every sentence.</p>
+<h3 id="sinusoidal-positional-encoding">Sinusoidal positional encoding</h3>
+<p>The original Transformer uses waves:</p>
+<ul>
+<li>PE(pos, 2i) = sin(pos / 10000^(2i/d))</li>
+<li>PE(pos, 2i + 1) = cos(pos / 10000^(2i/d))</li>
+</ul>
+<p>Here pos is the position (0, 1, 2, …), d = d_model, and i counts the <strong>pairs</strong> of dimensions (i = 0, 1, …, d/2 − 1). Even dimensions hold sines, odd dimensions hold cosines.</p>
+<ul>
+<li>Values always stay between −1 and 1.</li>
+<li>Each pair has its own speed. The first pair (divisor 1, wavelength 2π) changes fast, like the seconds hand of a clock; later pairs change slowly, like the minutes and hours hands. The wavelengths grow geometrically from 2π to 10000 × 2π. Together the hands give every position its own pattern.</li>
+<li>No weights are learned; the formula gives a vector for any position.</li>
+<li>For a fixed offset k, PE(pos + k) is a linear function of PE(pos). The paper suggests this helps the model attend by relative position.</li>
+<li>The dot product of two positions depends only on their distance: sin a sin b + cos a cos b = cos(a − b), so PE(pos)·PE(pos + k) = Σᵢ cos(k / 10000^(2i/d)), the same for every pos. A vector with itself gives d/2, because sin² + cos² = 1 for every pair.</li>
+</ul>
+<h3 id="learned-position-embeddings">Learned position embeddings</h3>
+<p>The other way is a table with one learned vector per position, trained with the rest of the model like the word embeddings. BERT and GPT-2 use learned positions. BERT-base learns 512 positions × 768 numbers = 393,216 weights; GPT-2 small learns 1024 × 768 = 786,432.</p>
+<ul>
+<li>Simple and flexible.</li>
+<li>It has no row for positions beyond the table: a 700-token message must be truncated or split for a model with 512 positions.</li>
+<li>Late positions appear less often in training, so they are learned less well.</li>
+</ul>
+<p>Vaswani et al. tried both and found nearly identical results. They chose sinusoids because they may let the model extrapolate to sequences longer than those seen in training. Many newer models use <strong>relative</strong> position methods or <strong>rotary</strong> position embeddings (RoPE) instead; these are beyond the syllabus.</p>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Transformer encoder-decoder architecture.</strong> A sequence-to-sequence model built only from attention and feed-forward layers: a stack of N encoder layers maps input tokens to contextual vectors, and a stack of N decoder layers generates the output token by token, using masked self-attention on its own output and cross-attention to the encoder; a linear layer and softmax give next-token probabilities. (Source: Vaswani et al. 2017; SLP3, Transformers chapter)</p>
+<p><strong>Encoder.</strong> A stack of identical layers, each with multi-head self-attention and a feed-forward network, each followed by a residual connection and layer normalization. (Source: Vaswani et al. 2017)</p>
+<p><strong>Decoder.</strong> A stack of identical layers, each with masked self-attention, cross-attention over the encoder output and a feed-forward network, each followed by add and norm; it generates output auto-regressively. (Source: Vaswani et al. 2017)</p>
+<p><strong>Masked (causal) self-attention.</strong> Self-attention in which the scores of positions after the query are set to −∞ before the softmax, so a position attends only to itself and earlier positions. (Source: SLP3, Transformers chapter)</p>
+<p><strong>Positional encoding.</strong> A vector of size d_model that depends on a token’s position and is added to its embedding at the bottom of the encoder and decoder stacks. (Source: Vaswani et al. 2017)</p>
+<p><strong>Sinusoidal positional encoding.</strong> PE(pos, 2i) = sin(pos / 10000^(2i/d)), PE(pos, 2i + 1) = cos(pos / 10000^(2i/d)); fixed, no learned weights. (Source: Vaswani et al. 2017)</p>
+<p><strong>Learned position embedding.</strong> A trained table of size (maximum length × d_model) whose row pos is added to the token at position pos. (Source: SLP3, Transformers chapter; Devlin et al. 2019)</p>
+<p><strong>Maximum sequence length.</strong> The largest number of tokens a model accepts, set by its position table and training; 512 for BERT. (Source: SLP3, Transformers chapter)</p>
+<p><strong>Auto-regressive decoding and teacher forcing.</strong> Generating one token at a time, feeding each chosen token back in; in training, feeding the true output shifted right so all positions are predicted in parallel. (Source: SLP3, Transformers chapter)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Input to layer 1</td>
+<td>x = embedding(token) + PE(pos)</td>
+<td>both of size d_model</td>
+</tr>
+<tr class="even">
+<td>Sine dimensions</td>
+<td>PE(pos, 2i) = sin(pos / 10000^(2i/d))</td>
+<td>pos: position, i: pair number, d: d_model</td>
+</tr>
+<tr class="odd">
+<td>Cosine dimensions</td>
+<td>PE(pos, 2i + 1) = cos(pos / 10000^(2i/d))</td>
+<td>same divisor as its sine partner</td>
+</tr>
+<tr class="even">
+<td>Divisor of pair i</td>
+<td>10000^(2i/d)</td>
+<td>1 for i = 0</td>
+</tr>
+<tr class="odd">
+<td>Dot product of two positions</td>
+<td>Σᵢ cos(k / 10000^(2i/d))</td>
+<td>k: gap between positions</td>
+</tr>
+<tr class="even">
+<td>Learned table</td>
+<td>max length × d_model weights</td>
+<td>e.g. 512 × 768</td>
+</tr>
+<tr class="odd">
+<td>Causal mask, n tokens</td>
+<td>n(n + 1)/2 allowed, n(n − 1)/2 blocked</td>
+<td>blocked scores set to −∞</td>
+</tr>
+<tr class="even">
+<td>Attention blocks</td>
+<td>N × 1 (encoder) + N × 2 (decoder)</td>
+<td>N layers per stack</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-pe-of-position-1-when-d-4">Example 1 · PE of position 1 when d = 4</h3>
+<ol type="1">
+<li>Two pairs: i = 0 (dimensions 0, 1) and i = 1 (dimensions 2, 3).</li>
+<li>Divisors: 10000^(0/4) = 1 and 10000^(2/4) = 100.</li>
+<li>i = 0: sin(1) = 0.8415, cos(1) = 0.5403.</li>
+<li>i = 1: sin(0.01) = 0.0100, cos(0.01) = 1.0000 (0.99995).</li>
+<li><strong>PE(1) = [0.8415, 0.5403, 0.0100, 1.0000]</strong>. Position 0 is [0, 1, 0, 1].</li>
+</ol>
+<h3 id="example-2-pe-of-position-2-when-d-4">Example 2 · PE of position 2 when d = 4</h3>
+<ol type="1">
+<li>PE(2, 0) = sin 2 = <strong>0.9093</strong> (radians).</li>
+<li>PE(2, 1) = cos 2 = <strong>−0.4161</strong>: negative, because 2 radians is past π/2.</li>
+<li>PE(2, 2) = sin(2/100) = <strong>0.0200</strong>.</li>
+</ol>
+<h3 id="example-3-a-slow-pair-in-a-wide-model">Example 3 · A slow pair in a wide model</h3>
+<p>d = 512, i = 1, position 10.</p>
+<ol type="1">
+<li>Divisor 10000^(2/512) = e^(9.2103 / 256) = e^0.0360 = <strong>1.0366</strong>.</li>
+<li>10 / 1.03663 = 9.6466 radians.</li>
+<li>PE(10, 2) = sin 9.6466 = <strong>−0.2200</strong>. With the rounded divisor 1.0366 you get 9.6469 and −0.2203; both round to −0.22.</li>
+</ol>
+<h3 id="example-4-learned-position-tables">Example 4 · Learned position tables</h3>
+<ol type="1">
+<li>BERT-base: 512 × 768 = <strong>393,216</strong> weights.</li>
+<li>GPT-2 small: 1024 × 768 = <strong>786,432</strong> weights.</li>
+<li>Sinusoidal: <strong>0</strong> learned weights.</li>
+</ol>
+<h3 id="example-5-the-causal-mask-on-6-tokens">Example 5 · The causal mask on 6 tokens</h3>
+<ol type="1">
+<li>Allowed cells: 1 + 2 + … + 6 = 6 × 7 / 2 = <strong>21</strong>.</li>
+<li>Blocked cells: 36 − 21 = <strong>15</strong> = 6 × 5 / 2.</li>
+</ol>
+<h3 id="example-6-counting-the-original-transformer">Example 6 · Counting the original Transformer</h3>
+<p>N = 6, d_model = 512, h = 8.</p>
+<ol type="1">
+<li>Attention blocks: 6 × 1 + 6 × 2 = <strong>18</strong>.</li>
+<li>Heads: 18 × 8 = <strong>144</strong>.</li>
+<li>Attention weights: 18 × 1,048,576 = <strong>18,874,368</strong> (biases ignored).</li>
+</ol>
+<h3 id="example-7-order-lost-order-found">Example 7 · Order lost, order found</h3>
+<p>Embeddings dog = [1, 0], bites = [0, 1], man = [1, 1]; identity projections; dₖ = 2.</p>
+<ol type="1">
+<li>Without positions, “dog” gives <strong>[0.802, 0.599]</strong> in both sentences.</li>
+<li>With p_pos = [sin pos, cos pos], “dog” gives <strong>[1.290, 1.032]</strong> in “dog bites man” and <strong>[1.696, 0.060]</strong> in “man bites dog”.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>The Transformer (7 marks).</strong> Left column, bottom to top: “Inputs”, “Input embedding”, a circle with + and “Positional encoding” beside it, then a tall box marked “N×” holding “Multi-head attention”, “Add and norm”, “Feed-forward”, “Add and norm”. Right column, bottom to top: “Outputs (shifted right)”, “Output embedding”, + positional encoding, then a tall box marked “N×” holding “Masked multi-head attention”, “Add and norm”, “Multi-head attention”, “Add and norm”, “Feed-forward”, “Add and norm”; above it “Linear”, “Softmax”, “Output probabilities”. Draw an arrow from the top of the encoder into the middle (cross) attention of the decoder, labelled “K, V”. Write N = 6, d_model = 512, h = 8.</li>
+<li><strong>Causal mask.</strong> A 5 × 5 grid, rows and columns labelled “<code>&lt;s&gt;</code> sorry your saree is”. Shade the diagonal and below as allowed; cross out the cells above the diagonal and write −∞.</li>
+<li><strong>Position waves.</strong> Two axes, position across, value from −1 to +1 up. Draw a fast sine wave (i = 0) and a slow one (a larger i). Mark position 1 on the fast wave at 0.8415.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Why positional encoding (1 mark): self-attention ignores order (permutation equivariant), so position information must be added.</li>
+<li>Masked self-attention (1 mark): later positions get −∞ before softmax, so zero weight.</li>
+<li>Sinusoidal vs learned (2 marks): formula, no weights, any length, relative offsets linear; versus a trained table, flexible, limited to its maximum length. Results were nearly identical in the paper.</li>
+<li>Encoder vs decoder roles (2 marks): reads the whole input; writes one token at a time with masked self-attention and cross-attention.</li>
+<li>Numericals (3 marks): PE values (always radians, the exponent uses the pair number i); learned table size; mask counts n(n + 1)/2; counting attention blocks.</li>
+<li>Shifted right (3 marks): input “<code>&lt;s&gt;</code> y₁ … y_(n−1)”, targets “y₁ … y_n”, with the mask, all positions are trained in parallel.</li>
+<li>Long answer (5 marks): positional encoding with the formula, example and comparison.</li>
+<li>Long answer (7 marks): the full diagram and the explanation of each block, N, d_model, h, mask, cross-attention, teacher forcing, auto-regressive decoding.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Transformers chapter (the transformer block, positional embeddings, the language-modelling head).</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: ch 3 Transformer Anatomy.</li>
+<li>Koenigstein, Transformers in Action, and Rothman, Transformers for NLP, 2nd ed.: the chapters on the original Transformer architecture.</li>
+<li>Vaswani et al. (2017), “Attention Is All You Need”: the sections on the model architecture and positional encoding.</li>
+<li>Hugging Face LLM Course, chapter 1 Transformer models (encoder, decoder and sequence-to-sequence models).</li>
+<li>Practical 1.1 Hugging Face ecosystem and loading pretrained models (notebook 1.1-hf-ecosystem.ipynb): print a model’s config and find num_hidden_layers, hidden_size, num_attention_heads and max_position_embeddings.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

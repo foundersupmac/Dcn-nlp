@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 1.5 · Question answering · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Practical 1.5: extractive question answering with DistilBERT fine-tuned on SQuAD; start and end logits; span scores; top_k answers; questions with no answer; long contexts with windows and stride.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 1.5 (own to this page; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+pre.code{white-space:pre;max-height:420px}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al:hover{background:color-mix(in srgb,var(--signal) 18%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+.anote b{color:var(--signal)}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.cellw{border-top:1px dashed var(--rule-hard);padding-top:6px;margin-top:18px}
+.cellw h3{margin-bottom:4px}
+.cellw .see{font-size:.9rem;color:var(--muted);margin:4px 0 0}
+.cellw .see b{color:var(--ink)}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.cellw.ticked h3{color:var(--ok)}
+table.errt td:first-child{border-left:4px solid var(--bad);font-family:var(--mono);font-size:.8rem;color:var(--bad)}
+table.errt td:last-child{border-left:4px solid var(--ok)}
+.rec td:nth-child(2){min-width:160px}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard)}
+.small{font-size:.82rem;color:var(--muted);margin:4px 0}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600;background:var(--panel-2)}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.bars{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+.bars .br{display:grid;grid-template-columns:minmax(70px,30%) 1fr 64px;align-items:center;gap:8px;font-family:var(--mono);font-size:.82rem}
+.bars .br .tr{height:14px;background:var(--panel-2);border:1px solid var(--rule);border-radius:4px;position:relative;overflow:hidden}
+.bars .br .tr i{position:absolute;left:0;top:0;bottom:0;background:var(--c,var(--w1));border-radius:3px}
+.bars .br .tr i.ghost{background:transparent;border:1.5px dashed var(--c,var(--w1))}
+.bars .br.off{opacity:.45}
+.bars .br.off .tr i{background:var(--wbase)}
+.bars .br.pick b{color:var(--signal)}
+.bars .br span:last-child{text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 11px;font-family:var(--mono);font-size:.8rem;cursor:pointer;min-height:36px}
+.chips button[aria-pressed="true"]{border-color:var(--signal);background:var(--signal-soft);color:var(--ink);font-weight:700}
+.seg.wrapseg{display:flex;flex-wrap:wrap}
+.mono{font-family:var(--mono)}
+
+.spantoks{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;align-items:flex-end}
+.spantoks button{font-family:var(--mono);font-size:.84rem;border:2px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:9px;padding:4px 6px;cursor:pointer;min-height:44px;min-width:44px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.spantoks .bp{display:flex;gap:3px;align-items:flex-end;height:46px}
+.spantoks .bp i{display:block;width:9px;background:var(--c);border-radius:2px 2px 0 0}
+.spantoks button.inspan{border-color:var(--w3);background:var(--panel-2)}
+.spantoks button.st{box-shadow:0 0 0 3px var(--w1)}
+.spantoks button.en{box-shadow:0 0 0 3px var(--w2)}
+.winbars{display:flex;flex-direction:column;gap:5px;margin:10px 0}
+.winbars .row{position:relative;height:18px;background:var(--panel);border:1px solid var(--rule);border-radius:4px}
+.winbars .row i{position:absolute;top:0;bottom:0;background:var(--c);border-radius:3px}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>1.5 · QA</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 1 · Practical 1.5</div>
+  <h1>The answer is already in the policy</h1>
+  <p class="lede">Customers keep asking the same questions, and the answers are in Meera's policy page. An extractive question-answering model points at the words that answer each question. In this practical you use it, and then find the answer span yourself from the model's start and end scores.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To answer questions from a passage with an extractive question-answering model, and to find the answer span from the start and end scores.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-04.html">Lecture 4: Attention</a> (question tokens attend to context tokens), <a href="../../../unit-2/lecture-09.html">Lecture 9: BERT, GPT and T5</a> (encoder with a span head)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.5-question-answering.ipynb">Open 1.5-question-answering.ipynb in Colab</a></dd></div>
+    <div><dt>Submit</dt><dd>Answers with scores for the policy questions, one span found by hand with its p_start, p_end and score, the no-answer test, and the window count for the long FAQ (Stage 11)</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-open">Open the notebook</a></li>
+    <li><a href="#s-cells">Cell by cell</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: customer questions answered from a policy; set the aim and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Same questions, every day</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.5</span>
+    <span class="who">Meera's online saree store</span>
+    <p>"How long does a refund take?" "Can I return a silk saree?" "Do you have cash on delivery in Pune?" The answers are all in four lines of the store policy. Meera wants the helper to reply with the exact words of the policy, never with made-up rules.</p>
+    <p class="ask">By the end of this practical you will answer questions from a policy with a pretrained model, find the answer span by hand from the start and end scores, and see what the model does when the answer is not there.</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Theory:</b> <a href="../../../unit-1/lecture-04.html">Lecture 4</a> (attention) and <a href="../../../unit-2/lecture-09.html">Lecture 9</a> (encoders with task heads).</li>
+      <li><b>Practicals 1.2 to 1.4</b> done: offsets, logits and softmax, labels per token.</li>
+      <li><b>Data used:</b> a four-line store policy and a short train-ticket FAQ, both written for this practical. The ticket rules are made up for practice; they are not real IRCTC rules.</li>
+      <li><b>Model:</b> <code>distilbert-base-cased-distilled-squad</code>, an English DistilBERT fine-tuned on SQuAD 1.1.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 1.5 in the chain of seven notebooks and link it to the lectures.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>484P Unit 1: seven notebooks</h3>
+    <p class="sub">Each practical uses what the one before taught. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 practicals">
+      <button class="unode" data-n="1.1" data-story="Load models, tokenizers and datasets; run pipelines on three tasks" data-topic="Practical 1.1" data-href="../p1-1/index.html"><span class="dot">1</span><span class="nm">HF ecosystem</span></button>
+      <button class="unode" data-n="1.2" data-story="WordPiece, BPE and SentencePiece; IDs, masks, padding, truncation" data-topic="Practical 1.2" data-href="../p1-2/index.html"><span class="dot">2</span><span class="nm">Tokenization</span></button>
+      <button class="unode" data-n="1.3" data-story="Sentiment and zero-shot labels, with the pipeline and by hand" data-topic="Practical 1.3" data-href="../p1-3/index.html"><span class="dot">3</span><span class="nm">Classification</span></button>
+      <button class="unode" data-n="1.4" data-story="Tag names, places and shops in orders; group sub-word pieces" data-topic="Practical 1.4" data-href="../p1-4/index.html"><span class="dot">4</span><span class="nm">NER</span></button>
+      <button class="unode here" data-n="1.5" data-story="Find the answer span in the store policy, with its score" data-topic="Practical 1.5" data-href="../p1-5/index.html"><span class="dot">5</span><span class="nm">Question answering</span></button>
+      <button class="unode" data-n="1.6" data-story="Greedy, beam, temperature, top-k and top-p" data-topic="Practical 1.6" data-href="../p1-6/index.html"><span class="dot">6</span><span class="nm">Text generation</span></button>
+      <button class="unode" data-n="1.7" data-story="Logits, hidden states and attention heat maps per head" data-topic="Practical 1.7" data-href="../p1-7/index.html"><span class="dot">7</span><span class="nm">Inside the model</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>In <a href="../p1-4/index.html">1.4</a> every token got one label. Here every token gets two scores, start and end, and the answer is the best pair. Offsets from <a href="../p1-2/index.html">1.2</a> cut the answer out of the text again. <a href="../p1-6/index.html">1.6</a> turns to models that write new text instead of pointing at old text.</p>
+  <p>Theory: <a href="../../../unit-1/lecture-04.html">Lecture 4</a> shows how question tokens attend to context tokens. <a href="../../../unit-2/lecture-09.html">Lecture 9</a> explains the encoder and why a small head on top is enough.</p>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="7 words students need before the first cell.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Seven words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Extractive QA</b><span>Tap to flip</span></span><span class="b">Answer a question by copying a span from a given context. No new words are written.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Context</b><span>Tap to flip</span></span><span class="b">The paragraph that should hold the answer, given together with the question.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Span</b><span>Tap to flip</span></span><span class="b">A run of tokens from token i to token j in the context.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Start and end logits</b><span>Tap to flip</span></span><span class="b">Two numbers per token: how likely the answer starts here, and how likely it ends here.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Span score</b><span>Tap to flip</span></span><span class="b">p_start(i) × p_end(j), for j ≥ i and length up to max_answer_len.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>SQuAD</b><span>Tap to flip</span></span><span class="b">Stanford Question Answering Dataset: questions on Wikipedia paragraphs with answer spans.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>doc_stride</b><span>Tap to flip</span></span><span class="b">The overlap between windows when a long context is cut into pieces.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: extractive QA with start and end logits and the span score; windows with stride for long contexts; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Pointing at the answer</h2>
+  <div class="defn" id="d-qa" data-term="Extractive question answering" data-short="Answering a question by choosing the span of the context with the best p_start(i) × p_end(j).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Extractive QA and the span score</span><span class="defn-src">Rajpurkar et al. (2016), SQuAD · Devlin et al. (2019), BERT, section on SQuAD · SLP3, Question Answering chapter</span></div>
+    <p class="defn-body">The input is <code>[CLS] question [SEP] context [SEP]</code>. For every token t the model outputs a start logit <span class="math">s_t</span> and an end logit <span class="math">e_t</span>. Softmax over the context tokens gives <span class="math">p_start(t)</span> and <span class="math">p_end(t)</span>. The score of the span from i to j is <span class="math">p_start(i) × p_end(j)</span>, with <span class="math">j ≥ i</span> and <span class="math">j − i + 1 ≤ max_answer_len</span>. The answer is the best span, cut from the text with the offsets of token i and token j. <code>top_k</code> returns the next best spans too.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. p_start("5") = 0.70 and p_end("days") = 0.80. What is the score of "5 working days"?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">0.70 × 0.80 = 0.56</span>.</div></div>
+      <div class="check"><p class="q">2. Why is a span with its end before its start not allowed?</p><button class="reveal">Show answer</button><div class="ans">It would be an empty or backwards piece of text; the search only looks at <span class="math">j ≥ i</span>.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-win" data-term="Windows with stride" data-short="Cutting a long context into overlapping windows so each fits the model, and taking the best span over all windows.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Long contexts: windows and doc_stride</span><span class="defn-src">Devlin et al. (2019), BERT, SQuAD set-up · Hugging Face transformers documentation, question-answering pipeline</span></div>
+    <p class="defn-body">The model reads at most a fixed number of tokens (<code>max_seq_len</code>, 384 by default in the pipeline). A longer context is cut into <b>windows</b>; each window repeats the question and holds the next piece of the context. Neighbouring windows <b>overlap</b> by <code>doc_stride</code> tokens (128 by default), so an answer near a cut is whole in at least one window. With L context tokens per window and overlap S, a context of N tokens needs <span class="math">1 + ⌈(N − L) ÷ (L − S)⌉</span> windows when N &gt; L, else 1. The answer is the best span over all windows.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. N = 300, L = 120, S = 40. How many windows?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">1 + ⌈180 ÷ 80⌉ = 1 + 3 = 4</span> windows, starting at tokens 0, 80, 160 and 240.</div></div>
+      <div class="check"><p class="q">2. What goes wrong with no overlap (S = 0)?</p><button class="reveal">Show answer</button><div class="ans">An answer that crosses a cut is split between two windows, and neither window holds all of it.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Saying the model "writes" the answer. Extractive QA only copies a span; it cannot answer yes or no unless those words are in the text.</li>
+    <li>Trusting every answer. A SQuAD 1.1 model always returns a span, even when the context has no answer. Check the score.</li>
+    <li>Passing context first and question second. The pair order matters: <code>tok(question, context)</code>.</li>
+    <li>Taking the softmax over all tokens, question included. Only context tokens can be part of the answer.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Guess a span score; pick the start and end of the answer from toy logits and see why the best span wins; count windows for a long context.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Pick the span yourself</h2>
+  <div class="plain guess" id="g-score"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>For "How long do refunds take?", the model gives p_start("5") ≈ 0.70 and p_end("days") ≈ 0.80. What is the score of the answer "5 working days"?</p>
+    <div class="gopts"><button>1.50</button><button>0.75</button><button data-right="1">0.56</button><button>0.10</button></div>
+    <div class="gfb">The score multiplies the two probabilities: 0.70 × 0.80 = 0.56. The pipeline reports this product as <code>score</code>. The lab below uses toy logits that give 0.6988 × 0.8039 = 0.5617.</div>
+  </div>
+
+  <div class="lab" id="lab-span">
+    <div class="lab-title"><span class="pill">Explore</span> Span picker</div>
+    <p class="lab-sub">Question: "How long do refunds take?" The bars show toy start and end probabilities for one sentence of the policy (made up for this page, not the model's real numbers). Tap a token to set the start, then tap a token to set the end.</p>
+    <div class="spantoks" id="sp-toks"></div>
+    <div class="wkey" id="sp-key"></div>
+    <div class="field"><label>max_answer_len (tokens)</label><div class="seg" id="sp-max"><button data-v="15">15 (default)</button><button data-v="2">2</button></div></div>
+    <div class="readout"><div><span>Your span</span><b id="sp-ans">none</b></div><div><span>p_start × p_end</span><b id="sp-score">-</b></div><div><span>Best span</span><b id="sp-best">-</b></div></div>
+    <div class="verdict" id="sp-verdict" aria-live="polite"></div>
+    <div class="controls"><button class="btn alt" type="button" id="sp-clear">Clear</button></div>
+    <div class="tablewrap"><table class="t" id="sp-top"></table></div>
+  </div>
+
+  <div class="plain guess" id="g-win"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A context has 300 tokens. Each window holds 120 context tokens, and windows overlap by 40. How many windows are needed?</p>
+    <div class="gopts"><button>3</button><button data-right="1">4</button><button>5</button><button>8</button></div>
+    <div class="gfb">Each new window moves on by 120 − 40 = 80 tokens: windows start at 0, 80, 160 and 240, and the last one reaches the end. 1 + ⌈(300 − 120) ÷ 80⌉ = 4. Check it in the window lab.</div>
+  </div>
+
+  <div class="lab" id="lab-win">
+    <div class="lab-title"><span class="pill">Explore</span> Windows over a long context</div>
+    <div class="field"><label>Context tokens N <b id="w-nv"></b></label><input type="range" id="w-n" min="60" max="600" step="20" value="300"></div>
+    <div class="field"><label>Context tokens per window L</label><div class="seg" id="w-l"><button data-v="80">80</button><button data-v="120">120</button><button data-v="160">160</button></div></div>
+    <div class="field"><label>Overlap (doc_stride) S <b id="w-sv"></b></label><input type="range" id="w-s" min="0" max="60" step="10" value="40"></div>
+    <div class="winbars" id="w-bars"></div>
+    <div class="wkey" id="w-key"></div>
+    <div class="readout"><div><span>Windows</span><b id="w-out"></b></div><div><span>Step</span><b id="w-step"></b></div><div><span>Tokens read twice</span><b id="w-twice"></b></div></div>
+    <div class="insight" id="w-ins"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-open" data-label="Open the notebook" data-goal="Open the notebook in Colab or Codespaces and run the set-up cells.">
+  <div class="part-head"><span class="part-num">Stage 6 · 5 min</span><span class="part-tag">Open the notebook</span></div>
+  <h2>Open the notebook</h2>
+  <p>The notebook is the practical. This page explains it. Open it one of two ways.</p>
+  <div class="colab">
+    <a class="btn sig" id="colab-btn" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.5-question-answering.ipynb">Open in Colab</a>
+    <a class="btn alt" href="../../../notebooks/1.5-question-answering.ipynb" download>Download the .ipynb</a>
+  </div>
+  <div class="plain"><span class="who">Google Colab (recommended)</span>
+    <ol>
+      <li>Tap <b>Open in Colab</b> and sign in with any Google account. Colab opens a copy; nothing is installed on your phone or PC.</li>
+      <li><b>File, Save a copy in Drive</b>, so your changes are kept.</li>
+      <li>Optional: <b>Runtime, Change runtime type, T4 GPU</b>. Everything in this notebook also runs on the CPU, only slower.</li>
+      <li>Run the cells from the top with <b>Shift + Enter</b>. Task 0 installs the libraries; the first model download takes a minute.</li>
+    </ol>
+  </div>
+  <div class="plain"><span class="who">Run in GitHub Codespaces</span>
+    <ol>
+      <li>Open the course repository on GitHub, tap <b>Code, Codespaces, Create codespace</b>.</li>
+      <li>In the file list open <code>nlp/notebooks/1.5-question-answering.ipynb</code>. When asked for a kernel, pick <b>Python 3</b> (install the Jupyter and Python extensions if VS Code asks).</li>
+      <li>Run Task 0. If PyTorch is missing, the second set-up cell installs the CPU-only build. Codespaces has no GPU, so generation and big batches are slower.</li>
+      <li>Models are saved in <code>~/.cache/huggingface</code>, so a second run starts at once.</li>
+    </ol>
+  </div>
+  <p class="small">No key or token is needed: every model in this practical is public. Never paste a token into a notebook cell. If a later practical needs one, it is read from Colab's Secrets panel or an environment variable.</p>
+</section>
+
+<section class="part tp" id="s-cells" data-label="Cell by cell" data-goal="Run the notebook task by task: the QA pipeline on the policy, top_k answers, a question with no answer, the span search by hand, a long FAQ in windows, a small FAQ helper with a threshold, and a Hinglish question.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, cell by cell</h2>
+  <p>Each task below is one code cell of the notebook, in the same order. Read the explanation, run the cell, and tick it off. <b>Expected results are approximate</b>: scores and generated text change a little with library versions.</p>
+  <p class="msg" id="cells-done" aria-live="polite"></p>
+  <div class="cellw" id="cell-1">
+    <h3>Task 1 · Answer questions from the store policy</h3>
+    <p>Loads the QA pipeline and asks four questions about the four-line store policy. Each answer is printed with its score and character span.</p>
+<div class="codebar"><span>Notebook, Task 1 (Python)</span><button class="cpy" type="button" data-copy="code-1">Copy</button></div>
+<pre class="code" id="code-1"><code>from transformers import pipeline
+
+policy = (&quot;Returns are accepted within 7 days of delivery. Silk sarees can be exchanged but not refunded. Refunds go back to the same UPI ID within 5 working days. Cash on delivery is available in Gujarat only.&quot;)
+qa = pipeline(&quot;question-answering&quot;, model=&quot;distilbert-base-cased-distilled-squad&quot;, device=device)
+questions = [
+    &quot;How many days do I have to return a saree?&quot;,
+    &quot;Can I get a refund for a silk saree?&quot;,
+    &quot;Where does the refund money go?&quot;,
+    &quot;Where is cash on delivery available?&quot;,
+]
+for q in questions:
+    r = qa(question=q, context=policy)
+    print(f&quot;{q:45s} -&gt; {r[&#x27;answer&#x27;]!r:35s} score {r[&#x27;score&#x27;]:.3f}  chars {r[&#x27;start&#x27;]} to {r[&#x27;end&#x27;]}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> answers close to <code>'7 days'</code>, <code>'exchanged but not refunded'</code> (or a part of it), <code>'the same UPI ID'</code> and <code>'Gujarat'</code>, with scores between about 0.3 and 0.99. The span <code>policy[start:end]</code> equals the answer.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-2">
+    <h3>Task 2 · More than one answer with top_k</h3>
+    <p>Asks how long refunds take and prints the three best spans with their scores.</p>
+<div class="codebar"><span>Notebook, Task 2 (Python)</span><button class="cpy" type="button" data-copy="code-2">Copy</button></div>
+<pre class="code" id="code-2"><code>for r in qa(question=&quot;How long do refunds take?&quot;, context=policy, top_k=3):
+    print(f&quot;{r[&#x27;answer&#x27;]!r:30s} {r[&#x27;score&#x27;]:.3f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> first <code>'5 working days'</code> with the highest score, then overlapping spans such as <code>'within 5 working days'</code> or <code>'5'</code> with lower scores.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-3">
+    <h3>Task 3 · A question the policy cannot answer</h3>
+    <p>Asks about shipping to Dubai, which the policy never mentions, with and without <code>handle_impossible_answer</code>. Look at the score.</p>
+<div class="codebar"><span>Notebook, Task 3 (Python)</span><button class="cpy" type="button" data-copy="code-3">Copy</button></div>
+<pre class="code" id="code-3"><code>q = &quot;Do you ship to Dubai?&quot;
+print(qa(question=q, context=policy))
+print(qa(question=q, context=policy, handle_impossible_answer=True))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> a made-up looking span such as <code>'Gujarat'</code> with a low score (often below 0.3), and on the second line either the same span or an empty answer <code>''</code>. Either way, a low score is the warning sign.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-4">
+    <h3>Task 4 · Find the span by hand</h3>
+    <p>Runs the model directly, keeps the context tokens, turns start and end logits into probabilities, tries every allowed span, and cuts the best one out of the policy with the offsets.</p>
+<div class="codebar"><span>Notebook, Task 4 (Python)</span><button class="cpy" type="button" data-copy="code-4">Copy</button></div>
+<pre class="code" id="code-4"><code>import torch
+from transformers import AutoTokenizer, AutoModelForQuestionAnswering
+
+name = &quot;distilbert-base-cased-distilled-squad&quot;
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForQuestionAnswering.from_pretrained(name)
+
+question = &quot;How long do refunds take?&quot;
+enc = tok(question, policy, return_tensors=&quot;pt&quot;, return_offsets_mapping=True)
+offsets = enc.pop(&quot;offset_mapping&quot;)[0].tolist()
+seq_ids = enc.sequence_ids(0)                     # None, 0 = question, 1 = context
+with torch.no_grad():
+    out = model(**enc)
+ctx = [k for k, s in enumerate(seq_ids) if s == 1]
+p_start = torch.softmax(out.start_logits[0][ctx], dim=-1)
+p_end = torch.softmax(out.end_logits[0][ctx], dim=-1)
+
+best = (0.0, 0, 0)
+for i in range(len(ctx)):
+    for j in range(i, min(i + 15, len(ctx))):     # j &gt;= i, at most 15 tokens
+        score = float(p_start[i] * p_end[j])
+        if score &gt; best[0]:
+            best = (score, i, j)
+score, i, j = best
+a, b = offsets[ctx[i]][0], offsets[ctx[j]][1]
+print(f&quot;p_start {float(p_start[i]):.3f} x p_end {float(p_end[j]):.3f} = {score:.3f}&quot;)
+print(f&quot;answer: {policy[a:b]!r}  chars {a} to {b}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> a line such as <code>p_start 0.9x x p_end 0.9x = 0.9x</code> and <code>answer: '5 working days'</code>. The score is close to the pipeline's score in Task 2 (the pipeline handles special tokens a little differently).</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-5">
+    <h3>Task 5 · A long FAQ in windows</h3>
+    <p>Builds a short train-ticket FAQ (made-up rules), counts its windows with the tokenizer, and asks a question with small windows and with the default size.</p>
+<div class="codebar"><span>Notebook, Task 5 (Python)</span><button class="cpy" type="button" data-copy="code-5">Copy</button></div>
+<pre class="code" id="code-5"><code>faq = (
+    &quot;This FAQ is made up for practice and does not give real railway rules. &quot;
+    &quot;Tickets can be booked up to 60 days before the journey. &quot;
+    &quot;A waitlisted ticket that is not confirmed when the chart is prepared is cancelled on its own, &quot;
+    &quot;and the full fare is refunded to the bank account or UPI ID used for payment. &quot;
+    &quot;Tatkal tickets open one day before the journey, at 10 in the morning for AC classes &quot;
+    &quot;and at 11 for sleeper class. &quot;
+    &quot;A confirmed ticket cancelled more than 48 hours before departure loses a small fixed fee. &quot;
+    &quot;Senior citizens can ask for a lower berth when booking. &quot;
+    &quot;Each passenger may carry up to 40 kg of luggage in sleeper class without extra charge.&quot;
+)
+question = &quot;When do tatkal tickets open for sleeper class?&quot;
+enc = tok(question, faq, max_length=96, truncation=&quot;only_second&quot;, stride=32,
+          return_overflowing_tokens=True)
+print(&quot;context tokens:&quot;, len(tok(faq)[&quot;input_ids&quot;]) - 2, &quot; windows:&quot;, len(enc[&quot;input_ids&quot;]))
+print(qa(question=question, context=faq, max_seq_len=96, doc_stride=32))
+print(qa(question=question, context=faq))</code></pre>
+    <p class="see"><b>You should see (approximately):</b> about 150 context tokens and 3 or 4 windows; both answers close to <code>'11'</code> or <code>'at 11'</code>, with similar scores. The windows did not lose the answer because they overlap.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-6">
+    <h3>Task 6 · A small FAQ helper with a threshold</h3>
+    <p>Answers five customer questions from the policy and replies "I am not sure" when the score is below a threshold.</p>
+<div class="codebar"><span>Notebook, Task 6 (Python)</span><button class="cpy" type="button" data-copy="code-6">Copy</button></div>
+<pre class="code" id="code-6"><code>THRESHOLD = 0.3
+customer = [
+    &quot;Can I return my saree after 10 days?&quot;,
+    &quot;How many days for the refund?&quot;,
+    &quot;Is cash on delivery available in Pune?&quot;,
+    &quot;Can silk sarees be exchanged?&quot;,
+    &quot;What is your shop&#x27;s phone number?&quot;,
+]
+for q in customer:
+    r = qa(question=q, context=policy)
+    reply = r[&quot;answer&quot;] if r[&quot;score&quot;] &gt;= THRESHOLD else &quot;I am not sure. A person from the shop will reply.&quot;
+    print(f&quot;{q:42s} {r[&#x27;score&#x27;]:.2f}  {reply}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> confident answers for the refund and exchange questions, and "I am not sure" for the phone number. The Pune question may get <code>'Gujarat only'</code>: the right words, but the customer must read them; extractive QA cannot say "no".</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+  <div class="cellw" id="cell-7">
+    <h3>Task 7 · A question in Hinglish</h3>
+    <p>Asks the refund question in English and in Hinglish and prints both answers and scores.</p>
+<div class="codebar"><span>Notebook, Task 7 (Python)</span><button class="cpy" type="button" data-copy="code-7">Copy</button></div>
+<pre class="code" id="code-7"><code>for q in [&quot;How long does a refund take?&quot;, &quot;Refund kitne din mein aata hai?&quot;]:
+    r = qa(question=q, context=policy)
+    print(f&quot;{q:35s} {r[&#x27;answer&#x27;]!r:25s} {r[&#x27;score&#x27;]:.3f}&quot;)</code></pre>
+    <p class="see"><b>You should see (approximately):</b> the English question with a high score; the Hinglish one often still finding <code>'5 working days'</code> (from the word "Refund") but with a lower score, or a different span.</p>
+    <label class="tick"><input type="checkbox"> I ran this cell</label>
+  </div>
+</section>
+
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read the pipeline and by-hand output line by line.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see, line by line</h2>
+  <p>Sample outputs, shortened. <b>They are approximate</b>: scores change with versions and were not produced on this page. An x marks a digit that changes from run to run. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 1 output (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The answer is copied from the policy. chars 28 to 34 means policy[28:34] is exactly '7 days'.">How many days do I have to return a saree?    -> '7 days'                            score 0.9x  chars 28 to 34</span><span class="al" tabindex="0" data-note="The answer is the right words, but the customer has to read them as a no. Extractive QA cannot write &quot;No&quot;.">Can I get a refund for a silk saree?          -> 'exchanged but not refunded'        score 0.xx  chars 67 to 93</span><span class="al" tabindex="0" data-note="A short span with a high score: p_start and p_end are both high on the same few tokens.">Where is cash on delivery available?          -> 'Gujarat'                           score 0.9x  chars 186 to 193</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 4 output (approximate)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The best span multiplies two probabilities. Both must be high for a high score.">p_start 0.9x x p_end 0.9x = 0.9x</span><span class="al" tabindex="0" data-note="The offsets of the start token and the end token give the characters; slicing the policy gives the answer text.">answer: '5 working days'  chars 137 to 151</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+</section>
+
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet most often in this notebook, with the reason and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Red is what you see when it goes wrong; green is the fix.</p>
+  <div class="tablewrap"><table class="t errt">
+    <thead><tr><th>What you see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>TypeError: forward() got an unexpected keyword argument 'offset_mapping'</td><td>Offsets were passed to the model.</td><td>Pop them first: <code>offsets = enc.pop("offset_mapping")</code>.</td></tr>
+      <tr><td>A confident-looking answer to a question the text cannot answer</td><td>A SQuAD 1.1 model always returns a span.</td><td>Use a score threshold (Task 6), or a model trained on SQuAD 2.0 with <code>handle_impossible_answer=True</code>.</td></tr>
+      <tr><td>The answer is nonsense, or part of the question</td><td>Question and context were swapped, or the softmax included question tokens.</td><td>Use <code>tok(question, context)</code> and keep only tokens with <code>sequence_ids</code> equal to 1.</td></tr>
+      <tr><td>Token indices sequence length is longer than the specified maximum sequence length</td><td>A long context was tokenized without truncation.</td><td>Use <code>truncation="only_second"</code> with <code>stride</code> and <code>return_overflowing_tokens=True</code>, or let the pipeline cut windows.</td></tr>
+      <tr><td>The answer is cut in half</td><td>The answer crossed a window edge and the overlap was too small.</td><td>Increase <code>doc_stride</code> or <code>max_seq_len</code>.</td></tr>
+      <tr><td>Low scores for Hindi or Hinglish questions</td><td>The model was trained on English only.</td><td>Ask in English, or use a multilingual QA model.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="10 viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is extractive question answering?</p><button class="reveal">Model answer</button><div class="ans">Answering a question by choosing a span of a given context. The model points at the answer; it does not write new words.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>How are the question and context given to the model?</p><button class="reveal">Model answer</button><div class="ans">As one pair: <code>[CLS] question [SEP] context [SEP]</code>. <code>sequence_ids</code> tell which tokens belong to which part.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What does the QA head output for each token?</p><button class="reveal">Model answer</button><div class="ans">Two logits: a start logit and an end logit. Softmax over the context tokens gives p_start and p_end.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>How is the best span chosen?</p><button class="reveal">Model answer</button><div class="ans">Among all spans with j ≥ i and length up to max_answer_len, take the one with the largest p_start(i) × p_end(j).</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>p_start("5") = 0.70 and p_end("days") = 0.80. What is the score of "5 working days"?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">0.70 × 0.80 = 0.56</span>.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Why do the top_k scores not add up to 1?</p><button class="reveal">Model answer</button><div class="ans">Each is a product of two probabilities for one span; spans overlap, and many other spans also get small scores.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What does the model do when the answer is not in the context?</p><button class="reveal">Model answer</button><div class="ans">A SQuAD 1.1 model still returns some span, usually with a low score. SQuAD 2.0 models learn to point at [CLS] for "no answer".</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Why are long contexts split into windows, and why do the windows overlap?</p><button class="reveal">Model answer</button><div class="ans">The model reads at most a fixed number of tokens. The overlap (doc_stride) makes sure an answer near a cut is whole in at least one window.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>N = 300 context tokens, L = 120 per window, overlap 40. How many windows?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">1 + ⌈(300 − 120) ÷ 80⌉ = 4</span>.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>How do offsets help in QA?</p><button class="reveal">Model answer</button><div class="ans">They map the start token and end token back to characters, so the answer is cut exactly from the original context.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To answer questions from a passage with an extractive question-answering model, and to find the answer span from the start and end scores.</p>
+    <p><b>Software:</b> Google Colab or GitHub Codespaces, Python 3, PyTorch, Hugging Face transformers (write the versions printed by Task 0).</p>
+    <p><b>Theory (half a page):</b> Extractive QA; the question and context pair; start and end logits; the span score p_start × p_end with j ≥ i and max_answer_len; top_k; no-answer questions; windows with max_seq_len and doc_stride.</p>
+    <p><b>Procedure:</b> the tasks of Stage 7 in your own words, with the model names you loaded.</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>Where you read it</th></tr></thead>
+    <tbody>
+      <tr><td>Answers, scores and character spans for four policy questions</td><td class="blank"></td><td>Task 1</td></tr>
+      <tr><td>Top 3 spans for the refund question</td><td class="blank"></td><td>Task 2</td></tr>
+      <tr><td>No-answer question, with and without handle_impossible_answer</td><td class="blank"></td><td>Task 3</td></tr>
+      <tr><td>Span found by hand: p_start, p_end, score, answer</td><td class="blank"></td><td>Task 4</td></tr>
+      <tr><td>Context tokens, number of windows and answers for the FAQ</td><td class="blank"></td><td>Task 5</td></tr>
+      <tr><td>Threshold helper replies</td><td class="blank"></td><td>Task 6</td></tr>
+      <tr><td>English and Hinglish scores</td><td class="blank"></td><td>Task 7</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result</span>
+    <p><b>Result:</b> The model answered ______ of ______ policy questions with the right span. The span found by hand had p_start ______ × p_end ______ = ______. The question with no answer got a score of ______.</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, documentation, linked lectures and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Rajpurkar, Zhang, Lopyrev and Liang (2016), SQuAD: 100,000+ Questions for Machine Comprehension of Text.</li>
+    <li>Devlin, Chang, Lee and Toutanova (2019), BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding, section on SQuAD.</li>
+    <li>Jurafsky and Martin, <i>Speech and Language Processing</i> (3rd ed. draft), Question Answering chapter.</li>
+    <li>Tunstall, von Werra and Wolf, <i>Natural Language Processing with Transformers</i>, ch 7 Question Answering.</li>
+    <li>Hugging Face transformers documentation: question-answering pipeline; the model card of distilbert-base-cased-distilled-squad.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-1/lecture-04.html"><span class="tag">Theory</span><b>Lecture 4 · Attention</b><span>Question tokens attend to context tokens.</span></a>
+    <a href="../../../unit-2/lecture-09.html"><span class="tag">Theory</span><b>Lecture 9 · BERT, GPT and T5</b><span>Encoders with task heads.</span></a>
+    <a href="../p1-4/index.html"><span class="tag">Earlier practical</span><b>1.4 Named entity recognition</b><span>One label per token.</span></a>
+    <a href="../p1-6/index.html"><span class="tag">Next practical</span><b>1.6 Text generation</b><span>Models that write new text.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>P1.6</span>
+    <span class="who">Next</span>
+    <p>The helper can now point at answers. Meera also wants product descriptions written for new sarees, and those words are not in any policy. Next, a model that writes.</p>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

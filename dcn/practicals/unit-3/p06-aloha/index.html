@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.6 · Pure and slotted ALOHA · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.6: pure and slotted ALOHA simulator with a seeded random run, throughput against G e^(-2G) and G e^(-G), C program with real output, viva and record-book template. Step-by-step Code::Blocks and gcc guide; Part 2 in Packet Tracer: collisions on a hub, none on a switch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical page: shared bits (only theme variables) */
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.codehead .btn{min-height:36px;padding:6px 14px;font-size:.85rem}
+pre.code.out{box-shadow:inset 3px 0 0 var(--ok),var(--shadow)}
+pre.code.scroll{max-height:440px}
+.record{counter-reset:rec}
+.record h3{margin-top:18px}
+.record .box{border:1.5px dashed var(--rule-hard);border-radius:var(--radius-s);padding:10px 14px;background:var(--panel)}
+.tlwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:12px;background:var(--panel-2);padding:4px}
+.tlwrap svg{display:block;max-width:none;height:auto}
+.vq .qq{margin-bottom:6px}
+.grid{stroke:var(--rule);stroke-width:1}
+.lab .row{margin-bottom:10px}
+.field input[type=number]{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:1rem;min-height:44px;width:100%}
+.fr .fbody{fill:var(--panel);stroke:var(--wbase);stroke-width:1.4}
+.fr.good .fbody{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}
+.fr.bad .fbody{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2}
+.slotline{stroke:var(--wbase);stroke-width:1;stroke-dasharray:3 4;opacity:.6}
+.vband{fill:var(--bad-soft);stroke:var(--bad);stroke-dasharray:4 4}
+.olap{fill:var(--bad);opacity:.22}
+.arr{fill:var(--wbase)}
+.mdot{fill:var(--panel);stroke-width:1.6}
+.gnow{stroke:var(--muted);stroke-width:1.4;stroke-dasharray:4 4}
+#al-curve{display:block;width:100%;max-width:560px;margin-top:10px}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.6 · ALOHA</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.6</div>
+  <h1>Everyone talks at once: pure and slotted ALOHA</h1>
+  <p class="lede">Ten staff phones share one Wi-Fi channel on sale day. Simulate the oldest random access method, count which frames survive, and check your count against the formulas S = G·e<sup>−2G</sup> and S = G·e<sup>−G</sup>.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To simulate the pure ALOHA and slotted ALOHA protocols in C and compare the measured throughput with the theoretical values.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-09.html">Lecture 9: Who talks next? Random access</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours for the C program, plus about 35 minutes for Part 2 in Packet Tracer</dd></div>
+    <div><dt>Submit in the record book</dt><dd>Aim, theory, algorithm, program, output for G = 0.5, 1 and 2, result table, conclusion</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-sim">Simulator</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-prog">The program</a></li>
+    <li><a href="#s-run">Run the program</a></li>
+    <li><a href="#s-expect">Expected output</a></li>
+    <li><a href="#s-pt">Part 2 · Packet Tracer</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Hook with the sale-day story; state the aim and what students will submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>Sale day, one channel, ten phones</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.9</span>
+    <span class="who">Meera's shop, Surat · Diwali sale</span>
+    <p>Ten staff phones send billing updates over the same shop Wi-Fi channel. Nobody waits for anyone: when a phone has a frame, it sends it. When two frames overlap on the air, both are garbled and both must be sent again. At 7 pm, the busiest hour, the billing app slows to a crawl even though the phones are sending more than ever.</p>
+    <p class="ask">Today you will build that channel in C, push the load up and down, and find the load at which the most bills actually get through.</p>
+  </div>
+  <p>This is exactly the ALOHA protocol, built at the University of Hawaii in the early 1970s so that islands could share one radio channel. It is the starting point of every random access method, including the CSMA family used in Ethernet and Wi-Fi.</p>
+  <div class="plain"><span class="who">What you will do in this lab</span>
+    <ol>
+      <li>Watch how frames collide, and learn the two rules (pure and slotted).</li>
+      <li>Play with the simulator: change the load G and watch the frames.</li>
+      <li>Type, compile and run <code>aloha.c</code> for three loads.</li>
+      <li>Compare your measured throughput with the formulas, and explain the gap.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-teach the six words used in the scene and the program.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Random access</b><span>Tap to flip</span></span><span class="b">No station is in charge and no station has a turn. Any station may send <b>whenever it has data</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Collision</b><span>Tap to flip</span></span><span class="b">Two frames on the shared channel <b>overlap in time</b>. Both are garbled and both are lost.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Frame time</b><span>Tap to flip</span></span><span class="b">T<sub>fr</sub>: the time to put one whole frame on the channel. <b>Frame size ÷ bit rate</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Offered load G</b><span>Tap to flip</span></span><span class="b">Average number of frames <b>sent</b> (new and repeated) in one frame time.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Throughput S</b><span>Tap to flip</span></span><span class="b">Average number of frames that <b>get through</b> in one frame time. Always between 0 and 1.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Vulnerable time</b><span>Tap to flip</span></span><span class="b">The stretch of time in which <b>another start</b> would destroy your frame.</span></span></button>
+  </div>
+</section>
+
+<!-- 3. WATCH IT HAPPEN -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: collision, vulnerable time for pure and slotted ALOHA, the throughput curves.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>How frames collide</h2>
+  <p class="dim">Scroll slowly. The picture stays put and changes with each card. The arrows under the picture also move one step.</p>
+
+  <div class="scrolly" id="al-scrolly">
+    <figure class="sfig" aria-label="Frames on one shared channel">
+      <svg id="al-scene" viewBox="0 0 360 200" role="img" aria-label="A time line of frames on one shared channel"></svg>
+      <div class="wkey" id="al-scene-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="al-scene-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">One channel</span>
+        <p>All stations share one channel. Time runs to the right; the numbers count <b>frame times</b>. Every frame takes exactly one frame time to send.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Pure ALOHA rule</span>
+        <p>Station A has a frame, so A sends it <b>at once</b>. It does not listen first. It is alone, so it gets through: green.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A second sender</span>
+        <p>Station B gets a frame 0.6 frame time after A started. B also sends at once. A is still on the air.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>A and B overlap for 0.4 frame time. What happens?</p>
+        <div class="gopts"><button>Only A survives</button><button>Only B survives</button><button data-right="1">Both are lost</button></div>
+        <div class="gfb">Any overlap, even one bit, garbles <b>both</b> frames. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Collision</span>
+        <p>Both frames are lost, shown in red. Neither station knows at once: each waits for an acknowledgement, times out, waits a <b>random back-off time</b> and sends again.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A lonely frame</span>
+        <p>Station C sends at time 2.6. Nothing else is on the air from 1.6 to 3.6, so C gets through.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Vulnerable time, pure</span>
+        <p>C is destroyed by any frame that starts up to one frame time <b>before</b> it (that frame is still on the air) or up to one frame time <b>after</b> it (C is still on the air).</p>
+        <p><span class="math">vulnerable time = 2 × T<sub>fr</sub></span></p></div></div>
+      <div class="step"><div class="scard"><span class="k">Slotted ALOHA</span>
+        <p>Now cut time into <b>slots</b> one frame time long. A station may start only at the beginning of a slot. All stations need a shared clock for this.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>With slots, how long is the vulnerable time of a frame?</p>
+        <div class="gopts"><button>0.5 T<sub>fr</sub></button><button data-right="1">1 T<sub>fr</sub></button><button>2 T<sub>fr</sub></button><button>4 T<sub>fr</sub></button></div>
+        <div class="gfb">Only frames that become ready in the same slot can hit you. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Waiting for the slot</span>
+        <p>The dot shows when each frame became ready; the box shows the slot it is sent in. A and B were both ready during slot 0 to 1, so both go in slot 1 to 2 and collide. C and D are alone in their slots.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Vulnerable time, slotted</span>
+        <p>Frames that start in different slots never overlap. C is hit only by a frame that becomes ready in the same slot as C.</p>
+        <p><span class="math">vulnerable time = T<sub>fr</sub></span>, half of pure ALOHA.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">What this buys</span>
+        <p>Half the vulnerable time doubles the best throughput:</p>
+        <p><span class="math">pure: S = G·e<sup>−2G</sup>, best 0.184 at G = 0.5</span></p>
+        <p><span class="math">slotted: S = G·e<sup>−G</sup>, best 0.368 at G = 1</span></p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. THEORY YOU NEED -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions, the throughput derivation and the back-off procedure.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>The rules and the formulas</h2>
+
+  <div class="defn" id="d-pure" data-term="Pure ALOHA" data-short="Send as soon as a frame is ready; resend after a random back-off if no acknowledgement arrives.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Pure ALOHA</span><span class="defn-src">Forouzan 5e, ch 12 Media Access Control</span></div>
+    <p class="defn-body">In <b>pure ALOHA</b> a station sends a frame <b>whenever it has one</b>. It then waits for an acknowledgement. If none arrives within a time-out (normally 2 × the maximum propagation time T<sub>p</sub>), it assumes a collision, waits a random <b>back-off time</b> T<sub>B</sub> and sends again. After too many tries (K<sub>max</sub>, usually 15) it gives up.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Does a pure ALOHA station listen to the channel before sending?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> Listening first is the idea of CSMA, the next method in Lecture 9.</div></div>
+      <div class="check"><p class="q">2. Why is the back-off time random?</p><button class="reveal">Show answer</button><div class="ans">If both stations waited the same fixed time, they would resend together and collide again, for ever. A random wait makes them pick different times.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-slot" data-term="Slotted ALOHA" data-short="Time divided into slots of one frame time; frames start only at slot boundaries.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Slotted ALOHA</span><span class="defn-src">Forouzan 5e, ch 12; Tanenbaum 4e, ch 4</span></div>
+    <p class="defn-body">In <b>slotted ALOHA</b> time is divided into <b>slots</b> of T<sub>fr</sub> seconds, and a station may start sending only at the <b>beginning of a slot</b>. A frame that becomes ready in the middle of a slot waits for the next slot. Stations need a shared clock (for example a short pulse sent at the start of every slot).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What extra thing does slotted ALOHA need that pure ALOHA does not?</p><button class="reveal">Show answer</button><div class="ans">Synchronisation: all stations must agree when each slot begins.</div></div>
+      <div class="check"><p class="q">2. Can two frames still collide in slotted ALOHA?</p><button class="reveal">Show answer</button><div class="ans"><b>Yes</b>, if they are sent in the same slot. Then they overlap completely.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-vul" data-term="Vulnerable time" data-short="Time during which another start destroys the frame: 2 Tfr pure, Tfr slotted.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Vulnerable time</span><span class="defn-src">Forouzan 5e, ch 12</span></div>
+    <p class="defn-body">The <b>vulnerable time</b> is the length of time in which there is a possibility of collision with a given frame. For pure ALOHA it is <span class="math">2 × T<sub>fr</sub></span>; for slotted ALOHA it is <span class="math">T<sub>fr</sub></span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Frames are 200 bits on a 200 kbps channel. Find the pure ALOHA vulnerable time.</p><button class="reveal">Show answer</button><div class="ans">T<sub>fr</sub> = 200 / 200 000 = 1 ms. Vulnerable time = 2 × 1 = <b>2 ms</b>.</div></div>
+      <div class="check"><p class="q">2. For the same channel, what is the slotted ALOHA vulnerable time?</p><button class="reveal">Show answer</button><div class="ans"><b>1 ms</b>, one frame time.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-gs" data-term="Offered load G and throughput S" data-short="G: frames attempted per frame time. S: frames delivered per frame time.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Offered load G and throughput S</span><span class="defn-src">Tanenbaum 4e, ch 4; Forouzan 5e, ch 12</span></div>
+    <p class="defn-body"><b>G</b> is the average number of frames generated by all stations (new frames and retransmissions) during one frame time. <b>S</b> is the average number of frames successfully sent during one frame time. S is also the fraction of time the channel carries a good frame, so it is the channel <b>efficiency</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Frame time 1 ms, stations offer 500 frames per second. What is G?</p><button class="reveal">Show answer</button><div class="ans">500 frames per second × 0.001 s = <b>G = 0.5</b>.</div></div>
+      <div class="check"><p class="q">2. Can S be larger than G?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> You cannot deliver more frames than you send. S = G × (chance of success), and a chance is at most 1.</div></div>
+      <div class="check"><p class="q">3. How do you turn S into frames per second?</p><button class="reveal">Show answer</button><div class="ans">Divide by the frame time, which is the same as multiplying S by the number of frame times in one second. With T<sub>fr</sub> = 1 ms, S = 0.135 means 135 frames per second.</div></div>
+    </div>
+  </div>
+
+  <h3>Where the formulas come from</h3>
+  <ol>
+    <li>Assume frames are offered at random (a Poisson process) with mean G per frame time. The chance of exactly k frames in one frame time is <span class="math">Pr[k] = G<sup>k</sup> e<sup>−G</sup> / k!</span>, so the chance of <b>no</b> frame is <span class="math">e<sup>−G</sup></span>.</li>
+    <li><b>Pure:</b> a frame survives if no other frame starts in its vulnerable time of 2 frame times. The mean number there is 2G, so <span class="math">P<sub>0</sub> = e<sup>−2G</sup></span> and <span class="math">S = G × P<sub>0</sub> = G·e<sup>−2G</sup></span>.</li>
+    <li><b>Slotted:</b> the vulnerable time is 1 frame time, so <span class="math">P<sub>0</sub> = e<sup>−G</sup></span> and <span class="math">S = G·e<sup>−G</sup></span>.</li>
+    <li><b>Maximum:</b> set dS/dG = 0. For pure, <span class="math">e<sup>−2G</sup>(1 − 2G) = 0</span>, so G = 1/2 and <span class="math">S<sub>max</sub> = 1/(2e) ≈ 0.184</span>. For slotted, <span class="math">e<sup>−G</sup>(1 − G) = 0</span>, so G = 1 and <span class="math">S<sub>max</sub> = 1/e ≈ 0.368</span>.</li>
+  </ol>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Quantity</th><th>Pure ALOHA</th><th>Slotted ALOHA</th></tr></thead>
+    <tbody>
+      <tr><td>When a station may send</td><td>Any time</td><td>Only at the start of a slot</td></tr>
+      <tr><td>Vulnerable time</td><td>2 × T<sub>fr</sub></td><td>T<sub>fr</sub></td></tr>
+      <tr><td>Throughput</td><td>S = G·e<sup>−2G</sup></td><td>S = G·e<sup>−G</sup></td></tr>
+      <tr><td>Best G</td><td>0.5</td><td>1</td></tr>
+      <tr><td>Best S</td><td>1/(2e) ≈ 0.184 (18.4%)</td><td>1/e ≈ 0.368 (36.8%)</td></tr>
+      <tr><td>Needs a shared clock</td><td>No</td><td>Yes</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>The vulnerable time of pure ALOHA is <b>2 × T<sub>fr</sub></b>, not T<sub>fr</sub>. Draw the frame and one frame time on each side.</li>
+    <li>S is a fraction of one frame time. To get frames per second, multiply by the number of frame times per second (1000 when T<sub>fr</sub> = 1 ms).</li>
+    <li>The best G is 0.5 for pure and <b>1</b> for slotted. Do not swap them.</li>
+    <li>G counts retransmissions too, not only new frames.</li>
+  </ol></div>
+</section>
+
+<!-- 5. SIMULATOR -->
+<section class="part tp" id="s-sim" data-label="Simulator" data-goal="Explore G, the seed and the mode; see measured S approach the formulas.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The ALOHA simulator</h2>
+
+  <div class="plain guess" id="g-load"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Compare G = 0.5 with G = 2 in <b>pure</b> ALOHA. At G = 2 the stations send four times as many frames. Do more of them get through?</p>
+    <div class="gopts"><button>Yes, about 4 times as many</button><button>About the same</button><button data-right="1">No, far fewer</button></div>
+    <div class="gfb">Set G to 0.5, read the long-run S, then set G to 2. S drops from about 0.18 to about 0.04.</div>
+  </div>
+
+  <div class="lab" id="lab-aloha">
+    <div class="lab-title"><span class="pill">Simulate</span> Pure and slotted ALOHA</div>
+    <p class="lab-sub">K = G × T frames become ready at random times. Each belongs to one of five stations, A to E. The same arrivals are used for pure and slotted ALOHA, so you can compare the two fairly.</p>
+    <div class="row">
+      <div class="field"><label for="al-g">Offered load G = <b id="al-gv">1.0</b></label><input type="range" id="al-g" min="0.1" max="3" step="0.1" value="1"></div>
+      <div class="field"><label for="al-seed">Seed (same seed, same run)</label><input type="number" id="al-seed" min="1" value="7" inputmode="numeric"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Show on the time line</label><div class="seg" id="al-mode"><button data-v="pure">Pure</button><button data-v="slotted">Slotted</button></div></div>
+      <div class="field"><label>Frame times watched, T</label><div class="seg" id="al-t"><button data-v="12">12</button><button data-v="20">20</button></div></div>
+      <div class="field"><label>&nbsp;</label><button class="btn alt" id="al-new" type="button">New random run</button></div>
+    </div>
+    <div class="tlwrap"><svg id="al-tl" viewBox="0 0 660 200" role="img" aria-label="Time line of frames from five stations, green for success and red for collision"></svg></div>
+    <div class="wkey" id="al-tl-key" aria-live="polite"></div>
+    <p class="dim" style="font-size:.82rem;margin:4px 0 0">Frames that overlap are stacked so you can see them. Tap or hover a frame to read its station and time. In slotted mode the small grey dot shows when the frame became ready.</p>
+    <dl class="readout" aria-live="polite">
+      <div><dt>Frames sent, K</dt><dd id="al-k">0</dd></div>
+      <div><dt>Pure: got through</dt><dd id="al-sp">0</dd></div>
+      <div><dt>Slotted: got through</dt><dd id="al-ss">0</dd></div>
+      <div><dt>This run: S pure</dt><dd id="al-msp">0</dd></div>
+      <div><dt>This run: S slotted</dt><dd id="al-mss">0</dd></div>
+    </dl>
+    <h3 style="margin-top:16px">Long run: 2000 frame times, same G and seed</h3>
+    <div class="tablewrap"><table class="t" style="min-width:300px">
+      <thead><tr><th></th><th>Measured S</th><th>Formula S</th></tr></thead>
+      <tbody>
+        <tr><td>Pure ALOHA</td><td id="al-lp"></td><td id="al-fp"></td></tr>
+        <tr><td>Slotted ALOHA</td><td id="al-ls"></td><td id="al-fs"></td></tr>
+      </tbody>
+    </table></div>
+    <svg id="al-curve" viewBox="0 0 360 210" role="img" aria-label="Throughput S against offered load G with the measured points"></svg>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue: pure ALOHA, line = formula, dot = measured</span><span><i style="--c:var(--w2)"></i>Orange: slotted ALOHA, line = formula, dot = measured</span><span><i class="dash" style="--c:var(--muted)"></i>Dashed: your G</span></div>
+    <div class="controls"><button class="btn sig" id="al-sweep" type="button">Measure every G from 0.1 to 3</button><span class="dim" id="al-sweep-out" aria-live="polite" style="font-size:.88rem"></span></div>
+    <p class="dim" style="font-size:.85rem">In C, the same run is: <code>./aloha</code> then type <code id="al-cmd">1, 20, 7</code> (G, T, seed).</p>
+    <div class="insight" id="al-insight" aria-live="polite"></div>
+  </div>
+
+  <div class="plain"><span class="who">Try these</span>
+    <ol>
+      <li>G = 1, T = 20, seed 7: count the green boxes in pure mode, then switch to slotted. (3 and 10.)</li>
+      <li>Find the G that gives the highest long-run S for each method. Press the sweep button to check.</li>
+      <li>Change only the seed. The short run jumps about; the long run hardly moves. Why?</li>
+    </ol>
+  </div>
+</section>
+
+<!-- 6. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Standard numericals: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A pure ALOHA network sends 200-bit frames on a shared 200 kbps channel. The stations produce 1000 frames per second. Find the throughput.</h3>
+    <ol>
+      <li>Frame time: <span class="math">T<sub>fr</sub> = 200 bits / 200 kbps = 1 ms</span>.</li>
+      <li>Offered load: 1000 frames per second × 1 ms = <span class="math">G = 1</span>.</li>
+      <li>Pure ALOHA: <span class="math">S = G·e<sup>−2G</sup> = 1 × e<sup>−2</sup> = 0.135</span>.</li>
+      <li>Frames per second: 0.135 × 1000 = <b>135 frames</b> get through out of 1000.</li>
+      <li>Slotted ALOHA on the same channel: <span class="math">S = 1 × e<sup>−1</sup> = 0.368</span>, so <b>368 frames</b> per second.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Same channel, but the stations produce 500 frames per second.</h3>
+    <ol>
+      <li>T<sub>fr</sub> = 1 ms, so <span class="math">G = 500 × 0.001 = 0.5</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Pure ALOHA throughput S (three decimals)?
+        <div class="ans-in" data-ans="0.184|.184" data-why="S = 0.5 × e^(−1) = 0.184, the maximum for pure ALOHA."><input inputmode="decimal" aria-label="Pure ALOHA throughput"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-a2a">Show a hint</button><div class="hint" id="h-a2a">e<sup>−2G</sup> with G = 0.5 is e<sup>−1</sup> ≈ 0.368.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Frames per second that get through?
+        <div class="ans-in" data-ans="184" data-why="0.184 × 1000 = 184."><input inputmode="numeric" aria-label="Frames per second"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Same channel, 250 frames per second. Answer for both methods.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Load</span><br>G?
+        <div class="ans-in" data-ans="0.25|.25|1/4" data-why="250 × 0.001 = 0.25."><input inputmode="decimal" aria-label="G"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Pure</span><br>Frames per second that get through (whole number)?
+        <div class="ans-in" data-ans="152" data-why="S = 0.25 × e^(−0.5) = 0.152, so 152 frames per second."><input inputmode="numeric" aria-label="Pure frames per second"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Slotted</span><br>Frames per second that get through (whole number)?
+        <div class="ans-in" data-ans="195" data-why="S = 0.25 × e^(−0.25) = 0.195, so 195 frames per second."><input inputmode="numeric" aria-label="Slotted frames per second"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 4 · trace the program</span>
+    <h3>In the sample run below (G = 1, T = 20, seed 7), frames 2 and 3 arrive at 2.65 and 2.76. Why do both fail in pure ALOHA, and which slot are they sent in under slotted ALOHA?</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Gap between their start times, in frame times (two decimals)?
+        <div class="ans-in" data-ans="0.11|.11" data-why="2.76 − 2.65 = 0.11, less than 1 frame time, so they overlap."><input inputmode="decimal" aria-label="Gap"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Slot number they are sent in?
+        <div class="ans-in" data-ans="3" data-why="Both are ready between 2 and 3, so both wait for the slot that starts at 3: slot = 2 + 1 = 3."><input inputmode="numeric" aria-label="Slot"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-prog" data-label="The program" data-goal="Algorithm, full C source, compile and run with the real output.">
+  <div class="part-head"><span class="part-num">Stage 7 · 30 min</span><span class="part-tag">The program</span></div>
+  <h2>aloha.c</h2>
+  <h3>Algorithm</h3>
+  <ol>
+    <li>Read G, T (frame times to simulate) and a seed.</li>
+    <li>Let one frame time be 100 ticks. Compute K = G × T rounded to a whole number.</li>
+    <li>For each of the K frames, pick a random start time from 0 to 100T − 1 ticks and a random station from A to E.</li>
+    <li>Sort the frames by start time.</li>
+    <li><b>Pure ALOHA:</b> a frame succeeds if the frame before it started at least 100 ticks earlier and the frame after it starts at least 100 ticks later.</li>
+    <li><b>Slotted ALOHA:</b> the frame is sent in slot = start / 100 + 1 (integer division). It succeeds if no neighbour has the same slot.</li>
+    <li>Count successes. Measured S = successes / T. Print it beside G·e<sup>−2G</sup> and G·e<sup>−G</sup>.</li>
+  </ol>
+  <p>Random numbers come from the Park-Miller generator <span class="math">x ← 16807 × x mod (2<sup>31</sup> − 1)</span>. It is written out in the program so the result does not depend on your compiler's <code>rand()</code>, and so the web simulator can use the very same numbers.</p>
+
+  <div class="codehead"><span>aloha.c · compile: <code>gcc -Wall -Wextra -std=c99 aloha.c -o aloha -lm</code></span><span><a href="aloha.c" download>Download</a> <button class="btn alt copy" type="button" data-copy="code-aloha">Copy</button></span></div>
+  <pre class="code scroll" id="code-aloha">/*
+ * DCN Practical 3.6 : Pure ALOHA and slotted ALOHA
+ * ------------------------------------------------
+ * K = G x T frames arrive at random times during T frame times.
+ * Each frame belongs to one of 5 stations (A to E).
+ * Pure ALOHA   : a frame is sent the moment it arrives. It succeeds only if
+ *                no other frame starts less than one frame time before or
+ *                after it (vulnerable time = 2 frame times).
+ * Slotted ALOHA: a frame waits for the start of the next slot. It succeeds
+ *                only if no other frame is sent in the same slot
+ *                (vulnerable time = 1 frame time).
+ * The same random arrivals are used for both, so the two can be compared.
+ * Throughput S = successful frames per frame time.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 aloha.c -o aloha -lm
+ * Run     : ./aloha        then type G, T and the seed when asked
+ */
+#include &lt;stdio.h&gt;
+#include &lt;stdlib.h&gt;
+#include &lt;math.h&gt;
+
+#define FT 100          /* one frame time = 100 ticks                   */
+#define MAXF 20000      /* most frames we can hold                      */
+#define STATIONS 5      /* stations A, B, C, D, E                       */
+
+struct frame {
+    long start;         /* arrival time in ticks                        */
+    int station;        /* 0 = A ... 4 = E                              */
+    int id;             /* order in which the frame was made            */
+    long slot;          /* slot it is sent in (slotted ALOHA)           */
+    int okPure, okSlot; /* 1 = got through, 0 = collided                */
+};
+
+static struct frame f[MAXF];
+static unsigned long long state = 1;
+
+/* Park-Miller "minimal standard" random numbers: the web simulator uses the
+   same formula, so the same seed gives the same run in both. */
+static long nextRandom(void)
+{
+    state = (state * 16807ULL) % 2147483647ULL;
+    return (long)state;
+}
+
+static int byStart(const void *a, const void *b)
+{
+    const struct frame *x = a, *y = b;
+    if (x-&gt;start != y-&gt;start) return x-&gt;start &lt; y-&gt;start ? -1 : 1;
+    return x-&gt;id - y-&gt;id;
+}
+
+int main(void)
+{
+    double G;
+    int T, k, i, succPure = 0, succSlot = 0;
+    long seed;
+
+    printf("Offered load G (frames per frame time, 0 to 6): ");
+    if (scanf("%lf", &amp;G) != 1 || G &lt; 0 || G &gt; 6) { printf("Bad G\n"); return 1; }
+    printf("Frame times to simulate T (1 to 2000): ");
+    if (scanf("%d", &amp;T) != 1 || T &lt; 1 || T &gt; 2000) { printf("Bad T\n"); return 1; }
+    printf("Seed (any whole number 1 to 2147483646): ");
+    if (scanf("%ld", &amp;seed) != 1) { printf("Bad seed\n"); return 1; }
+    if (seed &lt;= 0 || seed &gt;= 2147483647L) seed = 1;
+    state = (unsigned long long)seed;
+
+    k = (int)floor(G * T + 0.5);            /* number of frames to send */
+    if (k &gt; MAXF) k = MAXF;
+
+    for (i = 0; i &lt; k; i++) {               /* random arrival + station */
+        f[i].start = nextRandom() % ((long)T * FT);
+        f[i].station = (int)(nextRandom() % STATIONS);
+        f[i].id = i;
+    }
+    qsort(f, (size_t)k, sizeof f[0], byStart);
+
+    for (i = 0; i &lt; k; i++)                 /* sent at next slot start  */
+        f[i].slot = f[i].start / FT + 1;
+
+    for (i = 0; i &lt; k; i++) {
+        /* pure: neighbours in time must be at least one frame time away */
+        int clashBefore = (i &gt; 0) &amp;&amp; (f[i].start - f[i - 1].start &lt; FT);
+        int clashAfter = (i &lt; k - 1) &amp;&amp; (f[i + 1].start - f[i].start &lt; FT);
+        f[i].okPure = !(clashBefore || clashAfter);
+        /* slotted: nobody else in the same slot */
+        f[i].okSlot = !((i &gt; 0 &amp;&amp; f[i - 1].slot == f[i].slot) ||
+                        (i &lt; k - 1 &amp;&amp; f[i + 1].slot == f[i].slot));
+        succPure += f[i].okPure;
+        succSlot += f[i].okSlot;
+    }
+
+    printf("\nG = %.2f, T = %d frame times, seed = %ld: %d frames sent\n", G, T, seed, k);
+    if (k &lt;= 40) {
+        printf("\n  #  Stn  Arrives   Pure ALOHA   Slot  Slotted ALOHA\n");
+        for (i = 0; i &lt; k; i++)
+            printf("%3d   %c   %3ld.%02ld   %-11s  %4ld  %s\n", i + 1,
+                   'A' + f[i].station, f[i].start / FT, f[i].start % FT,
+                   f[i].okPure ? "success" : "COLLISION", f[i].slot,
+                   f[i].okSlot ? "success" : "COLLISION");
+    }
+    printf("\n                 Successes   Measured S   Formula S\n");
+    printf("Pure ALOHA    : %8d     %8.4f     %8.4f  (G e^-2G)\n",
+           succPure, (double)succPure / T, G * exp(-2 * G));
+    printf("Slotted ALOHA : %8d     %8.4f     %8.4f  (G e^-G)\n",
+           succSlot, (double)succSlot / T, G * exp(-G));
+    return 0;
+}
+</pre>
+  <div class="plain"><span class="who">Compile and run</span>
+    <p><code>gcc aloha.c -o aloha -lm</code> then <code>./aloha</code> (on Windows: <code>aloha.exe</code>). The <code>-lm</code> links the maths library for <code>exp()</code>. No laptop? Any online C compiler works: paste the program and type the three inputs.</p>
+    <p>Never built a C program before? <a href="#s-run">Stage 8: Run the program</a> shows every click in Code::Blocks on Windows, and the gcc way on Ubuntu.</p>
+  </div>
+
+  <h3>Output 1 (actual run): G = 1, T = 20, seed = 7</h3>
+  <pre class="code out">Offered load G (frames per frame time, 0 to 6): 1
+Frame times to simulate T (1 to 2000): 20
+Seed (any whole number 1 to 2147483646): 7
+
+G = 1.00, T = 20 frame times, seed = 7: 20 frames sent
+
+  #  Stn  Arrives   Pure ALOHA   Slot  Slotted ALOHA
+  1   D     1.71   COLLISION       2  success
+  2   D     2.65   COLLISION       3  COLLISION
+  3   A     2.76   COLLISION       3  COLLISION
+  4   C     4.35   success         5  success
+  5   E     5.86   COLLISION       6  success
+  6   A     6.85   COLLISION       7  success
+  7   D     8.08   COLLISION       9  COLLISION
+  8   A     8.27   COLLISION       9  COLLISION
+  9   B     8.73   COLLISION       9  COLLISION
+ 10   E     9.37   COLLISION      10  success
+ 11   E    12.09   success        13  success
+ 12   C    13.75   COLLISION      14  success
+ 13   C    14.18   COLLISION      15  success
+ 14   C    15.69   COLLISION      16  success
+ 15   D    16.49   COLLISION      17  COLLISION
+ 16   D    16.93   COLLISION      17  COLLISION
+ 17   D    17.01   COLLISION      18  COLLISION
+ 18   E    17.86   COLLISION      18  COLLISION
+ 19   C    17.97   COLLISION      18  COLLISION
+ 20   A    19.09   success        20  success
+
+                 Successes   Measured S   Formula S
+Pure ALOHA    :        3       0.1500       0.1353  (G e^-2G)
+Slotted ALOHA :       10       0.5000       0.3679  (G e^-G)
+</pre>
+  <h3>Output 2 (actual runs): long runs for the record book</h3>
+  <pre class="code out">Offered load G (frames per frame time, 0 to 6): 0.5
+Frame times to simulate T (1 to 2000): 2000
+Seed (any whole number 1 to 2147483646): 7
+
+G = 0.50, T = 2000 frame times, seed = 7: 1000 frames sent
+
+                 Successes   Measured S   Formula S
+Pure ALOHA    :      402       0.2010       0.1839  (G e^-2G)
+Slotted ALOHA :      636       0.3180       0.3033  (G e^-G)
+</pre>
+  <pre class="code out">Offered load G (frames per frame time, 0 to 6): 1
+Frame times to simulate T (1 to 2000): 2000
+Seed (any whole number 1 to 2147483646): 7
+
+G = 1.00, T = 2000 frame times, seed = 7: 2000 frames sent
+
+                 Successes   Measured S   Formula S
+Pure ALOHA    :      259       0.1295       0.1353  (G e^-2G)
+Slotted ALOHA :      724       0.3620       0.3679  (G e^-G)
+</pre>
+  <pre class="code out">Offered load G (frames per frame time, 0 to 6): 2
+Frame times to simulate T (1 to 2000): 2000
+Seed (any whole number 1 to 2147483646): 7
+
+G = 2.00, T = 2000 frame times, seed = 7: 4000 frames sent
+
+                 Successes   Measured S   Formula S
+Pure ALOHA    :       76       0.0380       0.0366  (G e^-2G)
+Slotted ALOHA :      575       0.2875       0.2707  (G e^-G)
+</pre>
+</section>
+
+<!-- RUN THE PROGRAM (beginner steps, BUILD-GUIDE 13.6) -->
+<section class="part tp" id="s-run" data-label="Run the program" data-goal="Step by step: open Code::Blocks, paste aloha.c, save it, Build and run with F9, type the sample input, read the output; then the same on Ubuntu with gcc; what the common errors mean.">
+  <div class="part-head"><span class="part-num">Stage 8 · 25 min</span><span class="part-tag">Run the program</span></div>
+  <h2>Run aloha.c step by step</h2>
+  <p>This stage takes you from an empty screen to the output in Stage 7, one action per step. Tick each step when it works on your screen. Windows with Code::Blocks comes first; the Ubuntu way is after it.</p>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: a Windows computer with Code::Blocks, or Ubuntu with gcc.</li><li>Finish first: <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a> and <a href="../../start-here/#first-c">Start here: your first C program</a> (Windows), or <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</li><li>Your lab folder: <a href="../../start-here/#lab-folder">Documents\DCN-Lab</a>.</li><li>Time: about 25 minutes.</li></ul></div>
+  <h3 class="howto-part">Part A · Windows: Code::Blocks</h3>
+  <ol class="howto" data-key="run-p36-win">
+    <li>
+      <p class="do">Click the Windows <b class="ui">Start</b> button, type <code class="typ">codeblocks</code>, and click <b class="ui">CodeBlocks</b> in the list.</p>
+      <figure class="shot"><script type="application/json">{"kind":"desk","icons":["Recycle Bin","CodeBlocks"],"search":"codeblocks","hiSearch":false,"results":["CodeBlocks","Settings"],"hiResult":0,"tip":"Click"}</script><figcaption>Type in the search box next to Start, then click CodeBlocks.</figcaption></figure>
+      <p class="see">The Code::Blocks window opens with a <b>Start here</b> tab in the middle.</p>
+      <p class="fix">CodeBlocks is not in the list: it is not installed yet. Do <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a> first.</p>
+      <p class="why">Code::Blocks is the free program we write C in. It comes with the GCC compiler, which turns our C code into a program Windows can run.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Code::Blocks","menu":["File","Edit","View","Build","Settings"],"hiMenu":0,"body":[{"list":["New  >  Empty file   Ctrl+Shift+N","Open...","Save file as..."],"hi":0,"tip":"Or use the menu"}]}</script><figcaption>The shortcut does the same as File, New, Empty file.</figcaption></figure>
+      <p class="see">A new empty tab called <b>*Untitled1</b> (or similar) with line number 1.</p>
+      <p class="tip">The menu way: <b class="ui">File</b>, then <b class="ui">New</b>, then <b class="ui">Empty file</b>.</p>
+      <p class="why">One empty file is all we need. We do not make a Code::Blocks "project" for these practicals.</p>
+    </li>
+    <li>
+      <p class="do">On this page, scroll up to <a href="#s-prog">Stage 7</a> and click the <b class="ui">Copy</b> button on the grey line just above the program (the line that starts <b>aloha.c</b>).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Practical 3.6 web page","body":[{"p":"aloha.c · compile: gcc -Wall -Wextra -std=c99 aloha.c ..."},{"btns":["Download","Copy"],"hi":1,"tip":"Click"},{"note":"/* DCN Practical 3.6 ... */"}]}</script><figcaption>The Copy button sits above the program in Stage 7.</figcaption></figure>
+      <p class="see">The button changes to <b>Copied</b> for a moment.</p>
+      <p class="fix">The button says <b>Select and copy</b>: your browser blocked copying. Drag the mouse over the whole program to select it, then press <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+      <p class="why">Copying the whole program avoids typing mistakes. Type it yourself later if your teacher asks: it is good practice.</p>
+    </li>
+    <li>
+      <p class="do">Click inside the empty Code::Blocks tab and press <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+      <p class="see">The program appears, about <b>107 lines</b>. Line 1 starts with <b>/*</b> and the last line is a single <b>}</b>.</p>
+      <p class="fix">Only part of the program arrived (the last line is not <b>}</b>): press <kbd>Ctrl</kbd>+<kbd>A</kbd>, then <kbd>Delete</kbd>, copy again and paste again.</p>
+      <p class="why">The lines between <b>/*</b> and <b>*/</b> at the top are comments: notes for people, which the compiler skips. They say what the program does and how to run it.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>S</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Save file","body":[{"split":[[{"list":["Desktop","Downloads","Documents"],"sel":2}],[{"list":["DCN-Lab"],"hi":0,"tip":"Double-click"}]]},{"field":"File name","v":"","hi":false},{"btns":["Save","Cancel"],"def":0}]}</script><figcaption>The Save file window, open at Documents.</figcaption></figure>
+      <p class="see">A <b>Save file</b> window opens.</p>
+      <p class="why">A program must be saved as a file whose name ends in .c before it can be built.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Documents</b> on the left, then double-click the <b class="ui">DCN-Lab</b> folder.</p>
+      <p class="see">The window now shows the inside of DCN-Lab (it may already hold files from earlier practicals).</p>
+      <p class="fix">There is no DCN-Lab folder: make it first with <a href="../../start-here/#lab-folder">Start here: a lab folder</a>, or save in Documents for today.</p>
+      <p class="why">Keeping every practical in one folder makes your files easy to find and to show in the viva.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>File name</b> box, type <code class="typ">aloha.c</code> and click <b class="ui">Save</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Save file","body":[{"field":"File name","v":"aloha.c","hi":true},{"btns":["Save","Cancel"],"def":0,"hi":0,"tip":"Then click Save"}]}</script><figcaption>Type the name, then click Save.</figcaption></figure>
+      <p class="see">The tab is now called <b>aloha.c</b>, and the code turns colourful: keywords, text in quotes and numbers each get their own colour.</p>
+      <p class="fix">The code stays plain black: the name did not end in <b>.c</b>. Click <b class="ui">File</b>, <b class="ui">Save file as</b>, and type <code class="typ">aloha.c</code> again.</p>
+      <p class="why">The colours prove that Code::Blocks knows this is a C file. This colouring is called syntax highlighting.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>F9</kbd> (Build and run).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Code::Blocks","menu":["File","Edit","View","Build","Settings"],"hiMenu":3,"body":[{"list":["Build              Ctrl+F9","Run                Ctrl+F10","Build and run      F9"],"hi":2,"tip":"Same as F9"},{"tabs":["Build log","Build messages"],"on":0},{"term":["-------------- Build file: \"no target\" in \"no project\" --------------","gcc.exe -c aloha.c -o aloha.o","gcc.exe -o aloha.exe aloha.o",{"v":"Process terminated with status 0 (0 minute(s), 0 second(s))","ok":true},{"v":"0 error(s), 0 warning(s) (0 minute(s), 0 second(s))","ok":true}]}]}</script><figcaption>The Build menu and the Build log. Your exact log lines may differ a little.</figcaption></figure>
+      <p class="see">At the bottom, the <b>Build log</b> ends with <b>0 error(s), 0 warning(s)</b>. A black window opens with the first question: <b>Offered load G (frames per frame time, 0 to 6):</b></p>
+      <p class="fix">On some laptops <kbd>F9</kbd> changes the brightness or volume. Press <kbd>Fn</kbd>+<kbd>F9</kbd>, or click <b class="ui">Build</b>, then <b class="ui">Build and run</b>.</p>
+      <p class="fix">The Build log shows red lines with <b>error</b>: look at the table <a href="#run-errors">When the build fails</a> below this list.</p>
+      <p class="why"><b>Build</b> means the compiler turns aloha.c into aloha.exe. <b>Run</b> means Windows starts aloha.exe. F9 does both.</p>
+    </li>
+    <li>
+      <p class="do">Click inside the black window, type <code class="typ">1</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\aloha.exe","lines":[{"v":"Offered load G (frames per frame time, 0 to 6): 1","hi":true},"Frame times to simulate T (1 to 2000): "]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">Your answer stays on the line, and the next question appears: <b>Frame times to simulate T (1 to 2000):</b></p>
+      <p class="fix">The window says <b>Bad G</b> and the program ends: you typed a letter, or a number outside 0 to 6. Press a key, press F9 and type <code class="typ">1</code>.</p>
+      <p class="why">G is the offered load: on average, one frame is sent in each frame time.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">20</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\aloha.exe","lines":["Offered load G (frames per frame time, 0 to 6): 1",{"v":"Frame times to simulate T (1 to 2000): 20","hi":true},"Seed (any whole number 1 to 2147483646): "]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">Your answer stays on the line, and the next question appears: <b>Seed (any whole number 1 to 2147483646):</b></p>
+      <p class="why">T is how long we watch the channel, counted in frame times. With G = 1 and T = 20 the program makes 20 frames.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">7</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\aloha.exe","lines":["Offered load G (frames per frame time, 0 to 6): 1","Frame times to simulate T (1 to 2000): 20",{"v":"Seed (any whole number 1 to 2147483646): 7","hi":true}]}</script><figcaption>What you type is ringed.</figcaption></figure>
+      <p class="see">The program prints its answer straight away (see the next step).</p>
+      <p class="why">The seed starts the random numbers. The same seed gives the same run on every computer and in the simulator in Stage 5, so your teacher can check your output.</p>
+    </li>
+    <li>
+      <p class="do">Read the output from top to bottom.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\aloha.exe","lines":["","G = 1.00, T = 20 frame times, seed = 7: 20 frames sent","","  #  Stn  Arrives   Pure ALOHA   Slot  Slotted ALOHA","  1   D     1.71   COLLISION       2  success","  2   D     2.65   COLLISION       3  COLLISION","  ...  (rows 3 to 19)"," 20   A    19.09   success        20  success","","                 Successes   Measured S   Formula S",{"v":"Pure ALOHA    :        3       0.1500       0.1353  (G e^-2G)","hi":true,"ok":true},{"v":"Slotted ALOHA :       10       0.5000       0.3679  (G e^-G)","hi":true,"ok":true},"",{"v":"Process returned 0 (0x0)   execution time : 0.031 s","hi":false},"Press any key to continue."]}</script><figcaption>, from the real run shown in Stage 7 (shortened). Your execution time will differ.</figcaption></figure>
+      <p class="see">One row per frame (20 rows), then two result lines: <b>Pure ALOHA 3</b> successes with measured S <b>0.1500</b>, and <b>Slotted ALOHA 10</b> successes with measured S <b>0.5000</b>. These match Output 1 exactly.</p>
+      <p class="why">Each row is one frame: its station, its arrival time in frame times, and whether it got through in each method. Measured S = successes ÷ T, so 3 ÷ 20 = 0.15. The Formula S column is what an endless run would give. A run of only 20 frame times is mostly luck; the long runs in the next step come much closer.</p>
+    </li>
+    <li>
+      <p class="do">Press any key, for example <kbd>Enter</kbd>, to close the black window.</p>
+      <p class="see">The black window closes. Code::Blocks stays open with aloha.c.</p>
+      <p class="fix">Next time you press F9 the log says <b>Permission denied</b> or <b>cannot open output file aloha.exe</b>: the old black window is still open, perhaps hidden behind Code::Blocks. Close it and press F9 again.</p>
+      <p class="why"><b>Process returned 0</b> means the program ended normally. Close the window before the next run: Windows will not let the compiler replace aloha.exe while it is still running.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>F9</kbd> again and type <code class="typ">0.5</code>, <code class="typ">2000</code> and <code class="typ">7</code>, pressing <kbd>Enter</kbd> after each. Then do two more runs with G = <code class="typ">1</code> and G = <code class="typ">2</code> (same T and seed).</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"C:\\Users\\Asha\\Documents\\DCN-Lab\\aloha.exe","lines":["Offered load G (frames per frame time, 0 to 6): 0.5","Frame times to simulate T (1 to 2000): 2000","Seed (any whole number 1 to 2147483646): 7","","G = 0.50, T = 2000 frame times, seed = 7: 1000 frames sent","","                 Successes   Measured S   Formula S",{"v":"Pure ALOHA    :      402       0.2010       0.1839  (G e^-2G)","hi":true,"ok":true},{"v":"Slotted ALOHA :      636       0.3180       0.3033  (G e^-G)","hi":true,"ok":true}]}</script><figcaption>, from the real run in Stage 7.</figcaption></figure>
+      <p class="see">For G = 0.5: <b>1000 frames sent</b>, Pure ALOHA <b>402</b> successes (0.2010), Slotted ALOHA <b>636</b> (0.3180). With so many frames the program skips the row-by-row table.</p>
+      <p class="why">These three long runs go in your record book. With 2000 frame times the measured S comes within about 0.02 of the formula, as Stage 9 checks.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Ubuntu: gcc in the Terminal</h3>
+  <ol class="howto" data-key="run-p36-ubu">
+    <li>
+      <p class="do">Open the Terminal (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>), type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>cd ~/DCN-Lab</code></pre>
+      <p class="see">The prompt now ends with <b>~/DCN-Lab$</b>.</p>
+      <p class="fix"><b>No such file or directory</b>: make the folder first with <code class="typ">mkdir -p ~/DCN-Lab</code>, then type the cd line again. Not set up yet? See <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</p>
+      <p class="why">We keep every practical in one folder. <code class="typ">cd</code> means "change directory": go into that folder.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>nano aloha.c</code></pre>
+      <p class="see">The Terminal turns into the <b>GNU nano</b> editor, empty, with aloha.c at the top.</p>
+      <p class="why">nano is a simple text editor inside the Terminal. The <b>^</b> in its list of keys at the bottom means <kbd>Ctrl</kbd>.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copy</b> above the program in <a href="#s-prog">Stage 7</a>, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in nano.</p>
+      <p class="see">The whole program inside nano, ending with <b>}</b>.</p>
+      <p class="why">In the Terminal, paste is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd>. Plain <kbd>Ctrl</kbd>+<kbd>V</kbd> means something else there.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>O</kbd>, then <kbd>Enter</kbd> to keep the name aloha.c.</p>
+      <p class="see">At the bottom: <b>[ Wrote 107 lines ]</b> (the number may differ by one).</p>
+      <p class="why">"Write Out" is nano's word for Save.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>X</kbd> to leave nano.</p>
+      <p class="see">The normal $ prompt is back.</p>
+      <p class="why">You must leave the editor before you can type commands again.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>gcc -Wall -Wextra -std=c99 aloha.c -o aloha -lm</code></pre>
+      <p class="see">Nothing is printed and the $ prompt comes straight back. No news is good news.</p>
+      <p class="fix"><b>undefined reference to `exp'</b>: you left out <code class="typ">-lm</code> at the end. Type the whole line again. Code::Blocks on Windows does not need it.</p>
+      <p class="why"><code class="typ">-Wall -Wextra</code> turn on warnings, <code class="typ">-o aloha</code> names the program, and <code class="typ">-lm</code> adds the maths library that holds <b>exp()</b>, used for the Formula S column.</p>
+    </li>
+    <li>
+      <p class="do">Type this, press <kbd>Enter</kbd>, and answer the questions with the same input as on Windows: <code class="typ">1</code>, <code class="typ">20</code> and <code class="typ">7</code>.</p>
+      <pre class="type"><code>./aloha</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"student@dcn-vm: ~/DCN-Lab","lines":[{"c":"gcc -Wall -Wextra -std=c99 aloha.c -o aloha -lm","p":"student@dcn-vm:~/DCN-Lab$ "},{"c":"./aloha","p":"student@dcn-vm:~/DCN-Lab$ ","hi":true},"Offered load G (frames per frame time, 0 to 6): 1","Frame times to simulate T (1 to 2000): 20","Seed (any whole number 1 to 2147483646): 7","","G = 1.00, T = 20 frame times, seed = 7: 20 frames sent"]}</script><figcaption>Compile, run, first lines of the output.</figcaption></figure>
+      <p class="see">The same output as on Windows, line for line, without the Process returned line.</p>
+      <p class="fix"><b>aloha: command not found</b>: you typed it without <b>./</b> in front.</p>
+      <p class="why"><b>./</b> means "the program in this folder". The C code is the same; only the compiler and the window change.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part" id="run-errors">When the build fails or the output looks wrong</h3>
+  <p>Find the words on your screen in the left column. Always read the <b>first</b> error first: one mistake can cause several messages below it.</p>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>You see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td><b>error: expected declaration or statement at end of input</b></td><td>The end of the program is missing: the paste stopped early.</td><td>Select everything (<kbd>Ctrl</kbd>+<kbd>A</kbd>), delete, copy the program again with the Copy button and paste.</td></tr>
+      <tr><td><b>error: stray '\302' in program</b> (or '\240')</td><td>The code was copied from WhatsApp, a PDF or a Word file, which put invisible special spaces in it.</td><td>Copy it from this page with the Copy button instead.</td></tr>
+      <tr><td><b>Permission denied</b> or <b>cannot open output file aloha.exe</b></td><td>The black window from the last run is still open.</td><td>Close it (look behind Code::Blocks or on the taskbar) and press F9 again.</td></tr>
+      <tr><td>No black window, and Build and run is greyed out</td><td>The file was never saved with a .c name.</td><td>File, Save file as, aloha.c, then F9.</td></tr>
+      <tr><td>The black window opens but nothing seems to happen</td><td>The program is waiting for you to type an answer.</td><td>Click inside the black window, type the value and press Enter.</td></tr>
+      <tr><td><b>Bad G</b>, <b>Bad T</b> or <b>Bad seed</b>, and the program ends</td><td>You typed a letter, or a number outside the range shown in the question.</td><td>Press a key to close, press F9, and type numbers only: 1, then 20, then 7.</td></tr>
+      <tr><td>Your successes differ from Output 1</td><td>A different G, T or seed, or a changed line in the program.</td><td>Check that you typed 1, 20 and 7. If they still differ, copy the program again: the neighbour test uses &lt; and not &lt;=.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 8. EXPECTED OUTPUT -->
+<section class="part tp" id="s-expect" data-label="Expected output" data-goal="How to check a run: three tests a correct program must pass.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to check your output</h2>
+  <ol>
+    <li><b>Same seed, same answer.</b> G = 1, T = 20, seed 7 must give 20 frames, 3 pure successes and 10 slotted successes, exactly as in Output 1 and in the simulator.</li>
+    <li><b>Slotted never loses to pure on the same arrivals.</b> If two frames are in different slots they cannot overlap, so every pure success is also a slotted success. Check: slotted successes ≥ pure successes in every run.</li>
+    <li><b>Long runs match the formulas.</b> With T = 2000 the measured S should be within about 0.02 of the formula. Seed 7 gives 0.2010 against 0.1839 for pure at G = 0.5, and 0.3620 against 0.3679 for slotted at G = 1.</li>
+  </ol>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>G</th><th>Pure: formula</th><th>Pure: seed 7</th><th>Slotted: formula</th><th>Slotted: seed 7</th></tr></thead>
+    <tbody>
+      <tr><td>0.5</td><td>0.1839</td><td>0.2010</td><td>0.3033</td><td>0.3180</td></tr>
+      <tr><td>1</td><td>0.1353</td><td>0.1295</td><td>0.3679</td><td>0.3620</td></tr>
+      <tr><td>2</td><td>0.0366</td><td>0.0380</td><td>0.2707</td><td>0.2875</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- PART 2 · PACKET TRACER -->
+<section class="part tp" id="s-pt" data-label="Part 2 · Packet Tracer" data-goal="Four PCs on a hub: two pings at once collide in Simulation mode. Replace the hub with a switch: the same two pings do not collide. Relate it honestly to ALOHA and CSMA/CD; break it and fix it.">
+  <div class="part-head"><span class="part-num">Stage 10 · 35 min</span><span class="part-tag">Part 2 · See it in Packet Tracer</span></div>
+  <h2>Part 2 · See it in Packet Tracer: a hub against a switch</h2>
+  <p>Your C program counted collisions on one shared channel. Now you watch a real kind of collision happen in Cisco Packet Tracer, the free network simulator, and then make it disappear by changing one box.</p>
+  <div class="plain"><span class="who">What Packet Tracer shows, and what it does not</span><p>Packet Tracer has <b>no ALOHA</b>. It models <b>Ethernet</b>. On a <b>hub</b>, Ethernet PCs share one channel, as ALOHA stations do, so two frames sent at the same moment collide. But Ethernet adds two things ALOHA lacks: each PC <b>listens before sending</b> (carrier sense) and <b>notices a collision while sending</b> (collision detection), then waits a random time and tries again. That method is CSMA/CD, the grandchild of ALOHA (Lecture 9). On a <b>switch</b>, each PC has its own cable, so there is no shared channel and no collision at all.</p></div>
+  <div class="defn" id="d-cdomain" data-term="Collision domain" data-short="The set of devices whose frames can collide with each other because they share one channel.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Collision domain</span><span class="defn-src">Forouzan 5e, ch 13 Wired LANs: Ethernet; ch 17 Connecting devices</span></div>
+    <p class="defn-body">A <b>collision domain</b> is a group of devices that share one channel, so that two of them sending at the same time garble each other. All the PCs on a <b>hub</b> form one collision domain, like all the stations on an ALOHA channel. A <b>switch</b> gives every port its own collision domain; with full-duplex links (sending and receiving on separate wire pairs at once) collisions cannot happen at all.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Four PCs on one hub: how many collision domains?</p><button class="reveal">Show answer</button><div class="ans"><b>One.</b> The hub repeats every signal to every port, so all four share one channel.</div></div>
+      <div class="check"><p class="q">2. Four PCs on one switch: how many collision domains?</p><button class="reveal">Show answer</button><div class="ans"><b>Four</b>, one per port. On full-duplex links no collision can happen in any of them.</div></div>
+    </div>
+  </div>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th></th><th>ALOHA (your C program)</th><th>Ethernet on a hub (Packet Tracer)</th><th>Ethernet on a switch (Packet Tracer)</th></tr></thead>
+    <tbody>
+      <tr><td>Shared channel?</td><td>Yes, one radio channel</td><td>Yes, the hub repeats to every port</td><td>No, one cable per PC</td></tr>
+      <tr><td>Listens before sending?</td><td>No</td><td>Yes (carrier sense)</td><td>Yes, but the line is never busy with someone else</td></tr>
+      <tr><td>Two senders at once</td><td>Collision, both lost</td><td>Collision, both lost</td><td>No collision: the switch queues the frames</td></tr>
+      <tr><td>After a collision</td><td>Random back-off, send again</td><td>Random back-off (binary exponential), send again</td><td>Not needed</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: Cisco Packet Tracer, installed and signed in. If not, do <a href="../p17-packet-tracer/#s-install">3.17: get Packet Tracer and install it</a> first.</li><li>Finish first: <a href="../p17-packet-tracer/#s-build">3.17 Stage 8, your first network</a> (placing devices, cables, addresses, Simulation mode).</li><li>Already done the bus part of the <a href="../p17-packet-tracer/#s-topo">3.17 topology lab</a>? Part A below is the same network; open your 3.17-bus.pkt instead of building it again.</li><li>Time: about 35 minutes.</li></ul></div>
+  <figure class="shot"><script type="application/json">{"kind":"topo","w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45,"sub":"192.168.1.1"},{"id":"PC1","type":"pc","x":310,"y":45,"sub":"192.168.1.2"},{"id":"PC2","type":"pc","x":50,"y":160,"sub":"192.168.1.3"},{"id":"PC3","type":"pc","x":310,"y":160,"sub":"192.168.1.4"}],"links":[{"a":"PC0","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 0"},{"a":"PC1","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 1"},{"a":"PC2","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 2"},{"a":"PC3","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 3"}]}</script><figcaption>Parts A and B: four PCs on Hub0. All cables Copper Straight-Through.</figcaption></figure>
+  <figure class="shot"><script type="application/json">{"kind":"topo","w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45,"sub":"192.168.1.1"},{"id":"PC1","type":"pc","x":310,"y":45,"sub":"192.168.1.2"},{"id":"PC2","type":"pc","x":50,"y":160,"sub":"192.168.1.3"},{"id":"PC3","type":"pc","x":310,"y":160,"sub":"192.168.1.4"}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","state":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","state":"up"},{"a":"PC2","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/3","state":"up"},{"a":"PC3","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/4","state":"up"}]}</script><figcaption>Parts C and D: the same four PCs on Switch0, a 2960.</figcaption></figure>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>PC</th><th>IP address / mask</th><th>Hub port (Part A)</th><th>Switch port (Part C)</th><th>Cable</th></tr></thead>
+    <tbody>
+      <tr><td>PC0</td><td>192.168.1.1 / 255.255.255.0</td><td>Port 0</td><td>FastEthernet0/1</td><td>Copper Straight-Through</td></tr>
+      <tr><td>PC1</td><td>192.168.1.2 / 255.255.255.0</td><td>Port 1</td><td>FastEthernet0/2</td><td>Copper Straight-Through</td></tr>
+      <tr><td>PC2</td><td>192.168.1.3 / 255.255.255.0</td><td>Port 2</td><td>FastEthernet0/3</td><td>Copper Straight-Through</td></tr>
+      <tr><td>PC3</td><td>192.168.1.4 / 255.255.255.0</td><td>Port 3</td><td>FastEthernet0/4</td><td>Copper Straight-Through</td></tr>
+    </tbody>
+  </table></div>
+  <h3 class="howto-part">Part A · Build four PCs on a hub</h3>
+  <ol class="howto" data-key="pt36-hub">
+    <li>
+      <p class="do">Click <b class="ui">File</b>, then <b class="ui">New</b>.</p>
+      <p class="see">An empty white workspace.</p>
+      <p class="fix">Packet Tracer asks whether to save the file that was open: click <b class="ui">Yes</b> if you want to keep it, otherwise <b class="ui">No</b>.</p>
+      <p class="tip">Already built <b>3.17-bus.pkt</b> in the topology lab of 3.17? Click File, Open, open it, then do step 7 (Save As) and go straight to Part B.</p>
+      <p class="why">We start a fresh file so that the device names begin at PC0 and Hub0 and match the drawings.</p>
+    </li>
+    <li>
+      <p class="do">At the bottom left click <b class="ui">Network Devices</b>, then <b class="ui">Hubs</b>, and drag the <b>PT-Hub</b> into the middle of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","tip":"Drag","cat":"Network Devices","sub":"Hubs","models":["PT-Hub"],"key":false,"topo":{"w":360,"h":110,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":55}],"links":[]}}</script><figcaption>The Hubs group in the device box.</figcaption></figure>
+      <p class="see">A hub labelled <b>Hub0</b>.</p>
+      <p class="why">A hub is a simple repeater: every signal that comes in on one port goes out of all the other ports. It reads no addresses.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">End Devices</b>, then the <b class="ui">End Devices</b> group, and drag four <b>PCs</b> around the hub: PC0 top left, PC1 top right, PC2 bottom left, PC3 bottom right.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"End Devices","sub":"End Devices","models":["PC","Laptop","Server","Printer"],"key":false,"topo":{"w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[]}}</script><figcaption>Four PCs placed, no cables yet.</figcaption></figure>
+      <p class="see">PC0, PC1, PC2 and PC3 around Hub0, as in the drawing above.</p>
+      <p class="fix">Dragging is hard on a touchpad: click the PC model once, then click the spot on the workspace.</p>
+      <p class="why">The same places as the drawing make it easy to check your cables later.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Connections</b> (the lightning-bolt icon), click <b class="ui">Copper Straight-Through</b>, click <b>PC0</b> and choose <b class="ui">FastEthernet0</b>, then click <b>Hub0</b> and choose <b class="ui">Port 0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:1","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Serial DCE","Serial DTE"],"topo":{"w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 0"}]}}</script><figcaption>Never use the lightning-bolt Automatic cable: pick the cable yourself.</figcaption></figure>
+      <p class="see">A cable from PC0 to Hub0, with a green light at each end straight away.</p>
+      <p class="fix">The hub ports have other names in your version: choose the first free port in the list.</p>
+      <p class="why">A PC and a hub are unlike devices, so the cable is straight-through. A hub does no loop check, so its lights go green at once, unlike a switch.</p>
+    </li>
+    <li>
+      <p class="do">Lay three more Copper Straight-Through cables the same way: PC1 to <b>Port 1</b>, PC2 to <b>Port 2</b>, PC3 to <b>Port 3</b>. Pick the cable type again before each one.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Serial DCE","Serial DTE"],"topo":{"w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 0"},{"a":"PC1","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 1"},{"a":"PC2","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 2"},{"a":"PC3","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 3"}]}}</script><figcaption>The hub network, all lights green.</figcaption></figure>
+      <p class="see">Four cables, every light green.</p>
+      <p class="why">Packet Tracer forgets the cable type after each cable, so you choose it again every time.</p>
+    </li>
+    <li>
+      <p class="do">Give each PC its address: click the PC, then <b class="ui">Desktop</b>, <b class="ui">IP Configuration</b>, <b class="ui">Static</b>, type the IPv4 Address from the table, click the Subnet Mask box, close the window. Do PC0, PC1, PC2 and PC3.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1},{"field":"IPv4 Address","v":"192.168.1.1","hi":true},{"field":"Subnet Mask","v":"255.255.255.0"}]}</script><figcaption>PC0's IP Configuration.</figcaption></figure>
+      <p class="see">PC0 192.168.1.1, PC1 192.168.1.2, PC2 192.168.1.3, PC3 192.168.1.4, each with mask 255.255.255.0.</p>
+      <p class="fix">A PC got an address that another PC already has: open it again and correct the last number.</p>
+      <p class="why">Every PC needs its own address on the same network. If you have not done this before, follow <a href="../p17-packet-tracer/#s-build">3.17 Stage 8, Part C</a>, which shows every click.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">File</b>, then <b class="ui">Save As</b>, and save the file in your lab folder as <code class="typ">3.6-hub.pkt</code>.</p>
+      <p class="see">The title bar shows 3.6-hub.pkt.</p>
+      <p class="why">You will change this network in Part C. Saving now keeps the hub version for your record book.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Two PCs send at once on the hub</h3>
+  <ol class="howto" data-key="pt36-collide">
+    <li>
+      <p class="do">At the bottom right, click the <b class="ui">Simulation</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"mode:simulation","mode":"simulation","topo":{"w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 0"},{"a":"PC1","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 1"},{"a":"PC2","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 2"},{"a":"PC3","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 3"}]}}</script><figcaption>Simulation mode and its panel.</figcaption></figure>
+      <p class="see">The <b>Simulation Panel</b> opens with an empty Event List.</p>
+      <p class="why">In Simulation mode the clock stops. Frames move only when you press a button, so two frames can be caught meeting on the hub.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Edit Filters</b> and leave only <b>ARP</b> and <b>ICMP</b> ticked (untick the rest on every tab). Close the filter list.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Event List Filters","body":[{"tabs":["IPv4","IPv6","Misc"],"on":0},{"check":"ARP","on":true,"hi":true,"tip":"Ticked"},{"check":"ICMP","on":true},{"check":"DHCP","on":false},{"check":"TCP","on":false}]}</script><figcaption>The window title and layout vary by version.</figcaption></figure>
+      <p class="see">The panel says the visible events are ARP and ICMP.</p>
+      <p class="fix">There is a <b class="ui">Show All/None</b> button: click it until nothing is ticked, then tick ARP and ICMP.</p>
+      <p class="why">A ping uses ARP (to find the other PC's MAC address) and ICMP (the ping itself). Hiding everything else keeps the Event List short.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Add Simple PDU</b> (the closed envelope in the tool bar), then click <b>PC0</b>, then click <b>PC2</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"tool:pdu","tip":"Click the envelope","mode":"simulation","topo":{"w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 0"},{"a":"PC1","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 1"},{"a":"PC2","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 2"},{"a":"PC3","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 3"}],"pdus":[{"a":"PC0","b":"Hub0","at":0.05,"label":"PC0 to PC2"}]}}</script><figcaption>Add Simple PDU is the closed envelope.</figcaption></figure>
+      <p class="see">An envelope sits on PC0. A row appears in the PDU list at the bottom right: Source PC0, Destination PC2.</p>
+      <p class="why">A simple PDU is a one-click ping. Nothing moves yet, because the clock is stopped.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Add Simple PDU</b> again, then click <b>PC1</b>, then click <b>PC3</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"tool:pdu","tip":"Click the envelope","mode":"simulation","topo":{"w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 0"},{"a":"PC1","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 1"},{"a":"PC2","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 2"},{"a":"PC3","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 3"}],"pdus":[{"a":"PC0","b":"Hub0","at":0.05},{"a":"PC1","b":"Hub0","at":0.05}]}}</script><figcaption>Two PDUs waiting.</figcaption></figure>
+      <p class="see">A second envelope on PC1, and a second row in the PDU list: Source PC1, Destination PC3.</p>
+      <p class="why">Now two PCs are ready to send at exactly the same moment, like two ALOHA stations that both have a frame.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> once.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:capture","mode":"simulation","events":[["0.000","--","PC0","ARP"],["0.000","--","PC1","ARP"],["0.001","PC0","Hub0","ARP"],["0.001","PC1","Hub0","ARP"]],"topo":{"w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 0"},{"a":"PC1","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 1"},{"a":"PC2","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 2"},{"a":"PC3","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 3"}],"pdus":[{"a":"PC0","b":"Hub0","at":0.75,"label":"ARP"},{"a":"PC1","b":"Hub0","at":0.75,"label":"ARP"}],"hi":"Hub0"}}</script><figcaption>Two frames reach the hub together.</figcaption></figure>
+      <p class="see">Both envelopes leave their PCs and reach Hub0 at the same moment.</p>
+      <p class="fix">In newer versions the button may be a play arrow with a bar, or be called <b class="ui">Capture then Forward</b>: point at the buttons in the Simulation Panel and read their names.</p>
+      <p class="why">Both PCs were told to send at the same time, so both frames arrive on the shared channel together.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> again and look closely at the hub and the cables.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:capture","mode":"simulation","topo":{"w":360,"h":205,"nodes":[{"id":"Hub0","type":"hub","x":180,"y":102},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 0"},{"a":"PC1","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 1"},{"a":"PC2","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 2"},{"a":"PC3","b":"Hub0","kind":"straight","state":"up","pa":"Fa0","pb":"Port 3"}],"pdus":[{"a":"Hub0","b":"PC2","at":0.3,"label":"collision"},{"a":"Hub0","b":"PC3","at":0.3,"label":"collision"}],"hi":"Hub0"}}</script><figcaption>Packet Tracer marks the collision; the exact symbol varies by version.</figcaption></figure>
+      <p class="see">Packet Tracer marks a <b>collision</b> at the hub (a burst or star shape on the envelopes or on the cables), and the frames do not reach PC2 and PC3 as they were sent.</p>
+      <p class="fix">No collision appears: the two PDUs did not start together. Click <b class="ui">Realtime</b>, then <b class="ui">Simulation</b> again, add both PDUs again, and press Capture / Forward only after both are added.</p>
+      <p class="fix">The collision symbol looks different in your version: look for a red or orange mark on the hub, or read the Event List and the PDU list in the next step.</p>
+      <p class="why">Two signals on one shared channel at the same time garble each other. Every PC on a hub is in one collision domain, exactly like the stations on the ALOHA channel.</p>
+    </li>
+    <li>
+      <p class="do">Look at the PDU list at the bottom right of the screen and read the <b>Last Status</b> column of both rows.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PDU list (bottom right)","body":[{"list":["Fire  Last Status  Source  Destination  Type","  o    Failed       PC0     PC2          ICMP","  o    Failed       PC1     PC3          ICMP"],"hi":1,"tip":"Read this"}]}</script><figcaption>Your words may differ: Failed, or In Progress and then Successful after a retry.</figcaption></figure>
+      <p class="see">Last Status may say <b>Failed</b>, or the PCs may try again a moment later and the later tries get through.</p>
+      <p class="fix">The PDU list is hidden: point at the small buttons near the bottom right and click the one that shows or hides the PDU List Window.</p>
+      <p class="why">After a collision, Ethernet PCs wait a random time and try again (back-off), just as ALOHA stations do. The random wait makes it unlikely that they meet again.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part C · Replace the hub with a switch</h3>
+  <ol class="howto" data-key="pt36-switch">
+    <li>
+      <p class="do">Click the <b class="ui">Realtime</b> tab at the bottom right.</p>
+      <p class="see">The Simulation Panel closes and the clock runs again.</p>
+      <p class="why">We change the network in Realtime mode, then come back to Simulation to compare.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">File</b>, <b class="ui">Save As</b>, and save as <code class="typ">3.6-switch.pkt</code>.</p>
+      <p class="see">The title bar shows 3.6-switch.pkt. Your hub file is safe.</p>
+      <p class="why">Each version gets its own file, so you can show both in the viva.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Delete</b> tool (the X in the tool bar), then click <b>Hub0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"tool:delete","tip":"Click Delete, then Hub0","topo":{"w":360,"h":205,"nodes":[{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[]}}</script><figcaption>The Delete tool is the X.</figcaption></figure>
+      <p class="see">Hub0 and its four cables disappear. The four PCs stay.</p>
+      <p class="why">Deleting a device also deletes every cable plugged into it.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Select</b> tool (the arrow, first in the tool bar), or press <kbd>Esc</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"tool:select","topo":{"w":360,"h":205,"nodes":[{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[]}}</script><figcaption>Back to the Select tool.</figcaption></figure>
+      <p class="see">The mouse pointer is a normal arrow again.</p>
+      <p class="why">If you leave the Delete tool on, your next click deletes whatever you click.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Network Devices</b>, then <b class="ui">Switches</b>, and drag the <b>2960</b> switch into the middle, where the hub was.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","tip":"Drag","cat":"Network Devices","sub":"Switches","models":["2960-24TT","3560-24PS","3650-24PS","Switch-PT"],"key":false,"topo":{"w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[]}}</script><figcaption>The Switches group.</figcaption></figure>
+      <p class="see">A switch labelled <b>Switch0</b> (or Switch1 if you built one earlier in this file).</p>
+      <p class="why">A switch learns which PC is on which port and sends each frame only out of the port it needs.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Connections</b>, click <b class="ui">Copper Straight-Through</b>, click <b>PC0</b> and choose <b class="ui">FastEthernet0</b>, then click <b>Switch0</b> and choose <b class="ui">FastEthernet0/1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:1","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Serial DCE","Serial DTE"],"topo":{"w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"block"}]}}</script><figcaption>First cable: amber at the switch end.</figcaption></figure>
+      <p class="see">A cable from PC0 to Switch0. The PC end is green, the switch end amber (orange) for now.</p>
+      <p class="why">Amber means the switch is checking the new port for loops before it lets frames through. A hub never does this; a switch takes about 30 seconds.</p>
+    </li>
+    <li>
+      <p class="do">Lay three more Copper Straight-Through cables: PC1 to <b>FastEthernet0/2</b>, PC2 to <b>FastEthernet0/3</b>, PC3 to <b>FastEthernet0/4</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Serial DCE","Serial DTE"],"topo":{"w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","la":"up","lb":"block"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","la":"up","lb":"block"},{"a":"PC2","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/3","la":"up","lb":"block"},{"a":"PC3","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/4","la":"up","lb":"block"}]}}</script><figcaption>All four cables laid.</figcaption></figure>
+      <p class="see">Four cables, PC ends green, switch ends amber.</p>
+      <p class="why">Each PC gets its own switch port, and so its own cable that it shares with nobody.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Fast Forward Time</b> (bottom right) two or three times, or wait 30 seconds.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"fastforward","fastforward":true,"topo":{"w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","state":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","state":"up"},{"a":"PC2","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/3","state":"up"},{"a":"PC3","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/4","state":"up"}]}}</script><figcaption>All lights green.</figcaption></figure>
+      <p class="see">All eight lights are <b>green</b>.</p>
+      <p class="fix">A light stays <b>red</b>: that cable is the wrong type or in the wrong port. Delete it and lay a Copper Straight-Through again.</p>
+      <p class="why">Fast Forward Time makes Packet Tracer's clock jump ahead, so the switch finishes its loop check at once. The PCs keep the addresses you gave them in Part A.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part D · The same two PCs send at once on the switch</h3>
+  <ol class="howto" data-key="pt36-nocollide">
+    <li>
+      <p class="do">Click the <b class="ui">Simulation</b> tab.</p>
+      <p class="see">The Simulation Panel opens again. The filters are still ARP and ICMP.</p>
+      <p class="fix">The two old PDUs from Part B are still in the PDU list: click the <b class="ui">Delete</b> button under the list (next to <b class="ui">New</b>) to remove them all, or double-click the word <b>(delete)</b> at the end of each row.</p>
+      <p class="why">We repeat exactly the same test as on the hub, so the only change is the box in the middle.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Add Simple PDU</b>, then <b>PC0</b>, then <b>PC2</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"tool:pdu","mode":"simulation","topo":{"w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","state":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","state":"up"},{"a":"PC2","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/3","state":"up"},{"a":"PC3","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/4","state":"up"}],"pdus":[{"a":"PC0","b":"Switch0","at":0.05}]}}</script><figcaption></figcaption></figure>
+      <p class="see">An envelope on PC0 and one row in the PDU list.</p>
+      <p class="why">The same first sender and receiver as on the hub.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Add Simple PDU</b>, then <b>PC1</b>, then <b>PC3</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"tool:pdu","mode":"simulation","topo":{"w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","state":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","state":"up"},{"a":"PC2","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/3","state":"up"},{"a":"PC3","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/4","state":"up"}],"pdus":[{"a":"PC0","b":"Switch0","at":0.05},{"a":"PC1","b":"Switch0","at":0.05}]}}</script><figcaption></figcaption></figure>
+      <p class="see">A second envelope on PC1 and a second row.</p>
+      <p class="why">Two senders at the same moment again.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> once.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:capture","mode":"simulation","topo":{"w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","state":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","state":"up"},{"a":"PC2","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/3","state":"up"},{"a":"PC3","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/4","state":"up"}],"pdus":[{"a":"PC0","b":"Switch0","at":0.75},{"a":"PC1","b":"Switch0","at":0.75}],"hi":"Switch0"}}</script><figcaption>Two frames reach the switch, one on each cable.</figcaption></figure>
+      <p class="see">Both envelopes travel to Switch0 at the same moment, each on its own cable.</p>
+      <p class="why">PC0's cable and PC1's cable are separate wires, so the two frames never share a wire.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> again, and keep clicking it (or press <b class="ui">Play</b>) until no envelopes are left.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:play","mode":"simulation","topo":{"w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","state":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","state":"up"},{"a":"PC2","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/3","state":"up"},{"a":"PC3","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/4","state":"up"}],"pdus":[{"a":"Switch0","b":"PC2","at":0.5,"label":"ICMP"},{"a":"Switch0","b":"PC3","at":0.5,"label":"ICMP"}]}}</script><figcaption>Each frame goes only where it must.</figcaption></figure>
+      <p class="see">The switch sends the frames on without any collision. You may see an ARP envelope copied to every PC (a broadcast), then ICMP envelopes go only to PC2 and PC3 and come back.</p>
+      <p class="why">The switch stores each frame and sends it out of a port only when that port is free. Each port is its own collision domain, and the links are full duplex (both directions at once).</p>
+    </li>
+    <li>
+      <p class="do">Read the <b>Last Status</b> column in the PDU list.</p>
+      <p class="see">Both rows say <b>Successful</b>.</p>
+      <p class="fix">A row says Failed: check that all eight lights were green before you started (Fast Forward Time), and that the PCs still have their addresses.</p>
+      <p class="why">Same two senders, same moment, no collision: the switch removed the shared channel that ALOHA and the hub both have.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save 3.6-switch.pkt.</p>
+      <p class="see">The title bar still shows 3.6-switch.pkt, with no star.</p>
+      <p class="why">Both files, hub and switch, go in your record book list.</p>
+    </li>
+  </ol>
+  <div class="cols2">
+    <div class="plain"><span class="who" style="color:var(--ok)">What you should see</span><p>On the hub, the two frames meet and Packet Tracer marks a collision. On the switch, the same two frames both arrive, and both rows end Successful.</p></div>
+    <div class="plain"><span class="who" style="color:var(--def)">Why</span><p>A hub is one shared channel, the same problem ALOHA has. Ethernet on a hub softens it with CSMA/CD, but cannot stop two PCs that start at the same instant. A switch gives each PC its own channel, so the problem is gone, which is why every modern LAN uses switches.</p></div>
+  </div>
+  <h3 class="howto-part">Break it and fix it · a wrong cable</h3>
+  <ol class="howto" data-key="pt36-break">
+    <li>
+      <p class="do">Click the <b class="ui">Realtime</b> tab.</p>
+      <p class="see">The Simulation Panel closes.</p>
+      <p class="why">We plant one fault on purpose, the wrong cable, and practise finding it.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Delete</b> tool (the X), then click the cable between <b>PC3</b> and <b>Switch0</b>.</p>
+      <p class="see">That cable disappears. PC3 has no cable.</p>
+      <p class="tip">Then click the <b class="ui">Select</b> tool (the arrow) or press <kbd>Esc</kbd>, so that your next click does not delete anything.</p>
+      <p class="why">Only the cable goes; PC3 keeps its address.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Connections</b>, then <b class="ui">Copper Cross-Over</b>, click <b>PC3</b> (<b class="ui">FastEthernet0</b>) and then <b>Switch0</b> (<b class="ui">FastEthernet0/4</b>).</p>
+      <figure class="shot"><script type="application/json">{"kind":"topo","w":360,"h":205,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":102,"sub":"2960"},{"id":"PC0","type":"pc","x":50,"y":45},{"id":"PC1","type":"pc","x":310,"y":45},{"id":"PC2","type":"pc","x":50,"y":160},{"id":"PC3","type":"pc","x":310,"y":160}],"links":[{"a":"PC0","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/1","state":"up"},{"a":"PC1","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/2","state":"up"},{"a":"PC2","b":"Switch0","kind":"straight","pa":"Fa0","pb":"Fa0/3","state":"up"},{"a":"PC3","b":"Switch0","kind":"cross","state":"down","pa":"Fa0","pb":"Fa0/4"}],"hi":"PC3"}</script><figcaption>The planted fault: a cross-over cable, red at both ends.</figcaption></figure>
+      <p class="see">The new cable is dashed and both its lights are <b>red</b>.</p>
+      <p class="why">A PC and a switch are unlike devices, so a cross-over cable is the wrong one. Red means the link is down.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b>, open <b class="ui">Desktop</b>, <b class="ui">Command Prompt</b>, type <code class="typ">ping 192.168.1.4</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.1.4"},"","Pinging 192.168.1.4 with 32 bytes of data:","",{"v":"Request timed out.","bad":true},{"v":"Request timed out.","bad":true},{"v":"Request timed out.","bad":true},{"v":"Request timed out.","bad":true},"","Ping statistics for 192.168.1.4:",{"v":"    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),","bad":true}]}</script><figcaption>The ping fails while the link is red.</figcaption></figure>
+      <p class="see"><b>Request timed out.</b> four times, and <b>Lost = 4 (100% loss)</b>.</p>
+      <p class="why">The frames cannot reach PC3 because its link is down. A red light is the first thing to check when a ping fails.</p>
+    </li>
+    <li>
+      <p class="do">Fix it: click the <b class="ui">Delete</b> tool, click the dashed cross-over cable, then click the <b class="ui">Select</b> tool.</p>
+      <p class="see">The red cable is gone.</p>
+      <p class="why">Remove the wrong cable before laying the right one: a port takes only one cable.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Connections</b>, <b class="ui">Copper Straight-Through</b>, then <b>PC3</b> (<b class="ui">FastEthernet0</b>) and <b>Switch0</b> (<b class="ui">FastEthernet0/4</b>).</p>
+      <p class="see">A solid cable: green at PC3, amber at the switch.</p>
+      <p class="why">The right cable for unlike devices is straight-through.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Fast Forward Time</b> two or three times.</p>
+      <p class="see">Both lights on PC3's cable are green.</p>
+      <p class="why">The switch finishes its loop check on the new port.</p>
+    </li>
+    <li>
+      <p class="do">In PC1's Command Prompt type <code class="typ">ping 192.168.1.4</code> again and press <kbd>Enter</kbd>.</p>
+      <p class="see">Four <b>Reply from 192.168.1.4</b> lines (the first may time out while ARP finishes).</p>
+      <p class="why">Fault found by looking at the lights, fixed, and proved with a ping. This is the habit for every network lab.</p>
+    </li>
+  </ol>
+  <div class="checks"><span class="lbl">Question for the class</span>
+    <div class="check"><p class="q">Your C program says slotted ALOHA gets at most 36.8% of the channel through. Roughly how much of each link can a switched Ethernet LAN use, and why?</p><button class="reveal">Show answer</button><div class="ans">Close to <b>100%</b> of each link. With a switch there is no shared channel, so no collisions and no back-off waiting; the only overhead is the frame headers and the small gap between frames.</div></div>
+  </div>
+  <div class="plain"><span class="who">Write in your record book (Part 2)</span><ul>
+    <li>Software: Cisco Packet Tracer, version (Help, About).</li>
+    <li>Files: 3.6-hub.pkt and 3.6-switch.pkt.</li>
+    <li>Hub, two PDUs at once: collision seen (yes or no), Last Status of each PDU.</li>
+    <li>Switch, the same two PDUs: collision seen (yes or no), Last Status of each PDU.</li>
+    <li>One sentence: why the switch had no collision, and one sentence: how CSMA/CD on a hub differs from ALOHA.</li>
+  </ul></div>
+</section>
+
+<!-- 9. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Ten viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud first, then reveal.</p>
+  <div class="qlist">
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q1</span></div><div class="qq">What is ALOHA, and where was it developed?</div><button class="reveal">Show answer</button><div class="ans">ALOHA is the earliest <b>random access</b> protocol: any station sends whenever it has data, on one shared channel. It was developed at the <b>University of Hawaii</b> in the early 1970s for a radio network that joined the islands.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q2</span></div><div class="qq">What is the difference between pure and slotted ALOHA?</div><button class="reveal">Show answer</button><div class="ans">In pure ALOHA a station sends at <b>any time</b>. In slotted ALOHA time is divided into slots of one frame time and a station may send only at the <b>start of a slot</b>, so stations need a shared clock.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q3</span></div><div class="qq">What is vulnerable time? Give its value for both methods.</div><button class="reveal">Show answer</button><div class="ans">The time during which another frame starting would collide with a given frame. Pure ALOHA: <b>2 × Tfr</b>. Slotted ALOHA: <b>Tfr</b>.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q4</span></div><div class="qq">What is the maximum throughput of each, and at what load?</div><button class="reveal">Show answer</button><div class="ans">Pure: S = G·e^(−2G), maximum <b>0.184</b> (18.4%) at <b>G = 0.5</b>. Slotted: S = G·e^(−G), maximum <b>0.368</b> (36.8%) at <b>G = 1</b>.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q5</span></div><div class="qq">Define offered load G and throughput S.</div><button class="reveal">Show answer</button><div class="ans"><b>G</b> is the average number of frames sent (new and retransmitted) per frame time. <b>S</b> is the average number of frames that get through per frame time.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q6</span></div><div class="qq">What does a pure ALOHA station do when its frame collides?</div><button class="reveal">Show answer</button><div class="ans">It gets no acknowledgement, so after a time-out (2 × the maximum propagation time) it waits a <b>random back-off time</b> and sends again. After K<sub>max</sub> tries (usually 15) it gives up.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q7</span></div><div class="qq">Why does throughput fall when G becomes large?</div><button class="reveal">Show answer</button><div class="ans">More frames mean more overlaps. Beyond the best load, almost every frame collides with another, so fewer frames get through even though more are sent.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q8</span></div><div class="qq">Why is your measured S not exactly equal to the formula?</div><button class="reveal">Show answer</button><div class="ans">The run is random and finite. With few frames chance dominates; with T = 2000 frame times the measured value comes within about 0.02 of the formula. The formula is the average over an endless run.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q9</span></div><div class="qq">Why does the program use its own random number generator and a seed?</div><button class="reveal">Show answer</button><div class="ans">So that a run can be <b>repeated</b>: the same seed gives the same arrivals on every computer, and the web simulator uses the same Park-Miller generator, so outputs can be checked against each other.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q10</span></div><div class="qq">How does your program decide that a pure ALOHA frame has collided?</div><button class="reveal">Show answer</button><div class="ans">It sorts the frames by start time. A frame collides if the frame just before it started less than one frame time (100 ticks) earlier, or the frame just after it starts less than one frame time later.</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q11</span></div><div class="qq">Which protocol improves on ALOHA by listening to the channel first?</div><button class="reveal">Show answer</button><div class="ans"><b>CSMA</b> (carrier sense multiple access), and its versions CSMA/CD (Ethernet) and CSMA/CA (Wi-Fi).</div></div>
+    <div class="qitem vq"><div class="qmeta"><span class="badge">Viva Q12</span></div><div class="qq">In Packet Tracer, two pings sent at the same moment collided on a hub but not on a switch. Why?</div><button class="reveal">Show answer</button><div class="ans">A hub repeats every signal out of every port, so all the PCs share one channel (one <b>collision domain</b>), just like ALOHA stations; two frames at once collide. A switch gives each PC its own full-duplex link and queues frames for a busy port, so there is no shared channel and <b>no collision</b>. Packet Tracer models Ethernet with CSMA/CD, not ALOHA itself.</div></div>
+  </div>
+</section>
+
+<!-- 10. RECORD BOOK -->
+<section class="part tp record" id="s-record" data-label="Record book" data-goal="Write-up template for the record book.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>What to write in your record book</h2>
+  <div class="box">
+    <h3>Practical 3.6 · Pure and slotted ALOHA</h3>
+    <p><b>Aim.</b> To simulate the pure ALOHA and slotted ALOHA protocols in C and compare the measured throughput with the theoretical values.</p>
+    <p><b>Software.</b> Code::Blocks with the GCC compiler on Windows, or gcc on Ubuntu, and Cisco Packet Tracer for Part 2.</p>
+    <p><b>Theory.</b> Define random access, pure ALOHA and slotted ALOHA. Draw the vulnerable time diagram for each (2T<sub>fr</sub> and T<sub>fr</sub>). Write S = G·e<sup>−2G</sup> and S = G·e<sup>−G</sup> with the maxima 0.184 at G = 0.5 and 0.368 at G = 1.</p>
+    <p><b>Algorithm.</b> Copy the seven steps from Stage 7.</p>
+    <p><b>Program.</b> Paste or write <code>aloha.c</code>.</p>
+    <p><b>Output.</b> Paste the runs for G = 0.5, 1 and 2 with T = 2000 and seed 7.</p>
+    <p><b>Result table.</b> G, measured S (pure), formula S (pure), measured S (slotted), formula S (slotted), as in Stage 9.</p>
+    <p><b>Part 2 (Packet Tracer).</b> Draw the hub network and the switch network. Write what happened when PC0 and PC1 sent at the same moment on each (collision or not, Last Status), and why: a hub is one collision domain, a switch gives each port its own.</p>
+    <p><b>Conclusion.</b> Measured throughput agrees with theory to within about 0.02. Slotted ALOHA halves the vulnerable time and doubles the maximum throughput (36.8% against 18.4%). Beyond the best load, offering more frames lowers throughput.</p>
+  </div>
+</section>
+
+<!-- 11. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to the theory lecture and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 13</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-09.html"><span class="tag">Theory</span><b>Lecture 9 · Random access</b><span>ALOHA, then CSMA, CSMA/CD and CSMA/CA: listen before you talk.</span></a>
+    <a href="../p07-bitmap/index.html"><span class="tag">Next practical</span><b>3.7 Bitmap protocol</b><span>No collisions at all: stations reserve a turn first.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Units 3 and 4.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan, <i>Data Communications and Networking</i> 5e, ch 12 Media Access Control (random access); Tanenbaum, <i>Computer Networks</i> 4e, ch 4 The Medium Access Control Sublayer (ALOHA).</p>
+</section>
+
+</main>
+</div>
+<footer class="foot wrap">Data Communication and Networking · PG-C-DSC-422 · Practical 3.6. Every number on this page is recomputed by <code>tools/verify/dcn-p3-06-10.py</code>; the simulator is checked against <code>aloha.c</code> on many runs.</footer>
+</body>
+</html>

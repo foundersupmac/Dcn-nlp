@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.16 · Wireshark (Ethereal) packet capture · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.16: install Wireshark (with Npcap) on Windows or Ubuntu step by step, a Packet Tracer warm-up, a first capture, display filters, a ping and the TCP handshake, and a byte-accurate annotated capture of DNS, the TCP handshake and HTTP, with a live filter bar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=2" defer></script>
+<style>
+.pin-card,.lineout{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--panel-2);border:1px solid var(--rule);font-size:.93rem;min-height:3em}
+.pin-card b{color:var(--signal)}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:var(--radius-s);padding:10px 0;font-family:var(--mono);font-size:.78rem;line-height:1.45;overflow-x:auto}
+.term .os{display:block;padding:0 12px 6px;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--code-ink) 62%,var(--code-bg))}
+.term button.ln{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;white-space:pre;padding:1px 12px;cursor:pointer;min-height:22px}
+.term button.ln:hover{background:color-mix(in srgb,var(--code-ink) 8%,transparent)}
+.term button.ln.on{background:color-mix(in srgb,var(--code-ink) 18%,transparent);outline:1px solid var(--code-ink)}
+.term .cmd{color:var(--code-ink);font-weight:700}
+.samp{display:inline-block;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--story);border:1px solid var(--story);border-radius:999px;padding:1px 8px;margin-bottom:6px}
+.vtable td,.vtable th{font-size:.86rem}
+.cklist{list-style:none;padding:0;margin:10px 0}
+.cklist li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed var(--rule)}
+.cklist input{width:22px;height:22px;flex:none;accent-color:var(--ok);margin-top:3px}
+.cklist li.done span{color:var(--muted);text-decoration:line-through}
+.tree{display:grid;gap:8px;margin-top:10px}
+.tree .q{font-weight:700}
+.tree .opts{display:flex;gap:8px;flex-wrap:wrap}
+.copybtn{min-height:36px;padding:4px 14px;font-size:.8rem}
+.recbook{white-space:pre-wrap;font-family:var(--mono);font-size:.8rem;background:var(--panel-2);border:1px solid var(--rule);border-radius:12px;padding:12px;max-height:340px;overflow:auto}
+.bitrow{display:flex;flex-wrap:wrap;gap:3px;font-family:var(--mono);margin:8px 0}
+.bitrow .bit{width:26px;height:32px;font-size:.9rem}
+.bit.nb{background:var(--signal-soft);border-color:var(--w1);color:var(--ink)}
+.bit.hb{background:var(--story-soft);border-color:var(--w2);color:var(--ink)}
+.bit.sep{border:0;width:8px;background:none}
+svg .tlab{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+svg .tval{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--ink)}
+svg .cell{fill:var(--panel-2);stroke:var(--rule-hard);stroke-width:1}
+svg .cell.hl{fill:var(--signal-soft);stroke:var(--signal);stroke-width:1.6}
+svg .mark{stroke:var(--story);stroke-width:1.4;stroke-dasharray:3 3}
+svg .axis{stroke:var(--rule-hard);stroke-width:1}
+svg .pinc{fill:var(--panel);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.5;cursor:pointer;transition:fill .25s,stroke .25s}
+svg .pinc.on{fill:var(--signal);stroke:var(--signal)}
+svg .shell{fill:var(--panel-2);stroke:color-mix(in srgb,var(--ink) 70%,transparent);stroke-width:1.6}
+svg .zone-ok{fill:var(--signal-soft)}
+svg .zone-bad{fill:var(--bad-soft)}
+svg .tap{cursor:pointer}
+svg .tap:hover .n-body{stroke:var(--signal)}
+</style><style>
+.dfbar{display:grid;gap:4px;margin:6px 0 10px}
+#df-in{font-family:var(--mono);border:2px solid var(--rule-hard);border-radius:10px;padding:8px 10px;font-size:.9rem;background:var(--panel);color:var(--ink)}
+#df-in.df-ok{border-color:var(--ok);background:var(--ok-soft)}
+#df-in.df-bad{border-color:var(--bad);background:var(--bad-soft)}
+.wslist{max-height:260px;overflow:auto}
+.wslist table td,.wslist table th{font-family:var(--mono);font-size:.74rem;white-space:nowrap;padding:4px 8px}
+.wslist tr[data-no]{cursor:pointer}
+.wslist tr.sel td{background:var(--signal-soft)}
+.wstree{font-size:.82rem;display:grid;gap:6px}
+.wstree .lyr{border-left:5px solid var(--c);padding:4px 0 4px 8px;background:var(--panel-2);border-radius:0 8px 8px 0}
+.wstree .lyr>b{display:block;font-size:.8rem;margin-bottom:2px}
+.wstree button.fld{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);font:inherit;font-family:var(--mono);font-size:.74rem;padding:3px 4px;min-height:26px;cursor:pointer;border-radius:4px;overflow-wrap:anywhere}
+.wstree button.fld.on{background:var(--signal-soft);outline:1px solid var(--signal)}
+.wshex{font-family:var(--mono);font-size:.74rem;line-height:1.6;background:var(--panel-2);border:1px solid var(--rule);border-radius:10px;padding:8px;overflow-x:auto}
+.wshex .hxr{white-space:nowrap}
+.wshex .off{color:var(--muted);margin-right:8px}
+.wshex .hx{display:inline-block;padding:0 2px;margin-right:1px;border-radius:3px;cursor:pointer;border-bottom:2px solid var(--c)}
+.wshex .hx.w1{--c:var(--w1)}.wshex .hx.w2{--c:var(--w2)}.wshex .hx.w3{--c:var(--w3)}.wshex .hx.w4{--c:var(--w4)}.wshex .hx.wbase{--c:var(--wbase)}
+.wshex .hx.on{background:color-mix(in srgb,var(--c) 30%,transparent);outline:1px solid var(--c)}
+.wshex .asc{margin-left:10px;color:var(--muted)}
+@media(max-width:560px){.wshex .asc{display:none}}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.16 · Wireshark</b>">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.16</div>
+  <h1>See every packet your PC sends</h1>
+  <p class="lede">Use Wireshark (formerly Ethereal) on Windows or Linux to capture traffic, filter it, and read it layer by layer. Practise on a real, byte-accurate capture of a DNS lookup, a TCP handshake and an HTTP request.</p>
+  <dl class="facts"><div><dt>Aim</dt><dd>To study and demonstrate the packet capture tool Wireshark (formerly Ethereal): capture network traffic, filter it and read the headers of each packet.</dd></div><div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-03.html">L3 OSI and TCP/IP</a>, <a href="../../../unit-2/lecture-14.html">L14 Transport layer</a>, <a href="../../../unit-2/lecture-16.html">L16 Application layer</a></dd></div><div><dt>Lab time</dt><dd>2 hours in the lab, plus about 30 minutes to install Wireshark before it (Stage 8, can be done at home)</dd></div><div><dt>Submit</dt><dd>Your saved capture 3.16-yourname.pcapng, five filters with their Displayed counts, your ping request and reply, and one TCP handshake explained field by field</dd></div></dl>
+  <ol class="lpath" aria-label="The path of this practical"><li><a href="#s-aim">Aim</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-theory">Theory</a></li><li><a href="#s-ptwarm">Packet Tracer warm-up</a></li><li><a href="#s-scene">Watch a page load</a></li><li><a href="#s-capture">Read a capture</a></li><li><a href="#s-filter">Filters</a></li><li><a href="#s-install">Install Wireshark</a></li><li><a href="#s-lab">Your first capture</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-viva">Viva</a></li><li><a href="#s-record">Record book</a></li><li><a href="#s-next">What next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook and aim; Ethereal and Wireshark.">
+  <div class="part-head"><span class="part-num">Stage 1 · 4 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>What does the browser really send?</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.16</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>A supplier's old stock website asks for Meera's login on a plain <b>http://</b> page. Her nephew says, "Anyone on the network could read that password." Meera does not believe him. So he opens Wireshark, loads a page, and shows her every byte the PC sent, in readable text.</p>
+    <p class="ask">Today you capture and read real packets, layer by layer, exactly as the theory lectures draw them.</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To study and demonstrate the packet capture tool Wireshark (formerly Ethereal): capture network traffic, filter it and read the headers of each packet.</p>
+  </div>
+  <div class="plain"><span class="who">Ethereal or Wireshark?</span>
+    <p>The same program. It was released as <b>Ethereal</b> in 1998 and renamed <b>Wireshark</b> in 2006. The syllabus uses the old name; every current download is called Wireshark.</p>
+  </div>
+  <div class="plain"><span class="who">Capture only your own network</span>
+    <p>Capture traffic only on the lab network, your own PC or VM, with permission. Capturing other people's traffic without permission is not allowed.</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: words of packet capture.">
+  <div class="part-head"><span class="part-num">Stage 2 · 4 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Packet capture</b><span>Tap to flip</span></span><span class="b">Copying every frame that passes a network card into a file, to study it later. Saved as <b>.pcap / .pcapng</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Interface</b><span>Tap to flip</span></span><span class="b">The network card you capture on: <b>Ethernet</b>, <b>Wi-Fi</b>, loopback.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Promiscuous mode</b><span>Tap to flip</span></span><span class="b">The card passes <b>all</b> frames it sees, not only frames for its own MAC.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Packet list</b><span>Tap to flip</span></span><span class="b">Top pane: <b>one line per frame</b> with time, addresses, protocol, length, info.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Packet details</b><span>Tap to flip</span></span><span class="b">Middle pane: the <b>protocol tree</b>, one block per layer.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Packet bytes</b><span>Tap to flip</span></span><span class="b">Bottom pane: the raw bytes in <b>hex and ASCII</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Capture filter</b><span>Tap to flip</span></span><span class="b">Set <b>before</b> capturing; decides what is saved. BPF syntax: <code>tcp port 80</code>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Display filter</b><span>Tap to flip</span></span><span class="b">Set <b>after</b>; hides frames from view. Wireshark syntax: <code>tcp.port == 80</code>.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="Definitions: how capture works, encapsulation, the TCP handshake, filters; traps.">
+  <div class="part-head"><span class="part-num">Stage 3 · 10 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>What Wireshark shows you</h2>
+  <div class="defn" id="d-cap" data-term="Packet capture" data-short="Recording copies of frames from a network interface using a capture library (libpcap on Linux, Npcap on Windows).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Packet capture</span><span class="defn-src">Wireshark User's Guide</span></div>
+    <p class="defn-body">Wireshark does not capture by itself. It uses a capture library: <b>libpcap</b> on Linux and macOS, <b>Npcap</b> on Windows (installed with Wireshark). The library takes a copy of each frame from the network driver, with a timestamp. Wireshark then <b>dissects</b> it: it reads each header, names each field and checks checksums where it can. Capturing normally needs administrator rights (on Ubuntu: membership of the <b>wireshark</b> group).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which library does Wireshark use to capture on Windows?</p><button class="reveal">Show answer</button><div class="ans"><b>Npcap</b> (WinPcap in older versions).</div></div>
+      <div class="check"><p class="q">2. Does capturing change the packets?</p><button class="reveal">Show answer</button><div class="ans">No. Wireshark only reads copies.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-enc" data-term="Encapsulation" data-short="Each layer wraps the data from the layer above in its own header.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Encapsulation</span><span class="defn-src">Forouzan 5e, TCP/IP protocol suite</span></div>
+    <p class="defn-body">An HTTP request (application) is carried in a TCP segment (transport), inside an IP packet (network), inside an Ethernet frame (data link). Wireshark's details pane shows exactly this nesting, outermost first: <b>Frame, Ethernet II, Internet Protocol, TCP, HTTP</b>. Header sizes without options: Ethernet 14 bytes, IPv4 20, TCP 20, UDP 8.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. In what order does the details pane list the layers?</p><button class="reveal">Show answer</button><div class="ans">Outermost first: Frame, Ethernet, IP, TCP/UDP, then the application.</div></div>
+      <div class="check"><p class="q">2. Bytes of headers before HTTP data in a frame with no options?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">14 + 20 + 20 = 54</span>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-hs" data-term="TCP three-way handshake" data-short="SYN, SYN-ACK, ACK: the three segments that open a TCP connection and agree starting sequence numbers.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">TCP connection establishment</span><span class="defn-src">Forouzan 5e, Transport layer; RFC 793</span></div>
+    <p class="defn-body">The client sends <b>SYN</b> with its initial sequence number (ISN). The server answers <b>SYN, ACK</b> with its own ISN and Ack = client ISN + 1. The client sends <b>ACK</b> with Ack = server ISN + 1. A SYN uses up one sequence number. After that, each Ack number says "the next byte I expect". Wireshark shows numbers <b>relative</b> to the ISN, so they start at 0.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Client Seq is 1 and it sends 109 bytes. What Ack does the server send?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">1 + 109 = 110</span>.</div></div>
+      <div class="check"><p class="q">2. Which flags does the second handshake segment carry?</p><button class="reveal">Show answer</button><div class="ans"><b>SYN and ACK</b>.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-filt" data-term="Capture and display filters" data-short="Capture filters (BPF) limit what is recorded; display filters (Wireshark language) limit what is shown.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Capture filter and display filter</span><span class="defn-src">Wireshark User's Guide; pcap-filter(7)</span></div>
+    <div class="defn-body"><div class="tablewrap"><table class="t">
+    <thead><tr><th>Goal</th><th>Capture filter (BPF)</th><th>Display filter</th></tr></thead>
+    <tbody>
+      <tr><td>One host</td><td><code>host 192.168.1.10</code></td><td><code>ip.addr == 192.168.1.10</code></td></tr>
+      <tr><td>Web traffic</td><td><code>tcp port 80</code></td><td><code>tcp.port == 80</code> or <code>http</code></td></tr>
+      <tr><td>DNS</td><td><code>udp port 53</code></td><td><code>dns</code></td></tr>
+      <tr><td>A subnet</td><td><code>net 192.168.1.0/24</code></td><td><code>ip.addr == 192.168.1.0/24</code></td></tr>
+      <tr><td>Everything except SSH</td><td><code>not port 22</code></td><td><code>!(tcp.port == 22)</code></td></tr>
+    </tbody>
+  </table></div></div>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which kind of filter can you change after capturing?</p><button class="reveal">Show answer</button><div class="ans">The <b>display</b> filter.</div></div>
+      <div class="check"><p class="q">2. Is <code>tcp port 80</code> a display filter?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> It is BPF capture syntax; as a display filter Wireshark marks it red.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>On a switch you see only your own PC's traffic plus broadcasts. That is normal, not a fault.</li>
+    <li>Most websites use HTTPS, so their content shows as encrypted TLS. Use a plain HTTP test server (Stage 9) to see readable HTTP.</li>
+    <li>Display-filter fields use dots and ==; capture filters use words. Do not mix them.</li>
+    <li>A red display-filter bar means a syntax error; green means valid. Green does not mean any frame matched.</li>
+    <li>Long captures grow fast. Stop the capture as soon as you have what you need.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-ptwarm" data-label="Packet Tracer warm-up" data-goal="Simulation mode as slow motion: one ping, hop by hop, with the OSI layers of one packet, before Wireshark records the real thing.">
+  <div class="part-head"><span class="part-num">Stage 4 · 8 min</span><span class="part-tag">Warm-up in slow motion</span></div>
+  <h2>First, one ping in slow motion</h2>
+  <p>Packet Tracer's <b>Simulation</b> mode is slow motion: it stops the network after every hop and lets you open each packet. Wireshark is the real recorder: it copies every frame from a real network card, thousands a second, and lets you open each one afterwards. See the slow version first, and the fast one is easy to read.</p>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: Cisco Packet Tracer and your saved network from 3.17 (two PCs and a switch), <b>3.17-yourname.pkt</b>.</li>
+  <li>Time: 8 minutes.</li>
+  <li>Finish first: <a href="../p17-packet-tracer/#s-install">3.17: install Packet Tracer</a> and <a href="../p17-packet-tracer/#s-build">3.17: your first network</a>.</li>
+  <li>No Packet Tracer on this PC? Skip this stage: nothing later depends on it. Watch the scroll scene in Stage 5 instead.</li></ul></div>
+  <h3 class="howto-part">Watch one ping in slow motion</h3>
+  <ol class="howto" data-key="ws-pt">
+    <li>
+      <p class="do">Open Packet Tracer, then click <b class="ui">File</b> in its menu bar.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "menu:File", "topo": {"w": 360, "h": 100, "nodes": [], "links": []}, "key": false}</script><figcaption>Packet Tracer with the File menu ringed.</figcaption></figure>
+      <p class="see">The File menu opens with New, Open, Save and more.</p>
+      <p class="fix">Packet Tracer asks you to sign in: use your Networking Academy account, as in <a href="../p17-packet-tracer/#s-install">3.17, Install</a>.</p>
+      <p class="why">You will reopen the small network you built in practical 3.17, so there is nothing new to build today.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Open</b>.</p>
+      <p class="see">A window that shows folders and files.</p>
+      <p class="why">Open lets you pick a saved Packet Tracer file (.pkt).</p>
+    </li>
+    <li>
+      <p class="do">Go to your lab folder and double-click <b>3.17-yourname.pkt</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "state": "up", "pa": "Fa0", "pb": "Fa0/1"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Your 3.17 network, opened again.</figcaption></figure>
+      <p class="see">Two PCs and a switch, joined by two cables with green lights at both ends.</p>
+      <p class="fix">The lights are amber: the switch is still checking its ports. Wait 30 seconds, or click <b class="ui">Fast Forward Time</b>.</p>
+      <p class="fix">You do not have the file: build the first network again with <a href="../p17-packet-tracer/#s-build">3.17 Parts A to C</a> (about 15 minutes).</p>
+      <p class="why">This is the network from <a href="../p17-packet-tracer/#s-build">3.17, First network</a>: PC0 is 192.168.1.1 and PC1 is 192.168.1.2.</p>
+    </li>
+    <li>
+      <p class="do">At the bottom right, click the <b class="ui">Simulation</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "mode": "simulation", "hi": "mode:simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "state": "up", "pa": "Fa0", "pb": "Fa0/1"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Simulation mode.</figcaption></figure>
+      <p class="see">The <b>Simulation Panel</b> opens with an empty <b>Event List</b>.</p>
+      <p class="why">Simulation mode freezes time. Packets move only when you press a button. This is a slow-motion version of what Wireshark records.</p>
+    </li>
+    <li>
+      <p class="do">In the Simulation Panel, click <b class="ui">Edit Filters</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "mode": "simulation", "hi": "sim:filters", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "state": "up", "pa": "Fa0", "pb": "Fa0/1"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Edit Filters is in the Simulation Panel.</figcaption></figure>
+      <p class="see">A small list of protocol names with tick boxes (it may have tabs such as IPv4, IPv6 and Misc).</p>
+      <p class="why">Wireshark has the same idea, called a display filter: you choose which kinds of packet to look at.</p>
+    </li>
+    <li>
+      <p class="do">Leave only <b>ARP</b> and <b>ICMP</b> ticked (untick the others on every tab), then close the small list.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Event List Filters", "body": [{"tabs": ["IPv4", "IPv6", "Misc"], "on": 0}, {"check": "ARP", "on": true, "hi": true, "tip": "Ticked"}, {"check": "ICMP", "on": true, "hi": true, "tip": "Ticked"}, {"check": "DNS", "on": false}, {"check": "TCP", "on": false}]}</script><figcaption>Only ARP and ICMP ticked. The layout differs a little between versions.</figcaption></figure>
+      <p class="see">The panel says the visible events are ARP and ICMP.</p>
+      <p class="fix">A button <b class="ui">Show All/None</b> clears all ticks at once; then tick ARP and ICMP.</p>
+      <p class="why">ARP finds a MAC address and ICMP is the ping. These are the two kinds of row you will also look for in Wireshark.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b> on the workspace.</p>
+      <p class="see">PC0's window opens with tabs such as Physical, Config and Desktop.</p>
+      <p class="why">The ping starts on PC0, just as a ping on your real PC will start in Stage 9.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Desktop</b> tab, then the <b class="ui">Command Prompt</b> tile.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"tabs": ["Physical", "Config", "Desktop", "Programming", "Attributes"], "on": 2}, {"icons": ["IP Configuration", "Command Prompt", "Web Browser", "Terminal"], "hi": 1}]}</script><figcaption>PC0, Desktop tab.</figcaption></figure>
+      <p class="see">A black Command Prompt window inside PC0, with the prompt <b>C:\&gt;</b>.</p>
+      <p class="why">Packet Tracer PCs have their own small Command Prompt, like a real PC.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping 192.168.1.2</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "mode": "simulation", "events": [["0.000", "--", "PC0", "ARP"]], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "state": "up", "pa": "Fa0", "pb": "Fa0/1"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "pdus": [{"a": "PC0", "b": "Switch0", "at": 0.1, "label": "ARP"}]}}</script><figcaption>The first envelope waits at PC0.</figcaption></figure>
+      <p class="see">No reply yet. A small envelope waits on PC0 and the first row appears in the Event List.</p>
+      <p class="why">Each envelope is one packet (a PDU). Time is frozen, so it waits for you.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> once, and watch the envelope. Repeat until an ICMP envelope comes back to PC0.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "mode": "simulation", "hi": "sim:capture", "events": [["0.000", "--", "PC0", "ARP"], ["0.001", "PC0", "Switch0", "ARP"], ["0.002", "Switch0", "PC1", "ARP"], ["0.004", "--", "PC0", "ICMP"]], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "state": "up", "pa": "Fa0", "pb": "Fa0/1"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "pdus": [{"a": "PC0", "b": "Switch0", "at": 0.5, "label": "ICMP"}]}}</script><figcaption>The Event List fills one row per hop.</figcaption></figure>
+      <p class="see">Envelopes hop PC0 to Switch0 to PC1 and back. Each hop adds a row to the Event List: ARP first, then ICMP.</p>
+      <p class="fix">Your version shows the button as an arrow next to Play: point at it and wait for its name.</p>
+      <p class="why">ARP finds PC1's MAC address, then ICMP carries the echo request and the echo reply. In Wireshark you will see the same two kinds of row, but from a real network.</p>
+    </li>
+    <li>
+      <p class="do">Click an <b>ICMP envelope</b> on the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: PC1", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 0}, {"h": "In Layers"}, {"p": "Layer 3: IP Header Src. IP: 192.168.1.1, Dest. IP: 192.168.1.2 ICMP Message Type: 8"}, {"p": "Layer 2: Ethernet II Header"}, {"p": "Layer 1: Port FastEthernet0"}]}</script><figcaption>PDU Information, OSI Model tab.</figcaption></figure>
+      <p class="see">A window <b>PDU Information at Device: ...</b> opens on the <b>OSI Model</b> tab, with layers: Layer 3 (IP addresses), Layer 2 (Ethernet, MAC addresses), Layer 1 (the port).</p>
+      <p class="why">Every packet is wrapped in layers. Wireshark's middle pane shows exactly these layers for every real packet.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Inbound PDU Details</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: PC1", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1, "hi": 1}, {"h": "Ethernet II"}, {"p": "DEST MAC and SRC MAC, TYPE: 0x0800"}, {"h": "IP"}, {"p": "SRC IP: 192.168.1.1   DST IP: 192.168.1.2   TTL: 128"}, {"h": "ICMP"}, {"p": "TYPE: 0x08   CODE: 0x00"}]}</script><figcaption>Inbound PDU Details, simplified.</figcaption></figure>
+      <p class="see">The packet drawn as boxes: <b>Ethernet II</b>, <b>IP</b> and <b>ICMP</b>, with addresses and a TTL.</p>
+      <p class="why">Remember these three boxes. In a few minutes you will open the same three headers in Wireshark, as lines you can expand.</p>
+    </li>
+    <li>
+      <p class="do">Close the PDU window and click the <b class="ui">Realtime</b> tab at the bottom right.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "mode:realtime", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "state": "up", "pa": "Fa0", "pb": "Fa0/1"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Back to Realtime.</figcaption></figure>
+      <p class="see">The Simulation Panel closes and the ping finishes its four reply lines.</p>
+      <p class="tip">Record book: write one line: "In Packet Tracer simulation the ping was ARP request, ARP reply, ICMP echo request (type 8), ICMP echo reply (type 0)."</p>
+      <p class="why">Realtime runs at full speed. Real networks always run like this, which is why we need a recorder like Wireshark to look back at what happened.</p>
+    </li>
+  </ol>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th></th><th>Packet Tracer, Simulation mode</th><th>Wireshark</th></tr></thead>
+    <tbody>
+      <tr><td>Where packets come from</td><td>A pretend network inside the program</td><td>Your real network card</td></tr>
+      <tr><td>Speed</td><td>One hop each time you click</td><td>Full speed; every frame gets a time stamp</td></tr>
+      <tr><td>What you see</td><td>Envelopes moving on a drawing</td><td>One row per frame in a list</td></tr>
+      <tr><td>Looking inside</td><td>PDU Information: OSI Model and PDU Details tabs</td><td>The details pane: Frame, Ethernet, IP, TCP or UDP, application</td></tr>
+      <tr><td>Choosing what to show</td><td>Edit Filters (tick ARP, ICMP)</td><td>Display filter bar (type <code>arp</code>, <code>icmp</code>)</td></tr>
+    </tbody></table></div>
+</section>
+
+<section class="part tp" id="s-scene" data-label="Watch a page load" data-goal="Scroll scene: DNS, the TCP handshake and the HTTP exchange as a ladder diagram, with the encapsulation of each frame.">
+  <div class="part-head"><span class="part-num">Stage 5 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Nine frames for one web page</h2>
+  <p class="dim">Scroll slowly. Time runs downwards. The bar at the bottom is the newest frame, split into its layers.</p>
+  <div class="scrolly" id="ladder-scrolly">
+    <figure class="sfig" aria-label="Ladder diagram of the DNS lookup, TCP handshake and HTTP exchange">
+      <svg id="ladder" viewBox="0 0 360 250" role="img" aria-label="Ladder diagram of the DNS lookup, TCP handshake and HTTP exchange"></svg>
+      <div class="wkey" id="ladder-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ladder-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Three machines</span><p>The PC (192.168.1.10), its router, which is also its DNS server (192.168.1.1), and the web server of example.com (203.0.113.10). We type <b>http://example.com</b> and capture.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 1: DNS query</span><p>First the PC needs the server's address. It sends a <b>DNS query</b> over UDP to port 53: "A record of example.com?" The bar at the bottom shows how the 71-byte frame is built.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 2: DNS answer</span><p>The router answers: example.com is <b>203.0.113.10</b>, and the answer may be cached for 3600 seconds.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 3: SYN</span><p>The browser opens a TCP connection to port 80. The <b>SYN</b> carries options (MSS 1460, window scale, SACK), so its TCP header is 32 bytes, not 20.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-synack"><span class="k">Guess first</span>
+        <p>The server accepts the connection. Which flags are set in its reply?</p>
+        <div class="gopts"><button>ACK only</button><button data-right="1">SYN and ACK</button><button>FIN</button><button>PSH and ACK</button></div>
+        <div class="gfb">It must send its own SYN and acknowledge ours. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 4: SYN, ACK</span><p>The server sends its own SYN and acknowledges ours: <b>Ack = 1</b> (relative), because our SYN used up sequence number 0.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 5: ACK</span><p>The client acknowledges the server's SYN. The handshake is complete: <b>three frames</b>, no data yet.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 6: HTTP GET</span><p>Now the request: <b>GET / HTTP/1.1</b> with the Host header. 109 bytes of HTTP inside a 163-byte frame: 14 + 20 + 20 + 109.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-ack"><span class="k">Guess first</span>
+        <p>The GET started at Seq = 1 and carried 109 bytes. What Ack number does the server send back?</p>
+        <div class="gopts"><button>109</button><button data-right="1">110</button><button>1</button><button>163</button></div>
+        <div class="gfb">Ack = the next byte expected: 1 + 109. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Frames 7 and 8: ACK and 200 OK</span><p>The server acknowledges with <b>Ack = 110</b> (a short frame, padded to 60 bytes), then sends <b>HTTP/1.1 200 OK</b> with the page: 146 bytes of HTTP.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Frame 9: ACK</span><p>The client acknowledges: <b>Ack = 1 + 146 = 147</b>. Nine frames for one tiny page. Now open them yourself in Stage 6.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-capture" data-label="Read a capture" data-goal="Annotated capture: packet list, details tree and hex bytes; tap a field to see its bytes, or a byte to see its field.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Wireshark's three panes, live</h2>
+  <div class="lab" id="ws">
+    <div class="lab-title"><span class="pill">Explore</span> Annotated capture</div>
+    <p class="lab-sub">A real capture in Wireshark's layout, built byte by byte for teaching. Every checksum is correct. Tap a row, then a field or a byte. A display filter typed in Stage 7 also hides rows here.</p>
+    <div class="tablewrap wslist"><table class="t" id="ws-list"></table></div>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Ethernet</span><span><i style="--c:var(--w2)"></i>IPv4</span><span><i style="--c:var(--w3)"></i>TCP / UDP</span><span><i style="--c:var(--w4)"></i>HTTP / DNS</span><span><i style="--c:var(--wbase)"></i>Padding</span></div>
+    <div class="cols2">
+      <div class="wstree" id="ws-tree" aria-label="Packet details"></div>
+      <div><div class="wshex" id="ws-hex" aria-label="Packet bytes"></div><div class="pin-card" id="ws-info" aria-live="polite"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-filter" data-label="Filters" data-goal="Display-filter practice on the same capture: green when valid, red when not; example filters to try.">
+  <div class="part-head"><span class="part-num">Stage 7 · 10 min</span><span class="part-tag">Use it</span></div>
+  <h2>Filter like an analyst</h2>
+  <div class="plain guess" id="g-filt"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Which of these is a valid <b>display</b> filter for web traffic on port 80?</p>
+    <div class="gopts"><button>tcp port 80</button><button data-right="1">tcp.port == 80</button><button>port=80</button><button>http:80</button></div>
+    <div class="gfb">Display filters use field names with dots. Type the others into the bar below to see them go red.</div>
+  </div>
+  <div class="lab"><div class="lab-title"><span class="pill">Try</span> Display filter bar</div>
+  <p class="lab-sub">Type a filter, or tap an example. The bar turns <b>green</b> for a valid filter and <b>red</b> for an error, as in Wireshark. It filters the same nine frames as Stage 6.</p>
+  <div class="dfbar"><label for="df-in" class="dim">Apply a display filter</label><input type="text" id="df-in" placeholder="for example: tcp.flags.syn == 1" autocomplete="off" spellcheck="false"></div>
+  <div class="controls" id="df-ex">
+    <button class="btn alt" type="button" data-f="dns">dns</button>
+    <button class="btn alt" type="button" data-f="tcp.flags.syn == 1">tcp.flags.syn == 1</button>
+    <button class="btn alt" type="button" data-f="tcp.flags.syn == 1 and tcp.flags.ack == 0">only the first SYN</button>
+    <button class="btn alt" type="button" data-f="http.request.method == &quot;GET&quot;">GET requests</button>
+    <button class="btn alt" type="button" data-f="ip.src == 203.0.113.10">from the server</button>
+    <button class="btn alt" type="button" data-f="tcp.len &gt; 0">TCP with data</button>
+    <button class="btn alt" type="button" data-f="frame.len &lt; 61">short frames</button>
+    <button class="btn alt" type="button" data-f="ip.ttl == 56">TTL 56</button>
+    <button class="btn alt" type="button" data-f="tcp port 80">tcp port 80 (wrong kind)</button>
+    <button class="btn alt" type="button" data-f="">clear</button>
+  </div>
+  <div class="msg" id="df-out" aria-live="polite"></div>
+  <div class="tablewrap wslist"><table class="t" id="df-list"></table></div></div>
+  <p class="dim">This page understands a teaching subset of the display-filter language: protocol names, about 40 common fields, == != &gt; &lt; &gt;= &lt;=, contains, and, or, not, brackets, and IP networks like 192.168.1.0/24. Real Wireshark knows thousands of fields.</p>
+</section>
+
+<section class="part tp" id="s-install" data-label="Install Wireshark" data-goal="Download Wireshark from wireshark.org and install it with Npcap on Windows, or with apt on Ubuntu (capture permission and the wireshark group), then check the version and the interface list.">
+  <div class="part-head"><span class="part-num">Stage 8 · 30 min</span><span class="part-tag">Get it and install it</span></div>
+  <h2>Install Wireshark, step by step</h2>
+  <p>Wireshark is free. Do Part A and Part B on Windows, <b>or</b> Part C on Ubuntu, then Part D on both. Every other Wireshark practical on this site (such as <a href="../../unit-4/p13-wireshark-monitoring/index.html">4.13 Traffic monitoring</a>) sends you back here, so take your time.</p>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: a PC with <b>64-bit</b> Windows 10 or 11 (see <a href="../../start-here/#64bit">Start here: is my Windows 64-bit?</a>), or Ubuntu, for example the virtual machine from <a href="../p15-linux-install/#s-ubuntu">3.15</a>.</li>
+  <li>Internet, about 500 MB of free disk space, and permission to install (an administrator account, or the lab in-charge).</li>
+  <li>Time: about 30 minutes. Students can do this at home before the lab.</li>
+  <li>Finish first: <a href="../../start-here/#download">Start here: download a file</a>, <a href="../../start-here/#installer">run an installer</a> and <a href="../../start-here/#yes-prompt">the Yes prompt</a>. On Ubuntu: <a href="../../start-here/#terminal">open Terminal</a>.</li></ul></div>
+  <div class="defn" id="d-npcap" data-term="Npcap" data-short="The free capture driver for Windows that copies frames from the network card for Wireshark.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Npcap, the capture driver</span><span class="defn-src">Wireshark User's Guide, ch Building and Installing Wireshark; Npcap documentation</span></div>
+    <p class="defn-body">A <b>driver</b> is a small program that lets other programs use a piece of hardware. <b>Npcap</b> is the driver that takes a copy of every frame from the network card and hands it to Wireshark, with a time stamp. Wireshark itself only reads and explains frames; Npcap does the capturing. The Wireshark installer for Windows offers to install Npcap for you. On Ubuntu the same job is done by <b>libpcap</b> and a small helper program, <b>dumpcap</b>, which is why Ubuntu asks who may capture.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Wireshark is installed without Npcap. Can it open a saved .pcapng file? Can it capture?</p><button class="reveal">Show answer</button><div class="ans">It <b>can open</b> saved files, but it <b>cannot capture</b>: the start screen lists no interfaces.</div></div>
+      <div class="check"><p class="q">2. On Ubuntu, why must you log out and in after adding yourself to the wireshark group?</p><button class="reveal">Show answer</button><div class="ans">Group membership is read when you log in. Until then the system does not know you are in the new group, so capturing is refused.</div></div>
+    </div>
+  </div>
+  <h3 class="howto-part">Part A · Download Wireshark for Windows</h3>
+  <ol class="howto" data-key="ws-dl">
+    <li>
+      <p class="do">Open your web browser, click the address bar, type <code class="typ">wireshark.org</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark", "body": [{"h": "Wireshark"}, {"p": "The world's most popular network protocol analyzer"}, {"btns": ["Download"], "def": 0, "end": false}], "url": "www.wireshark.org", "hiUrl": true, "tip": "Type wireshark.org"}</script><figcaption>The home page. Its look changes from time to time.</figcaption></figure>
+      <p class="see">The Wireshark home page, with a <b>Download</b> button or link near the top.</p>
+      <p class="fix">The page looks different from the drawing: websites change often. Look for the word Download.</p>
+      <p class="why">Type the address yourself. Search advertisements for "free Wireshark" can lead to fake copies that carry viruses. Wireshark is free from its own site.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Download</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Download Wireshark", "body": [{"h": "Stable Release: 4.4.x"}, {"list": ["Windows x64 Installer", "Windows Arm64 Installer", "Windows x64 PortableApps", "macOS Arm Disk Image", "macOS Intel Disk Image", "Source Code"], "hi": 0, "tip": "Windows: click"}], "url": "www.wireshark.org/download.html"}</script><figcaption>The download list. Your version number will be newer.</figcaption></figure>
+      <p class="see">The download page. Near the top is a box headed <b>Stable Release</b> with a version number such as 4.4.x, and a list of downloads under it.</p>
+      <p class="why">"Stable" means tested and ready for everyday use. Always take the stable release, not a development one.</p>
+    </li>
+    <li>
+      <p class="do">Under Stable Release, click <b class="ui">Windows x64 Installer</b>.</p>
+      <p class="see">The download starts. The file name looks like <b>Wireshark-4.4.2-x64.exe</b>; the numbers are the version, so yours may differ.</p>
+      <p class="fix">Not sure your Windows is 64-bit? See <a href="../../start-here/#64bit">Start here: is my Windows 64-bit?</a> Current Wireshark has no 32-bit Windows version: use another PC, or the sample capture in Stage 9.</p>
+      <p class="fix">A few new laptops have an Arm processor (Settings, System, About says "ARM-based processor"): take <b>Windows Arm64 Installer</b> instead.</p>
+      <p class="why">"x64" means 64-bit Windows on an ordinary Intel or AMD processor, which is what almost every lab PC has.</p>
+    </li>
+    <li>
+      <p class="do">When the download finishes, open your <b>Downloads</b> folder.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Downloads", "body": [{"list": ["Wireshark-4.4.2-x64.exe", "notes.pdf"], "hi": 0, "tip": "Found it"}]}</script><figcaption>The installer in Downloads.</figcaption></figure>
+      <p class="see">The Wireshark installer file is there.</p>
+      <p class="fix">The download stopped half-way: start it again on a better connection. The file is about 80 MB.</p>
+      <p class="why">You run this file in Part B. See <a href="../../start-here/#downloads-folder">Start here: the Downloads folder</a> if you cannot find it.</p>
+    </li>
+    <li>
+      <p class="do">Write the version number (for example 4.4.2) on the first page of your record book.</p>
+      <p class="see">The version is written down.</p>
+      <p class="tip">Record book: "Software: Wireshark version ____ on Windows ____ (or Ubuntu ____)."</p>
+      <p class="why">Menus can change a little between versions. If your screen differs from this page, the version tells your teacher why.</p>
+    </li>
+  </ol>
+  <p class="dim">Using Ubuntu? Skip Parts A and B and go to Part C.</p>
+  <h3 class="howto-part">Part B · Install on Windows, with Npcap</h3>
+  <ol class="howto" data-key="ws-win">
+    <li>
+      <p class="do">In the Downloads folder, double-click <b>Wireshark-...-x64.exe</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Downloads", "body": [{"list": ["Wireshark-4.4.2-x64.exe"], "hi": 0, "tip": "Double-click"}]}</script><figcaption>Double-click the installer.</figcaption></figure>
+      <p class="see">The screen darkens and asks <b>Do you want to allow this app to make changes to your device?</b></p>
+      <p class="fix">A blue box says <b>Windows protected your PC</b>: click <b class="ui">More info</b>, then <b class="ui">Run anyway</b>. Do this only for the file you downloaded from wireshark.org.</p>
+      <p class="why">The installer copies Wireshark and its capture driver into system folders, so Windows asks first.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Yes</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "User Account Control", "body": [{"p": "Do you want to allow this app to make changes to your device?"}, {"p": "Wireshark"}, {"btns": ["Yes", "No"], "hi": 0}]}</script><figcaption>The Yes prompt.</figcaption></figure>
+      <p class="see">A window titled <b>Wireshark ... Setup</b> with the words <b>Welcome to Wireshark</b>.</p>
+      <p class="fix">It asks for an administrator password: on a college PC call the lab in-charge. See <a href="../../start-here/#yes-prompt">Start here: the Yes prompt</a>.</p>
+      <p class="why">Yes gives the installer permission for this one install.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Next</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "Welcome to Wireshark 4.4.2 (64-bit) Setup"}, {"note": "This wizard will guide you through the installation of Wireshark."}, {"btns": ["Next >", "Cancel"], "def": 0, "hi": 0}]}</script><figcaption>The welcome page.</figcaption></figure>
+      <p class="see">A page about the licence: Wireshark is distributed under the <b>GNU General Public License</b>.</p>
+      <p class="why">Each page of the installer asks one thing. You read it, then move on.</p>
+    </li>
+    <li>
+      <p class="do">Read the licence page, then click <b class="ui">Noted</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "License Agreement"}, {"note": "Wireshark is distributed under the GNU General Public License."}, {"btns": ["< Back", "Noted", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>The licence page.</figcaption></figure>
+      <p class="see">A page called <b>Choose Components</b> with a list of tick boxes.</p>
+      <p class="fix">Your button says <b class="ui">I Agree</b> instead: older and newer installers word it differently. It does the same job.</p>
+      <p class="why">The GPL is a free-software licence: you may use, copy and share Wireshark. It asks nothing of you as a user, so the button only says you have seen it.</p>
+    </li>
+    <li>
+      <p class="do">On Choose Components, change nothing and click <b class="ui">Next</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "Choose Components"}, {"check": "Wireshark", "on": true}, {"check": "TShark", "on": true}, {"check": "Plugins and Extensions", "on": true}, {"check": "Tools", "on": true}, {"btns": ["< Back", "Next >", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>Choose Components. Keep the defaults.</figcaption></figure>
+      <p class="see">A page called <b>Additional Tasks</b> with shortcut tick boxes.</p>
+      <p class="why">The ticked parts are Wireshark itself, TShark (the command-line version) and small tools. The defaults are what the lab needs.</p>
+    </li>
+    <li>
+      <p class="do">Tick <b>Wireshark Desktop Icon</b> if you want one, then click <b class="ui">Next</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "Additional Tasks"}, {"check": "Wireshark Start Menu Item", "on": true}, {"check": "Wireshark Desktop Icon", "on": true, "hi": true, "tip": "Optional"}, {"check": "Associate trace file extensions to Wireshark", "on": true}, {"btns": ["< Back", "Next >", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>Shortcuts and file types.</figcaption></figure>
+      <p class="see">A page that shows the install folder, <b>C:\Program Files\Wireshark</b>.</p>
+      <p class="why">A desktop icon is a shortcut you double-click to open Wireshark. The Start menu entry is made either way.</p>
+    </li>
+    <li>
+      <p class="do">Leave the folder as it is and click <b class="ui">Next</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "Choose Install Location"}, {"field": "Destination Folder", "v": "C:\\Program Files\\Wireshark"}, {"btns": ["< Back", "Next >", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>Install location.</figcaption></figure>
+      <p class="see">A page called <b>Packet Capture</b> with a ticked box <b>Install Npcap</b> and a version number.</p>
+      <p class="why">Program Files is the normal home for programs on Windows.</p>
+    </li>
+    <li>
+      <p class="do">Make sure <b>Install Npcap</b> is ticked, then click <b class="ui">Next</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "Packet Capture"}, {"note": "Wireshark requires either Npcap or WinPcap to capture live network data."}, {"check": "Install Npcap 1.79", "on": true, "hi": true, "tip": "Keep ticked"}, {"btns": ["< Back", "Next >", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>Keep Install Npcap ticked. Your Npcap number may differ.</figcaption></figure>
+      <p class="see">A page called <b>USB Capture</b> with a box <b>Install USBPcap</b>.</p>
+      <p class="fix">The page says Npcap is already installed and the box is not ticked: that is fine, the computer already has it. Click Next.</p>
+      <p class="fix">There is no Packet Capture page at all: finish the install, then look at Part D below. If Wireshark lists no interfaces, Npcap is missing.</p>
+      <p class="why">Npcap is the capture driver (see the definition above). Without it Wireshark can open saved files but cannot capture anything.</p>
+    </li>
+    <li>
+      <p class="do">Leave <b>Install USBPcap</b> unticked and click <b class="ui">Install</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "USB Capture"}, {"check": "Install USBPcap", "on": false}, {"btns": ["< Back", "Install", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>USB capture: leave it off.</figcaption></figure>
+      <p class="see">A green progress bar starts. After a short time a <b>second window</b> opens: <b>Npcap ... Setup</b>.</p>
+      <p class="fix">The progress bar stops and nothing happens: the Npcap window may be hidden behind. Look on the taskbar at the bottom for a second Setup icon and click it.</p>
+      <p class="why">USBPcap captures USB devices such as a mouse. We do not need it. Npcap has its own small installer, which Wireshark starts for you.</p>
+    </li>
+    <li>
+      <p class="do">In the Npcap window, read the licence. If you accept it, click <b class="ui">I Agree</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Npcap 1.79 Setup", "body": [{"h": "License Agreement"}, {"note": "Please review the license terms before installing Npcap."}, {"btns": ["< Back", "I Agree", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>Npcap licence page.</figcaption></figure>
+      <p class="see">A page called <b>Installation Options</b> with a few tick boxes.</p>
+      <p class="why">Npcap is free to use with Wireshark. Accepting its licence is your own choice; without it Wireshark cannot capture.</p>
+    </li>
+    <li>
+      <p class="do">On Installation Options, change nothing and click <b class="ui">Install</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Npcap 1.79 Setup", "body": [{"h": "Installation Options"}, {"check": "Restrict Npcap driver's access to Administrators only", "on": false}, {"check": "Support raw 802.11 traffic (and monitor mode) for wireless adapters", "on": false}, {"check": "Install Npcap in WinPcap API-compatible Mode", "on": true}, {"btns": ["< Back", "Install", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>Npcap options. Keep what is ticked.</figcaption></figure>
+      <p class="see">A progress bar, then a page that says <b>Installation Complete</b>.</p>
+      <p class="fix">Your list of options is different: keep whatever is ticked by default. Do not tick "Administrators only", or students without an administrator account cannot capture.</p>
+      <p class="why">The defaults let every user of this PC capture and keep Npcap compatible with older capture programs. Wireless monitor mode stays off: we do not need it.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Next</b> on Installation Complete, then <b class="ui">Finish</b> on the last Npcap page.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Npcap 1.79 Setup", "body": [{"h": "Finished"}, {"note": "Thank you for installing Npcap."}, {"btns": ["< Back", "Finish", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>Npcap finished.</figcaption></figure>
+      <p class="see">The Npcap window closes and the Wireshark window's progress bar carries on.</p>
+      <p class="why">Npcap is now installed as a driver: a small program that talks to the network card for Wireshark.</p>
+    </li>
+    <li>
+      <p class="do">In the Wireshark window, click <b class="ui">Next</b> when the bar is full.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "Installation Complete"}, {"prog": 100, "label": "Completed"}, {"btns": ["< Back", "Next >", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>Install finished.</figcaption></figure>
+      <p class="see">The last page: <b>Completing Wireshark ... Setup</b>.</p>
+      <p class="why">All the files are copied.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Finish</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Wireshark 4.4.2 (64-bit) Setup", "body": [{"h": "Completing Wireshark 4.4.2 (64-bit) Setup"}, {"note": "Wireshark has been installed on your computer."}, {"btns": ["< Back", "Finish", "Cancel"], "def": 1, "hi": 1}]}</script><figcaption>The last page.</figcaption></figure>
+      <p class="see">The installer closes.</p>
+      <p class="fix">A page asks to <b>Reboot now</b> or later: choose Reboot now if you can, so the new driver starts. Save other work first.</p>
+      <p class="fix">Some versions show one more page (for example news or a request for donations): read it and click Next or Finish. Nothing on it is needed.</p>
+      <p class="why">Wireshark is installed. You can delete the installer file later, once your first capture works.</p>
+    </li>
+  </ol>
+  <p class="dim">Using Windows? Skip Part C and go to Part D.</p>
+  <h3 class="howto-part">Part C · Install on Ubuntu (Linux)</h3>
+  <ol class="howto" data-key="ws-ubu">
+    <li>
+      <p class="do">Open the Terminal with <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Terminal", "lines": [{"c": "", "p": "student@lab:~$ "}]}</script><figcaption>An empty Terminal.</figcaption></figure>
+      <p class="see">A Terminal window with a prompt like <b>student@lab:~$</b>.</p>
+      <p class="why">On Ubuntu we install programs by typing one command. See <a href="../../start-here/#terminal">Start here: open Terminal</a>.</p>
+    </li>
+    <li>
+      <p class="do">Type this, press <kbd>Enter</kbd>, and type your password when asked:</p>
+      <pre class="type"><code>sudo apt update</code></pre>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Terminal", "lines": [{"c": "sudo apt update", "p": "student@lab:~$ ", "hi": true}, "[sudo] password for student:", "Hit:1 http://archive.ubuntu.com/ubuntu ...", "Reading package lists... Done"]}</script><figcaption>apt update.</figcaption></figure>
+      <p class="see">Lines scroll past and the last one says <b>Reading package lists... Done</b> (or similar). The prompt comes back.</p>
+      <p class="fix">Nothing appears while you type the password. That is normal on Linux: type it and press Enter.</p>
+      <p class="why">sudo runs one command as the administrator. apt update fetches the latest list of free programs.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>:</p>
+      <pre class="type"><code>sudo apt install wireshark</code></pre>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Terminal", "lines": [{"c": "sudo apt install wireshark", "p": "student@lab:~$ ", "hi": true}, "The following NEW packages will be installed:", "  wireshark wireshark-common ...", "Do you want to continue? [Y/n]"]}</script><figcaption>apt asks before installing.</figcaption></figure>
+      <p class="see">A list of packages and the question <b>Do you want to continue? [Y/n]</b></p>
+      <p class="why">This asks apt to download Wireshark and the parts it needs.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">Y</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">Download lines, then the Terminal turns into a coloured box titled <b>Configuring wireshark-common</b>.</p>
+      <p class="why">Y means yes, go ahead.</p>
+    </li>
+    <li>
+      <p class="do">The box asks <b>Should non-superusers be able to capture packets?</b> Press <kbd>Tab</kbd> (or the left arrow) until <b>&lt;Yes&gt;</b> is highlighted, then press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Configuring wireshark-common", "body": [{"p": "Should non-superusers be able to capture packets?"}, {"btns": ["<Yes>", "<No>"], "end": false, "def": 0, "hi": 0, "tip": "Choose Yes"}]}</script><figcaption>The question box. The mouse does not work here: use the keyboard.</figcaption></figure>
+      <p class="see">The box closes, the install finishes and the prompt comes back.</p>
+      <p class="fix">You chose No by mistake: type <code class="typ">sudo dpkg-reconfigure wireshark-common</code>, press Enter, and choose Yes this time.</p>
+      <p class="why">A "superuser" is the administrator. Yes lets ordinary users capture, but only those you add to the <b>wireshark</b> group in the next step. That is safer than running Wireshark as the administrator.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>:</p>
+      <pre class="type"><code>sudo usermod -aG wireshark $USER</code></pre>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Terminal", "lines": [{"c": "sudo usermod -aG wireshark $USER", "p": "student@lab:~$ ", "hi": true}, {"c": "", "p": "student@lab:~$ "}]}</script><figcaption>No output is good news.</figcaption></figure>
+      <p class="see">The prompt comes back with no message. No message means it worked.</p>
+      <p class="fix">Type it exactly: capital G, small a. Leaving out the a removes you from your other groups.</p>
+      <p class="why">This adds you (<b>$USER</b> stands for your own user name) to the wireshark group. <b>-aG</b> means "add to this group, keep the others".</p>
+    </li>
+    <li>
+      <p class="do">Log out: click the top-right corner of the screen, then the power icon, then <b class="ui">Log Out</b>. Log in again.</p>
+      <p class="see">The login screen, then your desktop again.</p>
+      <p class="fix">You cannot find Log Out: restart the computer instead. That works too.</p>
+      <p class="why">A new group only counts after you log in again. This is the step most people forget.</p>
+    </li>
+    <li>
+      <p class="do">Open the Terminal again, type <code class="typ">groups</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Terminal", "lines": [{"c": "groups", "p": "student@lab:~$ ", "hi": true}, {"v": "student adm cdrom sudo dip plugdev users wireshark", "ok": true}]}</script><figcaption>wireshark is in the list.</figcaption></figure>
+      <p class="see">A list of group names that includes <b>wireshark</b>.</p>
+      <p class="fix">wireshark is not in the list: you have not logged out and in, or the usermod line had a typo. Do steps 6 and 7 again.</p>
+      <p class="why">This proves you are allowed to capture.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Show Applications</b> (the grid of dots at the bottom left), type <code class="typ">Wireshark</code> and click the Wireshark icon.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "The Wireshark Network Analyzer", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"h": "Capture"}, {"list": ["enp0s3   activity: ▁▃▅▂▆▃", "any   activity: ▁▃▅▂▆▃", "Loopback: lo   activity: ▁▁▁▁▁▁"]}]}</script><figcaption>Wireshark on Ubuntu with its interface list.</figcaption></figure>
+      <p class="see">Wireshark opens. Under <b>Capture</b> it lists interfaces such as <b>enp0s3</b> (the wired card of a VirtualBox machine), <b>any</b> and <b>Loopback: lo</b>.</p>
+      <p class="fix">No interfaces, or a message about permission: go back to step 8. Do not use sudo to "fix" it.</p>
+      <p class="why">Wireshark is installed and you can capture as yourself. Never start the Wireshark window with sudo: running a big program as the administrator is a security risk.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part D · Check that it works</h3>
+  <ol class="howto" data-key="ws-check">
+    <li>
+      <p class="do">Open Wireshark: click Start, type <code class="typ">Wireshark</code> and click <b>Wireshark</b> in the results.</p>
+      <figure class="shot"><script type="application/json">{"kind": "desk", "icons": ["Recycle Bin", "Wireshark"], "search": "Wireshark", "hiSearch": true, "results": ["Wireshark", "Settings"], "hiResult": 0, "tip": "Click"}</script><figcaption>Start search finds Wireshark.</figcaption></figure>
+      <p class="see">A window titled <b>The Wireshark Network Analyzer</b> with <b>Welcome to Wireshark</b> and a list under <b>Capture</b>.</p>
+      <p class="why">This start screen is where every capture begins.</p>
+    </li>
+    <li>
+      <p class="do">Look at the list under Capture. Each line is one interface with a small activity line beside it.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "The Wireshark Network Analyzer", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"h": "Welcome to Wireshark"}, {"h": "Capture"}, {"field": "...using this filter:", "v": "Enter a capture filter ..."}, {"list": ["Ethernet   activity: ▁▃▅▂▆▃", "Wi-Fi   activity: ▁▁▁▁▁▁", "Adapter for loopback traffic capture   activity: ▁▁▁▁▁▁"], "hi": 0, "tip": "Moving line"}]}</script><figcaption>The interface list. The one with the moving line is the one in use.</figcaption></figure>
+      <p class="see">At least one line, usually <b>Ethernet</b> or <b>Wi-Fi</b>, has a moving wavy line.</p>
+      <p class="fix">The list is empty or says no interfaces were found: Npcap is missing. Run the installer again and keep Install Npcap ticked (Part B).</p>
+      <p class="fix">Your names differ (for example Ethernet 2, Local Area Connection, or enp0s3 on Ubuntu): that is normal. Choose by the moving line, not by the name.</p>
+      <p class="why">An interface is a network card. The wavy line is live traffic. If every line is flat, open any website in your browser and watch which line wakes up.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Help</b> in the menu bar, then <b class="ui">About Wireshark</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "About Wireshark", "body": [{"tabs": ["Wireshark", "Authors", "Folders", "Plugins", "Keyboard Shortcuts", "License"], "on": 0}, {"h": "Version 4.4.2"}, {"note": "Running on 64-bit Windows ..., with Npcap version 1.79, based on libpcap ..."}, {"btns": ["OK"], "def": 0}], "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "hiMenu": 10, "tip": "Help, About"}</script><figcaption>About Wireshark. Your numbers will differ.</figcaption></figure>
+      <p class="see">A window with the Wireshark version (for example <b>Version 4.4.2</b>) and a line that mentions <b>Npcap</b> with its version (on Ubuntu: libpcap).</p>
+      <p class="fix">The line says Npcap is not loaded, or does not mention Npcap: capture will not work. Run the installer again and keep Install Npcap ticked.</p>
+      <p class="tip">Record book: "Wireshark version ______, Npcap version ______."</p>
+      <p class="why">This one window proves two things: which Wireshark you have, and that the capture driver is there.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">OK</b> (or <b class="ui">Close</b>) to close the About window.</p>
+      <p class="see">Back to the start screen.</p>
+      <p class="why">Nothing was changed; the About window only shows information.</p>
+    </li>
+    <li>
+      <p class="do">Close Wireshark: click <b class="ui">File</b>, then <b class="ui">Quit</b>.</p>
+      <p class="see">The window closes.</p>
+      <p class="why">You are ready for your first capture in Stage 9. Teachers: every PC should reach this point before the lab starts.</p>
+    </li>
+  </ol>
+  <div class="plain"><span class="who">If your screen looks different</span><p>Wireshark gets a new version every few months. Button words and the order of the installer pages can change a little, but the parts stay the same: download, install with Npcap, open, check the interface list. If a page is not on this list, read it, keep the default choice and click Next.</p></div>
+</section>
+
+<section class="part tp" id="s-lab" data-label="Your first capture" data-goal="Beginner steps: choose the interface, start, make known traffic (ipconfig, ping, a website), stop, read the three panes, display filters (dns, tcp.port == 443, icmp, ip.addr), green and red bar, follow the ping, find a TCP handshake, save as .pcapng.">
+  <div class="part-head"><span class="part-num">Stage 9 · 40 min</span><span class="part-tag">Your turn</span></div>
+  <h2>Your first capture, one click at a time</h2>
+  <p>Now you record your own PC. You will make traffic that you know about (a ping and one website), so you can find it among hundreds of other rows.</p>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: Wireshark installed and checked (<a href="#s-install">Stage 8</a>), a browser, and the Command Prompt (<a href="../../start-here/#cmd">Start here: open Command Prompt</a>).</li>
+  <li>Time: about 40 minutes.</li>
+  <li>Write in your record book as you go: the blue <b>Record book</b> lines tell you what.</li></ul></div>
+  <div class="trap"><span class="who">The privacy rule</span><ol>
+    <li>Capture only on <b>your own PC</b>, or on the lab network <b>with your teacher's permission</b>.</li>
+    <li>Never capture other people's traffic without permission, at home, in a hostel or on public Wi-Fi. It breaks college rules and can be an offence.</li>
+    <li>A capture can hold private things (websites visited, passwords sent without encryption). Do not share your capture file outside the class, and delete it after the practical is marked.</li>
+  </ol></div>
+  <h3 class="howto-part">Part A · Choose the interface and start</h3>
+  <ol class="howto" data-key="ws-cap-a">
+    <li>
+      <p class="do">Open Wireshark from the Start menu, as in Stage 8 Part D.</p>
+      <p class="see">The start screen with the list of interfaces.</p>
+      <p class="why">Every capture starts here.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>once</b> on the interface with the moving activity line (usually <b>Ethernet</b> or <b>Wi-Fi</b>).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "The Wireshark Network Analyzer", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"h": "Capture"}, {"list": ["Ethernet   activity: ▁▃▅▂▆▃", "Wi-Fi   activity: ▁▁▁▁▁▁", "Adapter for loopback traffic capture   activity: ▁▁▁▁▁▁"], "sel": 0, "hi": 0, "tip": "Click once"}]}</script><figcaption>Choose the line with traffic.</figcaption></figure>
+      <p class="see">That line is highlighted.</p>
+      <p class="why">Wireshark records only the card you choose. The wrong card gives an almost empty capture.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>blue shark-fin</b> button at the left end of the tool bar (point at it and its name, <b>Start capturing packets</b>, appears).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Capturing from Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false, "hi": 0, "tip": "Start"}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"list": ["1   0.000  192.168.1.10  192.168.1.1  DNS  Standard query A example.com", "2   0.021  192.168.1.1  192.168.1.10  DNS  Standard query response A example.com", "3   0.023  192.168.1.10  203.0.113.10  TCP  50512 → 443 [SYN]", "4   0.047  203.0.113.10  192.168.1.10  TCP  443 → 50512 [SYN, ACK]"]}, {"note": "Packets: 37 · Displayed: 37 (100.0%)"}]}</script><figcaption>Capturing. Your rows will be different.</figcaption></figure>
+      <p class="see">The title bar says <b>Capturing from Ethernet</b>. Coloured rows pour into the top pane and the Packets number at the bottom keeps growing.</p>
+      <p class="fix">A message says the capture session could not be started: on Windows, Npcap is missing or stopped (reinstall Wireshark with Npcap ticked); on Ubuntu, you are not yet in the wireshark group (Stage 8 Part C, steps 6 to 8).</p>
+      <p class="fix">Double-clicking the interface name also starts the capture. Either way is fine.</p>
+      <p class="why">Wireshark is now copying every frame that passes your network card. It only reads copies: your traffic is not slowed or changed.</p>
+    </li>
+    <li>
+      <p class="do">Watch the rows for ten seconds without touching anything.</p>
+      <p class="see">New rows still appear, even though you are doing nothing.</p>
+      <p class="why">Your PC talks on its own all the time: updates, time checks, ARP, network discovery. Wireshark shows all of it.</p>
+    </li>
+    <li>
+      <p class="do">Look at the colours of the rows.</p>
+      <p class="see">Rows of different light colours: for example light purple for TCP, light blue for UDP and DNS. Some rows may be black with red text.</p>
+      <p class="fix">Your colours differ: colours depend on the version and settings. Use the Protocol column instead.</p>
+      <p class="why">Colours are only a reading aid; each colour is a rule such as "this is TCP". Black with red text marks a TCP problem, such as a resent packet. You will study those in practical 4.13.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Make some traffic you know, then stop</h3>
+  <ol class="howto" data-key="ws-cap-b">
+    <li>
+      <p class="do">Leave Wireshark capturing. Open Command Prompt: click Start, type <code class="typ">cmd</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "desk", "icons": ["Recycle Bin", "Wireshark"], "search": "cmd", "hiSearch": true, "results": ["Command Prompt", "Settings"], "hiResult": 0, "tip": "Enter"}</script><figcaption>Start search for cmd.</figcaption></figure>
+      <p class="see">A black Command Prompt window with a prompt like <b>C:\Users\student&gt;</b>.</p>
+      <p class="fix">On Ubuntu open the Terminal with Ctrl + Alt + T. The commands below work there too, but use <code class="typ">ip addr</code> and <code class="typ">ip route</code> instead of ipconfig, and <code class="typ">ping -c 4</code> to stop after four pings.</p>
+      <p class="why">You will make traffic that you know about, so you can find it later. See <a href="../../start-here/#cmd">Start here: open Command Prompt</a>.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>:</p>
+      <pre class="type"><code>ipconfig</code></pre>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Command Prompt", "lines": [{"c": "ipconfig", "p": "C:\\Users\\student>", "hi": true}, "Ethernet adapter Ethernet:", "   IPv4 Address. . . . . . . . . . . : 192.168.1.10", "   Subnet Mask . . . . . . . . . . . : 255.255.255.0", {"v": "   Default Gateway . . . . . . . . . : 192.168.1.1", "hi": true}]}</script><figcaption>ipconfig. Your numbers will differ.</figcaption></figure>
+      <p class="see">Lines that include <b>IPv4 Address</b> (for example 192.168.1.10) and <b>Default Gateway</b> (for example 192.168.1.1).</p>
+      <p class="tip">Record book: write your IPv4 address and default gateway.</p>
+      <p class="why">The IPv4 address is your PC. The default gateway is the router your PC uses to reach other networks. You will look for both in Wireshark.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping</code>, a space and <b>your</b> default gateway, then press <kbd>Enter</kbd>. For example:</p>
+      <pre class="type"><code>ping 192.168.1.1</code></pre>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Command Prompt", "lines": [{"c": "ping 192.168.1.1", "p": "C:\\Users\\student>", "hi": true}, "Pinging 192.168.1.1 with 32 bytes of data:", {"v": "Reply from 192.168.1.1: bytes=32 time=2ms TTL=64", "ok": true}, {"v": "Reply from 192.168.1.1: bytes=32 time=1ms TTL=64", "ok": true}, {"v": "Reply from 192.168.1.1: bytes=32 time=1ms TTL=64", "ok": true}, {"v": "Reply from 192.168.1.1: bytes=32 time=2ms TTL=64", "ok": true}]}</script><figcaption>Four replies.</figcaption></figure>
+      <p class="see">Four lines like <b>Reply from 192.168.1.1: bytes=32 time=2ms TTL=64</b>, then a summary.</p>
+      <p class="fix"><b>Request timed out.</b> The device you pinged does not answer pings (some routers and many Windows PCs block them). Keep going: Wireshark will still show your four requests, marked "no response found". Your teacher can give you an address that answers.</p>
+      <p class="fix"><b>Ping request could not find host</b>: you typed a name wrongly. Type the numbers exactly.</p>
+      <p class="why">Ping sends four small ICMP "echo request" packets and waits for each "echo reply". You will find these eight packets in Wireshark.</p>
+    </li>
+    <li>
+      <p class="do">Open your web browser, type <code class="typ">example.com</code> in the address bar and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Example Domain", "body": [{"h": "Example Domain"}, {"p": "This domain is for use in documentation examples."}], "url": "example.com", "hiUrl": true, "tip": "Type example.com"}</script><figcaption>example.com is a test site kept for examples like this one.</figcaption></figure>
+      <p class="see">A plain page headed <b>Example Domain</b>.</p>
+      <p class="fix">The college network blocks the site: open any page your teacher allows, for example the college website.</p>
+      <p class="why">Opening a website makes three kinds of traffic: a DNS lookup (name to address), a TCP handshake (opening the connection) and encrypted HTTPS data.</p>
+    </li>
+    <li>
+      <p class="do">Go back to Wireshark and click the <b>red square</b> in the tool bar (its name is <b>Stop capturing packets</b>).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false, "hi": 1, "tip": "Stop"}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"list": ["1   0.000  192.168.1.10  192.168.1.1  DNS  Standard query A example.com", "2   0.021  192.168.1.1  192.168.1.10  DNS  Standard query response A example.com", "3   0.023  192.168.1.10  203.0.113.10  TCP  50512 → 443 [SYN]", "4   0.047  203.0.113.10  192.168.1.10  TCP  443 → 50512 [SYN, ACK]"]}, {"note": "Packets: 412 · Displayed: 412 (100.0%)"}]}</script><figcaption>Stopped.</figcaption></figure>
+      <p class="see">No new rows appear. The title bar no longer says Capturing; the status bar shows the final number of packets.</p>
+      <p class="why">Stop as soon as you have what you need: a capture grows by thousands of rows a minute and becomes hard to search.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part C · Read the three panes</h3>
+  <ol class="howto" data-key="ws-cap-c">
+    <li>
+      <p class="do">Click any row in the <b>top pane</b>, for example a DNS row.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"list": ["1   0.000  192.168.1.10  192.168.1.1  DNS  Standard query A example.com", "2   0.021  192.168.1.1  192.168.1.10  DNS  Standard query response A example.com", "3   0.023  192.168.1.10  203.0.113.10  TCP  50512 → 443 [SYN]", "4   0.047  203.0.113.10  192.168.1.10  TCP  443 → 50512 [SYN, ACK]", "5   0.047  192.168.1.10  203.0.113.10  TCP  50512 → 443 [ACK]", "6   0.048  192.168.1.10  203.0.113.10  TLSv1.3  Client Hello"], "sel": 1, "hi": 1, "tip": "Click"}, {"note": "> Frame 2: 91 bytes on wire"}, {"note": "> Ethernet II"}, {"note": "> Internet Protocol Version 4"}, {"note": "> User Datagram Protocol"}, {"note": "> Domain Name System (response)"}, {"note": "Bytes pane: 0000  00 1a 2b 3c 4d 5e 00 00 5e 00 53 01 08 00 45 00"}, {"note": "Packets: 412 · Displayed: 412 (100.0%)"}]}</script><figcaption>Top: packet list. Middle (grey lines): details. Last grey line: bytes.</figcaption></figure>
+      <p class="see">The row is highlighted. The <b>middle pane</b> fills with lines that start with a small arrow, and the <b>bottom pane</b> fills with numbers.</p>
+      <p class="why">Top pane = the <b>packet list</b>, one row per frame: No., Time, Source, Destination, Protocol, Length, Info. Middle = <b>packet details</b>. Bottom = <b>packet bytes</b>.</p>
+    </li>
+    <li>
+      <p class="do">In the middle pane, click the small arrow beside <b>Internet Protocol Version 4</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"list": ["1   0.000  192.168.1.10  192.168.1.1  DNS  Standard query A example.com", "2   0.021  192.168.1.1  192.168.1.10  DNS  Standard query response A example.com", "3   0.023  192.168.1.10  203.0.113.10  TCP  50512 → 443 [SYN]"], "sel": 1}, {"note": "> Frame 2: 91 bytes on wire"}, {"note": "> Ethernet II, Src: (gateway MAC), Dst: (your MAC)"}, {"note": "v Internet Protocol Version 4, Src: 192.168.1.1, Dst: 192.168.1.10"}, {"note": "      Time to Live: 64"}, {"note": "      Protocol: UDP (17)"}, {"note": "      Source Address: 192.168.1.1"}, {"note": "> User Datagram Protocol, Src Port: 53, Dst Port: 50555"}, {"note": "> Domain Name System (response)"}]}</script><figcaption>IPv4 opened in the details pane.</figcaption></figure>
+      <p class="see">The line opens and shows the IP header fields: Time to Live, Protocol, Source Address, Destination Address and more.</p>
+      <p class="why">Each line in the middle pane is one layer of the packet, outermost first: Frame, Ethernet, IP, UDP or TCP, then the application. These are the boxes you saw in Packet Tracer.</p>
+    </li>
+    <li>
+      <p class="do">Click the line <b>Source Address</b>.</p>
+      <p class="see">Four pairs of numbers light up in the bottom pane.</p>
+      <p class="why">Those four bytes are the address, as the network card really sent it, in hexadecimal. 192.168.1.1 is c0 a8 01 01. Wireshark turns raw bytes into words for you.</p>
+    </li>
+    <li>
+      <p class="do">Click the small arrow beside <b>Ethernet II</b>.</p>
+      <p class="see">It opens and shows <b>Destination</b> and <b>Source</b>: MAC addresses such as 00:00:5e:00:53:01.</p>
+      <p class="why">MAC addresses work only on your own network (the data link layer). IP addresses carry the packet end to end. Both are in every frame.</p>
+    </li>
+    <li>
+      <p class="do">Look at the <b>status bar</b> at the very bottom of the window.</p>
+      <p class="see">Words like <b>Packets: 412 · Displayed: 412 (100.0%)</b>.</p>
+      <p class="tip">Record book: "Total packets captured: ______".</p>
+      <p class="why">Packets is how many frames were captured. Displayed is how many you can see now. They become different when you use a filter in Part D.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part D · Display filters: green, red and what they show</h3>
+  <ol class="howto" data-key="ws-cap-d">
+    <li>
+      <p class="do">Click the long box under the tool bar that says <b>Apply a display filter ...</b></p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "Apply a display filter ...", "hi": true, "tip": "Click"}, {"list": ["1   0.000  192.168.1.10  192.168.1.1  DNS  Standard query A example.com", "2   0.021  192.168.1.1  192.168.1.10  DNS  Standard query response A example.com", "3   0.023  192.168.1.10  203.0.113.10  TCP  50512 → 443 [SYN]"]}, {"note": "Packets: 412 · Displayed: 412 (100.0%)"}]}</script><figcaption>The display filter bar.</figcaption></figure>
+      <p class="see">A blinking cursor in the box.</p>
+      <p class="why">A display filter hides the rows you do not want. It never deletes them; clear the filter and they come back.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">dns</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "dns"}, {"p": "Green bar: Wireshark understands this filter", "ok": true}, {"list": ["1   0.000  192.168.1.10  192.168.1.1  DNS  Standard query A example.com", "2   0.021  192.168.1.1  192.168.1.10  DNS  Standard query response A example.com"]}, {"note": "Packets: 412 · Displayed: 14 (3.4%)"}]}</script><figcaption>dns: only name lookups.</figcaption></figure>
+      <p class="see">The bar turns <b>green</b>. Only DNS rows remain, such as <b>Standard query A example.com</b> and <b>Standard query response</b>. Displayed is now a small number.</p>
+      <p class="tip">Record book: write each filter and its Displayed number in a table.</p>
+      <p class="why">DNS turns names like example.com into IP addresses. Your browser asked before it could connect.</p>
+    </li>
+    <li>
+      <p class="do">Replace the text with <code class="typ">http</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "http"}, {"p": "Green bar: Wireshark understands this filter", "ok": true}, {"note": "Packets: 412 · Displayed: 0 (0.0%)"}]}</script><figcaption>http: a valid filter with nothing to show.</figcaption></figure>
+      <p class="see">Green bar, but probably <b>no rows at all</b> (Displayed: 0), unless you opened a plain http:// page.</p>
+      <p class="tip">To see readable HTTP, use the teacher's test server in the box after Part G.</p>
+      <p class="why">HTTP is the web without encryption. example.com was opened over HTTPS, so its pages travel inside TLS and Wireshark cannot see HTTP. Green means the filter is correct, not that anything matched.</p>
+    </li>
+    <li>
+      <p class="do">Replace the text with <code class="typ">tcp.port == 443</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "tcp.port == 443"}, {"p": "Green bar: Wireshark understands this filter", "ok": true}, {"list": ["3   0.023  192.168.1.10  203.0.113.10  TCP  50512 → 443 [SYN]", "4   0.047  203.0.113.10  192.168.1.10  TCP  443 → 50512 [SYN, ACK]", "5   0.047  192.168.1.10  203.0.113.10  TCP  50512 → 443 [ACK]", "6   0.048  192.168.1.10  203.0.113.10  TLSv1.3  Client Hello"]}, {"note": "Packets: 412 · Displayed: 186 (45.1%)"}]}</script><figcaption>Only HTTPS traffic.</figcaption></figure>
+      <p class="see">Green bar. Rows with port 443 in the Info column, marked TCP or TLS.</p>
+      <p class="why">Port 443 is HTTPS, secure web traffic. <b>==</b> means "is equal to". This filter matches when either the source or the destination port is 443.</p>
+    </li>
+    <li>
+      <p class="do">Replace the text with <code class="typ">icmp</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "icmp"}, {"p": "Green bar: Wireshark understands this filter", "ok": true}, {"list": ["41  6.102  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=1/256, ttl=128 (reply in 42)", "42  6.104  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=1/256, ttl=64 (request in 41)", "47  7.110  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=2/512, ttl=128 (reply in 48)", "48  7.112  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=2/512, ttl=64 (request in 47)"]}, {"note": "Packets: 412 · Displayed: 8 (1.9%)"}]}</script><figcaption>icmp: your ping.</figcaption></figure>
+      <p class="see">Green bar. About eight rows: your four ping requests and four replies.</p>
+      <p class="why">ICMP is the protocol ping uses. You made exactly this traffic in Part B, so you know what to expect.</p>
+    </li>
+    <li>
+      <p class="do">Replace the text with <code class="typ">ip.addr == 192.168.1.10</code>, using <b>your own</b> IPv4 address from ipconfig, and press <kbd>Enter</kbd>.</p>
+      <p class="see">Green bar. Almost every row stays: your PC is the source or the destination of nearly everything.</p>
+      <p class="fix">The bar turns <b>yellow</b> for some filters (for example with !=): the filter works, but Wireshark warns that it may not mean what you think. Read the message in the status bar.</p>
+      <p class="why">ip.addr matches either the source or the destination address. On a switched network you mostly see your own traffic plus broadcasts, so this is normal.</p>
+    </li>
+    <li>
+      <p class="do">Now type a wrong one on purpose: <code class="typ">tcp port 443</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "tcp port 443"}, {"p": "Red bar: Wireshark cannot read this filter", "bad": true}, {"list": ["41  6.102  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=1/256, ttl=128 (reply in 42)", "42  6.104  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=1/256, ttl=64 (request in 41)"]}, {"note": "Packets: 412 · Displayed: 8 (1.9%)"}]}</script><figcaption>Red bar: a mistake in the filter.</figcaption></figure>
+      <p class="see">The bar turns <b>red</b>. The rows do not change and a short error message appears.</p>
+      <p class="why"><b>tcp port 443</b> is capture-filter language, not display-filter language. Red means "I cannot read this". Green only means "I can read this": it does not promise that any row matches.</p>
+    </li>
+    <li>
+      <p class="do">Delete all the text in the bar and press <kbd>Enter</kbd>.</p>
+      <p class="see">The bar goes back to white and Displayed equals Packets again.</p>
+      <p class="why">An empty filter shows everything. Clear the filter whenever you start looking for something new.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part E · Follow your ping</h3>
+  <ol class="howto" data-key="ws-cap-e">
+    <li>
+      <p class="do">Type <code class="typ">icmp</code> in the filter bar and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "icmp"}, {"p": "Green bar: Wireshark understands this filter", "ok": true}, {"list": ["41  6.102  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=1/256, ttl=128 (reply in 42)", "42  6.104  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=1/256, ttl=64 (request in 41)", "47  7.110  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=2/512, ttl=128 (reply in 48)", "48  7.112  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=2/512, ttl=64 (request in 47)"]}, {"note": "Packets: 412 · Displayed: 8 (1.9%)"}]}</script><figcaption>Four requests and four replies.</figcaption></figure>
+      <p class="see">Rows that take turns: <b>Echo (ping) request</b> from your PC to the gateway, then <b>Echo (ping) reply</b> back.</p>
+      <p class="why">Each request has a matching reply, one pair for each Reply line in your Command Prompt.</p>
+    </li>
+    <li>
+      <p class="do">Click the first <b>Echo (ping) request</b> row.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "icmp"}, {"p": "Green bar: Wireshark understands this filter", "ok": true}, {"list": ["41  6.102  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=1/256, ttl=128 (reply in 42)", "42  6.104  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=1/256, ttl=64 (request in 41)", "47  7.110  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=2/512, ttl=128 (reply in 48)", "48  7.112  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=2/512, ttl=64 (request in 47)"], "sel": 0, "hi": 0, "tip": "Click"}]}</script><figcaption>The first request.</figcaption></figure>
+      <p class="see">Its Info ends with <b>(reply in 42)</b> or another number: the row number of its reply.</p>
+      <p class="why">Wireshark matches each request to its reply for you, using the Identifier and Sequence number inside ICMP.</p>
+    </li>
+    <li>
+      <p class="do">In the middle pane, click the arrow beside <b>Internet Control Message Protocol</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "icmp"}, {"list": ["41  6.102  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=1/256, ttl=128 (reply in 42)", "42  6.104  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=1/256, ttl=64 (request in 41)"], "sel": 0}, {"note": "> Ethernet II"}, {"note": "> Internet Protocol Version 4, Src: 192.168.1.10, Dst: 192.168.1.1"}, {"note": "v Internet Control Message Protocol"}, {"note": "      Type: 8 (Echo (ping) request)"}, {"note": "      Code: 0"}, {"note": "      Sequence Number (BE): 1 (0x0001)"}, {"note": "      Data (32 bytes)"}]}</script><figcaption>Inside the request.</figcaption></figure>
+      <p class="see">Lines such as <b>Type: 8 (Echo (ping) request)</b>, <b>Code: 0</b>, <b>Identifier</b>, <b>Sequence Number</b> and <b>Data (32 bytes)</b>.</p>
+      <p class="why">Type 8 means echo request. The 32 bytes of data match "32 bytes of data" in the Command Prompt.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>Echo (ping) reply</b> row just below it.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "icmp"}, {"list": ["41  6.102  192.168.1.10  192.168.1.1  ICMP  Echo (ping) request id=0x0001, seq=1/256, ttl=128 (reply in 42)", "42  6.104  192.168.1.1  192.168.1.10  ICMP  Echo (ping) reply id=0x0001, seq=1/256, ttl=64 (request in 41)"], "sel": 1}, {"note": "v Internet Control Message Protocol"}, {"note": "      Type: 0 (Echo (ping) reply)"}, {"note": "      Code: 0"}, {"note": "      Sequence Number (BE): 1 (0x0001)"}, {"note": "      [Response time: 2.104 ms]"}]}</script><figcaption>Inside the reply.</figcaption></figure>
+      <p class="see"><b>Type: 0 (Echo (ping) reply)</b>, the same Sequence Number, source and destination swapped, and a line <b>[Response time: ... ms]</b>.</p>
+      <p class="why">Type 0 means echo reply. The response time is how long the round trip took.</p>
+    </li>
+    <li>
+      <p class="do">Compare that response time with the first <b>time=</b> in your Command Prompt.</p>
+      <p class="see">They are nearly the same, for example 2.104 ms in Wireshark and time=2ms in the Command Prompt.</p>
+      <p class="tip">Record book: "Ping request: type 8, reply: type 0, response time ______ ms, TTL in the reply ______."</p>
+      <p class="why">Ping measured the round trip in the program; Wireshark measured it at the network card. Two tools, one event.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part F · Find a TCP three-way handshake</h3>
+  <ol class="howto" data-key="ws-cap-f">
+    <li>
+      <p class="do">In the filter bar type <code class="typ">tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "tcp.flags.syn == 1 && tcp.flags.ack == 0"}, {"p": "Green bar: Wireshark understands this filter", "ok": true}, {"list": ["3   0.023  192.168.1.10  203.0.113.10  TCP  50512 → 443 [SYN] Seq=0 Win=64240 Len=0"]}, {"note": "Packets: 412 · Displayed: 6 (1.5%)"}]}</script><figcaption>Only first-of-handshake packets.</figcaption></figure>
+      <p class="see">Green bar. Rows with <b>[SYN]</b> in the Info column. Each one is the first packet of a new TCP connection.</p>
+      <p class="fix">No rows at all: your browser may have used QUIC (it shows as QUIC on UDP) or reused an old connection. Close the browser completely, start a new capture (blue fin, then Continue without Saving), and open a different website.</p>
+      <p class="why">SYN means "let us start a connection". The first handshake packet has SYN on and ACK off. &amp;&amp; means "and".</p>
+    </li>
+    <li>
+      <p class="do"><b>Right-click</b> the first [SYN] row.</p>
+      <p class="see">A long menu opens.</p>
+      <p class="why">The right-click menu has quick tools for the row you clicked.</p>
+    </li>
+    <li>
+      <p class="do">Point at <b class="ui">Conversation Filter</b> and click <b class="ui">TCP</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "ip.addr==192.168.1.10 && tcp.port==50512 ..."}, {"p": "Green bar: Wireshark understands this filter", "ok": true}, {"list": ["3   0.023  192.168.1.10  203.0.113.10  TCP  50512 → 443 [SYN] Seq=0 Win=64240 Len=0", "4   0.047  203.0.113.10  192.168.1.10  TCP  443 → 50512 [SYN, ACK] Seq=0 Ack=1", "5   0.047  192.168.1.10  203.0.113.10  TCP  50512 → 443 [ACK] Seq=1 Ack=1", "6   0.048  192.168.1.10  203.0.113.10  TLSv1.3  Client Hello"], "hi": 0, "tip": "The handshake"}]}</script><figcaption>One connection: the handshake, then encrypted data.</figcaption></figure>
+      <p class="see">The filter bar fills with a long filter for this one connection. The first three rows are <b>[SYN]</b>, <b>[SYN, ACK]</b> and <b>[ACK]</b>.</p>
+      <p class="fix">Your menu is different: click the [SYN] row, open <b>Transmission Control Protocol</b> in the middle pane and find <b>[Stream index: 5]</b> (any number). Type <code class="typ">tcp.stream == 5</code> with that number instead.</p>
+      <p class="why">A conversation filter keeps only the packets between these two addresses and ports: one connection.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>[SYN]</b> row and open <b>Transmission Control Protocol</b> in the middle pane.</p>
+      <p class="see"><b>Sequence Number: 0 (relative sequence number)</b> and, under Flags, SYN set.</p>
+      <p class="why">Step 1 of the handshake: the client picks a starting number. Wireshark shows it as 0 to make it easy to read.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>[SYN, ACK]</b> row.</p>
+      <p class="see">Sequence Number: 0 and <b>Acknowledgment Number: 1</b>, from the server back to your PC.</p>
+      <p class="why">Step 2: the server agrees and picks its own starting number. Ack = 1 means "I got your SYN, I expect byte 1 next".</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>[ACK]</b> row.</p>
+      <p class="see">Seq=1 Ack=1 from your PC. The next row is usually <b>Client Hello</b> (TLS).</p>
+      <p class="tip">Record book: copy the three rows: flags, Seq and Ack of each.</p>
+      <p class="why">Step 3: the client confirms. Three packets, and the connection is open. Only now can the encrypted HTTPS conversation start.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part G · Save your capture</h3>
+  <ol class="howto" data-key="ws-cap-g">
+    <li>
+      <p class="do">Click <b class="ui">File</b> in the menu bar.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Ethernet", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"list": ["1   0.000  192.168.1.10  192.168.1.1  DNS  Standard query A example.com", "2   0.021  192.168.1.1  192.168.1.10  DNS  Standard query response A example.com"]}], "hiMenu": 0, "tip": "Click"}</script><figcaption>The File menu.</figcaption></figure>
+      <p class="see">The File menu: Open, Save, Save As and more.</p>
+      <p class="why">Wireshark keeps the capture only in memory until you save it.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save As...</b>.</p>
+      <p class="see">A save window that shows folders, with a box for the file name and a <b>Save as</b> type list.</p>
+      <p class="fix">Save As is grey: the capture is still running. Click the red square first.</p>
+      <p class="why">Save As lets you choose the folder and the name.</p>
+    </li>
+    <li>
+      <p class="do">Go to your lab folder, <b>Documents\DCN-Lab</b>.</p>
+      <p class="see">Your lab folder is open in the save window.</p>
+      <p class="why">All lab files in one folder are easy to find for the viva. See <a href="../../start-here/#lab-folder">Start here: a lab folder</a>.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">3.16-yourname</code> in the file name box (use your own name). Leave the type as <b>pcapng</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file as", "body": [{"field": "Folder", "v": "Documents\\DCN-Lab"}, {"field": "File name", "v": "3.16-yourname", "hi": true}, {"field": "Save as", "v": "Wireshark/... - pcapng"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>Save As.</figcaption></figure>
+      <p class="see">The name is typed; the type list says something like <b>Wireshark/... - pcapng</b>.</p>
+      <p class="why"><b>.pcapng</b> is Wireshark's normal file type. It keeps every packet and its time stamp.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "3.16-yourname.pcapng", "menu": ["File", "Edit", "View", "Go", "Capture", "Analyze", "Statistics", "Telephony", "Wireless", "Tools", "Help"], "body": [{"btns": ["Blue fin: Start", "Red square: Stop", "Green fin: Restart"], "end": false}, {"field": "Display filter", "v": "Apply a display filter ..."}, {"list": ["1   0.000  192.168.1.10  192.168.1.1  DNS  Standard query A example.com", "2   0.021  192.168.1.1  192.168.1.10  DNS  Standard query response A example.com"]}]}</script><figcaption>Saved: the file name is in the title bar.</figcaption></figure>
+      <p class="see">The window closes. The title bar of Wireshark shows <b>3.16-yourname.pcapng</b>.</p>
+      <p class="tip">Record book: "Saved capture: 3.16-yourname.pcapng, ______ packets."</p>
+      <p class="why">The file holds all captured packets, even those hidden by a display filter. You can open it again later with File, Open, on any PC with Wireshark.</p>
+    </li>
+  </ol>
+  <div class="plain"><span class="who">Want to see readable HTTP too?</span><p>Most websites use HTTPS, so their content shows only as encrypted TLS. To see a plain HTTP request, the teacher can run <code>python3 -m http.server 8000</code> in any folder on one lab PC; students then browse to <code>http://(that PC's IP):8000/</code> while capturing, and use the display filter <code>http</code>. Stage 5 and Stage 6 show what such a request looks like, byte by byte.</p></div>
+  <div class="plain"><span class="who">No capture rights in the lab?</span><p>Download this page's capture and open it in Wireshark with File, Open. All nine frames load with correct checksums, so Parts C, D and F work on it (your ping is not in it).</p>
+    <div class="controls"><button class="btn sig" type="button" id="pcap-dl">Download sample capture (.pcap)</button></div>
+    <p class="dim" id="pcap-msg" aria-live="polite"></p></div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Frame arithmetic: header sizes, payload sizes, sequence and ack numbers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Frame 3 (SYN) is 66 bytes. Account for every byte.</h3>
+    <ol>
+      <li>Ethernet header: <b>14</b> bytes (two MAC addresses and the EtherType).</li>
+      <li>IPv4 header: <b>20</b> bytes (IHL = 5 words).</li>
+      <li>TCP header: the header-length field says 8 words = <b>32</b> bytes: 20 fixed + 12 of options (MSS, SACK permitted, window scale, NOPs).</li>
+      <li><span class="math">14 + 20 + 32 = 66</span>. No data: a SYN carries none.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Frame 8 (HTTP 200 OK) is 200 bytes; its TCP header has no options.</h3>
+    <ol>
+      <li>Headers: <span class="math">14 + 20 + 20 = 54</span> bytes.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Bytes of HTTP (header lines + body)?
+        <div class="ans-in" data-ans="146" data-why="200 − 54 = 146."><input aria-label="Bytes of HTTP (header lines + body)?"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-16a">Show a hint</button><div class="hint" id="h-16a">Frame length minus all headers.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Use frames 7 to 9.</h3>
+    <ol>
+      <li class="yours"><span class="tag">IP length</span><br>The IP Total length field of frame 7 (an ACK with no data and no options)?
+        <div class="ans-in" data-ans="40" data-why="20 (IP) + 20 (TCP) = 40. The frame is 60 only because of 6 padding bytes."><input aria-label="The IP Total length field of frame 7 (an ACK with no data an"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-16b">Show a hint</button><div class="hint" id="h-16b">Padding is not part of the IP packet.</div></li>
+      <li class="yours"><span class="tag">Ack</span><br>Server Seq = 1 and frame 8 carried 146 bytes. What Ack does frame 9 send?
+        <div class="ans-in" data-ans="147" data-why="1 + 146 = 147."><input aria-label="Server Seq = 1 and frame 8 carried 146 bytes. What Ack does "><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Window</span><br>Frame 9 shows window field 501 and the client's scale is 128. Real window in bytes?
+        <div class="ans-in" data-ans="64128" data-why="501 × 128 = 64,128 bytes."><input aria-label="Frame 9 shows window field 501 and the client's scale is 128"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Twelve viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 6 min</span><span class="part-tag">Viva questions</span></div>
+  <h2>Questions the examiner may ask</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is Wireshark, and what was it called before?</p><button class="reveal">Answer</button><div class="ans">A free, open-source network protocol analyser (packet capture tool). It was called <b>Ethereal</b> until 2006, when the project was renamed.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Name the three panes of the Wireshark main window.</p><button class="reveal">Answer</button><div class="ans"><b>Packet list</b> (one line per frame), <b>packet details</b> (the protocol tree of the selected frame) and <b>packet bytes</b> (hex and ASCII).</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What is the difference between a capture filter and a display filter?</p><button class="reveal">Answer</button><div class="ans">A <b>capture filter</b> (BPF syntax, such as <code>tcp port 80</code>) decides what is saved at all; it is set before capture. A <b>display filter</b> (Wireshark syntax, such as <code>tcp.port == 80</code>) only hides frames already captured and can be changed at any time.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Write a display filter for all traffic to or from 192.168.1.10.</p><button class="reveal">Answer</button><div class="ans"><code>ip.addr == 192.168.1.10</code></div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>Write a display filter for only the first packet of each TCP handshake.</p><button class="reveal">Answer</button><div class="ans"><code>tcp.flags.syn == 1 and tcp.flags.ack == 0</code></div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>Describe the TCP three-way handshake as seen in Wireshark.</p><button class="reveal">Answer</button><div class="ans">Client sends SYN (Seq=0). Server replies SYN, ACK (Seq=0, Ack=1). Client sends ACK (Seq=1, Ack=1). Wireshark shows relative sequence numbers starting at 0.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What is promiscuous mode?</p><button class="reveal">Answer</button><div class="ans">A network card mode in which it passes every frame it sees to the capture program, not only frames addressed to its own MAC address.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>On a switched network you see only your own traffic. Why?</p><button class="reveal">Answer</button><div class="ans">A switch forwards each frame only to the port of its destination MAC. To see other PCs' traffic you need a port mirror (SPAN), a hub or a network tap.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>Why can you read the HTTP request but not an HTTPS one?</p><button class="reveal">Answer</button><div class="ans">HTTPS runs HTTP inside TLS, which encrypts it. Wireshark shows TLS records; the request inside is unreadable without the session keys.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>A frame is 163 bytes and carries an HTTP GET. How many bytes is the HTTP request?</p><button class="reveal">Answer</button><div class="ans"><span class="math">163 − 14 (Ethernet) − 20 (IP) − 20 (TCP) = 109</span> bytes.</div></div>
+    <div class="eq"><span class="mk">Viva Q11</span><p>Why does a 54-byte TCP ACK appear as 60 bytes?</p><button class="reveal">Answer</button><div class="ans">Ethernet frames have a minimum size of 64 bytes including the 4-byte FCS, so 60 bytes without it. The sender adds 6 bytes of padding.</div></div>
+    <div class="eq"><span class="mk">Viva Q12</span><p>What is Npcap, and how do you check that it is working?</p><button class="reveal">Answer</button><div class="ans"><b>Npcap</b> is the free Windows capture driver installed with Wireshark. It copies frames from the network card for Wireshark. Check: the start screen lists interfaces with moving activity lines, and Help, About Wireshark names the Npcap version. Without it Wireshark can open files but cannot capture. On Linux the same job is done by libpcap and dumpcap.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Record-book write-up template.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up</h2>
+  <p>Copy this outline into your record book. Fill the blanks from your own lab work, in your own words.</p>
+  <div class="codebar"><span>Record-book template</span><button class="btn alt copybtn" type="button" data-copy="rec-text">Copy template</button></div>
+  <div class="recbook" id="rec-text">Practical 3.16: Packet capture with Ethereal / Wireshark
+Date: ____________    Roll no: ____________
+
+AIM
+To study and demonstrate the internet packet capturing tool Ethereal / Wireshark (Windows / Linux).
+
+REQUIREMENTS
+PC with Wireshark (Npcap on Windows; wireshark group on Linux), network access. Write the Wireshark and Npcap versions you used (Help, About Wireshark).
+
+THEORY
+1. Packet capture, libpcap / Npcap, promiscuous mode.
+2. The three panes.
+3. Encapsulation and header sizes.
+4. Capture filter (BPF) vs display filter, with examples.
+5. TCP three-way handshake with relative sequence numbers.
+
+PROCEDURE
+1. Installed Wireshark (version ____) with Npcap on Windows / apt on Ubuntu.
+2. Chose the interface with traffic (______) and started the capture.
+3. Ran ipconfig and ping (gateway ______), opened example.com, stopped.
+4. Read the three panes: packet list, packet details, packet bytes.
+5. Applied display filters dns, http, tcp.port == 443, icmp, ip.addr == (my IP),
+   and saw a red bar for tcp port 443.
+6. Followed one ping request (type 8) and its reply (type 0).
+7. Found one TCP handshake with Conversation Filter, TCP.
+8. Saved the capture as 3.16-yourname.pcapng.
+
+OBSERVATIONS
+My IPv4 address: ______   Default gateway: ______   Packets captured: ______
+Table 1: filter | Displayed count | what the rows are
+  dns | ____ | ____
+  http | ____ | (often 0: the site used HTTPS)
+  tcp.port == 443 | ____ | ____
+  icmp | ____ | ____
+  ip.addr == (my IP) | ____ | ____
+  tcp port 443 | red bar | capture syntax, not a display filter
+Table 2: ping request and reply: type, sequence number, TTL, response time.
+Table 3: handshake: row, flags, Seq, Ack (SYN / SYN, ACK / ACK).
+
+RESULT
+Packets were captured and analysed layer by layer with Wireshark, and the TCP handshake and an HTTP request were identified.</div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What next" data-goal="Links to theory and the next practical.">
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">What next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p15-linux-install/index.html"><span class="tag">Before this</span><b>3.15 Linux installation</b><span>Install Wireshark in that VM.</span></a>
+    <a href="../../../unit-2/lecture-14.html"><span class="tag">Theory · Lecture 14</span><b>The transport layer</b><span>TCP sequence numbers, windows and the handshake you just watched.</span></a>
+    <a href="../../../unit-2/lecture-16.html"><span class="tag">Theory · Lecture 16</span><b>The application layer</b><span>DNS and HTTP messages in full.</span></a>
+    <a href="../p17-packet-tracer/index.html"><span class="tag">Next practical</span><b>3.17 Cisco Packet Tracer</b><span>Build a network and watch packets move in simulation mode.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Wireshark User's Guide (wireshark.org, Documentation).</li>
+    <li>Forouzan, Data Communications and Networking 5e: chapters on the transport layer (TCP) and the application layer (DNS, HTTP).</li>
+  </ul>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

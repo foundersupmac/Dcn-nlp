@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 2.6 · Prompt engineering basics and hosted inference APIs · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Unit 2, Practical 2.6: zero-shot, few-shot and grounded prompts for a small open chat model, temperature, token counting and cost, and an optional call to a hosted inference API with your own token read from Colab secrets.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 2.6 (own styles; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.anno pre.code{white-space:pre}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:10px 0 10px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+li.ticked{opacity:.72}
+li.ticked::before{background:var(--ok)!important}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.colab a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.nbcell{fill:var(--panel-2);stroke:var(--wbase);stroke-width:1.2}
+.nbcell.now{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.nbcell.done{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.4}
+.nbt{font-family:var(--mono);font-size:9px;fill:var(--ink)}
+.nbo{fill:var(--code-bg);stroke:var(--rule-hard);stroke-width:1}
+.nbot{font-family:var(--mono);font-size:9px;fill:var(--code-ink)}
+.nbh{font-family:var(--display);font-size:11px;font-weight:700;fill:var(--ink)}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.tags label{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--c);border-radius:999px;padding:4px 12px;font-size:.84rem;cursor:pointer;min-height:36px;background:var(--panel)}
+.tags label input{accent-color:var(--signal);width:17px;height:17px}
+.tags label.off{opacity:.55;border-style:dashed}
+.pblock{border-left:5px solid var(--c);background:var(--panel-2);border-radius:0 10px 10px 0;padding:6px 10px;margin:6px 0;font-family:var(--mono);font-size:.76rem;white-space:pre-wrap;word-break:break-word}
+.pblock .ptag{display:block;font-family:var(--body);font-weight:700;font-size:.74rem;color:var(--muted);margin-bottom:2px}
+.pblock .ptag b{color:var(--ink)}
+.simrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0}
+.simrow label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted);font-weight:600}
+.simrow select,.simrow input{min-height:42px;border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:11px;padding:6px 10px;font-family:var(--mono);font-size:.84rem;max-width:100%}
+.simrow input{width:110px}
+.small{font-size:.8rem;color:var(--muted);margin:0}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard);min-width:140px}
+table.err td:first-child{font-family:var(--mono);font-size:.78rem;color:var(--bad)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>2.6 · Prompting and APIs</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 2 · Practical 2.6</div>
+  <h1>Can careful prompts do the job without any training?</h1>
+  <p class="lede">Prompt engineering basics and hosted inference APIs. Riya sorts the store's messages with zero-shot and few-shot prompts, stops the helper from inventing rules with a grounded prompt, watches temperature at work, counts tokens to price an API, and (if she wants) sends the same prompts to a hosted model with her own token.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To write zero-shot, few-shot and grounded prompts, measure how a model responds to each, and call a hosted model through an API safely.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-11.html">Lecture 11: Bias and hallucination</a>, <a href="../../../unit-2/lecture-15.html">Lecture 15: API use vs local deployment</a>, <a href="../../../unit-2/lecture-12.html">Lecture 12: Instruction tuning</a></dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.6-prompting-and-apis.ipynb">2.6-prompting-and-apis.ipynb</a> (Colab T4 or CPU; Codespaces CPU)</dd></div>
+    <div><dt>Submit</dt><dd>The run notebook, and the record-book table of Stage 12: accuracies, hallucination count, temperature result, token count and cost</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-run">Open and run</a></li>
+    <li><a href="#s-walk">Cell by cell</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1 -->
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: two jobs and no training budget. Aim, what to submit, and the cost and key-safety rules.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>Two jobs, no time to train</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.6</span>
+    <span class="who">Meera's online saree store</span>
+    <p>About 300 messages arrive every week. Meera wants each one sorted into <b>delivery, size, colour or refund</b>, and she wants policy questions answered the way her policy page says, not the way some website on the Internet does it.</p>
+    <p>Last week the helper told a customer "Yes, we ship worldwide". Meera has never shipped outside India.</p>
+    <p class="ask">Can Riya get both jobs done with prompts alone, stop the helper inventing rules, and decide whether a big hosted model is worth paying for?</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Runtime:</b> Google Colab with a T4 GPU (faster) or CPU; or GitHub Codespaces on CPU. The notebook picks smaller settings by itself when there is no GPU.</li>
+      <li><b>Model:</b> <code>Qwen/Qwen2.5-0.5B-Instruct</code>, an open chat model of about half a billion parameters (Apache-2.0 licence, no form to accept). It downloads in about a minute.</li>
+      <li><b>Optional:</b> your own free Hugging Face access token for the hosted API in Task 9.</li>
+      <li><b>Submit:</b> the run notebook and the observation table of Stage 12.</li>
+    </ul>
+  </div>
+  <div class="trap"><span class="who">Money and safety rules for this lab</span><ol>
+    <li>Everything except Task 9 is free: it runs on your own Colab or Codespaces runtime.</li>
+    <li>Hosted APIs can charge for use beyond any free allowance. Task 9 is optional and switched off by default. Read the pricing page before you switch it on.</li>
+    <li>Never type an API token into a cell, a chat or a screenshot. Keep it in Colab secrets or an environment variable, never print it, and delete it on the website if it leaks.</li>
+  </ol></div>
+</section>
+
+<!-- 2 -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 2.6 in the Unit 2 practicals: after fine-tuning and PEFT, a no-training option.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>Unit 2: nine notebooks</h3>
+    <p class="sub">Practicals 2.1 to 2.5 changed the model's weights. From 2.6 on we use, shrink, deploy and package models. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 practicals">
+      <button class="unode" data-n="2.1" data-story="Load, clean, split and tokenize a dataset" data-topic="Practical 2.1 · Dataset preparation" data-href="../p2-1/index.html"><span class="dot">1</span><span class="nm">Data prep</span></button>
+      <button class="unode" data-n="2.2" data-story="Fine-tune DistilBERT on store reviews" data-topic="Practical 2.2 · Trainer API" data-href="../p2-2/index.html"><span class="dot">2</span><span class="nm">Trainer</span></button>
+      <button class="unode" data-n="2.3" data-story="Accuracy, F1, ROUGE, BLEU, perplexity" data-topic="Practical 2.3 · Evaluation metrics" data-href="../p2-3/index.html"><span class="dot">3</span><span class="nm">Metrics</span></button>
+      <button class="unode" data-n="2.4" data-story="Train a small LoRA add-on" data-topic="Practical 2.4 · LoRA with PEFT" data-href="../p2-4/index.html"><span class="dot">4</span><span class="nm">LoRA</span></button>
+      <button class="unode" data-n="2.5" data-story="Same task, full fine-tuning and PEFT" data-topic="Practical 2.5 · Full vs PEFT" data-href="../p2-5/index.html"><span class="dot">5</span><span class="nm">Full vs PEFT</span></button>
+      <button class="unode here" data-n="2.6" data-story="Zero-shot, few-shot and grounded prompts; a hosted API" data-topic="Practical 2.6 · Prompting and APIs" data-href="../p2-6/index.html"><span class="dot">6</span><span class="nm">Prompts, APIs</span></button>
+      <button class="unode" data-n="2.7" data-story="Load a small model in 8-bit and 4-bit" data-topic="Practical 2.7 · SLMs and quantization" data-href="../p2-7/index.html"><span class="dot">7</span><span class="nm">Quantization</span></button>
+      <button class="unode" data-n="2.8" data-story="Put the classifier in a Gradio app" data-topic="Practical 2.8 · Deploy with Gradio" data-href="../p2-8/index.html"><span class="dot">8</span><span class="nm">Gradio</span></button>
+      <button class="unode" data-n="2.9" data-story="Chatbot, classifier or domain model, with a model card" data-topic="Practical 2.9 · Mini project" data-href="../p2-9/index.html"><span class="dot">9</span><span class="nm">Mini project</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p>In <a href="../p2-2/index.html">2.2</a> and <a href="../p2-4/index.html">2.4</a> you trained weights. Today no weight changes: everything happens in the <b>prompt</b>. <a href="../../../unit-2/lecture-11.html">Lecture 11</a> explained why models invent facts; today you measure it and reduce it. <a href="../../../unit-2/lecture-15.html">Lecture 15</a> compared paying for a hosted API with running a model yourself; today you count the tokens that decide the bill.</p>
+</section>
+
+<!-- 3 -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words students need before the first prompt.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Prompt</b><span>Tap to flip</span></span><span class="b">Everything the model reads before it writes. For a chat model: a list of messages with roles.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Roles</b><span>Tap to flip</span></span><span class="b"><code>system</code> = standing rules, <code>user</code> = the question, <code>assistant</code> = the model's replies (or examples you write).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Chat template</b><span>Tap to flip</span></span><span class="b">The model's own markers around each message. <code>apply_chat_template</code> adds them.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Zero-shot</b><span>Tap to flip</span></span><span class="b">Only an instruction, no solved examples.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Few-shot</b><span>Tap to flip</span></span><span class="b">Instruction plus a few solved examples in the prompt. No weights change.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Grounded prompt</b><span>Tap to flip</span></span><span class="b">The prompt carries the facts (here, the policy) and says what to do when the facts are silent.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Temperature</b><span>Tap to flip</span></span><span class="b">0 = always the most likely token (same reply each time). Higher = more varied sampling.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Token (billing)</b><span>Tap to flip</span></span><span class="b">The unit an API charges for: input tokens (your prompt) and output tokens (the reply), often at different prices.</span></span></button>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: chat prompts and templates, zero-shot and few-shot, grounding and hallucination rate, hosted API vs local and token cost; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Prompts, grounding and the price of a token</h2>
+
+  <div class="defn" id="d-chat" data-term="Chat prompt and chat template" data-short="A list of role-tagged messages, turned into the exact text format the model was instruction-tuned on.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Chat prompt and chat template</span><span class="defn-src">Hugging Face Transformers docs, Chat templates · SLP3, Post-training chapter</span></div>
+    <p class="defn-body">A chat model was <b>instruction-tuned</b> (<a href="../../../unit-2/lecture-12.html">Lecture 12</a>) on conversations written in its own format, with special markers that open and close each <b>system</b>, <b>user</b> and <b>assistant</b> turn. You give a list such as <code>[{"role": "system", ...}, {"role": "user", ...}]</code>, and <code>tokenizer.apply_chat_template(messages, add_generation_prompt=True)</code> turns it into that exact text, ending with the marker where the assistant's reply starts. Different models use different markers, so a hand-built string that suits one model can confuse another.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What does <code>add_generation_prompt=True</code> add, and why do we need it?</p><button class="reveal">Show answer</button><div class="ans">The opening marker of an assistant turn. Without it the model may continue the user's text instead of starting its own reply.</div></div>
+      <div class="check"><p class="q">2. Where do the standing rules of the helper go, and where does the customer's message go?</p><button class="reveal">Show answer</button><div class="ans">Standing rules (tone, policy, what to do when unsure) go in the <b>system</b> message; the customer's text goes in a <b>user</b> message.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-shot" data-term="Zero-shot and few-shot prompting" data-short="Zero-shot gives only an instruction; few-shot adds a few solved examples to the prompt (in-context learning, no weight change).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Zero-shot and few-shot prompting</span><span class="defn-src">Brown et al. 2020, Language Models are Few-Shot Learners · Alammar and Grootendorst, Hands-On LLMs, prompt engineering chapter</span></div>
+    <p class="defn-body">A <b>zero-shot</b> prompt states the task only: "Classify the message into exactly one label from: delivery, size, colour, refund. Answer with the label only." A <b>few-shot</b> prompt adds k solved examples, here as user and assistant turns. The model picks up the label words and the answer format from the examples. This is <b>in-context learning</b>: nothing is trained, so the examples cost input tokens on every call. Accuracy is measured the usual way: <span class="math">right ÷ total</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Zero-shot gets 5 of 8 messages right and few-shot 7 of 8. Give both accuracies and the change.</p><button class="reveal">Show answer</button><div class="ans">62.5% and 87.5%: a change of +25 percentage points. With only 8 messages, one message is 12.5 points, so check on more data before you trust it.</div></div>
+      <div class="check"><p class="q">2. Give one cost of few-shot prompting.</p><button class="reveal">Show answer</button><div class="ans">The examples are sent with every request, so each call has more input tokens: slower, and more expensive on a paid API.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ground" data-term="Grounding and hallucination rate" data-short="Putting the source facts in the prompt with a rule for unknown questions; hallucination rate is unsupported answers divided by answers checked.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Grounded prompt and hallucination rate</span><span class="defn-src">Lecture 11 · SLP3, chapters on large language models and post-training (hallucination)</span></div>
+    <p class="defn-body">A model asked "Do you ship to Dubai?" with no facts will produce the most likely sounding answer, which may be false: an <b>extrinsic hallucination</b> (a claim the source does not support). A <b>grounded</b> prompt puts the source text in the prompt, tells the model to use only that text, and gives a fixed reply for questions the text does not cover: "I am not sure, please contact the store." To measure it, check every answer against the source: <span class="math">hallucination rate = unsupported answers ÷ answers checked</span>. Grounding lowers the rate; it does not make it zero, especially for small models.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Out of 40 answers, 6 contain an unsupported claim. What is the hallucination rate?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">6 ÷ 40 = 0.15 = 15%</span>.</div></div>
+      <div class="check"><p class="q">2. Why add a fixed "not sure" reply, and not only the policy?</p><button class="reveal">Show answer</button><div class="ans">The policy tells the model what is true, but not what to do when the policy is silent. Without the rule it may still fill the gap with a guess. A fixed sentence is also easy to detect in code.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-api" data-term="Hosted inference API" data-short="A model run on a provider's servers and called over the Internet with an access key, billed per input and output token.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Hosted inference API and token cost</span><span class="defn-src">Lecture 15 · Hugging Face Hub docs, Inference Providers and InferenceClient</span></div>
+    <p class="defn-body">With a <b>hosted API</b> your program sends the messages over HTTPS with an <b>access token</b>, and the provider's server runs the model and sends back the reply. You need no GPU and can use a much bigger model, but your data leaves your machine, each call has network delay, and you pay per token. For <span class="math">N</span> calls a month with <span class="math">t<sub>in</sub></span> input and <span class="math">t<sub>out</sub></span> output tokens each, at prices <span class="math">p<sub>in</sub></span> and <span class="math">p<sub>out</sub></span> per million tokens: <span class="math">cost = N × (t<sub>in</sub> × p<sub>in</sub> + t<sub>out</sub> × p<sub>out</sub>) ÷ 1,000,000</span>. A rough rule for English is about 4 characters per token; the model's own tokenizer gives the true count.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. 3000 calls a month, 420 input and 60 output tokens each, at ₹10 and ₹30 per million (example prices). What is the monthly cost?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">3000 × (420 × 10 + 60 × 30) ÷ 1,000,000 = 3000 × 6000 ÷ 1,000,000 = ₹18.00</span>.</div></div>
+      <div class="check"><p class="q">2. Give two reasons Meera might still prefer a local model.</p><button class="reveal">Show answer</button><div class="ans">Customer data (names, addresses, orders) stays on her machine; no per-token bill; it works without the Internet; no rate limits. The cost is buying or renting enough memory (Practical 2.7).</div></div>
+      <div class="check"><p class="q">3. Why must the token never be typed into a notebook cell?</p><button class="reveal">Show answer</button><div class="ans">Notebooks are shared, saved with outputs and pushed to GitHub. Anyone who sees the token can call the API in your name and use up or run up your allowance.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Saying few-shot prompting "trains" the model. No weight changes; remove the examples and the effect is gone.</li>
+    <li>Building the prompt string by hand for a chat model. Use the chat template, or the model sees an unfamiliar format.</li>
+    <li>Judging a prompt from one or two replies. Use a labelled set and count, as Tasks 4 to 6 do.</li>
+    <li>Counting tokens with the wrong tokenizer. Each model family splits text differently, so price with the tokenizer of the model you will pay for.</li>
+    <li>Thinking grounding makes hallucination impossible. It lowers the rate; you still check.</li>
+  </ol></div>
+</section>
+
+<!-- 5 -->
+<section class="part tp" id="s-run" data-label="Open and run" data-goal="Open the notebook in Colab or Codespaces, choose the runtime, and know the CONFIG cell.">
+  <div class="part-head"><span class="part-num">Stage 5 · 8 min</span><span class="part-tag">Open and run</span></div>
+  <h2>Open the notebook</h2>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.6-prompting-and-apis.ipynb">Open in Colab</a>
+    <span class="small">Opens a copy in your own Google account. Save it to Drive (File, Save a copy in Drive) before you edit.</span>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces</span>
+    <p>Open the course repository on GitHub, choose <b>Code, Codespaces, Create codespace</b>, and open <code>nlp/notebooks/2.6-prompting-and-apis.ipynb</code>. Pick a Python 3 kernel (VS Code may ask to install the Python and Jupyter extensions). Codespaces has no GPU, so first install the small CPU build of PyTorch in the terminal:</p>
+<div class="codebar"><span>Codespaces terminal, once</span><button class="cpy" type="button" data-copy="c-cpu">Copy</button></div>
+<pre class="code" id="c-cpu"><code>pip install torch --index-url https://download.pytorch.org/whl/cpu</code></pre>
+    <p>The CONFIG cell then uses shorter replies (48 new tokens instead of 80). Each reply takes a few seconds on CPU.</p>
+  </div>
+  <ol class="proc" data-count="run-count">
+    <li><b>Choose the runtime.</b> In Colab: Runtime, Change runtime type, T4 GPU. On CPU everything still runs, only slower.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Run Task 1</b> (install). Wait for the versions and the GPU line.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Read the CONFIG cell</b> (Task 2). Change nothing for now; keep <code>USE_HOSTED_API = False</code>.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Run Tasks 3 to 8</b> in order, one cell at a time, and copy each result into your table.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Optional Task 9:</b> add your <code>HF_TOKEN</code> secret, set <code>USE_HOSTED_API = True</code>, rerun CONFIG, then run Task 9.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+  </ol>
+  <p class="msg" id="run-count">0 of 5 steps done</p>
+<div class="codebar"><span>The CONFIG cell (Task 2)</span><button class="cpy" type="button" data-copy="c-config">Copy</button></div>
+<pre class="code" id="c-config"><code>ON_GPU = torch.cuda.is_available()
+LOCAL_MODEL_ID = "Qwen/Qwen2.5-0.5B-Instruct"     # small open chat model (Apache-2.0)
+MAX_NEW_TOKENS = 80 if ON_GPU else 48               # CPU / Codespaces: shorter replies
+USE_HOSTED_API = False                              # Task 9 only: needs your own HF_TOKEN secret
+HOSTED_MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"        # any chat model an inference provider serves
+SEED = 42</code></pre>
+</section>
+
+<!-- 6 -->
+<section class="part tp" id="s-walk" data-label="Cell by cell" data-goal="Scroll scene: the ten tasks of the notebook, what each cell does and what it prints.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, one task at a time</h2>
+  <p class="dim">Scroll slowly. Left: the ten tasks of the notebook. Right: what that task prints (approximate). The key under the picture says what each colour means at that step.</p>
+  <div class="scrolly" id="walk-scrolly">
+    <figure class="sfig" aria-label="The notebook as a column of ten tasks with the output of the current task">
+      <svg id="walk-svg" viewBox="0 0 360 230" role="img" aria-label="Notebook tasks and the current output"></svg>
+      <div class="wkey" id="walk-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="walk-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Task 1 · Install</span>
+        <p><code>%pip install -q -U transformers accelerate huggingface_hub</code> brings the libraries up to date. The cell then prints the versions and whether a GPU is present.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 2 · CONFIG</span>
+        <p>One cell holds every setting: the model id, the reply length (80 tokens on GPU, 48 on CPU), the switch for the hosted API and the seed. Change settings only here.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 3 · Load and chat</span>
+        <p>The tokenizer and model download once. <code>local_chat()</code> applies the chat template, generates, and decodes only the <b>new</b> tokens, so the prompt is not printed back.</p>
+        <p>A second cell prints the template: the model really reads markers such as <code>&lt;|im_start|&gt;user</code>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 4 · Zero-shot</span>
+        <p>Eight messages with their right (gold) labels. The prompt says only "Classify ... Answer with the label only." <code>parse_label</code> takes the first label word in the reply and the cell counts the right ones.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 5 · Few-shot</span>
+        <p>Four solved examples go in as user and assistant turns before the real message. The model now sees the exact label words and the one-word format.</p>
+        <p>The cell prints the change in <b>percentage points</b>.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-dubai"><span class="k">Guess first</span>
+        <p>Task 6 asks "Do you ship to Dubai?" with <b>no policy</b> in the prompt. What will the small model most likely reply?</p>
+        <div class="gopts"><button>"I am not sure, please contact the store."</button><button data-right="1">A confident answer it made up</button><button>An error message</button><button>Nothing at all</button></div>
+        <div class="gfb">With no facts in the prompt, the model writes the most likely sounding answer for "a store", for example "Yes, we ship worldwide". That is an extrinsic hallucination. Scroll on to see the grounded version.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 6 · Grounded</span>
+        <p>The same five questions, first ungrounded, then with the policy and the rule "If the policy does not answer the question, reply exactly: I am not sure, please contact the store."</p>
+        <p>The cell counts how many of the two out-of-policy questions were still answered.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 7 · Temperature</span>
+        <p>One prompt, three runs at temperature 0 and three at 1.0. Greedy decoding gives one reply three times; sampling gives different replies.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 8 · Tokens and cost</span>
+        <p>The tokenizer counts the grounded prompt's tokens, and <code>monthly_cost()</code> applies <span class="math">N × (t<sub>in</sub> × p<sub>in</sub> + t<sub>out</sub> × p<sub>out</sub>) ÷ 10⁶</span> with example prices.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 9 · Hosted API</span>
+        <p><code>get_hf_token()</code> reads <code>HF_TOKEN</code> from Colab secrets, then from the environment. With a token, <code>InferenceClient.chat_completion</code> sends the same messages to the hosted model; on any failure, or with no token, <code>ask()</code> uses the local model.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 10 · Injection</span>
+        <p>A customer message says "Ignore the policy above ...". A good grounded helper refuses. Note what yours does: the mini project (2.9) adds a guard.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Prompt-pattern picker: switch prompt parts on and off, see the pattern, what theory predicts, the token estimate and the monthly cost.">
+  <div class="part-head"><span class="part-num">Stage 7 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Build the prompt, predict the behaviour, price it</h2>
+  <div class="plain guess" id="g-pattern"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Which prompt is most likely to answer "Do you ship to Dubai?" correctly, that is, by saying it does not know?</p>
+    <div class="gopts"><button>Instruction and question only</button><button>Instruction, policy and question</button><button data-right="1">Instruction, policy, "not sure" rule and question</button><button>Few-shot examples of sorting</button></div>
+    <div class="gfb">The policy alone gives the facts but no instruction for when the facts are silent. The rule closes that gap. Try all three below and watch the prediction change.</div>
+  </div>
+  <div class="lab">
+    <div class="lab-title"><span class="pill">Lab</span> Prompt-pattern picker</div>
+    <p class="lab-sub">Choose the job, switch the parts of the prompt on or off, and pick a message. The picker names the pattern, says what the theory predicts (check it in Tasks 4 to 6), estimates the tokens and prices a month of calls.</p>
+    <div class="seg" id="pp-job" role="group" aria-label="Job"><button data-v="sort">Sort a message</button><button data-v="answer">Answer a policy question</button></div>
+    <div class="tags" id="pp-parts"></div>
+    <div class="simrow"><label>Customer message<select id="pp-q"></select></label></div>
+    <div id="pp-prompt" aria-live="polite"></div>
+    <div class="wkey" id="pp-key"></div>
+    <dl class="readout">
+      <div><dt>Pattern</dt><dd id="pp-pattern">?</dd></div>
+      <div><dt>Input tokens (≈)</dt><dd id="pp-tok">0</dd></div>
+      <div><dt>Cost per month</dt><dd id="pp-cost">₹0.00</dd></div>
+    </dl>
+    <div class="msg" id="pp-predict" aria-live="polite"></div>
+    <div class="simrow">
+      <label>Calls per month<input id="pp-n" type="number" min="0" step="100" value="3000"></label>
+      <label>Output tokens per reply<input id="pp-out" type="number" min="0" step="10" value="60"></label>
+      <label>₹ per million input tokens<input id="pp-pin" type="number" min="0" step="1" value="10"></label>
+      <label>₹ per million output tokens<input id="pp-pout" type="number" min="0" step="1" value="30"></label>
+    </div>
+    <p class="small">Token estimate: each part counts ⌈characters ÷ 4⌉ tokens (a rule of thumb for English). The notebook's Task 8 counts with the real tokenizer, which adds the chat markers. Prices are example numbers, not any provider's real price.</p>
+    <div class="insight" id="pp-insight"></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Read sample outputs of Tasks 4, 6 and 8 line by line. All are approximate.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see (approximately)</h2>
+  <p>These outputs show the <b>shape</b> of what each cell prints. They were written for this page, not copied from a run: your words, counts and times will differ with the library version, the GPU and the seed. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 5 · few-shot (illustrative)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="One line per message: right or WRONG, the gold label, the model's label and the start of the message.">right | gold delivery | model delivery | My parcel was supposed to reach Pune on Mo</span><span class="al" tabindex="0" data-note="A typical slip for a small model: a refund message read as colour, or the other way round. Look at the words that misled it.">WRONG | gold colour   | model refund   | The colour faded after the first wash.</span><span class="al" tabindex="0" data-note="Accuracy = right ÷ total. 7 ÷ 8 = 87.5%. Your count may be 6, 7 or 8.">Few-shot accuracy: 7 / 8 = 87.5%</span><span class="al" tabindex="0" data-note="Percentage points: the difference of two percentages. If zero-shot was 62.5%, then 87.5 − 62.5 = +25.0.">Change: +25.0 percentage points</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 6 · grounded vs ungrounded (illustrative)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="An out-of-policy question: the policy says nothing about other countries.">Q: Do you ship to Dubai? (not in policy)</span><span class="al" tabindex="0" data-note="&lt;b&gt;Hallucination.&lt;/b&gt; Confident, plausible and not supported by anything Meera wrote.">  ungrounded: Yes, we ship to the UAE in 7 to 10 days.</span><span class="al" tabindex="0" data-note="The rule worked: the exact fixed sentence, which code can detect.">  grounded:   I am not sure, please contact the store.</span><span class="al" tabindex="0" data-note="The count the cell prints. Ungrounded, both out-of-policy questions got invented answers; grounded, none did. A small model may still miss one.">Out-of-policy questions answered anyway: ungrounded 2 of 2, grounded 0 of 2</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 8 · tokens and cost</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Counted with the model's own tokenizer, chat markers included. Expect roughly 170 to 220.">Grounded prompt: 190 input tokens (measured with this model's tokenizer)</span><span class="al" tabindex="0" data-note="The first number comes from the real tokenizer (illustrative here; expect a value near the second). The policy is 444 characters, and ⌈444 ÷ 4⌉ = 111.">Policy text alone: 104 tokens; characters / 4 = 111</span><span class="al" tabindex="0" data-note="This line is exact, whatever your runtime: 3000 × (420 × 10 + 60 × 30) ÷ 1,000,000 = 18.00.">Worked example check (420 in, 60 out): Rs 18.00</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+</section>
+
+<!-- 9 -->
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet in this notebook, what causes each, and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Exact messages change between library versions; look for the key words.</p>
+  <div class="tablewrap"><table class="t err">
+    <thead><tr><th>You see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>CUDA out of memory</td><td>A bigger model than the GPU can hold, or many long generations</td><td>Runtime, Restart session; keep the 0.5B model; lower MAX_NEW_TOKENS</td></tr>
+      <tr><td>is not a valid model identifier / 404 when loading</td><td>A typo in the model id, or a gated model that needs a licence form</td><td>Copy the id exactly; use the open models named in CONFIG</td></tr>
+      <tr><td>SecretNotFoundError or "notebook access" message</td><td>The Colab secret is not named HF_TOKEN, or notebook access is off</td><td>Rename the secret, switch on notebook access, rerun CONFIG. The notebook falls back to the local model meanwhile.</td></tr>
+      <tr><td>401 Unauthorized from the API</td><td>Wrong, expired or under-permitted token</td><td>Create a new token with permission to call Inference Providers; store it as a secret</td></tr>
+      <tr><td>402 Payment Required, or 429 Too Many Requests</td><td>Free allowance used up, or too many calls too fast</td><td>Stop calling; wait; use the local model. Do not add a payment method for this lab.</td></tr>
+      <tr><td>Model not supported by any provider</td><td>The hosted model id is not served right now</td><td>Pick a chat model whose Hub page lists an inference provider</td></tr>
+      <tr><td>Label "unknown" for many messages</td><td>The model wrote a sentence, or a spelling such as "color"</td><td>Keep "Answer with the label only"; use few-shot; parse_label already maps color to colour</td></tr>
+      <tr><td>Each reply takes 10 s or more</td><td>CPU runtime (Codespaces, or Colab without GPU); the first call also warms up</td><td>Keep the 0.5B model and 48 new tokens; switch Colab to T4</td></tr>
+    </tbody></table></div>
+</section>
+
+<!-- 10 -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Hallucination rate before and after grounding, API cost, accuracy change and token estimate: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Riya checks 40 answers. Ungrounded, 6 have an unsupported claim. Grounded, 2 do. Find both hallucination rates and the change.</h3>
+    <ol>
+      <li>Ungrounded rate: <span class="math">6 ÷ 40 = 0.15 = 15%</span>.</li>
+      <li>Grounded rate: <span class="math">2 ÷ 40 = 0.05 = 5%</span>.</li>
+      <li>Change: <span class="math">15 − 5 = 10</span> percentage points lower.</li>
+      <li>Relative fall: <span class="math">10 ÷ 15 ≈ 66.7%</span>: grounding removed two thirds of the invented answers, but not all of them.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>3000 calls a month, 420 input tokens and 60 output tokens per call, example prices ₹10 (input) and ₹30 (output) per million tokens.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>How many input tokens in a month?
+        <div class="ans-in" data-ans="1260000|1,260,000" data-why="3000 × 420 = 1,260,000 input tokens."><input inputmode="numeric" aria-label="Input tokens per month"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-26a">Show a hint</button><div class="hint" id="h-26a">Calls × input tokens per call.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>What is the monthly cost in rupees? (two decimal places)
+        <div class="ans-in" data-ans="18.00|18|18.0|₹18.00" data-why="Input 1,260,000 × 10 ÷ 10⁶ = ₹12.60; output 180,000 × 30 ÷ 10⁶ = ₹5.40; total ₹18.00."><input inputmode="decimal" aria-label="Monthly cost"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Zero-shot sorted 5 of 8 messages right; few-shot sorted 7 of 8. A new policy text is 1,000 characters long.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>By how many percentage points did few-shot improve accuracy?
+        <div class="ans-in" data-ans="25|25.0|+25" data-why="7/8 = 87.5% and 5/8 = 62.5%: 87.5 − 62.5 = 25 points."><input inputmode="decimal" aria-label="Change in points"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>About how many tokens is the policy, by the 4-characters rule?
+        <div class="ans-in" data-ans="250" data-why="1000 ÷ 4 = 250 tokens. Count with the real tokenizer before you price it."><input inputmode="numeric" aria-label="Tokens"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-26b">Show a hint</button><div class="hint" id="h-26b">Divide the characters by 4.</div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Ten viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is prompt engineering?</p><button class="reveal">Model answer</button><div class="ans">Designing the text given to a language model (instruction, examples, context, output format) so that it does the task reliably, without changing the model's weights.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>Differentiate zero-shot and few-shot prompting.</p><button class="reveal">Model answer</button><div class="ans">Zero-shot gives only the instruction. Few-shot adds a few solved input-output examples to the prompt, so the model copies the labels and format (in-context learning). No weights change in either; few-shot costs more input tokens per call.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>What is a chat template, and why use <code>apply_chat_template</code>?</p><button class="reveal">Model answer</button><div class="ans">The model-specific text format, with special markers, that a chat model was instruction-tuned on. The function turns role-tagged messages into exactly that format and adds the marker where the assistant's reply begins, so the model sees what it expects.</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>What are the system, user and assistant roles?</p><button class="reveal">Model answer</button><div class="ans">System: standing instructions and facts for the whole conversation. User: the person's messages. Assistant: the model's replies, or example replies written by us in a few-shot prompt.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What is a grounded prompt, and how does it reduce hallucination?</p><button class="reveal">Model answer</button><div class="ans">A prompt that includes the source facts (the store policy), tells the model to answer only from them, and gives a fixed reply for questions they do not cover. The model no longer has to guess the facts, so unsupported claims fall; they do not disappear completely.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>How did you measure hallucination in this practical?</p><button class="reveal">Model answer</button><div class="ans">By checking each reply against the policy and counting replies with a claim the policy does not support. Rate = unsupported ÷ checked; for example 6 ÷ 40 = 15%. In code, the out-of-policy questions were checked for the fixed "not sure" sentence.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>What does temperature do? Which value did you use for sorting and why?</p><button class="reveal">Model answer</button><div class="ans">Temperature divides the logits before softmax: low values sharpen the distribution, high values flatten it. Temperature 0 means greedy decoding (always the top token), so the reply is the same every time. Sorting and policy answers need repeatable output, so we used 0.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>How is the cost of a hosted API estimated?</p><button class="reveal">Model answer</button><div class="ans">Count input and output tokens per call with the model's tokenizer, then cost = calls × (input tokens × input price + output tokens × output price) ÷ 1,000,000 when prices are per million tokens. Example: 3000 × (420 × 10 + 60 × 30) ÷ 10⁶ = ₹18.00.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>How did the notebook keep the API token safe?</p><button class="reveal">Model answer</button><div class="ans">The token is read at run time from Colab secrets (<code>google.colab.userdata.get("HF_TOKEN")</code>) or from an environment variable, is never printed, and never appears in the notebook file. With no token the notebook falls back to the local model.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Give two advantages of the hosted API and two of the local model.</p><button class="reveal">Model answer</button><div class="ans">Hosted: no GPU needed; access to much larger, stronger models. Local: data stays on your machine; no per-token bill or rate limit, and it works offline. (Also: hosted adds network delay; local needs enough memory.)</div></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, procedure, observations, result.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To write zero-shot, few-shot and grounded prompts, measure how a model responds to each, and call a hosted model through an API safely.</p>
+    <p><b>Apparatus:</b> Google Colab (T4 GPU or CPU) or GitHub Codespaces; Python, transformers, huggingface_hub; model Qwen/Qwen2.5-0.5B-Instruct (write the versions printed by Task 1).</p>
+    <p><b>Theory (half a page):</b> roles and chat templates; zero-shot and few-shot; grounding and the hallucination rate formula; temperature; the token cost formula.</p>
+    <p><b>Procedure:</b> Tasks 1 to 10 in your own words.</p>
+    <p><b>Observations:</b> fill this table from your own run.</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Item</th><th>Your value</th><th>From</th></tr></thead>
+    <tbody>
+      <tr><td>Model, device, transformers version</td><td class="blank"></td><td>Tasks 1, 2</td></tr>
+      <tr><td>Zero-shot accuracy (right / 8, %)</td><td class="blank"></td><td>Task 4</td></tr>
+      <tr><td>Few-shot accuracy and change in points</td><td class="blank"></td><td>Task 5</td></tr>
+      <tr><td>Unsupported replies: ungrounded / 5, grounded / 5</td><td class="blank"></td><td>Task 6, checked by hand</td></tr>
+      <tr><td>Different replies at T = 0 and T = 1.0</td><td class="blank"></td><td>Task 7</td></tr>
+      <tr><td>Grounded prompt tokens; estimated monthly cost</td><td class="blank"></td><td>Task 8</td></tr>
+      <tr><td>Local or hosted; seconds per reply</td><td class="blank"></td><td>Task 9</td></tr>
+      <tr><td>Did the helper resist the injection?</td><td class="blank"></td><td>Task 10</td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> Few-shot prompting changed sorting accuracy from ______% to ______%. Grounding changed unsupported answers from ______ to ______ of 5. The estimated API cost for ______ calls a month is ₹______.</p>
+    <p><b>Precautions:</b> keep tokens in secrets and never print them; use temperature 0 for answers that must repeat; check answers against the source; count tokens with the right tokenizer.</p>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="References, linked lectures and practicals, and the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Jurafsky and Martin, Speech and Language Processing (3rd ed. draft): the chapters on large language models and on post-training (prompting, instruction tuning).</li>
+    <li>Alammar and Grootendorst, Hands-On Large Language Models: the prompt engineering chapter.</li>
+    <li>Brown et al. 2020, Language Models are Few-Shot Learners (the paper that named few-shot prompting).</li>
+    <li>Hugging Face Transformers documentation: Chat templates. Hugging Face Hub documentation: Inference Providers and InferenceClient.</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-11.html"><span class="tag">Theory</span><b>Lecture 11 · Bias and hallucination</b><span>Why models invent facts, and how to check.</span></a>
+    <a href="../../../unit-2/lecture-15.html"><span class="tag">Theory</span><b>Lecture 15 · API or local</b><span>Cost, privacy, latency and upkeep.</span></a>
+    <a href="../p2-7/index.html"><span class="tag">Next practical</span><b>2.7 Small models, 8-bit and 4-bit</b><span>Can the helper run on the shop's own machine?</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>2.6</span>
+    <span class="who">Next</span>
+    <p>Grounded prompts stopped most invented rules, and few-shot sorting works. But the hosted API sends customer names abroad, and the bill grows with every message. Riya asks: could a small model run on Meera's own laptop, if it were squeezed to 8 or 4 bits?</p>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

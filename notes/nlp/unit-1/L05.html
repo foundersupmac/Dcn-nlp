@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L5 · Self-attention, cross-attention, many heads · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L5&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 1 · Notes for lecture 5</div>
+  <div class="dl"><a class="pdf" href="L05.pdf">PDF</a><a class="word" href="L05.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-1/lecture-05.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l5-self-attention-cross-attention-many-heads">L5 · Self-attention, cross-attention, many heads</h1>
+<p><em>Unit 1 · Syllabus: Self-attention and cross-attention, multi-head attention</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>A customer writes to Meera’s store in Gujarati: “saadi phaati gayi chhe” (the saree has torn). Riya’s helper must first understand the message, so each Gujarati word looks at the other words of the same message. That is self-attention. Then it writes an English reply, and each English word looks back at the Gujarati words. That is cross-attention. Both use the scaled dot-product attention of Lecture 4; they differ only in where the queries, keys and values come from. Real models run several attentions side by side, called heads, so that different heads can follow different relations at the same time. This is multi-head attention.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="from-one-attention-to-self-attention">From one attention to self-attention</h3>
+<p>In Lecture 4 we had one query and a list of keys and values: Attention(Q, K, V) = softmax(QKᵀ / √dₖ) V. In a Transformer every token of a sequence becomes a query at the same time.</p>
+<p>Each token vector x (one row of the input matrix X, of size d_model) is multiplied by three learned matrices:</p>
+<ul>
+<li>q = x W^Q (what this word is looking for),</li>
+<li>k = x W^K (what this word offers to be matched on),</li>
+<li>v = x W^V (what this word passes on if it is chosen).</li>
+</ul>
+<p>For the whole sequence: Q = X W^Q, K = X W^K, V = X W^V. In <strong>self-attention</strong> all three come from the same X. Every position then gets a new vector that is a weighted sum of the values of all positions of the same sequence.</p>
+<ul>
+<li>For n tokens the weight matrix is n × n: one row per query, one column per key.</li>
+<li>Each row is a softmax, so each row adds up to 1.</li>
+<li>A token attends to itself too; its own key is one of the keys.</li>
+<li>All rows are computed together in one matrix multiply. This is why Transformers train fast on GPUs, unlike an RNN that must read one word after another (Lecture 3).</li>
+<li>The cost grows as n². A 10-token message needs 100 weights per head; a 1000-token document needs 1,000,000.</li>
+</ul>
+<h3 id="cross-attention">Cross-attention</h3>
+<p>When the helper writes the reply “sorry your saree is torn”, each reply word should look back at the message. In <strong>cross-attention</strong>:</p>
+<ul>
+<li>the queries come from the decoder (the reply written so far, Y): Q = Y W^Q;</li>
+<li>the keys and values come from the encoder output (the message, H): K = H W^K, V = H W^V.</li>
+</ul>
+<p>For m reply tokens and n message tokens the weight matrix is m × n. It need not be square. The output has m rows, one per query, each of size d_model. Keys and values always come in pairs from the same place.</p>
+<p>Cross-attention appears only in encoder-decoder models (for example the original Transformer for translation, and T5). Encoder-only models (BERT) and decoder-only models (GPT) use self-attention only.</p>
+<h3 id="three-attentions-in-an-encoder-decoder-transformer">Three attentions in an encoder-decoder Transformer</h3>
+<ol type="1">
+<li>Encoder self-attention: the message looks at itself.</li>
+<li>Decoder self-attention: the reply so far looks at itself, with a mask so a word cannot see words that come after it (Lecture 6).</li>
+<li>Decoder cross-attention: the reply looks at the encoder’s output.</li>
+</ol>
+<h3 id="multi-head-attention">Multi-head attention</h3>
+<p>One attention gives each word one set of weights, one “view” of the sentence. But in “the blouse that came with the saree was torn”, the word “torn” needs several things at once: which word comes before it, what was torn (the blouse), what the sentence is about.</p>
+<p>So the model runs h attention heads in parallel. Head i has its own matrices W_i^Q, W_i^K, W_i^V, each of size d_model × dₖ, where usually dₖ = d_v = d_model / h. In the original Transformer d_model = 512 and h = 8, so dₖ = 64. In BERT-base d_model = 768 and h = 12, so again dₖ = 64.</p>
+<p>Each head computes head_i = softmax((Q W_i^Q)(K W_i^K)ᵀ / √dₖ)(V W_i^V). The h outputs, each of dₖ numbers per token, are concatenated (h × dₖ = d_model numbers) and multiplied by an output matrix W^O of size d_model × d_model:</p>
+<p>MultiHead(Q, K, V) = Concat(head₁, …, head_h) W^O.</p>
+<ul>
+<li>The size of a token vector does not change: d_model in, d_model out. This is what lets layers be stacked and lets the residual connection of Lecture 7 add input and output.</li>
+<li>Scaling uses √dₖ of one head, not √d_model.</li>
+<li>Studies of trained BERT models (Clark et al. 2019) found heads that look at the previous or next word, heads that link verbs to their objects or subjects, and heads that link a word to what it refers to. Many other heads spread attention broadly, and some heads can be removed with little loss.</li>
+</ul>
+<h3 id="why-many-heads-cost-no-more">Why many heads cost no more</h3>
+<p>Eight heads with 512 × 64 query matrices hold 8 × 512 × 64 = 512 × 512 weights: exactly one 512 × 512 matrix cut into eight slices. So the total number of weights in multi-head attention is</p>
+<p>4 × d_model² (W^Q, W^K, W^V for all heads, plus W^O),</p>
+<p>whatever h is. With a bias vector on each of the four, add 4 × d_model. Changing from 8 heads to 16 only makes each head thinner (dₖ from 64 to 32). d_model must divide evenly by h.</p>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Self-attention.</strong> Attention in which the queries, keys and values are all computed from the same sequence, so each position attends to every position of that sequence. (Source: SLP3, Transformers chapter; Vaswani et al. 2017)</p>
+<p><strong>Cross-attention.</strong> Attention in which the queries come from the decoder and the keys and values come from the encoder output, so each output position can look at the whole input. Also called encoder-decoder attention. (Source: Vaswani et al. 2017)</p>
+<p><strong>Projection matrices W^Q, W^K, W^V.</strong> Learned matrices that turn a token vector x into its query xW^Q, key xW^K and value xW^V. (Source: SLP3, Transformers chapter)</p>
+<p><strong>Attention head.</strong> One scaled dot-product attention with its own projection matrices. (Source: Vaswani et al. 2017; Tunstall et al., ch 3 Transformer Anatomy)</p>
+<p><strong>Multi-head attention.</strong> h heads run in parallel on the same input; their outputs are concatenated and multiplied by W^O. It lets the model attend to different kinds of information at different positions at the same time. (Source: Vaswani et al. 2017)</p>
+<p><strong>Output projection W^O.</strong> A learned matrix of size (h·d_v) × d_model that mixes the joined head outputs back into one d_model vector. (Source: Vaswani et al. 2017)</p>
+<p><strong>d_model.</strong> The width of every token vector as it flows between layers: 512 in the original Transformer, 768 in BERT-base. (Source: Vaswani et al. 2017)</p>
+<p><strong>dₖ (head dimension).</strong> The size of each head’s query and key vectors, usually d_model / h; it is also the dₖ in the scaling factor √dₖ. (Source: SLP3, Transformers chapter)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Projections</td>
+<td>Q = XW^Q, K = XW^K, V = XW^V</td>
+<td>X: input rows, one per token</td>
+</tr>
+<tr class="even">
+<td>Attention</td>
+<td>softmax(QKᵀ / √dₖ) V</td>
+<td>dₖ: size of queries and keys</td>
+</tr>
+<tr class="odd">
+<td>Cross-attention</td>
+<td>Q = YW^Q, K = HW^K, V = HW^V</td>
+<td>Y: decoder side, H: encoder output</td>
+</tr>
+<tr class="even">
+<td>Head size</td>
+<td>dₖ = d_model / h</td>
+<td>h: number of heads</td>
+</tr>
+<tr class="odd">
+<td>Multi-head</td>
+<td>Concat(head₁, …, head_h) W^O</td>
+<td>head_i uses W_i^Q, W_i^K, W_i^V</td>
+</tr>
+<tr class="even">
+<td>Weights</td>
+<td>4 × d_model² (+ 4 × d_model biases)</td>
+<td>same for any h</td>
+</tr>
+<tr class="odd">
+<td>Self-attention grid</td>
+<td>h × n² weights per layer</td>
+<td>n: tokens</td>
+</tr>
+<tr class="even">
+<td>Cross-attention grid</td>
+<td>h × m × n weights per layer</td>
+<td>m: decoder tokens, n: encoder tokens</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-size-of-multi-head-attention">Example 1 · Size of multi-head attention</h3>
+<p>d_model = 512, h = 8.</p>
+<ol type="1">
+<li>dₖ = 512 / 8 = 64.</li>
+<li>All 8 heads’ W^Q together: 8 × 512 × 64 = 262,144 = 512 × 512. The same for W^K and W^V.</li>
+<li>W^O: 512 × 512 = 262,144.</li>
+<li>Total <strong>4 × 512² = 1,048,576</strong> weights; with biases 1,048,576 + 2,048 = <strong>1,050,624</strong>.</li>
+</ol>
+<h3 id="example-2-bert-base">Example 2 · BERT-base</h3>
+<p>d_model = 768, h = 12, an input of 128 tokens.</p>
+<ol type="1">
+<li>dₖ = 768 / 12 = <strong>64</strong>.</li>
+<li>Weights: 4 × 768² = <strong>2,359,296</strong>.</li>
+<li>Attention weights in one layer: 12 × 128² = <strong>196,608</strong>.</li>
+</ol>
+<h3 id="example-3-a-larger-model">Example 3 · A larger model</h3>
+<p>d_model = 1024, h = 16, 128 tokens: dₖ = <strong>64</strong>; weights 4 × 1024² = <strong>4,194,304</strong>; attention weights 16 × 128² = <strong>262,144</strong>.</p>
+<h3 id="example-4-one-self-attention-head-by-hand">Example 4 · One self-attention head by hand</h3>
+<p>Tokens “saree was torn” with X = [[1, 0], [0, 1], [1, 1]], W^Q = [[1, 1], [0, 1]], W^K = [[1, 0], [1, 1]], W^V = [[1, 0], [0, 2]], dₖ = 2.</p>
+<ol type="1">
+<li>Q = XW^Q = [[1, 1], [0, 1], [1, 2]]; K = XW^K = [[1, 0], [1, 1], [2, 1]]; V = XW^V = [[1, 0], [0, 2], [1, 2]].</li>
+<li>Query of “torn”: q₃ = [1, 2]. Scores: q₃·k₁ = 1, q₃·k₂ = 3, q₃·k₃ = 4.</li>
+<li>Divide by √2 ≈ 1.414: [0.707, 2.121, 2.828].</li>
+<li>Softmax: 2.028, 8.342, 16.92, sum 27.29, weights [0.074, 0.306, 0.620].</li>
+<li>Output = 0.074 × [1, 0] + 0.306 × [0, 2] + 0.620 × [1, 2] = <strong>[0.694, 1.851]</strong>.</li>
+</ol>
+<h3 id="example-5-softmax-and-weighted-sum">Example 5 · Softmax and weighted sum</h3>
+<p>Scaled scores [2, 1, 0], values [1, 0], [0, 1], [1, 1].</p>
+<ol type="1">
+<li>e² = 7.389, e¹ = 2.718, e⁰ = 1; sum 11.107.</li>
+<li>Weights [0.665, 0.245, 0.090].</li>
+<li>Output [0.665 + 0.090, 0.245 + 0.090] = <strong>[0.755, 0.335]</strong>.</li>
+</ol>
+<h3 id="example-6-cross-attention-shapes">Example 6 · Cross-attention shapes</h3>
+<p>Message n = 4 tokens, reply m = 5 tokens, h = 8.</p>
+<ol type="1">
+<li>One head: m × n = 5 × 4 = <strong>20</strong> weights.</li>
+<li>All heads: 8 × 20 = <strong>160</strong>.</li>
+<li>The output has <strong>m = 5</strong> rows (one per query), each of d_model numbers.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Self-attention as two rows.</strong> Draw the tokens of one sentence twice, as a top row (queries) and a bottom row (keys). Draw lines from one top token to every bottom token, thicker for larger weights. Label “Q, K, V from the same sequence”.</li>
+<li><strong>Cross-attention.</strong> Top row: decoder tokens (English reply). Bottom row: encoder tokens (Gujarati message). Lines from one top token down to the bottom row. Label the top “Q from decoder” and the bottom “K, V from encoder”.</li>
+<li><strong>Multi-head attention block.</strong> At the bottom, three inputs V, K, Q. Above them, h stacked boxes “Linear” for each input, feeding h boxes “Scaled dot-product attention”. Above, one box “Concat”, then one box “Linear (W^O)”, then the output arrow. Write h = 8, dₖ = 64, d_model = 512 beside it.</li>
+<li><strong>Split bar.</strong> A long bar of 512 cells cut into 8 coloured pieces of 64, labelled head 1 to head 8.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Define self-attention: Q, K, V from the same sequence (1 mark). Do not write “a word attends only to itself”.</li>
+<li>Cross-attention: Q from the decoder, K and V from the encoder output (1 mark). Name where it appears: only in the decoder of encoder-decoder models.</li>
+<li>Self vs cross (2 marks): source of Q, K, V; shape n × n vs m × n; where used.</li>
+<li>Why many heads (2 marks): different relations at different positions in parallel; about the same cost as one big head.</li>
+<li>Numericals (3 marks): dₖ = d_model / h; 4 × d_model² weights (state “biases ignored” or add 4 × d_model); h × n² attention weights; one head by hand (projection, scores, scale, softmax, weighted sum).</li>
+<li>Formula (3 marks): MultiHead = Concat(head₁ … head_h) W^O, head_i = Attention(QW_i^Q, KW_i^K, VW_i^V), with each symbol explained.</li>
+<li>Long answer (5 to 7 marks): the multi-head diagram, the three attentions of an encoder-decoder Transformer with shapes, and the Gujarati to English example.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: the Transformers chapter (attention and multi-head attention).</li>
+<li>Tunstall, von Werra and Wolf, Natural Language Processing with Transformers: ch 3 Transformer Anatomy.</li>
+<li>Rothman, Transformers for NLP, 2nd ed.: the chapter on the Transformer architecture.</li>
+<li>Vaswani et al. (2017), “Attention Is All You Need”: the section on multi-head attention.</li>
+<li>Clark et al. (2019), “What Does BERT Look At? An Analysis of BERT’s Attention”.</li>
+<li>Hugging Face LLM Course, chapter 1 Transformer models.</li>
+<li>Practical 1.7 Inspecting model outputs and attention (notebook 1.7-inspecting-outputs.ipynb): draw the weight grid of each head of a pretrained model.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

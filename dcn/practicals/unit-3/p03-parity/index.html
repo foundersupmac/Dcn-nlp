@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 3.3 · Parity checker · DCN</title>
+<meta name="description" content="DCN Unit 3 Practical 3.3: even and odd parity, then two-dimensional parity that locates and corrects a single error. Step-by-step simulators, a C program with real output, viva questions and a record-book template.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* practical pages 3.1 to 3.5: byte and bit cells, colour meanings from theme.css */
+.bits.sm .bit{width:26px;height:32px;font-size:.88rem}
+.bit.fl{border-color:var(--w1);color:var(--w1);border-width:2.5px}
+.bit.es{border-color:var(--w2);color:var(--w2);border-width:2.5px}
+.bit.pb{border-color:var(--w3);color:var(--w3);border-width:2.5px}
+.bit.sp{border-style:dashed}
+.bit.cur{outline:3px solid var(--signal);outline-offset:2px}
+.bit.gone{opacity:.4;text-decoration:line-through}
+.bit.no{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.bit.yes{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+.brow{margin:10px 0}
+.brow .lb{display:block;font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.phase{display:inline-block;font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--signal);border:1px solid var(--signal);border-radius:999px;padding:2px 10px;margin-top:8px}
+.cl rect{fill:var(--panel);stroke:var(--wbase);stroke-width:1.3}
+.cl text{font-family:var(--mono);font-size:13px;font-weight:700;fill:var(--ink)}
+.cl.fl rect{stroke:var(--w1);stroke-width:2.6}.cl.fl text{fill:var(--w1)}
+.cl.es rect{stroke:var(--w2);stroke-width:2.6}.cl.es text{fill:var(--w2)}
+.cl.pb rect{stroke:var(--w3);stroke-width:2.6}.cl.pb text{fill:var(--w3)}
+.cl.cur rect{stroke:var(--signal);stroke-width:3}
+.cl.bad rect{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2}.cl.bad text{fill:var(--bad)}
+.cl.good rect{fill:var(--ok-soft);stroke:var(--ok);stroke-width:2}.cl.good text{fill:var(--ok)}
+.cl.gone{opacity:.45}.cl .strike{stroke:var(--w2);stroke-width:2}
+.cl-note{font-size:10px}.cl-note.bad{fill:var(--bad)}.cl-note.good{fill:var(--ok)}
+.sfig .msgline{font-family:var(--mono);font-size:10.5px;fill:var(--muted)}
+.rec{font-size:.95rem}
+.rec p{margin:0 0 10px}
+.rec .blank{color:var(--muted)}
+.runlbl{font-family:var(--mono);font-size:.74rem;color:var(--muted);margin:16px 0 -6px}
+.checklist{margin:8px 0 0;padding-left:20px}
+.checklist li{margin-bottom:6px}
+</style>
+<style>
+.pgrid{display:grid;gap:3px;align-items:center;overflow-x:auto;padding:4px 0}
+.pgrid .bit{width:26px;height:30px;font-size:.86rem}
+.pgrid .gh{font-family:var(--mono);font-size:.62rem;text-align:center;color:var(--muted)}
+.pgrid .gl{font-family:var(--mono);font-size:.68rem;color:var(--muted);white-space:nowrap}
+.pgrid .gm{font-family:var(--mono);font-size:.62rem;color:var(--muted);text-align:center}
+.pgrid .gbad{color:var(--bad);font-weight:700}
+.pgrid .gq{opacity:.5}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>3.3 · Parity checker</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 3 · Practical 3.3</div>
+  <h1>One extra bit that tells the truth</h1>
+  <p class="lede">Parity checker. Add one parity bit and catch a single flipped bit; then arrange the data in a grid and not only catch the error but find it and fix it.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To write and run a C program that generates and checks even and odd parity, and uses two-dimensional parity to detect and correct a single-bit error.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-08.html">Lecture 8: error detection and correction</a></dd></div>
+    <div><dt>Lab time</dt><dd>3 hours: 2 for the C program, 1 for Part 2 in Packet Tracer (two lab slots)</dd></div>
+    <div><dt>Submit</dt><dd>Record write-up, program printout, output of four runs, Part 2 notes</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The stages of this practical">
+    <li><a href="#s-story">The problem</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory you need</a></li>
+    <li><a href="#s-scene">Watch it happen</a></li>
+    <li><a href="#s-sim">Simulators</a></li>
+    <li><a href="#s-solve">Solve by hand</a></li>
+    <li><a href="#s-code">The program</a></li>
+    <li><a href="#s-run">Run the program</a></li>
+    <li><a href="#s-output">Check your output</a></li>
+    <li><a href="#s-pt">Part 2 · Packet Tracer</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1. THE PROBLEM -->
+<section class="part tp" id="s-story" data-label="The problem" data-goal="Story: ₹1,250 arrives as ₹9,250. State the aim.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">The problem</span></div>
+  <h2>₹1,250 left the shop. ₹9,250 arrived.</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>3.3</span>
+    <span class="who">Meera's accounts, Surat to Ahmedabad</span>
+    <p>A bill for <b>₹1,250</b> leaves Meera's shop and reaches the Ahmedabad branch as <b>₹9,250</b>. In binary, 1 is 0001 and 9 is 1001: one single bit was flipped by noise on the line.</p>
+    <p>Framing (Practicals 3.1 and 3.2) put the bill in a neat frame, but nothing checked whether the bits inside were still right.</p>
+    <p class="ask">Can one extra bit tell the receiver that something went wrong? Can a few more bits even fix it?</p>
+  </div>
+  <div class="plain"><span class="who">Aim</span>
+    <p>To write and run a C program that generates and checks even and odd parity, and uses two-dimensional parity to detect and correct a single-bit error.</p>
+  </div>
+  <div class="plain"><span class="who">What you will submit</span>
+    <ul class="checklist">
+      <li>The record-book write-up (template in Stage 10).</li>
+      <li>A printout of <code>parity.c</code>.</li>
+      <li>The output of four runs: even parity on 1100101, odd parity with a damaged word, a clean 2D block, and a 2D block with one flipped bit.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 2. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: six words needed before the scene.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Six words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Single-bit error</b><span>Tap to flip</span></span><span class="b">Only <b>one bit</b> of the data unit changed, from 0 to 1 or from 1 to 0.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Burst error</b><span>Tap to flip</span></span><span class="b"><b>Two or more bits</b> changed. Its length runs from the first changed bit to the last.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Redundancy</b><span>Tap to flip</span></span><span class="b">Extra bits sent with the data, only so the receiver can <b>check</b> it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Parity bit</b><span>Tap to flip</span></span><span class="b">One extra bit chosen so that the <b>count of 1s</b> in the word is even (even parity) or odd (odd parity).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Codeword</b><span>Tap to flip</span></span><span class="b">The data plus its redundant bits: here <b>k data bits + 1 parity bit</b>.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>2D parity</b><span>Tap to flip</span></span><span class="b">Data in a <b>grid</b>, with a parity bit for every row and every column. It can find and fix a single error.</span></span></button>
+  </div>
+</section>
+
+<!-- 3. THEORY -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: simple parity check, even and odd parity, 2D parity; what each detects.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Counting 1s, in a line and in a grid</h2>
+
+  <div class="defn" id="d-parity" data-term="Simple parity check" data-short="Add one bit so the number of 1s is even (or odd); the receiver checks the count.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Simple parity check</span><span class="defn-src">Forouzan 5e, ch 10 Error Detection and Correction</span></div>
+    <p class="defn-body">In a <b>simple parity-check code</b>, a k-bit dataword becomes a (k + 1)-bit codeword. The extra <b>parity bit</b> is chosen to make the total number of 1s in the codeword <b>even</b> (even parity) or <b>odd</b> (odd parity). The receiver counts the 1s; if the count has the wrong kind, an error is detected.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Data 1100101. Even parity bit? Odd parity bit?</p><button class="reveal">Show answer</button><div class="ans">The data has four 1s. Even parity bit <b>0</b>; odd parity bit <b>1</b>.</div></div>
+      <div class="check"><p class="q">2. In XOR terms, what is the even parity bit?</p><button class="reveal">Show answer</button><div class="ans">The <b>XOR of all data bits</b>: a₁ ⊕ a₂ ⊕ … ⊕ aₖ. It is 1 exactly when the number of 1s is odd.</div></div>
+    </div>
+  </div>
+
+  <div class="plain guess" id="g-theory"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Even parity. Noise flips <b>two</b> bits of the codeword. Will the receiver notice?</p>
+    <div class="gopts"><button>Yes, always</button><button data-right="1">No, never</button><button>Only sometimes</button></div>
+    <div class="gfb">Two flips change the count of 1s by 0 or by 2, so the count stays even. Simple parity detects any <b>odd</b> number of errors and misses every <b>even</b> number.</div>
+  </div>
+
+  <div class="defn" id="d-evenodd" data-term="Even and odd parity" data-short="Even: total 1s even. Odd: total 1s odd. Sender and receiver must agree.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Even parity and odd parity</span><span class="defn-src">Forouzan 5e, ch 10 · Tanenbaum, ch 3</span></div>
+    <p class="defn-body">With <b>even parity</b> the codeword always has an even number of 1s; with <b>odd parity</b>, an odd number. Both detect the same errors. Sender and receiver must use the same kind. Serial links (RS-232, Practical 3.11) can be set to 7 data bits with even or odd parity.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Odd parity. Received 11001010. Accept?</p><button class="reveal">Show answer</button><div class="ans">It has four 1s, which is even. Odd parity expects odd, so <b>no</b>: error detected.</div></div>
+      <div class="check"><p class="q">2. The data is all 0s. What is the odd parity bit, and why is that useful?</p><button class="reveal">Show answer</button><div class="ans"><b>1</b>. A codeword of all 0s can never be sent, so a dead line that reads all 0s is caught as an error.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-2d" data-term="Two-dimensional parity" data-short="Grid of data with row and column parity; a single error is found where an odd row meets an odd column.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Two-dimensional parity check</span><span class="defn-src">Forouzan 5e, ch 10</span></div>
+    <p class="defn-body">The data is written as a table of rows. A parity bit is added to <b>each row</b>, and then a <b>parity row</b> is added in which each bit is the parity of its column. The receiver checks every row and every column. A single flipped bit makes exactly <b>one row and one column</b> odd; the bit where they cross is the error, and flipping it back <b>corrects</b> it.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Row 3 and column 5 are odd; everything else is even. What does the receiver do?</p><button class="reveal">Show answer</button><div class="ans">Flips the bit at <b>row 3, column 5</b>, and the block is correct.</div></div>
+      <div class="check"><p class="q">2. Two bits in the same row flip. What does the receiver see?</p><button class="reveal">Show answer</button><div class="ans">That row stays even, but <b>two columns</b> are odd. The error is <b>detected</b> but cannot be located, so the data is sent again.</div></div>
+      <div class="check"><p class="q">3. Which 4-bit error does 2D parity miss?</p><button class="reveal">Show answer</button><div class="ans">Four flips at the <b>corners of a rectangle</b>: every row and every column has two flips, so all stay even.</div></div>
+    </div>
+  </div>
+
+  <h3>What each method can do</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Method</th><th>Detects</th><th>Misses</th><th>Corrects</th></tr></thead>
+    <tbody>
+      <tr><td>Simple parity</td><td>Any odd number of flipped bits</td><td>Any even number (2, 4, …)</td><td>Nothing</td></tr>
+      <tr><td>Two-dimensional parity</td><td>All 1-, 2- and 3-bit errors; most longer ones</td><td>Some 4-bit errors (rectangle corners)</td><td>Any single-bit error</td></tr>
+    </tbody>
+  </table></div>
+  <p>In coding terms, simple parity has a minimum Hamming distance <span class="math">d<sub>min</sub> = 2</span>, so it detects <span class="math">d<sub>min</sub> − 1 = 1</span> error for sure. Its code rate is <span class="math">k / (k + 1)</span>: for 7 data bits, 7/8.</p>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Parity says <b>that</b> an error happened, not <b>where</b>. Only the 2D version locates one.</li>
+    <li>"Even parity" means the whole codeword, parity bit included, has an even number of 1s, not the data alone.</li>
+    <li>The 2D corner bit is the parity of the parity row; with even parity it also equals the parity of the parity column.</li>
+  </ol></div>
+
+</section>
+
+<!-- 4. SCROLL SCENE -->
+<section class="part tp" id="s-scene" data-label="Watch it happen" data-goal="Scroll scene: parity catches one error, misses two; the grid locates and corrects one.">
+  <div class="part-head"><span class="part-num">Stage 4 · 10 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Caught, missed, then found and fixed</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+
+  <div class="scrolly" id="pa-scrolly">
+    <figure class="sfig" aria-label="Parity bits on a codeword and on a grid">
+      <svg id="pa-svg" viewBox="0 0 360 224" role="img" aria-label="Bit boxes for the sent and received words, then a block with row and column parity"></svg>
+      <div class="wkey" id="pa-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="pa-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The data</span>
+        <p>Seven data bits: <b>1100101</b>. Count the 1s: there are <b>4</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Even parity</span>
+        <p>With even parity the codeword must have an even number of 1s. Four is already even, so the parity bit is <b>0</b>.</p>
+        <p><span class="math">codeword = 1100101 0</span></p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-one"><span class="k">Guess first</span>
+        <p>Noise flips bit 3. Will the receiver catch it?</p>
+        <div class="gopts"><button data-right="1">Yes</button><button>No</button></div>
+        <div class="gfb">Scroll on and count the 1s.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Caught</span>
+        <p>The receiver gets <b>11101010</b>: five 1s, which is odd. Even parity expected even, so the word is <b>discarded</b>.</p>
+        <p>It knows something is wrong, but not which bit.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-two"><span class="k">Guess first</span>
+        <p>Now bit 4 flips too, so two bits are wrong. Caught?</p>
+        <div class="gopts"><button>Yes</button><button data-right="1">No</button></div>
+        <div class="gfb">Scroll on to see the count.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Missed</span>
+        <p>The receiver gets <b>11111010</b>: six 1s, even. It <b>accepts</b> a wrong word. Two errors cancel each other.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">A grid</span>
+        <p>Put the data in rows: <b>1100111, 1011101, 0111001, 0101001</b>. Each row gets an even parity bit (purple column).</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Parity row</span>
+        <p>Add one more row: each of its bits makes its <b>column</b> even. Now 28 data bits travel as 40 bits.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Noise again</span>
+        <p>One bit flips: row 2, column 3. Before you scroll, say which row and which column the receiver will find odd.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Located</span>
+        <p>Row 2 has an odd number of 1s. So does column 3. Only one bit is in both: <b>row 2, column 3</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Corrected</span>
+        <p>The receiver flips that bit back. Every row and every column is even again. The error is <b>corrected without resending</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">The limit</span>
+        <p>Two flips in the same row: the row stays even, two columns go odd. The receiver knows there is an error but cannot say where, so it asks again.</p></div></div>
+    </div>
+  </div>
+
+</section>
+
+<!-- 5. SIMULATORS -->
+<section class="part tp" id="s-sim" data-label="Simulators" data-goal="Simulator A: even or odd parity with taps for noise. Simulator B: 2D grid that locates and corrects.">
+  <div class="part-head"><span class="part-num">Stage 5 · 20 min</span><span class="part-tag">Simulators</span></div>
+  <h2>Count, flip, check</h2>
+
+  <div class="plain guess" id="g-sim"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The letter <b>A</b> is 1000001 in 7-bit ASCII. What is its <b>odd</b> parity bit?</p>
+    <div class="gopts"><button>0</button><button data-right="1">1</button></div>
+    <div class="gfb">A has two 1s (even), so odd parity needs one more 1. Type A in the letter box below and choose Odd to check.</div>
+  </div>
+
+  <div class="lab" id="lab-a">
+    <div class="lab-title"><span class="pill">A · Step through</span> Simple parity</div>
+    <p class="lab-sub">Type bits, or one letter to use its 7-bit ASCII code. Press <b>Next</b>. When the codeword is on the wire, <b>tap bits to flip them</b>.</p>
+    <div class="row">
+      <div class="field" style="flex:2 1 160px"><label for="a-data">Data bits</label><input type="text" id="a-data" value="1100101" maxlength="16" inputmode="numeric" autocomplete="off" spellcheck="false"></div>
+      <div class="field" style="flex:1 1 90px"><label for="a-letter">Or a letter</label><input type="text" id="a-letter" maxlength="1" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label>Parity</label><div class="seg" id="a-kind"><button data-v="even">Even</button><button data-v="odd">Odd</button></div></div>
+    </div>
+    <div class="msg bad" id="a-err" style="display:none"></div>
+    <div class="brow"><span class="lb">Data · 1s counted: <b id="a-count">0</b></span><div class="bits" id="a-drow"></div></div>
+    <div class="brow"><span class="lb">Codeword on the wire (tap to flip)</span><div class="bits" id="a-wrow"></div></div>
+    <div class="wkey"><span><i style="--c:var(--w3)"></i>Purple: parity bit</span><span><i style="--c:var(--signal)"></i>Outline: this step</span><span><i style="--c:var(--bad)"></i>Red: flipped by noise, or an error</span><span><i style="--c:var(--ok)"></i>Green: right decision on a clean word</span></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div class="msg" id="a-verdict" style="display:none"></div>
+    <div class="row" style="margin-top:10px"><button class="btn alt" type="button" id="a-clear">Remove all noise</button></div>
+    <dl class="readout">
+      <div><dt>Parity bit</dt><dd id="a-p">0</dd></div>
+      <div><dt>Bits flipped</dt><dd id="a-n">0</dd></div>
+      <div><dt>1s received</dt><dd id="a-rx">?</dd></div>
+    </dl>
+  </div>
+
+  <div class="lab" id="lab-b">
+    <div class="lab-title"><span class="pill">B · Step through</span> Two-dimensional parity</div>
+    <p class="lab-sub">Type a short word (up to 6 characters). Each character becomes a row of 7 bits. Step to the wire, <b>tap bits to flip them</b>, and watch the receiver check rows and columns.</p>
+    <div class="row">
+      <div class="field" style="flex:2 1 160px"><label for="b-text">Characters</label><input type="text" id="b-text" value="SILK" maxlength="6" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div class="msg bad" id="b-err" style="display:none"></div>
+    <div class="pgrid" id="b-grid" aria-live="polite"></div>
+    <div class="wkey"><span><i style="--c:var(--w3)"></i>Purple: parity bits (last column, last row)</span><span><i style="--c:var(--bad)"></i>Red: flipped bit, odd row or odd column</span><span><i style="--c:var(--ok)"></i>Green: bit corrected by the receiver</span></div>
+    <div class="caption"></div>
+    <div class="controls"></div>
+    <div class="dots"></div>
+    <div class="msg" id="b-verdict" style="display:none"></div>
+    <div class="row" style="margin-top:10px"><button class="btn alt" type="button" id="b-clear">Remove all noise</button></div>
+    <dl class="readout">
+      <div><dt>Bits sent</dt><dd id="b-bits">40</dd></div>
+      <div><dt>Bits flipped</dt><dd id="b-n">0</dd></div>
+    </dl>
+  </div>
+
+  <div class="plain"><span class="who">Try these in B</span>
+    <ul class="checklist">
+      <li>One flip anywhere, even in a purple parity bit: located and corrected.</li>
+      <li>Two flips in the same row: detected, not located.</li>
+      <li>Two flips in different rows and columns: two odd rows and two odd columns, four possible places. Detected, not corrected.</li>
+      <li>Four flips at the corners of a rectangle: every row and column is even. Missed.</li>
+    </ul>
+  </div>
+
+</section>
+
+<!-- 6. SOLVE BY HAND -->
+<section class="part tp" id="s-solve" data-label="Solve by hand" data-goal="Watch one, finish one, do one: simple parity and a 2D block.">
+  <div class="part-head"><span class="part-num">Stage 6 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Find the even and odd parity codewords for 1100101.</h3>
+    <ol>
+      <li>Count the 1s in 1100101: 1 + 1 + 0 + 0 + 1 + 0 + 1 = <b>4</b>.</li>
+      <li>Even parity: 4 is even already, so the bit is 0. Codeword <code>11001010</code>.</li>
+      <li>Odd parity: we need an odd total, so the bit is 1. Codeword <code>11001011</code>.</li>
+      <li>Check: 11001010 has four 1s (even), 11001011 has five (odd).</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Data 1011011.</h3>
+    <ol>
+      <li>Count the 1s: there are 5.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Even parity bit?
+        <div class="ans-in" data-ans="1" data-why="5 is odd, so add a 1 to make 6."><input inputmode="numeric" aria-label="Even parity bit"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Even parity is used. The receiver gets 10010111. How many 1s does it count?
+        <div class="ans-in" data-ans="5" data-why="1+0+0+1+0+1+1+1 = 5: odd, so an error is detected."><input inputmode="numeric" aria-label="Number of 1s received"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2a">Show a hint</button><div class="hint" id="h-2a">Then ask: is the count even, as even parity expects?</div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Rows 1011, 0110, 1100 with two-dimensional even parity.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Sender</span><br>Parity bit of row 1 (1011)?
+        <div class="ans-in" data-ans="1" data-why="Three 1s, so add 1."><input inputmode="numeric" aria-label="Parity bit of row 1"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Sender</span><br>Type the parity row, all 5 bits (4 columns and the corner).
+        <div class="ans-in" data-ans="00011" data-why="Block: 10111, 01100, 11000, parity row 00011."><input inputmode="numeric" aria-label="Parity row" autocomplete="off"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3a">Show a hint</button><div class="hint" id="h-3a">Write the row parity bits first (1, 0, 0), then make each of the 5 columns even.</div></li>
+      <li class="yours"><span class="tag">Receiver</span><br>The receiver gets 10111, 01100, 10000, 00011. Which row is odd?
+        <div class="ans-in" data-ans="3" data-why="10000 has one 1."><input inputmode="numeric" aria-label="Odd row"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Receiver</span><br>Which column is odd? (So the error is at that row and column.)
+        <div class="ans-in" data-ans="2" data-why="Column 2 reads 0, 1, 0, 0: one 1. The error is row 3, column 2; flip it back to 1."><input inputmode="numeric" aria-label="Odd column"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 7. THE PROGRAM -->
+<section class="part tp" id="s-code" data-label="The program" data-goal="Algorithm, full C source, compile and run; outputs from real runs.">
+  <div class="part-head"><span class="part-num">Stage 7 · 20 min</span><span class="part-tag">The program</span></div>
+  <h2>Algorithm and C program</h2>
+
+  <h3>Algorithm A: simple parity</h3>
+  <ol>
+    <li>Read the kind of parity (even or odd) and the data bits.</li>
+    <li>Count the 1s in the data.</li>
+    <li>Even parity: parity bit = 1 if the count is odd, else 0. Odd parity: parity bit = 0 if the count is odd, else 1.</li>
+    <li>Codeword = data + parity bit. Print it.</li>
+    <li><b>Receiver:</b> count the 1s in the received word. If the count is even (for even parity) or odd (for odd parity), accept; otherwise report an error.</li>
+  </ol>
+  <h3>Algorithm B: two-dimensional even parity</h3>
+  <ol>
+    <li>Read k rows of m bits each.</li>
+    <li>For each row, append its even parity bit.</li>
+    <li>Build the parity row: for each of the m + 1 columns, the bit that makes the column even.</li>
+    <li>Apply the requested bit flips (the noise).</li>
+    <li><b>Receiver:</b> list the rows with an odd number of 1s and the columns with an odd number of 1s.</li>
+    <li>No odd row or column: accept. Exactly one odd row and one odd column: flip the bit where they cross and accept. Otherwise: error detected, ask for the data again.</li>
+  </ol>
+
+  <div class="codebar"><span>parity.c</span><span><a href="parity.c" download>Download</a> · <button class="btn alt" type="button" data-copy="src" style="min-height:34px;padding:4px 12px">Copy</button></span></div>
+  <pre class="code" id="src"><code><span class="c">/*
+ * Practical 3.3 (Unit 3): Parity checker
+ * Course: PG-C-DSC-422 Data Communication and Networking
+ *
+ * Part A, simple parity (one dimension)
+ *   Sender  : count the 1s in the data and add one parity bit so that the
+ *             total number of 1s is even (even parity) or odd (odd parity).
+ *   Receiver: count the 1s in the whole word. Even parity expects an even
+ *             count; odd parity expects an odd count. Otherwise: error.
+ *
+ * Part B, two-dimensional parity (even parity)
+ *   Sender  : write the data as rows. Add an even parity bit to each row,
+ *             then a parity row whose bits make every column even.
+ *   Receiver: check every row and every column. One failed row and one
+ *             failed column point to the single wrong bit, which is then
+ *             corrected by flipping it.
+ *
+ * Compile : gcc -Wall -Wextra -std=c99 parity.c -o parity
+ * Run     : ./parity                                   (menu)
+ *           ./parity even 1100101                      (sender)
+ *           ./parity odd 1100101 11001010              (sender + check)
+ *           ./parity grid 1100111 1011101 0111001 0101001
+ *           ./parity grid 1100111 1011101 0111001 0101001 flip 2 3
+ *                     (flip the bit in row 2, column 3 on the way)
+ */</span>
+<span class="k">#include &lt;stdio.h&gt;</span>
+<span class="k">#include &lt;string.h&gt;</span>
+
+<span class="k">#define MAXB 64     /* bits in one word or row */</span>
+<span class="k">#define MAXR 16     /* rows in the 2D block    */</span>
+
+<span class="c">/* Returns 1 if s is a non-empty string of only '0' and '1'. */</span>
+<span class="k">int</span> is_binary(<span class="k">const</span> <span class="k">char</span> *s)
+{
+    <span class="k">if</span> (*s == <span class="s">'\0'</span>)
+        <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (; *s; s++)
+        <span class="k">if</span> (*s != <span class="s">'0'</span> &amp;&amp; *s != <span class="s">'1'</span>)
+            <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">return</span> <span class="n">1</span>;
+}
+
+<span class="k">int</span> count_ones(<span class="k">const</span> <span class="k">char</span> *s)
+{
+    <span class="k">int</span> c = <span class="n">0</span>;
+    <span class="k">for</span> (; *s; s++)
+        <span class="k">if</span> (*s == <span class="s">'1'</span>)
+            c++;
+    <span class="k">return</span> c;
+}
+
+<span class="c">/* ---------------- Part A: simple parity ---------------- */</span>
+
+<span class="c">/* even = 1 for even parity, 0 for odd parity */</span>
+<span class="k">char</span> parity_bit(<span class="k">const</span> <span class="k">char</span> *data, <span class="k">int</span> even)
+{
+    <span class="k">int</span> odd_count = count_ones(data) % <span class="n">2</span>;      <span class="c">/* 1 if the count is odd */</span>
+    <span class="k">if</span> (even)
+        <span class="k">return</span> odd_count ? <span class="s">'1'</span> : <span class="s">'0'</span>;
+    <span class="k">return</span> odd_count ? <span class="s">'0'</span> : <span class="s">'1'</span>;
+}
+
+<span class="c">/* Returns 1 if the received word passes the check. */</span>
+<span class="k">int</span> parity_ok(<span class="k">const</span> <span class="k">char</span> *word, <span class="k">int</span> even)
+{
+    <span class="k">int</span> odd_count = count_ones(word) % <span class="n">2</span>;
+    <span class="k">return</span> even ? !odd_count : odd_count;
+}
+
+<span class="k">void</span> simple_parity(<span class="k">const</span> <span class="k">char</span> *data, <span class="k">int</span> even, <span class="k">const</span> <span class="k">char</span> *received)
+{
+    <span class="k">char</span> word[MAXB + <span class="n">2</span>];
+    <span class="k">char</span> p = parity_bit(data, even);
+
+    printf(<span class="s">"--- SENDER (%s parity) ---\n"</span>, even ? <span class="s">"even"</span> : <span class="s">"odd"</span>);
+    printf(<span class="s">"Data            : %s  (number of 1s = %d)\n"</span>, data, count_ones(data));
+    printf(<span class="s">"Parity bit      : %c\n"</span>, p);
+    strcpy(word, data);
+    word[strlen(data)] = p;
+    word[strlen(data) + <span class="n">1</span>] = <span class="s">'\0'</span>;
+    printf(<span class="s">"Codeword sent   : %s  (number of 1s = %d)\n"</span>, word, count_ones(word));
+
+    <span class="k">if</span> (received == <span class="k">NULL</span>)
+        received = word;
+    printf(<span class="s">"\n--- RECEIVER ---\n"</span>);
+    printf(<span class="s">"Word received   : %s  (number of 1s = %d, %s)\n"</span>, received,
+           count_ones(received), count_ones(received) % <span class="n">2</span> ? <span class="s">"odd"</span> : <span class="s">"even"</span>);
+    <span class="k">if</span> (parity_ok(received, even))
+        printf(<span class="s">"Result          : Parity correct. No error detected.\n"</span>);
+    <span class="k">else</span>
+        printf(<span class="s">"Result          : Parity wrong. Error detected, word discarded.\n"</span>);
+}
+
+<span class="c">/* ---------------- Part B: two-dimensional parity ---------------- */</span>
+
+<span class="c">/* Prints the block: k data rows, then the parity row. */</span>
+<span class="k">void</span> print_block(<span class="k">char</span> blk[][MAXB + <span class="n">2</span>], <span class="k">int</span> k, <span class="k">int</span> m)
+{
+    <span class="k">int</span> r;
+    <span class="k">for</span> (r = <span class="n">0</span>; r &lt;= k; r++) {
+        <span class="k">if</span> (r &lt; k)
+            printf(<span class="s">"  row %2d   : "</span>, r + <span class="n">1</span>);
+        <span class="k">else</span>
+            printf(<span class="s">"  parity   : "</span>);
+        printf(<span class="s">"%.*s | %c\n"</span>, m, blk[r], blk[r][m]);
+    }
+}
+
+<span class="k">void</span> two_d_parity(<span class="k">char</span> rows[][MAXB + <span class="n">1</span>], <span class="k">int</span> k, <span class="k">int</span> flips[][<span class="n">2</span>], <span class="k">int</span> nf)
+{
+    <span class="k">char</span> blk[MAXR + <span class="n">1</span>][MAXB + <span class="n">2</span>];
+    <span class="k">int</span> m = (<span class="k">int</span>)strlen(rows[<span class="n">0</span>]);
+    <span class="k">int</span> r, c, i, bad_r[MAXR + <span class="n">1</span>], bad_c[MAXB + <span class="n">1</span>], nr = <span class="n">0</span>, nc = <span class="n">0</span>;
+
+    <span class="c">/* sender: row parity bits, then the parity row (column parity) */</span>
+    <span class="k">for</span> (r = <span class="n">0</span>; r &lt; k; r++) {
+        strcpy(blk[r], rows[r]);
+        blk[r][m] = parity_bit(rows[r], <span class="n">1</span>);
+        blk[r][m + <span class="n">1</span>] = <span class="s">'\0'</span>;
+    }
+    <span class="k">for</span> (c = <span class="n">0</span>; c &lt;= m; c++) {
+        <span class="k">int</span> ones = <span class="n">0</span>;
+        <span class="k">for</span> (r = <span class="n">0</span>; r &lt; k; r++)
+            <span class="k">if</span> (blk[r][c] == <span class="s">'1'</span>)
+                ones++;
+        blk[k][c] = (ones % <span class="n">2</span>) ? <span class="s">'1'</span> : <span class="s">'0'</span>;
+    }
+    blk[k][m + <span class="n">1</span>] = <span class="s">'\0'</span>;
+
+    printf(<span class="s">"--- SENDER (two-dimensional even parity) ---\n"</span>);
+    printf(<span class="s">"Data rows       : %d rows of %d bits\n"</span>, k, m);
+    print_block(blk, k, m);
+
+    <span class="c">/* the channel: flip the requested bits (1-based row and column) */</span>
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; nf; i++) {
+        r = flips[i][<span class="n">0</span>] - <span class="n">1</span>;
+        c = flips[i][<span class="n">1</span>] - <span class="n">1</span>;
+        blk[r][c] = (blk[r][c] == <span class="s">'1'</span>) ? <span class="s">'0'</span> : <span class="s">'1'</span>;
+        printf(<span class="s">"Noise           : bit in row %d, column %d flipped\n"</span>, r + <span class="n">1</span>, c + <span class="n">1</span>);
+    }
+
+    <span class="c">/* receiver: every row and every column must have an even number of 1s */</span>
+    printf(<span class="s">"\n--- RECEIVER ---\n"</span>);
+    print_block(blk, k, m);
+    <span class="k">for</span> (r = <span class="n">0</span>; r &lt;= k; r++)
+        <span class="k">if</span> (count_ones(blk[r]) % <span class="n">2</span>)
+            bad_r[nr++] = r;
+    <span class="k">for</span> (c = <span class="n">0</span>; c &lt;= m; c++) {
+        <span class="k">int</span> ones = <span class="n">0</span>;
+        <span class="k">for</span> (r = <span class="n">0</span>; r &lt;= k; r++)
+            <span class="k">if</span> (blk[r][c] == <span class="s">'1'</span>)
+                ones++;
+        <span class="k">if</span> (ones % <span class="n">2</span>)
+            bad_c[nc++] = c;
+    }
+    printf(<span class="s">"Failed rows     : "</span>);
+    <span class="k">if</span> (nr == <span class="n">0</span>) printf(<span class="s">"none"</span>);
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; nr; i++) printf(i ? <span class="s">" %d"</span> : <span class="s">"%d"</span>, bad_r[i] + <span class="n">1</span>);
+    printf(<span class="s">"\nFailed columns  : "</span>);
+    <span class="k">if</span> (nc == <span class="n">0</span>) printf(<span class="s">"none"</span>);
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; nc; i++) printf(i ? <span class="s">" %d"</span> : <span class="s">"%d"</span>, bad_c[i] + <span class="n">1</span>);
+    printf(<span class="s">"\n"</span>);
+
+    <span class="k">if</span> (nr == <span class="n">0</span> &amp;&amp; nc == <span class="n">0</span>) {
+        printf(<span class="s">"Result          : All rows and columns even. No error detected.\n"</span>);
+    } <span class="k">else</span> <span class="k">if</span> (nr == <span class="n">1</span> &amp;&amp; nc == <span class="n">1</span>) {
+        r = bad_r[<span class="n">0</span>];
+        c = bad_c[<span class="n">0</span>];
+        blk[r][c] = (blk[r][c] == <span class="s">'1'</span>) ? <span class="s">'0'</span> : <span class="s">'1'</span>;
+        printf(<span class="s">"Result          : Single error at row %d, column %d. Corrected.\nCorrected block :\n"</span>, r + <span class="n">1</span>, c + <span class="n">1</span>);
+        print_block(blk, k, m);
+    } <span class="k">else</span> {
+        printf(<span class="s">"Result          : Error detected but it cannot be located. Ask for the data again.\n"</span>);
+    }
+}
+
+<span class="k">int</span> main(<span class="k">int</span> argc, <span class="k">char</span> *argv[])
+{
+    <span class="k">char</span> rows[MAXR][MAXB + <span class="n">1</span>];
+    <span class="k">int</span> flips[<span class="n">8</span>][<span class="n">2</span>], nf = <span class="n">0</span>, k = <span class="n">0</span>, i, even, choice;
+    <span class="k">char</span> data[MAXB + <span class="n">1</span>], recv[MAXB + <span class="n">2</span>], kind[<span class="n">8</span>];
+
+    <span class="k">if</span> (argc &gt;= <span class="n">3</span> &amp;&amp; (strcmp(argv[<span class="n">1</span>], <span class="s">"even"</span>) == <span class="n">0</span> || strcmp(argv[<span class="n">1</span>], <span class="s">"odd"</span>) == <span class="n">0</span>)) {
+        <span class="k">if</span> (!is_binary(argv[<span class="n">2</span>]) || strlen(argv[<span class="n">2</span>]) &gt; MAXB - <span class="n">1</span>) {
+            printf(<span class="s">"Data must be 1 to %d bits of 0 and 1.\n"</span>, MAXB - <span class="n">1</span>);
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+        <span class="k">if</span> (argc &gt;= <span class="n">4</span> &amp;&amp; !is_binary(argv[<span class="n">3</span>])) {
+            printf(<span class="s">"The received word must contain only 0 and 1.\n"</span>);
+            <span class="k">return</span> <span class="n">1</span>;
+        }
+        simple_parity(argv[<span class="n">2</span>], strcmp(argv[<span class="n">1</span>], <span class="s">"even"</span>) == <span class="n">0</span>, argc &gt;= <span class="n">4</span> ? argv[<span class="n">3</span>] : <span class="k">NULL</span>);
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="k">if</span> (argc &gt;= <span class="n">3</span> &amp;&amp; strcmp(argv[<span class="n">1</span>], <span class="s">"grid"</span>) == <span class="n">0</span>) {
+        <span class="k">for</span> (i = <span class="n">2</span>; i &lt; argc &amp;&amp; strcmp(argv[i], <span class="s">"flip"</span>) != <span class="n">0</span>; i++) {
+            <span class="k">if</span> (k == MAXR || !is_binary(argv[i]) || strlen(argv[i]) &gt; MAXB - <span class="n">1</span> ||
+                (k &gt; <span class="n">0</span> &amp;&amp; strlen(argv[i]) != strlen(rows[<span class="n">0</span>]))) {
+                printf(<span class="s">"Rows must be bits of equal length (at most %d rows).\n"</span>, MAXR);
+                <span class="k">return</span> <span class="n">1</span>;
+            }
+            strcpy(rows[k++], argv[i]);
+        }
+        <span class="k">while</span> (i + <span class="n">2</span> &lt; argc &amp;&amp; strcmp(argv[i], <span class="s">"flip"</span>) == <span class="n">0</span> &amp;&amp; nf &lt; <span class="n">8</span>) {
+            <span class="k">int</span> r, c;
+            <span class="k">if</span> (sscanf(argv[i + <span class="n">1</span>], <span class="s">"%d"</span>, &amp;r) != <span class="n">1</span> || sscanf(argv[i + <span class="n">2</span>], <span class="s">"%d"</span>, &amp;c) != <span class="n">1</span> ||
+                r &lt; <span class="n">1</span> || r &gt; k + <span class="n">1</span> || c &lt; <span class="n">1</span> || c &gt; (<span class="k">int</span>)strlen(rows[<span class="n">0</span>]) + <span class="n">1</span>) {
+                printf(<span class="s">"flip needs a row from 1 to %d and a column from 1 to %d.\n"</span>,
+                       k + <span class="n">1</span>, (<span class="k">int</span>)strlen(rows[<span class="n">0</span>]) + <span class="n">1</span>);
+                <span class="k">return</span> <span class="n">1</span>;
+            }
+            flips[nf][<span class="n">0</span>] = r;
+            flips[nf][<span class="n">1</span>] = c;
+            nf++;
+            i += <span class="n">3</span>;
+        }
+        two_d_parity(rows, k, flips, nf);
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="c">/* no arguments: a small menu */</span>
+    printf(<span class="s">"1. Simple parity\n2. Two-dimensional parity\nChoice: "</span>);
+    <span class="k">if</span> (scanf(<span class="s">"%d"</span>, &amp;choice) != <span class="n">1</span>)
+        <span class="k">return</span> <span class="n">1</span>;
+    <span class="k">if</span> (choice == <span class="n">1</span>) {
+        printf(<span class="s">"even or odd: "</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%7s"</span>, kind) != <span class="n">1</span>) <span class="k">return</span> <span class="n">1</span>;
+        even = strcmp(kind, <span class="s">"odd"</span>) != <span class="n">0</span>;
+        printf(<span class="s">"Data bits: "</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%63s"</span>, data) != <span class="n">1</span> || !is_binary(data)) <span class="k">return</span> <span class="n">1</span>;
+        printf(<span class="s">"Received word (type - if there was no error): "</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%64s"</span>, recv) != <span class="n">1</span>) <span class="k">return</span> <span class="n">1</span>;
+        printf(<span class="s">"\n"</span>);
+        simple_parity(data, even, (strcmp(recv, <span class="s">"-"</span>) == <span class="n">0</span> || !is_binary(recv)) ? <span class="k">NULL</span> : recv);
+    } <span class="k">else</span> {
+        printf(<span class="s">"Number of rows (1 to %d): "</span>, MAXR);
+        <span class="k">if</span> (scanf(<span class="s">"%d"</span>, &amp;k) != <span class="n">1</span> || k &lt; <span class="n">1</span> || k &gt; MAXR) <span class="k">return</span> <span class="n">1</span>;
+        <span class="k">for</span> (i = <span class="n">0</span>; i &lt; k; i++) {
+            printf(<span class="s">"Row %d: "</span>, i + <span class="n">1</span>);
+            <span class="k">if</span> (scanf(<span class="s">"%63s"</span>, rows[i]) != <span class="n">1</span> || !is_binary(rows[i]) ||
+                strlen(rows[i]) != strlen(rows[<span class="n">0</span>])) {
+                printf(<span class="s">"Rows must be bits of equal length.\n"</span>);
+                <span class="k">return</span> <span class="n">1</span>;
+            }
+        }
+        printf(<span class="s">"How many bits should the noise flip (0 to 8)? "</span>);
+        <span class="k">if</span> (scanf(<span class="s">"%d"</span>, &amp;nf) != <span class="n">1</span> || nf &lt; <span class="n">0</span> || nf &gt; <span class="n">8</span>) <span class="k">return</span> <span class="n">1</span>;
+        <span class="k">for</span> (i = <span class="n">0</span>; i &lt; nf; i++) {
+            printf(<span class="s">"Row and column of flip %d: "</span>, i + <span class="n">1</span>);
+            <span class="k">if</span> (scanf(<span class="s">"%d %d"</span>, &amp;flips[i][<span class="n">0</span>], &amp;flips[i][<span class="n">1</span>]) != <span class="n">2</span> ||
+                flips[i][<span class="n">0</span>] &lt; <span class="n">1</span> || flips[i][<span class="n">0</span>] &gt; k + <span class="n">1</span> ||
+                flips[i][<span class="n">1</span>] &lt; <span class="n">1</span> || flips[i][<span class="n">1</span>] &gt; (<span class="k">int</span>)strlen(rows[<span class="n">0</span>]) + <span class="n">1</span>)
+                <span class="k">return</span> <span class="n">1</span>;
+        }
+        printf(<span class="s">"\n"</span>);
+        two_d_parity(rows, k, flips, nf);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+</code></pre>
+
+  <h3>Compile and run</h3>
+  <p>Never run a C program before, or using Code::Blocks on Windows? <a href="#s-run">Stage 8</a> takes you through it one click at a time.</p>
+<pre class="code"><code>gcc -Wall -Wextra -std=c99 parity.c -o parity
+./parity even 1100101
+./parity odd 1100101 11001010
+./parity grid 1100111 1011101 0111001 0101001
+./parity grid 1100111 1011101 0111001 0101001 flip 2 3</code></pre>
+  <p class="dim">After <code>flip</code>, give a row and a column counted from 1. Row k + 1 is the parity row and column m + 1 is the parity column. You can give several <code>flip r c</code> groups. Run with no arguments for a menu.</p>
+
+  <h3>Real output</h3>
+  <p class="runlbl">Run 1: even parity on 1100101 (no noise)</p>
+<pre class="code"><code><span class="c">$ ./parity even 1100101</span>
+--- SENDER (even parity) ---
+Data            : 1100101  (number of 1s = 4)
+Parity bit      : 0
+Codeword sent   : 11001010  (number of 1s = 4)
+
+--- RECEIVER ---
+Word received   : 11001010  (number of 1s = 4, even)
+Result          : Parity correct. No error detected.</code></pre>
+  <p class="runlbl">Run 2: odd parity; the receiver gets 11001010</p>
+<pre class="code"><code><span class="c">$ ./parity odd 1100101 11001010</span>
+--- SENDER (odd parity) ---
+Data            : 1100101  (number of 1s = 4)
+Parity bit      : 1
+Codeword sent   : 11001011  (number of 1s = 5)
+
+--- RECEIVER ---
+Word received   : 11001010  (number of 1s = 4, even)
+Result          : Parity wrong. Error detected, word discarded.</code></pre>
+  <p class="runlbl">Run 3: two-dimensional parity, clean block</p>
+<pre class="code"><code><span class="c">$ ./parity grid 1100111 1011101 0111001 0101001</span>
+--- SENDER (two-dimensional even parity) ---
+Data rows       : 4 rows of 7 bits
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+
+--- RECEIVER ---
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Failed rows     : none
+Failed columns  : none
+Result          : All rows and columns even. No error detected.</code></pre>
+  <p class="runlbl">Run 4: one bit flipped at row 2, column 3</p>
+<pre class="code"><code><span class="c">$ ./parity grid 1100111 1011101 0111001 0101001 flip 2 3</span>
+--- SENDER (two-dimensional even parity) ---
+Data rows       : 4 rows of 7 bits
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Noise           : bit in row 2, column 3 flipped
+
+--- RECEIVER ---
+  row  1   : 1100111 | 1
+  row  2   : 1001101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Failed rows     : 2
+Failed columns  : 3
+Result          : Single error at row 2, column 3. Corrected.
+Corrected block :
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1</code></pre>
+  <p class="runlbl">Run 5: two bits flipped in the same row</p>
+<pre class="code"><code><span class="c">$ ./parity grid 1100111 1011101 0111001 0101001 flip 2 3 flip 2 5</span>
+--- SENDER (two-dimensional even parity) ---
+Data rows       : 4 rows of 7 bits
+  row  1   : 1100111 | 1
+  row  2   : 1011101 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Noise           : bit in row 2, column 3 flipped
+Noise           : bit in row 2, column 5 flipped
+
+--- RECEIVER ---
+  row  1   : 1100111 | 1
+  row  2   : 1001001 | 1
+  row  3   : 0111001 | 0
+  row  4   : 0101001 | 1
+  parity   : 0101010 | 1
+Failed rows     : none
+Failed columns  : 3 5
+Result          : Error detected but it cannot be located. Ask for the data again.</code></pre>
+
+  <div class="plain"><span class="who">No laptop at home?</span><p>Any online C compiler works: run with no arguments and answer the menu. The lab PCs have gcc installed.</p></div>
+
+</section>
+
+<!-- 8. RUN THE PROGRAM (beginner steps) -->
+<section class="part tp" id="s-run" data-label="Run the program" data-goal="Beginner steps: open Code::Blocks, new empty file, paste, save as parity.c, F9, type the sample input, read the output line by line, three common errors; then gcc on Ubuntu.">
+  <div class="part-head"><span class="part-num">Stage 8 · 20 min</span><span class="part-tag">Run it, step by step</span></div>
+  <h2>Run the program in Code::Blocks, one click at a time</h2>
+  <p>Stage 7 showed the program and the gcc commands. This stage is for someone who has never run a C program. Lab PCs with Windows use <b>Code::Blocks</b> (Parts A to D). If your PC runs Ubuntu, go to <a href="#run-ubuntu">Part E</a>.</p>
+  <div class="plain"><span class="who">Before you start</span><ul><li>You need: a Windows PC with Code::Blocks (the version that includes the MinGW compiler).</li><li>Time: about 20 minutes.</li><li>Finish first: <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a> and <a href="../../start-here/#first-c">Start here: your first C program</a>. Make your <a href="../../start-here/#lab-folder">lab folder</a> (Documents, DCN-Lab) if you have not.</li></ul></div>
+  <h3 class="howto-part">Part A · Open Code::Blocks and make an empty file</h3>
+  <ol class="howto" data-key="run-a">
+    <li>
+      <p class="do">On the Windows desktop, double-click the <b class="ui">Code::Blocks</b> icon.</p>
+      <figure class="shot"><script type="application/json">{"kind": "desk", "icons": ["Recycle Bin", "Code::Blocks", "Cisco Packet Tracer"], "hi": 1, "tip": "Double-click"}</script><figcaption>The Windows desktop. Your icons will be in other places.</figcaption></figure>
+      <p class="see">The Code::Blocks window opens, with a <b>Start here</b> page in the middle.</p>
+      <p class="fix">There is no icon: click the Start button, type <code class="typ">codeblocks</code> and click <b>CodeBlocks</b> in the list.</p>
+      <p class="fix">A small <b>Tip of the Day</b> box opens: click <b class="ui">Close</b>.</p>
+      <p class="why">Code::Blocks is the program we type C in. It also runs the compiler (gcc, from MinGW) for us, so we never have to type a gcc command on Windows.</p>
+    </li>
+    <li>
+      <p class="do">In the menu bar at the top, click <b class="ui">File</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"list": ["New", "Open...      Ctrl+O", "Save file      Ctrl+S", "Save file as...", "Close file", "Quit      Ctrl+Q"]}], "hiMenu": 0}</script><figcaption>The File menu. Some menus are left out of this drawing.</figcaption></figure>
+      <p class="see">A list drops down. Its first line is <b>New</b>, with a small arrow.</p>
+      <p class="why">Every new program starts as a new, empty file. The File menu holds New, Open and Save.</p>
+    </li>
+    <li>
+      <p class="do">Point at <b class="ui">New</b> (do not click; just rest the mouse on it).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"split": [[{"list": ["New", "Open...      Ctrl+O", "Save file      Ctrl+S", "Save file as...", "Close file", "Quit      Ctrl+Q"], "sel": 0, "hi": 0, "tip": "Point"}], [{"list": ["Empty file      Ctrl+Shift+N", "File...", "Project..."]}]]}], "hiMenu": 0}</script><figcaption>File, New opens a second list.</figcaption></figure>
+      <p class="see">A second list opens to the right: <b>Empty file</b>, File..., Project... and more.</p>
+      <p class="why">Pointing opens a sub-menu. We need only one plain file, not a Code::Blocks project.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Empty file</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"split": [[{"list": ["New", "Open...      Ctrl+O", "Save file      Ctrl+S", "Save file as...", "Close file", "Quit      Ctrl+Q"], "sel": 0}], [{"list": ["Empty file      Ctrl+Shift+N", "File...", "Project..."], "hi": 0}]]}], "hiMenu": 0}</script><figcaption>Click Empty file.</figcaption></figure>
+      <p class="see">A new tab called <b>*Untitled1</b> (or similar) opens, with the line number 1 at its left.</p>
+      <p class="fix">A box asks whether to add the file to the active project: click <b class="ui">No</b>. A project was left open from an earlier class; we do not need it.</p>
+      <p class="tip">The shortcut <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> does the same in one go.</p>
+      <p class="why">This tab is an empty sheet for the program. The star in the name means "not saved yet".</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part B · Paste the program and save it</h3>
+  <ol class="howto" data-key="run-b">
+    <li>
+      <p class="do">Scroll up to <a href="#s-code">Stage 7</a>. On the dark bar above the program that says <b>parity.c</b>, click <b class="ui">Copy</b>.</p>
+      <p class="see">The button changes to <b>Copied</b> for a moment.</p>
+      <p class="fix">The button says <b>Select and copy</b>: your browser blocked copying. Drag the mouse from the first line of the program to the last line, then press <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+      <p class="why">Copying the whole program avoids typing mistakes. You will still read it line by line in Stage 7.</p>
+    </li>
+    <li>
+      <p class="do">Click inside the empty <b>*Untitled1</b> tab in Code::Blocks.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["Start here", "*Untitled1"], "on": 1, "hi": 1, "tip": "Click inside this tab"}, {"p": "1  |"}, {"note": "An empty file. The cursor blinks on line 1."}]}</script><figcaption>The empty tab.</figcaption></figure>
+      <p class="see">A blinking cursor on line 1.</p>
+      <p class="why">Code::Blocks pastes wherever the cursor is, so put the cursor in the right place first.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["*Untitled1"], "on": 0}, {"p": "1  /*"}, {"p": "2   * Practical 3.3 (Unit 3): Parity checker"}, {"p": "3   * Course: PG-C-DSC-422 Data Communication and Networking"}, {"note": "... 260 lines in all"}]}</script><figcaption>The pasted program, first lines only.</figcaption></figure>
+      <p class="see">The program fills the tab, about 260 lines. The last line is a single <b>}</b>.</p>
+      <p class="fix">Only part of the program arrived (the last line is not <b>}</b>): press <kbd>Ctrl</kbd>+<kbd>Z</kbd> to undo, then copy and paste again.</p>
+      <p class="why">Ctrl+V is Paste. The whole C file is now in the editor.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">File</b> in the menu bar.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"list": ["New", "Open...      Ctrl+O", "Save file      Ctrl+S", "Save file as...", "Close file", "Quit      Ctrl+Q"], "hi": 3, "tip": "Next: Save file as..."}], "hiMenu": 0}</script><figcaption>The File menu again.</figcaption></figure>
+      <p class="see">The File menu drops down.</p>
+      <p class="why">A new program must be saved with a name before it can be built.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save file as...</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file", "body": [{"split": [[{"list": ["Desktop", "Downloads", "Documents"]}], [{"list": ["(folders appear here)"]}]]}, {"field": "File name", "v": "Untitled1"}, {"field": "Save as type", "v": "C/C++ files"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>The Save file window.</figcaption></figure>
+      <p class="see">A <b>Save file</b> window opens.</p>
+      <p class="why">"Save file as" lets us choose both the folder and the name.</p>
+    </li>
+    <li>
+      <p class="do">In the list on the left, click <b class="ui">Documents</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file", "body": [{"split": [[{"list": ["Desktop", "Downloads", "Documents"], "sel": 2, "hi": 2}], [{"list": ["DCN-Lab"]}]]}, {"field": "File name", "v": "Untitled1"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>Documents chosen.</figcaption></figure>
+      <p class="see">The right side shows the folders in Documents, including <b>DCN-Lab</b>.</p>
+      <p class="fix">There is no DCN-Lab folder: make it first, as in <a href="../../start-here/#lab-folder">Start here: a lab folder</a>, or save in Documents for today.</p>
+      <p class="why">We keep every lab file in one folder, so you can always find it again.</p>
+    </li>
+    <li>
+      <p class="do">Double-click the <b class="ui">DCN-Lab</b> folder.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file", "body": [{"split": [[{"list": ["Desktop", "Downloads", "Documents"], "sel": 2}], [{"list": ["DCN-Lab"], "hi": 0, "tip": "Double-click"}]]}, {"field": "File name", "v": "Untitled1"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>Open DCN-Lab.</figcaption></figure>
+      <p class="see">The window now shows the inside of DCN-Lab (it may be empty).</p>
+      <p class="why">Double-click opens a folder.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>File name</b> box, delete what is there, and type <code class="typ">parity.c</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Save file", "body": [{"note": "Documents > DCN-Lab"}, {"field": "File name", "v": "parity.c", "hi": true}, {"field": "Save as type", "v": "C/C++ files"}, {"btns": ["Save", "Cancel"], "def": 0}]}</script><figcaption>Type the file name.</figcaption></figure>
+      <p class="see">The box shows <b>parity.c</b>.</p>
+      <p class="fix">The Save as type box shows something else: leave it. The <b>.c</b> you typed is what matters.</p>
+      <p class="why">The ending <b>.c</b> tells Code::Blocks this is a C program, so it uses the C compiler. We use the same name as the Download link, so Stage 7 and this stage match.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["parity.c"], "on": 0}, {"p": "1  /*"}, {"p": "2   * Practical 3.3 (Unit 3): Parity checker"}, {"p": "3   * Course: PG-C-DSC-422 Data Communication and Networking"}]}</script><figcaption>Saved: the tab has the file name.</figcaption></figure>
+      <p class="see">The tab is now called <b>parity.c</b> (no star), and the words of the program change colour.</p>
+      <p class="fix">No colours, or the tab says <b>parity.c.txt</b>: the name lost its .c. Use File, Save file as again and type <code class="typ">parity.c</code> exactly. See <a href="../../start-here/#save">Start here: save a file</a>.</p>
+      <p class="why">The colours (keywords, text in quotes, numbers) prove Code::Blocks knows this is C. This is called syntax highlighting.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part C · Build, run and type the sample input</h3>
+  <ol class="howto" data-key="run-c">
+    <li>
+      <p class="do">Press <kbd>F9</kbd> (Build and run).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"list": ["Build      Ctrl+F9", "Compile current file", "Run      Ctrl+F10", "Build and run      F9", "Rebuild      Ctrl+F11"], "hi": 3, "tip": "Same as F9"}, {"tabs": ["Build log", "Build messages"], "on": 0}, {"term": ["-------------- Build file: \"no target\" in \"no project\" --------------", "gcc.exe -c parity.c -o parity.o", "gcc.exe -o parity.exe parity.o", {"v": "Process terminated with status 0 (0 minute(s), 0 second(s))", "ok": true}, {"v": "0 error(s), 0 warning(s) (0 minute(s), 0 second(s))", "ok": true}]}], "hiMenu": 5}</script><figcaption>The Build menu and the Build log. Exact log lines vary a little between versions.</figcaption></figure>
+      <p class="see">The <b>Build log</b> at the bottom ends with <b>0 error(s), 0 warning(s)</b>, and a black window opens on top.</p>
+      <p class="fix">On some laptops F9 changes the brightness or volume: press <kbd>Fn</kbd>+<kbd>F9</kbd>, or click <b class="ui">Build</b> in the menu bar, then <b class="ui">Build and run</b>.</p>
+      <p class="fix">The log says Code::Blocks <b>can't find compiler executable</b>: Code::Blocks was installed without MinGW. Install the version that includes MinGW, as in <a href="../../start-here/#codeblocks">Start here: install Code::Blocks</a>.</p>
+      <p class="why"><b>Build</b> means the compiler turns parity.c into parity.exe, a program Windows can run. <b>Run</b> starts it. F9 does both.</p>
+    </li>
+    <li>
+      <p class="do">The black window shows a small menu. Click inside the black window, type <code class="typ">1</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\parity.exe", "lines": ["1. Simple parity", "2. Two-dimensional parity", {"c": "1", "p": "Choice: ", "hi": true}]}</script><figcaption>Choose 1, simple parity.</figcaption></figure>
+      <p class="see">The next question: <b>even or odd:</b></p>
+      <p class="fix">Nothing appears when you type: click inside the black window first, then type again.</p>
+      <p class="why">Choice 1 is simple parity (one parity bit). Choice 2 is the two-dimensional grid; try it after this run.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">even</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\parity.exe", "lines": ["1. Simple parity", "2. Two-dimensional parity", {"c": "1", "p": "Choice: "}, {"c": "even", "p": "even or odd: ", "hi": true}]}</script><figcaption>Choose even parity.</figcaption></figure>
+      <p class="see">The next question: <b>Data bits:</b></p>
+      <p class="why">Even parity: the parity bit makes the total number of 1s even.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">1100101</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\parity.exe", "lines": ["1. Simple parity", "2. Two-dimensional parity", {"c": "1", "p": "Choice: "}, {"c": "even", "p": "even or odd: "}, {"c": "1100101", "p": "Data bits: ", "hi": true}]}</script><figcaption>Type the 7 data bits.</figcaption></figure>
+      <p class="see">The next question asks for the <b>Received word</b>.</p>
+      <p class="why">These 7 bits are the data from the solved example in Stage 6. They have four 1s.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">-</code> (a minus sign) and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\parity.exe", "lines": ["1. Simple parity", "2. Two-dimensional parity", {"c": "1", "p": "Choice: "}, {"c": "even", "p": "even or odd: "}, {"c": "1100101", "p": "Data bits: "}, {"c": "-", "p": "Received word (type - if there was no error): ", "hi": true}]}</script><figcaption>A minus sign: no noise this time.</figcaption></figure>
+      <p class="see">The sender and receiver lines appear.</p>
+      <p class="why">The minus sign means "nothing changed on the way", so the receiver gets exactly the codeword that was sent. In Part G you will type a damaged word here instead.</p>
+    </li>
+    <li>
+      <p class="do">Read the black window from top to bottom. The table under this list explains each line.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\parity.exe", "lines": ["1. Simple parity", "2. Two-dimensional parity", {"c": "1", "p": "Choice: "}, {"c": "even", "p": "even or odd: "}, {"c": "1100101", "p": "Data bits: "}, {"c": "-", "p": "Received word (type - if there was no error): "}, "", "--- SENDER (even parity) ---", "Data            : 1100101  (number of 1s = 4)", "Parity bit      : 0", {"v": "Codeword sent   : 11001010  (number of 1s = 4)", "ok": true}, "", "--- RECEIVER ---", "Word received   : 11001010  (number of 1s = 4, even)", {"v": "Result          : Parity correct. No error detected.", "ok": true}, "", {"v": "Process returned 0 (0x0)   execution time : 25.140 s", "hi": true}, "Press any key to continue."]}</script><figcaption>The whole output. Your execution time will differ.</figcaption></figure>
+      <p class="see"><b>Parity bit : 0</b>, <b>Codeword sent : 11001010</b>, and <b>Result : Parity correct. No error detected.</b></p>
+      <p class="why">The data already had four 1s (even), so the parity bit is 0. The receiver counted four 1s in 11001010, an even number, so it found no error.</p>
+    </li>
+    <li>
+      <p class="do">Press any key, for example <kbd>Enter</kbd>, to close the black window.</p>
+      <p class="see">The black window closes. Code::Blocks stays open.</p>
+      <p class="why">Always close the black window before you press F9 again. Windows will not let the compiler replace parity.exe while it is still running.</p>
+    </li>
+  </ol>
+
+  <h3>What each line of the output means</h3>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Line on the screen</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td><code>Choice: 1</code></td><td>You picked simple parity from the menu.</td></tr>
+      <tr><td><code>Data            : 1100101  (number of 1s = 4)</code></td><td>The data and how many 1s it has.</td></tr>
+      <tr><td><code>Parity bit      : 0</code></td><td>Four 1s is already even, so the even-parity bit is 0.</td></tr>
+      <tr><td><code>Codeword sent   : 11001010  (number of 1s = 4)</code></td><td>The data with the parity bit added at the end: 8 bits.</td></tr>
+      <tr><td><code>Word received   : 11001010  (number of 1s = 4, even)</code></td><td>What the receiver got (the same word, because you typed -) and its count of 1s.</td></tr>
+      <tr><td><code>Result          : Parity correct. No error detected.</code></td><td>An even count means no error was detected. This line is your proof the check works.</td></tr>
+      <tr><td><code>Process returned 0 (0x0)</code></td><td>Added by Code::Blocks, not by our program. 0 is the value of <code>return 0;</code>: the program ended normally. The execution time includes the time you took to type.</td></tr>
+    </tbody>
+  </table></div>
+  <h3 class="howto-part">Part D · Errors you may meet (try the first two on purpose)</h3>
+  <ol class="howto" data-key="run-d">
+    <li>
+      <p class="do">Press <kbd>F9</kbd> again, answer <code class="typ">1</code> and <code class="typ">even</code> as before, and at <b>Data bits</b> type <code class="typ">11002</code> (a 2 by mistake), then press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\parity.exe", "lines": ["1. Simple parity", "2. Two-dimensional parity", {"c": "1", "p": "Choice: "}, {"c": "even", "p": "even or odd: "}, {"c": "11002", "p": "Data bits: "}, "", {"v": "Process returned 1 (0x1)   execution time : 6.212 s", "hi": true}, "Press any key to continue."]}</script><figcaption>A wrong input. The program stops and returns 1.</figcaption></figure>
+      <p class="see">The program stops with no message, and the window shows <b>Process returned 1 (0x1)</b>.</p>
+      <p class="why">This program checks that the data has only 0s and 1s. When it does not, it quietly ends with return 1, which means "stopped because of a problem". If you ever see Process returned 1, check what you typed.</p>
+    </li>
+    <li>
+      <p class="do">In the editor, click on the very last line, the one with only <b>}</b>, delete the <b>}</b>, and press <kbd>F9</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["Build log", "Build messages"], "on": 1, "hi": 1}, {"term": ["File              Line  Message", {"v": "parity.c   259   error: expected declaration or statement at end of input", "bad": true, "hi": true}, "=== Build failed: 1 error(s), 0 warning(s) ==="]}]}</script><figcaption>The Build messages tab after the last } is deleted. Checked with gcc; the line number is the line just above the missing bracket.</figcaption></figure>
+      <p class="see">No black window. The <b>Build messages</b> tab at the bottom shows <b>error: expected declaration or statement at end of input</b> for line 259, and a red mark appears beside that line.</p>
+      <p class="why">Every <b>{</b> in C needs a matching <b>}</b>. When the last one is missing, gcc reaches the end of the file still waiting for it. This is what you see when a paste stops a few lines short.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</p>
+      <p class="see">The <b>}</b> comes back on the last line.</p>
+      <p class="why">Ctrl+Z is Undo. It is the fastest way back after a change you did not mean.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>F9</kbd>.</p>
+      <p class="see"><b>0 error(s), 0 warning(s)</b> and the black window opens again. Close it with <kbd>Enter</kbd> after you answer its questions.</p>
+      <p class="why">Fix, then build again: that is the whole debugging loop. Always read the first error message first; one mistake can cause several messages below it.</p>
+    </li>
+    <li>
+      <p class="do">If F9 ever shows <b>Permission denied</b> or <b>cannot open output file parity.exe</b> in Build messages: find the old black window (it may be behind Code::Blocks) and close it.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Code::Blocks", "menu": ["File", "Edit", "View", "Search", "Project", "Build", "Debug", "Settings", "Help"], "body": [{"tabs": ["Build log", "Build messages"], "on": 1}, {"term": [{"v": "ld.exe: cannot open output file parity.exe: Permission denied", "bad": true, "hi": true}, "=== Build failed: 1 error(s), 0 warning(s) ==="]}]}</script><figcaption>The message when an old black window is still open. The exact words can vary.</figcaption></figure>
+      <p class="see">After you close it, F9 builds and runs again.</p>
+      <p class="why">The old copy of parity.exe was still running, and Windows does not let a running program be replaced.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part" id="run-ubuntu">Part E · The same program on Ubuntu with gcc</h3>
+  <ol class="howto" data-key="run-e">
+    <li>
+      <p class="do">On Ubuntu, open this page in Firefox, scroll to <a href="#s-code">Stage 7</a> and click <b class="ui">Download</b> on the dark bar above the program.</p>
+      <p class="see">Firefox shows that <b>parity.c</b> was downloaded (a small arrow at the top right).</p>
+      <p class="fix">The program opens as text in a new tab instead: right-click <b class="ui">Download</b>, click <b class="ui">Save Link As...</b>, then <b class="ui">Save</b>.</p>
+      <p class="why">The file goes into your Downloads folder. We move it to the lab folder next.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> to open the Terminal.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Terminal", "lines": [{"c": "", "p": "asha@lab-pc:~$ "}]}</script><figcaption>An empty Terminal. Your user and computer names will differ.</figcaption></figure>
+      <p class="see">A window with a prompt that ends in <b>$</b>.</p>
+      <p class="why">The Terminal is where we type commands on Ubuntu. See <a href="../../start-here/#terminal">Start here: the Terminal</a>.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>mkdir -p ~/DCN-Lab</code></pre>
+      <p class="see">The $ prompt comes back with no message.</p>
+      <p class="why"><code class="typ">mkdir</code> makes a folder; <code class="typ">-p</code> means "no error if it already exists".</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>mv ~/Downloads/parity.c ~/DCN-Lab/</code></pre>
+      <p class="see">The $ prompt comes back with no message.</p>
+      <p class="fix"><b>No such file or directory</b>: Firefox may have named it with a number, such as parity(1).c. Type <code class="typ">ls ~/Downloads</code> to see the real name.</p>
+      <p class="why"><code class="typ">mv</code> moves the file from Downloads into the lab folder. <b>~</b> means your home folder.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>cd ~/DCN-Lab</code></pre>
+      <p class="see">The prompt now ends with <b>~/DCN-Lab$</b>.</p>
+      <p class="why"><code class="typ">cd</code> moves into a folder, so the next commands find the file.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>gcc -Wall -Wextra -std=c99 parity.c -o parity</code></pre>
+      <p class="see">Nothing is printed, and the $ prompt comes straight back. No news is good news.</p>
+      <p class="fix"><b>gcc: command not found</b>: install it first, as in <a href="../../start-here/#gcc-ubuntu">Start here: gcc on Ubuntu</a>.</p>
+      <p class="why">This is the same compiler Code::Blocks uses. <code class="typ">-Wall -Wextra</code> turn on warnings, <code class="typ">-std=c99</code> picks the C version, and <code class="typ">-o parity</code> names the program.</p>
+    </li>
+    <li>
+      <p class="do">Type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>./parity</code></pre>
+      <p class="see">The same first question as on Windows: <b>Choice:</b></p>
+      <p class="why"><b>./</b> means "the program in this folder". Answer the questions exactly as in Part C; the output is the same, line for line.</p>
+    </li>
+    <li>
+      <p class="do">Answer the questions as in Part C, then try the shorter way from Stage 7: type this and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>./parity even 1100101</code></pre>
+      <p class="see">The sender and receiver lines from Part C, without the menu.</p>
+      <p class="why">Words typed after the program name are called <b>arguments</b>. Code::Blocks starts the program with no arguments, which is why it asked you questions. Same program, same answer, two ways to give it the input.</p>
+    </li>
+  </ol>
+
+</section>
+
+<!-- 9. EXPECTED OUTPUT -->
+<section class="part tp" id="s-output" data-label="Check your output" data-goal="Test table and checklist to verify a student's program.">
+  <div class="part-head"><span class="part-num">Stage 9 · 10 min</span><span class="part-tag">Expected output</span></div>
+  <h2>How to know your program is right</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Input</th><th>Expected</th></tr></thead>
+    <tbody>
+      <tr><td>even 1100101</td><td>Parity bit 0, codeword 11001010, no error</td></tr>
+      <tr><td>odd 1100101</td><td>Parity bit 1, codeword 11001011</td></tr>
+      <tr><td>odd 1100101 11001010</td><td>Four 1s, even: error detected</td></tr>
+      <tr><td>even 1011011 10010111</td><td>Five 1s, odd: error detected</td></tr>
+      <tr><td>grid 1100111 1011101 0111001 0101001</td><td>Row parity 1, 1, 0, 1; parity row 0101010 | 1; no error</td></tr>
+      <tr><td>same grid, flip 2 3</td><td>Failed row 2, failed column 3; corrected</td></tr>
+      <tr><td>same grid, flip 2 3 flip 2 5</td><td>No failed row, failed columns 3 and 5; cannot be located</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="checklist">
+    <li>Every codeword printed has an even count of 1s for even parity and an odd count for odd parity.</li>
+    <li>After a single flip, the "corrected block" is identical to the block the sender printed.</li>
+    <li>Flipping the corner bit (row k + 1, column m + 1) is also located and corrected.</li>
+  </ul>
+  <div class="trap"><span class="who">Common lab mistakes</span><ol>
+    <li>Computing the parity row only for the data columns and forgetting the corner bit.</li>
+    <li>Reading the bits with <code>%d</code>, so 1100101 becomes the number one million one hundred thousand one hundred and one. Read them as a string.</li>
+    <li>Comparing characters with numbers: <code>s[i] == 1</code> instead of <code>s[i] == '1'</code>.</li>
+  </ol></div>
+</section>
+
+<!-- 10. PART 2: PACKET TRACER -->
+<section class="part tp" id="s-pt" data-label="Part 2 · Packet Tracer" data-goal="Packet Tracer: build two PCs on a 2960 switch, stop one ping in Simulation mode, find the FCS, IP CHKSUM and ICMP CHECKSUM boxes (and no parity bit); find parity in the serial Terminal settings; flip a bit in the C program.">
+  <div class="part-head"><span class="part-num">Stage 10 · 45 min</span><span class="part-tag">Part 2 · See it in Packet Tracer</span></div>
+  <h2>Part 2 · Is there a parity bit inside a real frame?</h2>
+  <p>Your program adds one parity bit to catch an error. In this part you build a tiny Ethernet network in Packet Tracer, stop one frame inside the switch, and look for its error checks. You will find two stronger checks, and no parity bit at all. Then you find the one place in Packet Tracer where parity still appears: the settings of a serial line.</p>
+  <div class="plain"><span class="who">What Packet Tracer can and cannot show</span><ul>
+    <li>Packet Tracer shows where each error-check field sits in the frame. It does <b>not</b> work out real values for them, so the boxes may show 0x0 or no number.</li>
+    <li>Packet Tracer cannot flip a bit on the wire, so you cannot watch an error being caught here. Part G breaks a bit in your own program instead.</li>
+    <li>Ethernet and IP do not use parity. Parity is still used on serial lines (RS-232, practical 3.11) and in some memory chips.</li>
+  </ul></div>
+  <div class="plain"><span class="who">Before you start</span><ul><li>You need: Cisco Packet Tracer 8.2 or newer, installed and signed in. If not, do <a href="../p17-packet-tracer/#s-install">3.17: get Packet Tracer and install it</a> first.</li><li>Time: about 45 minutes (20 if you open a saved network).</li><li>Helpful: <a href="../p17-packet-tracer/#s-build">3.17: your first network</a> builds the same network with more explanation.</li><li>Tip: point at any icon and wait one second. Its name appears.</li></ul></div>
+  <figure class="shot"><script type="application/json">{"kind": "topo", "w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}</script><figcaption>What you will build: PC0 and PC1, each joined to Switch0 with a Copper Straight-Through cable. All lights green.</figcaption></figure>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Device</th><th>Port</th><th>Cable</th><th>To</th><th>IP address / mask</th></tr></thead>
+    <tbody>
+      <tr><td>PC0</td><td>FastEthernet0</td><td>Copper Straight-Through</td><td>Switch0 FastEthernet0/1</td><td>192.168.1.1 / 255.255.255.0</td></tr>
+      <tr><td>PC1</td><td>FastEthernet0</td><td>Copper Straight-Through</td><td>Switch0 FastEthernet0/2</td><td>192.168.1.2 / 255.255.255.0</td></tr>
+    </tbody>
+  </table></div>
+  <div class="plain"><span class="who">Built this network before?</span><p>If you saved it in 3.17 or another practical (for example <b>3.17-yourname.pkt</b>), open Packet Tracer, click <b class="ui">File</b>, <b class="ui">Open...</b>, choose the file in Documents, DCN-Lab, and go straight to <a href="#pt-sim">Part D</a>. Otherwise build it with Parts A to C.</p></div>
+  <h3 class="howto-part">Part A · Open Packet Tracer and place the devices</h3>
+  <ol class="howto" data-key="pt-place">
+    <li>
+      <p class="do">On the desktop, double-click <b class="ui">Cisco Packet Tracer</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "desk", "icons": ["Recycle Bin", "Code::Blocks", "Cisco Packet Tracer"], "hi": 2, "tip": "Double-click"}</script><figcaption>The desktop.</figcaption></figure>
+      <p class="see">Packet Tracer opens with a big empty white workspace in the middle.</p>
+      <p class="fix">It asks you to sign in: use your free Networking Academy account, as in <a href="../p17-packet-tracer/#s-install">3.17, Install, Part E</a>. Packet Tracer is not installed yet: do 3.17 Install first.</p>
+      <p class="why">Packet Tracer is Cisco's free network simulator: it builds a pretend network inside the computer, and lets us look inside every frame it sends.</p>
+    </li>
+    <li>
+      <p class="do">At the bottom left, in the device box, click <b class="ui">End Devices</b> (the icon that looks like a computer; its name appears when you point at it).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "cat:End Devices", "cat": "End Devices", "topo": {"w": 360, "h": 110, "nodes": [], "links": []}}</script><figcaption>The device box at the bottom left. In the real program these are icons; their names appear when you point at them.</figcaption></figure>
+      <p class="see">The row next to it changes to show End Devices, Home, Smart City and other groups.</p>
+      <p class="why">Packet Tracer sorts its devices into categories, like the sections of a shop.</p>
+    </li>
+    <li>
+      <p class="do">Click the first group, <b class="ui">End Devices</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sub:End Devices", "cat": "End Devices", "sub": "End Devices", "models": ["PC", "Laptop", "Server", "Printer"], "topo": {"w": 360, "h": 110, "nodes": [], "links": []}}</script><figcaption>The End Devices group.</figcaption></figure>
+      <p class="see">A row of models: <b>PC</b>, <b>Laptop</b>, <b>Server</b>, <b>Printer</b> and more.</p>
+      <p class="why">Each group holds the models you can drag out.</p>
+    </li>
+    <li>
+      <p class="do">Drag the <b>PC</b> onto the left part of the white workspace and let go.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:0", "tip": "Drag", "cat": "End Devices", "sub": "End Devices", "models": ["PC", "Laptop", "Server", "Printer"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}], "links": []}}</script><figcaption>Drag the PC into the workspace.</figcaption></figure>
+      <p class="see">A PC labelled <b>PC0</b> on the workspace.</p>
+      <p class="fix">Dragging is hard on a touchpad: click the PC once, then click on the workspace where you want it.</p>
+      <p class="why">Packet Tracer names devices by itself: the first PC is PC0, the next is PC1.</p>
+    </li>
+    <li>
+      <p class="do">Drag a second <b>PC</b> onto the right part of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:0", "tip": "Drag", "cat": "End Devices", "sub": "End Devices", "models": ["PC", "Laptop", "Server", "Printer"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>Two PCs placed.</figcaption></figure>
+      <p class="see">A second PC labelled <b>PC1</b>.</p>
+      <p class="why">Leave room in the middle for the switch.</p>
+    </li>
+    <li>
+      <p class="do">In the device box, click <b class="ui">Network Devices</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "cat:Network Devices", "cat": "Network Devices", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>Network Devices.</figcaption></figure>
+      <p class="see">The row shows Routers, Switches, Hubs and more.</p>
+      <p class="why">Network devices are the boxes that join end devices together.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Switches</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sub:Switches", "cat": "Network Devices", "sub": "Switches", "models": ["2960-24TT", "3560-24PS", "3650-24PS", "Switch-PT"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>The Switches group.</figcaption></figure>
+      <p class="see">A row of switch models, such as 2960, 3560 and others.</p>
+      <p class="why">A switch joins the devices of one network and passes each frame on towards its destination.</p>
+    </li>
+    <li>
+      <p class="do">Drag the <b>2960</b> switch (full name 2960-24TT) into the middle of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:0", "tip": "Drag", "cat": "Network Devices", "sub": "Switches", "models": ["2960-24TT", "3560-24PS", "3650-24PS", "Switch-PT"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>Three devices placed.</figcaption></figure>
+      <p class="see">A switch labelled <b>Switch0</b> between the two PCs.</p>
+      <p class="fix">You cannot see a 2960: point at each model and read its name, or scroll the row of models.</p>
+      <p class="why">The 2960 is the switch every lab on this site uses, so your screen matches the pictures.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part B · Join them with cables</h3>
+  <ol class="howto" data-key="pt-cable">
+    <li>
+      <p class="do">In the device box, click <b class="ui">Connections</b> (the lightning-bolt icon).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "cat:Connections", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>The cables. Do not use the lightning-bolt Automatic cable.</figcaption></figure>
+      <p class="see">A row of cable icons. Point at each one to read its name: Console, Copper Straight-Through, Copper Cross-Over and more.</p>
+      <p class="why">We pick the cable ourselves, never the "Automatic" one, so that we learn which cable fits.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Straight-Through</b> (a solid black line).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:1", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55}], "links": []}}</script><figcaption>Copper Straight-Through.</figcaption></figure>
+      <p class="see">The mouse pointer changes to a plug or cross shape.</p>
+      <p class="why">A PC and a switch are different kinds of device, so the wires inside the cable go straight through.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0 ports", "body": [{"list": ["RS 232", "FastEthernet0"]}]}</script><figcaption>The port list that pops up next to PC0. Other ports may also be listed.</figcaption></figure>
+      <p class="see">A small list of PC0's ports pops up next to it.</p>
+      <p class="why">A port is a socket on the device. Packet Tracer asks which socket the cable goes into.</p>
+    </li>
+    <li>
+      <p class="do">In the list, click <b class="ui">FastEthernet0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0 ports", "body": [{"list": ["RS 232", "FastEthernet0"], "hi": 1}]}</script><figcaption>Choose FastEthernet0.</figcaption></figure>
+      <p class="see">A line follows your mouse from PC0.</p>
+      <p class="why">FastEthernet0 is the PC's network socket. RS 232 is the serial socket used in practical 3.11.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Switch0</b>, and in its port list click <b class="ui">FastEthernet0/1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "la": "up", "lb": "block"}]}}</script><figcaption>First cable laid.</figcaption></figure>
+      <p class="see">A cable joins PC0 and Switch0, with a small dot at each end: green at the PC, amber at the switch for now.</p>
+      <p class="fix">You clicked the wrong port: click the <b class="ui">Delete</b> tool (the X in the tool bar), click the cable, and lay it again.</p>
+      <p class="why">Amber means the switch is checking the new port for loops before it lets frames through. It turns green by itself after about 30 seconds.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Copper Straight-Through</b> again.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "model:1", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "la": "up", "lb": "block"}]}}</script><figcaption>Pick the same cable again.</figcaption></figure>
+      <p class="see">The pointer is a plug again.</p>
+      <p class="why">Packet Tracer forgets the cable type after each cable, so you pick it again each time.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b> and choose <b class="ui">FastEthernet0</b>.</p>
+      <p class="see">A line follows the mouse from PC1.</p>
+      <p class="why">Same as before, from the other PC.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Switch0</b> and choose <b class="ui">FastEthernet0/2</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "cat": "Connections", "models": ["Console", "Copper Straight-Through", "Copper Cross-Over", "Fiber", "Phone", "Coaxial", "Serial DCE", "Serial DTE"], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "la": "up", "lb": "block"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "la": "block", "lb": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Both cables laid.</figcaption></figure>
+      <p class="see">A second cable: green at PC1, amber at the switch.</p>
+      <p class="why">Each device needs its own switch port. Port 0/1 is taken, so we use 0/2.</p>
+    </li>
+    <li>
+      <p class="do">At the bottom right, click <b class="ui">Fast Forward Time</b> two or three times (or simply wait 30 seconds).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "fastforward", "fastforward": true, "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>All lights green.</figcaption></figure>
+      <p class="see">All four dots turn <b>green</b>.</p>
+      <p class="fix">A dot is <b>red</b>: the wrong cable. Delete that cable and lay a Copper Straight-Through again.</p>
+      <p class="fix">You cannot find Fast Forward Time: point at the small icons next to the Realtime tab, or just wait.</p>
+      <p class="why">Fast Forward Time makes Packet Tracer's clock jump ahead, so the switch finishes its loop check at once.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part C · Give each PC an address and test it</h3>
+  <ol class="howto" data-key="pt-ip">
+    <li>
+      <p class="do">Click <b>PC0</b> once.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"tabs": ["Physical", "Config", "Desktop", "Programming", "Attributes"], "on": 0, "hi": 2, "tip": "Next: click Desktop"}]}</script><figcaption>PC0's window opens on the Physical tab.</figcaption></figure>
+      <p class="see">A window titled <b>PC0</b> opens, with tabs along the top: Physical, Config, Desktop and more.</p>
+      <p class="fix">The window opens behind the main window or very small: look for it on the taskbar, or drag its corner to make it bigger.</p>
+      <p class="why">Every device has its own window. Desktop holds the programs a user runs.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Desktop</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"tabs": ["Physical", "Config", "Desktop", "Programming", "Attributes"], "on": 2}, {"icons": ["IP Configuration", "Command Prompt", "Web Browser", "Terminal", "Text Editor"], "hi": 0}]}</script><figcaption>The Desktop tab.</figcaption></figure>
+      <p class="see">Program tiles: IP Configuration, Command Prompt, Web Browser and more.</p>
+      <p class="why">This is the PC's own desktop, like a small computer inside Packet Tracer.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">IP Configuration</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"h": "IP Configuration"}, {"radio": ["DHCP", "Static"], "on": 1}, {"field": "IPv4 Address", "v": ""}, {"field": "Subnet Mask", "v": ""}, {"field": "Default Gateway", "v": ""}]}</script><figcaption>The IP Configuration form.</figcaption></figure>
+      <p class="see">A form with <b>DHCP</b> and <b>Static</b> choices and boxes for IPv4 Address, Subnet Mask and Default Gateway.</p>
+      <p class="why">This form sets the PC's address, the same settings a real Windows PC has in its network settings.</p>
+    </li>
+    <li>
+      <p class="do">Check that <b class="ui">Static</b> is chosen. If DHCP is chosen, click <b class="ui">Static</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"h": "IP Configuration"}, {"radio": ["DHCP", "Static"], "on": 1, "hi": 1}]}</script><figcaption>Static chosen.</figcaption></figure>
+      <p class="see">The Static circle is filled.</p>
+      <p class="why">Static means we type the address ourselves. Our small network has no server to hand out addresses.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>IPv4 Address</b> box and type <code class="typ">192.168.1.1</code></p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"h": "IP Configuration"}, {"radio": ["DHCP", "Static"], "on": 1}, {"field": "IPv4 Address", "v": "192.168.1.1", "hi": true}, {"field": "Subnet Mask", "v": ""}]}</script><figcaption>Type the address.</figcaption></figure>
+      <p class="see">The address in the box.</p>
+      <p class="why">Every device on a network needs its own address, like every house on a street needs a door number.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>Subnet Mask</b> box.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"h": "IP Configuration"}, {"radio": ["DHCP", "Static"], "on": 1}, {"field": "IPv4 Address", "v": "192.168.1.1"}, {"field": "Subnet Mask", "v": "255.255.255.0", "hi": true, "tip": "Click: it fills itself"}]}</script><figcaption>The mask fills in.</figcaption></figure>
+      <p class="see"><b>255.255.255.0</b> fills in by itself.</p>
+      <p class="fix">The mask box stays empty: type <code class="typ">255.255.255.0</code> yourself.</p>
+      <p class="why">The mask says which part of the address is the network (192.168.1) and which part is the PC (.1).</p>
+    </li>
+    <li>
+      <p class="do">Close the PC0 window with the <b class="ui">X</b> at its top right.</p>
+      <p class="see">Back to the workspace.</p>
+      <p class="why">Packet Tracer saves each setting as soon as you type it. There is no OK button.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b> and do the same: <b class="ui">Desktop</b>, <b class="ui">IP Configuration</b>, Static, IPv4 Address <code class="typ">192.168.1.2</code>, click the Subnet Mask box, close the window.</p>
+      <figure class="shot"><script type="application/json">{"kind": "topo", "w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}</script><figcaption>Both PCs now have addresses.</figcaption></figure>
+      <p class="see">PC1 has 192.168.1.2 with mask 255.255.255.0.</p>
+      <p class="fix">You typed 192.168.1.1 again by mistake: open PC1 and correct it, or the ping will fail.</p>
+      <p class="why">Same network (192.168.1), different host number (.2). Two PCs with the same address would clash.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>, then the <b class="ui">Desktop</b> tab, then <b class="ui">Command Prompt</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PC0", "body": [{"tabs": ["Physical", "Config", "Desktop", "Programming", "Attributes"], "on": 2}, {"icons": ["IP Configuration", "Command Prompt", "Web Browser", "Terminal", "Text Editor"], "hi": 1}]}</script><figcaption>Command Prompt is the second tile.</figcaption></figure>
+      <p class="see">A black window with the prompt <b>C:\&gt;</b>.</p>
+      <p class="why">This works like the Command Prompt on a real Windows PC.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping 192.168.1.2</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "Command Prompt", "lines": [{"c": "ping 192.168.1.2"}, "", "Pinging 192.168.1.2 with 32 bytes of data:", "", {"v": "Reply from 192.168.1.2: bytes=32 time<1ms TTL=128", "ok": true}, {"v": "Reply from 192.168.1.2: bytes=32 time<1ms TTL=128", "ok": true}, "...", {"v": "    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),", "ok": true}]}</script><figcaption>Sample output, shortened. Your times may differ.</figcaption></figure>
+      <p class="see">Lines that start with <b>Reply from 192.168.1.2</b>, then <b>Sent = 4, Received = 4, Lost = 0</b>.</p>
+      <p class="fix"><b>Request timed out</b> on the first line only, then replies: normal. The PC was finding PC1's MAC address first.</p>
+      <p class="fix"><b>Request timed out</b> four times: check that all the lights are green and both addresses are typed correctly.</p>
+      <p class="why">Four replies prove the cables and addresses are right. Now we can slow the network down and look inside one frame.</p>
+    </li>
+    <li>
+      <p class="do">Close the Command Prompt and the PC0 window.</p>
+      <p class="see">Only the workspace with the three devices.</p>
+      <p class="why">Close windows you are not using, so the Simulation Panel has room.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part" id="pt-sim">Part D · Stop one ping inside the switch</h3>
+  <ol class="howto" data-key="pt-simmode">
+    <li>
+      <p class="do">At the bottom right, click the <b class="ui">Simulation</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "mode:simulation", "mode": "simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Simulation mode with its panel.</figcaption></figure>
+      <p class="see">A <b>Simulation Panel</b> opens with an <b>Event List</b> and buttons such as Play and Capture / Forward.</p>
+      <p class="why">In Simulation mode the clock stops. Frames move only when you press a button, so you can stop one and look inside it.</p>
+    </li>
+    <li>
+      <p class="do">In the Simulation Panel, click <b class="ui">Edit Filters</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sim:filters", "mode": "simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Edit Filters is in the Simulation Panel.</figcaption></figure>
+      <p class="see">A small list of protocol names with tick boxes (it may have tabs such as IPv4, IPv6 and Misc).</p>
+      <p class="why">Filters decide which kinds of message appear in the Event List. Fewer kinds means a shorter, clearer list.</p>
+    </li>
+    <li>
+      <p class="do">Make sure only <b>ICMP</b> is ticked: untick every other ticked box (look on each tab). Then close the list.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Event List Filters", "body": [{"tabs": ["IPv4", "IPv6", "Misc"], "on": 0}, {"check": "ARP", "on": false}, {"check": "ICMP", "on": true, "hi": true, "tip": "Ticked"}, {"check": "DHCP", "on": false}, {"check": "TCP", "on": false}]}</script><figcaption>Only ICMP ticked. The window title and layout vary by version.</figcaption></figure>
+      <p class="see">Under the filter button the panel says the visible event is ICMP.</p>
+      <p class="fix">There is a <b class="ui">Show All/None</b> button: click it until nothing is ticked, then tick ICMP.</p>
+      <p class="why">ICMP is the protocol ping uses. One ping is enough to show a whole frame.</p>
+    </li>
+    <li>
+      <p class="do">In the tool bar, click <b class="ui">Add Simple PDU</b> (the closed envelope; its name appears when you point at it).</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "tool:pdu", "mode": "simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Add Simple PDU is the closed envelope.</figcaption></figure>
+      <p class="see">The mouse pointer shows a small envelope.</p>
+      <p class="why">A PDU (protocol data unit) is one message: here, one ping. "Simple" means Packet Tracer fills in all the details for us.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "mode": "simulation", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "hi": "PC0"}}</script><figcaption>Click the sender, PC0.</figcaption></figure>
+      <p class="see">Nothing seems to happen yet. PC0 is now the sender.</p>
+      <p class="why">The first click chooses who sends the ping.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC1</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "mode": "simulation", "events": [["0.000", "--", "PC0", "ICMP"]], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "hi": "PC1", "pdus": [{"a": "PC0", "b": "Switch0", "at": 0.05, "label": "ICMP"}]}}</script><figcaption>The envelope waits at PC0.</figcaption></figure>
+      <p class="see">A small envelope appears on PC0, and a first row appears in the Event List with the type <b>ICMP</b>.</p>
+      <p class="why">The second click chooses who receives it. The envelope waits at PC0 because time is frozen.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> once.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "sim:capture", "mode": "simulation", "events": [["0.000", "--", "PC0", "ICMP"], ["0.001", "PC0", "Switch0", "ICMP"]], "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}], "pdus": [{"a": "PC0", "b": "Switch0", "at": 0.85, "label": "ICMP"}]}}</script><figcaption>The frame reaches the switch. Your times will differ.</figcaption></figure>
+      <p class="see">The envelope moves from PC0 to Switch0, and a new row appears in the Event List.</p>
+      <p class="fix">In newer versions the button may be called Capture then Forward, or shown as a play-step icon: point at the buttons to read their names.</p>
+      <p class="fix">The envelope is still on PC0: PC0 first had to find PC1's MAC address with ARP, which the filter hides. Press Capture / Forward again until the envelope reaches Switch0.</p>
+      <p class="why">One press moves the frame one hop. It is now inside the switch, so we can stop and read it there.</p>
+    </li>
+    <li>
+      <p class="do">Click the envelope sitting on <b>Switch0</b> (or the coloured square at the end of the second row in the Event List).</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 0}, {"split": [[{"h": "In Layers"}, {"p": "Layer 2: Ethernet II Header 0001.C7A3.5B01 >> 0001.C7A3.5B02"}, {"p": "Layer 1: Port FastEthernet0/1"}], [{"h": "Out Layers"}, {"p": "Layer 2: Ethernet II Header 0001.C7A3.5B01 >> 0001.C7A3.5B02"}, {"p": "Layer 1: Port(s): FastEthernet0/2"}]]}]}</script><figcaption>OSI Model tab at the switch, simplified. Your MAC addresses will be different.</figcaption></figure>
+      <p class="see">A window titled <b>PDU Information at Device: Switch0</b> opens on the <b>OSI Model</b> tab, with In Layers and Out Layers. Only Layer 1 and Layer 2 have text.</p>
+      <p class="why">A switch works at Layer 1 (bits on the wire) and Layer 2 (frames and MAC addresses) only. That is exactly where framing and the frame's error check live.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Inbound PDU Details</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>Inbound PDU Details, simplified. Packet Tracer draws each header as rows of boxes. Numbers on your screen will differ.</figcaption></figure>
+      <p class="see">The frame drawn as rows of boxes, with a heading over each part: <b>Ethernet II</b>, then <b>IP</b>, then <b>ICMP</b>.</p>
+      <p class="fix">Your tab is called <b>PDU Details</b> or the boxes look different: look for the same labels. The pictures below draw each box as one row.</p>
+      <p class="why">This is the frame as it arrived on the wire: the Ethernet II frame on the outside, with the IP packet inside it, and the ICMP ping inside that.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part E · Look for the error checks in the frame</h3>
+  <ol class="howto" data-key="pt-read">
+    <li>
+      <p class="do">In the <b>Ethernet II</b> part, look at the last box, <b>FCS</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0", "hi": true, "tip": "Look here"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>FCS: the last box of the Ethernet frame.</figcaption></figure>
+      <p class="see">A box such as <b>FCS: 0x0</b> or <b>FCS: 0x00000000</b>.</p>
+      <p class="fix">There is no FCS box in your version: note that in your record. Real Ethernet frames always end with the 4-byte FCS.</p>
+      <p class="why">FCS (frame check sequence) is the error check of the whole Ethernet frame: 32 bits made with a CRC (practical 3.4), not one parity bit. Packet Tracer does not work out a real value, so it often shows zeros.</p>
+    </li>
+    <li>
+      <p class="do">In the <b>IP</b> part, look for the box <b>CHKSUM</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": "", "hi": true, "tip": "Look here"}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": ""}]}</script><figcaption>CHKSUM in the IP header.</figcaption></figure>
+      <p class="see">A box labelled <b>CHKSUM</b>. It may show no number.</p>
+      <p class="fix">The IP part looks different: look for a box whose name starts with CHK or CHECK in the row with TTL and PRO.</p>
+      <p class="why">CHKSUM is the IP header checksum (practical 3.5): 16 bits made by adding the header in 16-bit words. It protects only the IP header.</p>
+    </li>
+    <li>
+      <p class="do">In the <b>ICMP</b> part, look for the box <b>CHECKSUM</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "PDU Information at Device: Switch0", "body": [{"tabs": ["OSI Model", "Inbound PDU Details", "Outbound PDU Details"], "on": 1}, {"h": "Ethernet II"}, {"field": "PREAMBLE", "v": "101010...1011"}, {"field": "DEST MAC", "v": "0001.C7A3.5B02"}, {"field": "SRC MAC", "v": "0001.C7A3.5B01"}, {"field": "TYPE", "v": "0x0800"}, {"field": "DATA", "v": "(VARIABLE LENGTH)"}, {"field": "FCS", "v": "0x0"}, {"h": "IP"}, {"field": "TTL", "v": "128"}, {"field": "PRO", "v": "0x01"}, {"field": "CHKSUM", "v": ""}, {"field": "SRC IP", "v": "192.168.1.1"}, {"field": "DST IP", "v": "192.168.1.2"}, {"h": "ICMP"}, {"field": "TYPE ", "v": "0x08"}, {"field": "CODE", "v": "0x00"}, {"field": "CHECKSUM", "v": "", "hi": true, "tip": "Look here"}]}</script><figcaption>CHECKSUM in the ICMP message.</figcaption></figure>
+      <p class="see">A box labelled <b>CHECKSUM</b> next to TYPE and CODE.</p>
+      <p class="why">ICMP, the ping message, has its own checksum over the ping message. So one small ping carries three error checks, at different layers, and not one of them is a parity bit.</p>
+    </li>
+  </ol>
+  <div class="plain guess" id="g-pt-parity"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Why does an Ethernet frame carry a 32-bit CRC and not one parity bit?</p>
+    <div class="gopts"><button>A CRC is easier to compute</button><button data-right="1">Noise often flips several bits together, and parity misses any even number of flips</button><button>Parity bits are not allowed in frames</button></div>
+    <div class="gfb">Noise on a cable often hits a run of bits (a burst). Simple parity misses any even number of flipped bits. CRC-32 catches every burst up to 32 bits long, and almost all longer ones.</div>
+  </div>
+  <h3 class="howto-part">Part F · Where parity still lives: the serial Terminal settings</h3>
+  <ol class="howto" data-key="pt-term">
+    <li>
+      <p class="do">Close the PDU window and click <b class="ui">Realtime</b> at the bottom right.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "mode:realtime", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Back to Realtime.</figcaption></figure>
+      <p class="see">The Simulation Panel closes.</p>
+      <p class="why">We leave the frame and look at a different kind of link: the serial line.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>PC0</b>.</p>
+      <p class="see">PC0's window opens.</p>
+      <p class="why">Every PC in Packet Tracer has a serial terminal program, used with a console cable (practical 3.11).</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Desktop</b> tab.</p>
+      <p class="see">The program tiles.</p>
+      <p class="why">Terminal is one of the tiles.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Terminal</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Terminal Configuration", "body": [{"h": "Port Configuration"}, {"field": "Bits Per Second", "v": "9600"}, {"field": "Data Bits", "v": "8"}, {"field": "Parity", "v": "None", "hi": true, "tip": "Next: click here"}, {"field": "Stop Bits", "v": "1"}, {"field": "Flow Control", "v": "None"}, {"btns": ["OK"], "def": 0}]}</script><figcaption>The Terminal Configuration window, simplified.</figcaption></figure>
+      <p class="see">A <b>Terminal Configuration</b> window with Bits Per Second <b>9600</b>, Data Bits <b>8</b>, Parity <b>None</b>, Stop Bits <b>1</b> and Flow Control <b>None</b>.</p>
+      <p class="fix">Terminal opens straight to a black screen: close it. The settings are explained in practical <a href="../p11-rs232-uart/">3.11</a>.</p>
+      <p class="why">These are the settings of a serial line, which sends one character at a time with a start bit, data bits, an optional parity bit and a stop bit.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>Parity</b> box.</p>
+      <figure class="shot"><script type="application/json">{"kind": "win", "title": "Terminal Configuration", "body": [{"field": "Parity", "v": "None"}, {"list": ["None", "Even", "Odd"], "sel": 0, "hi": 1, "tip": "Look, do not change"}]}</script><figcaption>The Parity choices. Leave it on None.</figcaption></figure>
+      <p class="see">A short list opens. Look for <b>None</b>, <b>Even</b> and <b>Odd</b> (your version may list more).</p>
+      <p class="fix">The list shows different words: write down what it shows. If the box does not open, read the choices from practical 3.11.</p>
+      <p class="why">Here is the parity bit from your program, on a real kind of link: even or odd parity can be added to each character. A Cisco console uses None, because the line is short and reliable.</p>
+    </li>
+    <li>
+      <p class="do">Close the window with the <b class="ui">X</b> at its top right, without changing anything.</p>
+      <p class="see">Back to the workspace.</p>
+      <p class="why">We only wanted to look. Changing it would matter only with a real console cable attached.</p>
+    </li>
+  </ol>
+  <div class="defn" id="d-pt-fcs" data-term="Frame check sequence (FCS)" data-short="The 4-byte CRC at the end of every Ethernet frame.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Frame check sequence (FCS)</span><span class="defn-src">Forouzan 5e, ch 13 Wired LANs: Ethernet; ch 10 Error Detection and Correction</span></div>
+    <p class="defn-body">The <b>FCS</b> is the last field of an Ethernet frame: 4 bytes (32 bits) holding a <b>CRC-32</b> computed by the sender over the destination address, source address, type and data. The receiver repeats the calculation; if the results differ, the frame is thrown away.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Is the FCS a parity bit?</p><button class="reveal">Show answer</button><div class="ans">No. It is a 32-bit CRC, a much stronger check than one parity bit.</div></div>
+      <div class="check"><p class="q">2. Where does parity still appear in networking?</p><button class="reveal">Show answer</button><div class="ans">On serial lines such as RS-232, where each character may carry an even or odd parity bit (the Parity setting in the Terminal window).</div></div>
+    </div>
+  </div>
+
+  <h3 class="howto-part">Part G · Break it and see, in your program</h3>
+  <ol class="howto" data-key="pt-break">
+    <li>
+      <p class="do">In Code::Blocks press <kbd>F9</kbd> and answer <code class="typ">1</code>, <code class="typ">even</code> and <code class="typ">1100101</code> as in Stage 8.</p>
+      <p class="see">The question <b>Received word (type - if there was no error):</b></p>
+      <p class="why">Packet Tracer cannot flip a bit on the wire, so we play the noise ourselves. The sender will send 11001010.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">1100111</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\parity.exe", "lines": ["--- RECEIVER ---", "Word received   : 1100111  (number of 1s = 5, odd)", {"v": "Result          : Parity wrong. Error detected, word discarded.", "bad": true, "hi": true}]}</script><figcaption>The end of the output: the error is caught.</figcaption></figure>
+      <p class="see"><b>Word received : 1100111 (number of 1s = 5, odd)</b> and <b>Result : Parity wrong. Error detected, word discarded.</b></p>
+      <p class="why">This word has five 1s, an odd count, so even parity catches the error.</p>
+    </li>
+    <li>
+      <p class="do">Press any key, press <kbd>F9</kbd> again, answer 1, even and 1100101, and this time type <code class="typ">11001100</code> as the received word.</p>
+      <figure class="shot"><script type="application/json">{"kind": "term", "title": "C:\\Users\\Asha\\Documents\\DCN-Lab\\parity.exe", "lines": ["--- RECEIVER ---", "Word received   : 11001100  (number of 1s = 4, even)", {"v": "Result          : Parity correct. No error detected.", "hi": true}]}</script><figcaption>Two flips: parity says all is well, but the word is wrong.</figcaption></figure>
+      <p class="see"><b>Word received : 11001100 (number of 1s = 4, even)</b> and <b>Result : Parity correct. No error detected.</b></p>
+      <p class="why">Two bits flipped (the 6th and 7th), so the count of 1s is still even and parity is fooled. This is exactly why Ethernet uses a CRC in its FCS instead of parity.</p>
+    </li>
+  </ol>
+
+  <h3 class="howto-part">Part H · Save your network</h3>
+  <ol class="howto" data-key="pt-save">
+    <li>
+      <p class="do">Close any open windows and click <b class="ui">Realtime</b> at the bottom right.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "mode:realtime", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>Back to Realtime.</figcaption></figure>
+      <p class="see">The Simulation Panel closes and the Realtime tab is highlighted.</p>
+      <p class="why">Always go back to Realtime before you save or change the network.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">File</b> in the menu bar.</p>
+      <figure class="shot"><script type="application/json">{"kind": "pt", "hi": "menu:File", "topo": {"w": 360, "h": 112, "nodes": [{"id": "PC0", "type": "pc", "x": 60, "y": 55, "sub": "192.168.1.1"}, {"id": "Switch0", "type": "switch", "x": 180, "y": 55, "sub": "2960"}, {"id": "PC1", "type": "pc", "x": 300, "y": 55, "sub": "192.168.1.2"}], "links": [{"a": "PC0", "b": "Switch0", "kind": "straight", "pa": "Fa0", "pb": "Fa0/1", "state": "up"}, {"a": "Switch0", "b": "PC1", "kind": "straight", "state": "up", "pa": "Fa0/2", "pb": "Fa0"}]}}</script><figcaption>The File menu.</figcaption></figure>
+      <p class="see">The File menu drops down, with Open, Save, Save As and more.</p>
+      <p class="why">The File menu works like the one in any Windows program.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save As...</b>.</p>
+      <p class="see">A Save window opens.</p>
+      <p class="why">Save As lets you choose the folder and the name.</p>
+    </li>
+    <li>
+      <p class="do">Go to Documents, DCN-Lab, type the name <code class="typ">3.3-yourname.pkt</code> (with your own name) and click <b class="ui">Save</b>.</p>
+      <p class="see">The title bar of Packet Tracer shows the file name.</p>
+      <p class="fix">Packet Tracer asks about saving in an older format or shows a note about the file: read it and click the button that saves in the current format.</p>
+      <p class="why">You can open this file in the next practical and skip the building steps. Show it to your teacher when your record is checked.</p>
+    </li>
+  </ol>
+
+  <div class="plain rec"><span class="who">Record book: Part 2 lines</span>
+    <p><b>Part 2 (Packet Tracer).</b> Network: PC0 (192.168.1.1) and PC1 (192.168.1.2) on a 2960 switch.</p>
+    <p>Error-check boxes found: in Ethernet II <span class="blank">______</span>, in IP <span class="blank">______</span>, in ICMP <span class="blank">______</span>. Parity bit found? <span class="blank">____</span></p>
+    <p>Parity choices in the PC's Terminal settings: <span class="blank">________</span>. Setting used for a Cisco console: <span class="blank">____</span>.</p>
+    <p>Program run with received word 1100111: <span class="blank">________</span>. With 11001100: <span class="blank">________</span>. Why the second was missed: <span class="blank">________</span>.</p>
+  </div>
+</section>
+
+<!-- 11. VIVA -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Questions the examiner asks</h2>
+  <p class="dim">Say your answer aloud first, then open the model answer.</p>
+  <div class="exam">
+<div class="eq"><span class="mk">Viva 1</span><p>What is a parity bit?</p><button class="reveal">Show answer</button><div class="ans">One redundant bit added to a dataword so that the total number of 1s in the codeword is <b>even</b> (even parity) or <b>odd</b> (odd parity).</div></div>
+<div class="eq"><span class="mk">Viva 2</span><p>Find the even and odd parity bits for 1100101.</p><button class="reveal">Show answer</button><div class="ans">It has four 1s. Even parity bit <b>0</b> (codeword 11001010); odd parity bit <b>1</b> (codeword 11001011).</div></div>
+<div class="eq"><span class="mk">Viva 3</span><p>How does the receiver check even parity?</p><button class="reveal">Show answer</button><div class="ans">It counts the 1s in the received codeword, parity bit included. An <b>even</b> count means no error detected; an odd count means an error, and the word is discarded.</div></div>
+<div class="eq"><span class="mk">Viva 4</span><p>Why can simple parity not detect a 2-bit error?</p><button class="reveal">Show answer</button><div class="ans">Two flips change the number of 1s by 0 or 2, so the count keeps its kind (even stays even). Simple parity detects only an <b>odd number</b> of flipped bits.</div></div>
+<div class="eq"><span class="mk">Viva 5</span><p>Can simple parity correct an error?</p><button class="reveal">Show answer</button><div class="ans"><b>No.</b> It only says that the word is wrong, not which bit is wrong. The receiver must ask for the data again.</div></div>
+<div class="eq"><span class="mk">Viva 6</span><p>What is the minimum Hamming distance of a simple parity-check code?</p><button class="reveal">Show answer</button><div class="ans"><b>2.</b> So it can detect dmin − 1 = 1 error for sure and correct none.</div></div>
+<div class="eq"><span class="mk">Viva 7</span><p>How does two-dimensional parity locate a single-bit error?</p><button class="reveal">Show answer</button><div class="ans">A single flip makes exactly <b>one row and one column</b> odd. The bit where that row and column cross is the wrong bit, and flipping it back corrects the block.</div></div>
+<div class="eq"><span class="mk">Viva 8</span><p>What happens in 2D parity when two bits in the same row flip?</p><button class="reveal">Show answer</button><div class="ans">The row stays even, but <b>two columns</b> become odd. The error is detected but cannot be located, so the block is sent again.</div></div>
+<div class="eq"><span class="mk">Viva 9</span><p>Which error does two-dimensional parity miss?</p><button class="reveal">Show answer</button><div class="ans">Four flipped bits at the <b>corners of a rectangle</b>: every row and every column changes twice, so all stay even.</div></div>
+<div class="eq"><span class="mk">Viva 10</span><p>How many bits are sent for 4 rows of 7 data bits with 2D parity?</p><button class="reveal">Show answer</button><div class="ans">Each row becomes 8 bits, and one parity row of 8 bits is added: 5 × 8 = <b>40 bits</b> for 28 data bits.</div></div>
+<div class="eq"><span class="mk">Viva 11</span><p>Where is parity used in practice, and why do Ethernet frames use a CRC instead?</p><button class="reveal">Show answer</button><div class="ans">Parity is used on serial lines (UART, RS-232: the Parity setting None, Even or Odd that we saw in the Packet Tracer Terminal window) and in some memory chips. Ethernet frames end with a 32-bit CRC, the <b>FCS</b>, because noise often flips several bits together and parity misses any even number of flips. IP and ICMP use <b>checksums</b>. In Packet Tracer we found the FCS, CHKSUM and CHECKSUM boxes, and no parity bit.</div></div>
+<div class="eq"><span class="mk">Viva 12</span><p>Why must the program read the bits as a string and not as an int?</p><button class="reveal">Show answer</button><div class="ans">Because %d would read 1100101 as the decimal number one million one hundred thousand one hundred and one, and leading 0s would be lost. As a <b>string</b>, each character is one bit.</div></div>
+</div>
+</section>
+
+<!-- 12. RECORD BOOK -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template: aim, theory, algorithm, program, output, result.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Write it up in your record book</h2>
+  <div class="plain rec">
+    <span class="who">Record-book template</span>
+    <p><b>Practical 3.3: Parity checker.</b> <span class="blank">Date: ________</span></p>
+    <p><b>Aim:</b> To write and run a C program that generates and checks even and odd parity, and uses two-dimensional parity to detect and correct a single-bit error.</p>
+    <p><b>Software:</b> Windows PC with Code::Blocks (MinGW gcc compiler) or Ubuntu with gcc (C99); Cisco Packet Tracer 8.2 or newer for Part 2.</p>
+    <p><b>Theory</b> (about one page): types of errors (single-bit, burst); redundancy; simple parity check with even and odd parity; why an even number of errors is missed; two-dimensional parity, how a single error is located and corrected, and what it misses. Draw the 4 × 7 block with its parity row and column, and mark the bit at row 2, column 3.</p>
+    <p><b>Algorithm:</b> copy algorithms A and B from Stage 7.</p>
+    <p><b>Program:</b> attach the printout of parity.c.</p>
+    <p><b>Output:</b> paste the output of the four runs: <code>even 1100101</code>, <code>odd 1100101 11001010</code>, the clean grid, and the grid with <code>flip 2 3</code>.</p>
+    <p><b>Part 2 (Packet Tracer):</b> copy and fill the Part 2 lines from <a href="#s-pt">Stage 10</a>.</p>
+    <p><b>Result:</b> Simple parity detected a single-bit error and missed a double error. Two-dimensional even parity on four 7-bit rows located the error at row 2, column 3 and corrected it.</p>
+  </div>
+  <pre id="rec-plain" hidden>Practical 3.3: Parity checker        Date: ________
+
+Aim: To write and run a C program that generates and checks even and odd parity, and uses two-dimensional parity to detect and correct a single-bit error.
+
+Software: Windows PC with Code::Blocks (MinGW gcc compiler) or Ubuntu with gcc (C99); Cisco Packet Tracer 8.2 or newer for Part 2.
+
+Theory: Types of errors (single-bit, burst). Redundancy. Simple parity check: even and odd parity. Why an even number of errors is missed. Two-dimensional parity: locating and correcting one error; what it misses. Diagram of the 4 x 7 block with parity row and column.
+
+Algorithm A (simple parity):
+1. Read the kind of parity and the data bits.
+2. Count the 1s.
+3. Even: parity = 1 if the count is odd. Odd: parity = 0 if the count is odd.
+4. Codeword = data + parity bit.
+5. Receiver: count 1s in the received word; accept if the count has the right kind.
+
+Algorithm B (two-dimensional even parity):
+1. Read k rows of m bits.
+2. Append each row's even parity bit.
+3. Build the parity row for all m + 1 columns.
+4. Apply the bit flips (noise).
+5. Receiver: list odd rows and odd columns.
+6. None: accept. One row and one column: flip that bit. Otherwise: ask again.
+
+Program: (attach printout of parity.c)
+
+Output: (paste four runs)
+
+Part 2 (Packet Tracer): network used, the fields found, the break-it result (see Stage 10).
+
+Result: Simple parity detected a single-bit error and missed a double error. Two-dimensional even parity on four 7-bit rows located the error at row 2, column 3 and corrected it.</pre>
+  <button class="btn alt" type="button" data-copy="rec-plain">Copy template as text</button>
+</section>
+
+<!-- 13. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links to the next practical, the theory lecture and the practical list.">
+  <div class="part-head"><span class="part-num">Stage 13</span><span class="part-tag">What's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p17-packet-tracer/index.html"><span class="tag">Packet Tracer · 3.17</span><b>The full Packet Tracer tour</b><span>Install, the screen, cables, simulation mode and the topology lab.</span></a>
+    <a href="../p04-crc/index.html"><span class="tag">Next practical · 3.4</span><b>CRC</b><span>A stronger check that catches every burst up to r bits long.</span></a>
+    <a href="../p02-bit-stuffing/index.html"><span class="tag">Previous · 3.2</span><b>Bit stuffing</b><span>Frames with clear edges, but no check on the bits inside.</span></a>
+    <a href="../../../unit-1/lecture-08.html"><span class="tag">Theory · Lecture 8</span><b>Catching and fixing errors</b><span>Hamming distance, parity, CRC, checksum, Hamming code.</span></a>
+    <a href="../../index.html"><span class="tag">All practicals</span><b>DCN practical list</b><span>Unit 3 and Unit 4 practicals in order.</span></a>
+  </div>
+  <p class="dim">Read more: Forouzan 5e, ch 10 Error Detection and Correction (block coding, parity-check code, two-dimensional parity). Tanenbaum, ch 3 The Data Link Layer (error-detecting codes).</p>
+</section>
+
+</main>
+</div>
+</body>
+</html>

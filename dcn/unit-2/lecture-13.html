@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L13 · Finding the path: routing · DCN</title>
+<meta name="description" content="DCN Unit 2, Lecture 13: unicast routing (optimality principle, sink tree, flooding, Dijkstra and link state, distance vector and count to infinity, path vector, hierarchical routing) and an introduction to multicast routing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-13.js?v=1" defer></script>
+<style>
+.mtab{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:.74rem;margin:6px 0 2px;background:var(--panel)}
+.mtab th,.mtab td{border:1px solid var(--rule-hard);padding:3px 4px;text-align:center}
+.mtab th{background:var(--signal-soft)}
+.mtab td.fx{background:var(--ok-soft);color:var(--ok);font-weight:700}
+.mtab td.ch{background:var(--story-soft);color:var(--story);font-weight:700}
+.mtab td.bad{background:var(--bad-soft);color:var(--bad);font-weight:700}
+.costbg{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1}
+.cost{font-family:var(--mono);font-size:10px;font-weight:700;fill:var(--ink)}
+.etag{font-family:var(--mono);font-size:10.5px;font-weight:700;fill:var(--story)}
+.ntag{font-family:var(--display);font-size:13px;font-weight:800;fill:var(--signal)}
+.costgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:8px 0}
+.costgrid input{width:100%;border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:10px;padding:6px 8px;font-family:var(--mono);font-size:1rem;min-height:40px;color:var(--ink)}
+.togs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.togs button{border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:10px;padding:7px 11px;font-weight:600;font-size:.86rem;min-height:40px;cursor:pointer}
+.togs button[aria-pressed="true"]{background:var(--signal);border-color:var(--signal);color:#fff}
+html[data-theme="dark"] .togs button[aria-pressed="true"]{color:#08141a}
+.node-btn{cursor:pointer}
+.mini-note{font-size:.84rem;color:var(--muted);margin:6px 0 0}
+</style>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>DCN</a> / Unit 2 / <b>Lecture 13</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">PG-C-DSC-422 · Unit 2 · Lecture 13 of 16</div>
+  <h1>Finding the path: routing</h1>
+  <p class="lede">Meera's sarees and her orders both travel between branches. A truck needs the cheapest road; a packet needs the cheapest chain of routers. This lecture shows how routers work that path out by themselves, and how one sale message can reach every branch without being copied too often.</p>
+  <dl class="facts">
+    <div><dt>Syllabus line</dt><dd>Introduction of unicast routing, unicast routing algorithms, introduction of multicast routing</dd></div>
+    <div><dt>Time</dt><dd>About 60 minutes, 12 stages</dd></div>
+    <div><dt>Read with</dt><dd>Forouzan 5e ch 20 Unicast Routing, ch 21 Multicast Routing; Tanenbaum 4e ch 5 The Network Layer (Routing Algorithms)</dd></div>
+    <div><dt>You will be able to</dt><dd>Run Dijkstra by hand, update a distance vector, explain count to infinity, and compare multicast trees</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-intro">What routing is</a></li>
+    <li><a href="#s-ls">Dijkstra and link state</a></li>
+    <li><a href="#s-dv">Distance vector</a></li>
+    <li><a href="#s-multi">Multicast</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check yourself</a></li>
+    <li><a href="#s-exam">Exam corner</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1. STORY -->
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: the cheapest road for the truck, then one message to every branch.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>The truck, the map and the sale message</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.5</span>
+    <span class="who">Meera's branches: Surat, Ahmedabad, Mumbai</span>
+    <p>A truck carries sarees from the Surat shop to the Ahmedabad branch. The driver can go through Bharuch, Vadodara or Anand, and each road has its own toll and traffic. Meera wants the cheapest route, not the shortest one on paper.</p>
+    <p>Her orders have the same problem. Every order packet from Surat crosses routers that must pick the next road for it. And on Diwali, Meera wants to send one sale message to every branch at once, without flooding her own line with copies.</p>
+    <p class="ask">By the end of this page you will find the cheapest path the way a router does, and send one message to many branches the smart way.</p>
+  </div>
+</section>
+
+<!-- 2. UNIT MAP -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: routing fills the forwarding tables met in L11 and L12.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 2</h2>
+  <div class="umap">
+    <h3>One order travels further up the stack in every lecture</h3>
+    <p class="sub">Meera's business goes online. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 lectures">
+      <button class="unode" data-n="9" data-story="Ten staff phones on the shop Wi-Fi all send at once" data-topic="MAC: random access (ALOHA, CSMA, CSMA/CD, CSMA/CA)" data-href="lecture-09.html"><span class="dot">9</span><span class="nm">Random access</span></button>
+      <button class="unode" data-n="10" data-story="Staff take turns; branches share the link" data-topic="MAC: controlled access, channelization, connecting devices" data-href="lecture-10.html"><span class="dot">10</span><span class="nm">Turns and devices</span></button>
+      <button class="unode" data-n="11" data-story="An order crosses routers it has never seen" data-topic="Network layer: services, packet switching, performance" data-href="lecture-11.html"><span class="dot">11</span><span class="nm">Network layer</span></button>
+      <button class="unode" data-n="12" data-story="Each branch gets its own block of addresses" data-topic="IPv4 addressing, forwarding of IP packets" data-href="lecture-12.html"><span class="dot">12</span><span class="nm">IPv4 addresses</span></button>
+      <button class="unode here" data-n="13" data-story="The cheapest route between branches, and one message to all" data-topic="Unicast routing, routing algorithms, multicast routing" data-href="lecture-13.html"><span class="dot">13</span><span class="nm">Routing</span></button>
+      <button class="unode" data-n="14" data-story="The order must reach the branch server once, in full" data-topic="Transport service, primitives, addressing, connection set-up and release" data-href="lecture-14.html"><span class="dot">14</span><span class="nm">Transport</span></button>
+      <button class="unode" data-n="15" data-story="The Mumbai server is slow on sale day" data-topic="Flow control, buffering, multiplexing" data-href="lecture-15.html"><span class="dot">15</span><span class="nm">Flow control</span></button>
+      <button class="unode" data-n="16" data-story="Email orders, the website, catalogue uploads" data-topic="Email, WWW, HTTP, FTP, SMTP" data-href="lecture-16.html"><span class="dot">16</span><span class="nm">Applications</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<!-- 3. KEY WORDS -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Routing</b><span>Tap to flip</span></span><span class="b">Working out the <b>best path</b> for packets and filling the forwarding table with it. Forwarding then just uses the table.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Cost (metric)</b><span>Tap to flip</span></span><span class="b">A number on each link: delay, distance, money or just 1 per hop. The path with the <b>smallest total</b> is the least-cost path.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Unicast</b><span>Tap to flip</span></span><span class="b">One sender, <b>one receiver</b>. Most packets, like one order to one branch, are unicast.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Multicast</b><span>Tap to flip</span></span><span class="b">One sender, a <b>group</b> of receivers who asked to join. One copy travels on each link of a tree.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Distance vector</b><span>Tap to flip</span></span><span class="b">Each router tells its <b>neighbours</b> its cost to <b>every</b> destination. Uses the Bellman-Ford equation.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Link state</b><span>Tap to flip</span></span><span class="b">Each router tells <b>everyone</b> about its <b>own links</b>. Each builds the full map and runs Dijkstra.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Flooding</b><span>Tap to flip</span></span><span class="b">Send every packet out on <b>every link</b> except the one it came in on. Sure to arrive, but makes many copies.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Count to infinity</b><span>Tap to flip</span></span><span class="b">In distance vector, after a link breaks, routers keep raising their costs step by step, <b>looping</b> bad news slowly.</span></span></button>
+  </div>
+</section>
+
+<!-- 4. SCENE 1: WHAT ROUTING IS -->
+<section class="part tp" id="s-intro" data-label="What routing is" data-goal="Least-cost path, optimality principle, sink tree, flooding, kinds of routing algorithms.">
+  <div class="part-head"><span class="part-num">Stage 4 · 8 min</span><span class="part-tag">Watch it happen · 1</span></div>
+  <h2>Cheapest is not shortest</h2>
+  <p class="dim">Scroll slowly. The map stays on screen and changes with each card. The arrows under the map also move you one step.</p>
+
+  <div class="scrolly" id="intro-scrolly">
+    <figure class="sfig" aria-label="Five routers between Surat and Ahmedabad">
+      <svg id="net1" viewBox="0 0 370 250" role="img" aria-label="Five routers A to E joined by seven links, each with a cost"></svg>
+      <div class="wkey" id="net1-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="net1-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">The map</span>
+        <p>Five routers, named after the towns on the road: <b>A</b> Surat, <b>B</b> Bharuch, <b>C</b> Vadodara, <b>D</b> Anand and <b>E</b> Ahmedabad. Seven links join them.</p>
+        <p>The number on each link is its <b>cost</b>. It may stand for delay, distance, money, or simply 1 for every hop. A router prefers links with a small cost.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Many paths</span>
+        <p>From A to E there are several paths. Two of them are lit:</p>
+        <p><span class="math">A-C-E = 5 + 3 = 8</span></p>
+        <p><span class="math">A-B-D-E = 2 + 4 + 1 = 7</span></p>
+        <p>The cost of a path is the <b>sum</b> of its link costs.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-cheap"><span class="k">Guess first</span>
+        <p>What is the cheapest possible cost from A to E?</p>
+        <div class="gopts"><button>8</button><button>7</button><button data-right="1">5</button><button>4</button></div>
+        <div class="gfb">Scroll on and see the cheapest path light up.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Least-cost path</span>
+        <p>The path <b>A-B-C-D-E</b> costs <span class="math">2 + 1 + 1 + 1 = 5</span>.</p>
+        <p>It has 4 hops, while A-C-E has only 2. <b>Least cost is not the same as fewest hops.</b> Routing means finding this least-cost path for every pair of routers.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Optimality principle</span>
+        <p>C lies on the best path from A to E. So the part from C to E, <b>C-D-E</b>, must itself be the best path from C to E.</p>
+        <p>If a cheaper C to E route existed, A could use it too and beat 5. This is the <b>optimality principle</b> (Bellman): every piece of a best path is a best path.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Sink tree</span>
+        <p>Join the best paths from every router <b>to one destination</b>, here C. The result is a tree with C at the root: the <b>sink tree</b>.</p>
+        <p>A tree has no loops, so a packet always reaches C in a fixed number of hops. Forouzan calls the same idea a <b>least-cost tree</b>. Routing algorithms try to find these trees.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Flooding</span>
+        <p>The simplest routing needs no table at all: <b>flooding</b>. Each router sends every packet out on every link except the one it arrived on.</p>
+        <p>A sends 2 copies (to B and C). At hop 2, B forwards 2 and C forwards 3: <b>5 more copies</b>.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-flood"><span class="k">Guess first</span>
+        <p>A's packet carries a <b>hop counter of 3</b>, so copies stop after the third hop. How many link transmissions happen in total?</p>
+        <div class="gopts"><button>7</button><button>10</button><button data-right="1">17</button><button>33</button></div>
+        <div class="gfb">Scroll on to see the count for each hop.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Taming the flood</span>
+        <p>Hop 1: 2, hop 2: 5, hop 3: 10. Total <span class="math">2 + 5 + 10 = 17</span> transmissions for one packet. A fourth hop would add 16 more.</p>
+        <p>Three fixes: a <b>hop counter</b> (set to the network diameter), <b>sequence numbers</b> so each router forwards a packet only once (then only 10 transmissions in all), and <b>selective flooding</b> (only on links roughly in the right direction).</p>
+        <p>Flooding always finds the shortest path, because it tries every path at once. It is used where robustness matters, and to spread link state packets.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Kinds of routing</span>
+        <p><b>Non-adaptive (static)</b> routing: the table is worked out in advance and typed in. <b>Adaptive (dynamic)</b> routing: routers change their tables when links or traffic change.</p>
+        <p>The two big adaptive families are <b>link state</b> (next stage) and <b>distance vector</b> (the stage after). Inside one organisation they run as <b>intra-domain</b> routing; between organisations, <b>path vector</b> routing (BGP) is used.</p></div></div>
+    </div>
+  </div>
+
+</section>
+
+<!-- 5. SCENE 2: DIJKSTRA + LINK STATE -->
+<section class="part tp" id="s-ls" data-label="Dijkstra and link state" data-goal="Dijkstra step by step on the plan graph; the five steps of link state routing.">
+  <div class="part-head"><span class="part-num">Stage 5 · 8 min</span><span class="part-tag">Watch it happen · 2</span></div>
+  <h2>Dijkstra: fix the nearest, then look again</h2>
+  <p>Dijkstra's algorithm finds the least-cost path from one router, the <b>source</b>, to every other router. It keeps a <b>tentative cost</b> for each router and a set of routers whose cost is <b>fixed</b> (final). Each round it fixes the cheapest tentative router and then checks its neighbours.</p>
+
+  <div class="scrolly" id="dij-scrolly">
+    <figure class="sfig" aria-label="Dijkstra from A">
+      <svg id="net2" viewBox="0 0 370 250" role="img" aria-label="The five-router map with Dijkstra's progress from A"></svg>
+      <div id="dij-tab" aria-live="polite"></div>
+      <div class="wkey" id="net2-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="net2-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Start</span>
+        <p>Source A has cost <span class="math">0</span>. Every other router starts at <span class="math">∞</span> (not reached yet). No router is fixed.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Round 1 · fix A</span>
+        <p>The cheapest tentative router is A (0). Fix it. Now look at A's neighbours:</p>
+        <p><span class="math">B: 0 + 2 = 2 (via A)</span> <span class="math">C: 0 + 5 = 5 (via A)</span></p>
+        <p>Both beat ∞, so both are updated.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-next"><span class="k">Guess first</span>
+        <p>Tentative costs: B = 2, C = 5, D = ∞, E = ∞. Which router is fixed next?</p>
+        <div class="gopts"><button data-right="1">B</button><button>C</button><button>D</button><button>E</button></div>
+        <div class="gfb">Always the smallest tentative cost. Scroll on.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Round 2 · fix B</span>
+        <p>B (2) is fixed. Its neighbours:</p>
+        <p><span class="math">C: 2 + 1 = 3 &lt; 5</span>, so C becomes 3 via B.</p>
+        <p><span class="math">D: 2 + 4 = 6</span>, so D becomes 6 via B.</p>
+        <p>C got cheaper by going round through B. This is called <b>relaxing</b> an edge.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Round 3 · fix C</span>
+        <p>C (3) is the smallest now. Fix it.</p>
+        <p><span class="math">D: 3 + 1 = 4 &lt; 6</span>, so D becomes 4 via C.</p>
+        <p><span class="math">E: 3 + 3 = 6</span>, so E becomes 6 via C.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-ecost"><span class="k">Guess first</span>
+        <p>E is at 6 (via C). D is about to be fixed at 4. What will E's final cost be?</p>
+        <div class="gopts"><button>6</button><button data-right="1">5</button><button>7</button><button>4</button></div>
+        <div class="gfb">Check D's link to E. Scroll on.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Round 4 · fix D</span>
+        <p>D (4) is fixed. <span class="math">E: 4 + 1 = 5 &lt; 6</span>, so E becomes 5 via D.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Round 5 · fix E</span>
+        <p>E (5) is the last one. All costs are final: <b>B 2, C 3, D 4, E 5</b>.</p>
+        <p>Follow the "via" column backwards to draw the <b>shortest path tree</b>. A's forwarding table is simple: every destination goes out to next hop <b>B</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Where the map comes from</span>
+        <p>Dijkstra needs the <b>whole map</b>. In <b>link state routing</b> every router gets it in five steps (Tanenbaum):</p>
+        <p>1. Discover neighbours (send <b>HELLO</b> packets). 2. Measure the cost to each (<b>ECHO</b> packets, timing the reply). 3. Build a <b>link state packet (LSP)</b>: own name, sequence number, age, and a list of neighbours with costs. 4. <b>Flood</b> the LSP to every router. 5. Run <b>Dijkstra</b> on the full map.</p>
+        <p>C's LSP is lit on the map: <span class="math">C · seq 7 · A 5, B 1, D 1, E 3</span>. OSPF and IS-IS work this way.</p></div></div>
+    </div>
+  </div>
+
+</section>
+
+<!-- 6. SCENE 3: DISTANCE VECTOR -->
+<section class="part tp" id="s-dv" data-label="Distance vector" data-goal="Bellman-Ford, good news fast, bad news slow, count to infinity, split horizon; path vector and hierarchical routing.">
+  <div class="part-head"><span class="part-num">Stage 6 · 9 min</span><span class="part-tag">Watch it happen · 3</span></div>
+  <h2>Distance vector: trust your neighbours</h2>
+  <p>In <b>distance vector</b> routing (also called Bellman-Ford routing, used by RIP), each router keeps a <b>vector</b>: its best known cost to every destination and the neighbour to use. Every few seconds it sends the vector to its <b>neighbours only</b>. Each router then uses the <b>Bellman-Ford equation</b>:</p>
+  <p><span class="math">D<sub>x</sub>(y) = min over neighbours v of { c(x, v) + D<sub>v</sub>(y) }</span></p>
+  <p class="dim">D<sub>x</sub>(y) is x's cost to destination y. c(x, v) is the cost of the link from x to neighbour v. D<sub>v</sub>(y) is what v says its own cost to y is.</p>
+
+  <div class="scrolly" id="dv-scrolly">
+    <figure class="sfig" aria-label="Five routers in a line, each with its cost to A">
+      <svg id="net3" viewBox="0 0 370 130" role="img" aria-label="Routers A to E in a line, each link costs 1"></svg>
+      <div id="dv-tab" aria-live="polite"></div>
+      <div class="wkey" id="net3-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="net3-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">A line of routers</span>
+        <p>Five routers in a line, each link costs 1. We watch only one column of each vector: the <b>cost to reach A</b>.</p>
+        <p>At first A is switched off, so everyone has <span class="math">∞</span>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Good news · exchange 1</span>
+        <p>A comes up and tells B "my cost to A is 0". B computes <span class="math">1 + 0 = 1</span>.</p>
+        <p>C, D and E have not heard yet. Vectors move one hop per exchange.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Good news · exchanges 2 to 4</span>
+        <p>C hears B's 1 and gets 2. Then D gets 3, then E gets 4.</p>
+        <p><b>Good news travels fast</b>: in a network whose longest path is N hops, everyone knows within N exchanges.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">How B decides</span>
+        <p>B uses Bellman-Ford over its two neighbours:</p>
+        <p><span class="math">D<sub>B</sub>(A) = min{ c(B,A) + D<sub>A</sub>(A), c(B,C) + D<sub>C</sub>(A) } = min{ 1 + 0, 1 + 2 } = 1</span></p>
+        <p>B only knows numbers. It does <b>not</b> know that C's 2 is itself a path through B.</p></div></div>
+
+      <div class="step"><div class="scard guess" id="g-bad"><span class="k">Guess first</span>
+        <p>Now the link A-B breaks. B hears nothing from A. C still says "2". After the next exchange, what is B's cost to A?</p>
+        <div class="gopts"><button>∞</button><button>1</button><button data-right="1">3</button><button>2</button></div>
+        <div class="gfb">B trusts C. Scroll on.</div></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Bad news · exchange 1</span>
+        <p>B: <span class="math">min{ ∞, 1 + 2 } = 3</span> via C. C, D and E still use the old numbers, so they stay 2, 3, 4.</p>
+        <p>B now believes a path through C exists. That path is really C to B to A, which is broken. A <b>loop</b> has formed.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Bad news · exchanges 2 to 4</span>
+        <p>Each exchange, B and C (and D and E) learn each other's rising numbers:</p>
+        <p><span class="math">3 4 3 4 → 5 4 5 4 → 5 6 5 6</span></p>
+        <p>The costs climb by 2 every two exchanges. <b>Bad news travels slowly.</b></p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Count to infinity</span>
+        <p>This goes on until the cost reaches the number that means "unreachable". RIP uses <span class="math">16 = ∞</span>, so a path can have at most 15 hops.</p>
+        <p>Here it takes <b>15 exchanges</b> after the break before all four routers show 16. Meanwhile packets for A bounce between B and C. This is the <b>count-to-infinity problem</b>.</p></div></div>
+
+      <div class="step"><div class="scard"><span class="k">Split horizon</span>
+        <p><b>Split horizon</b>: never tell a neighbour about a route you learned from that neighbour. C learned A through B, so C says nothing about A to B. With <b>poison reverse</b>, C even says "∞" to B.</p>
+        <p>Now B drops to 16 at once, and the bad news moves one hop per exchange: all four routers show 16 after <b>4 exchanges</b>.</p>
+        <p>Split horizon fixes loops between two routers, but it can still fail when three routers form a loop. Link state routing does not have this problem.</p></div></div>
+    </div>
+  </div>
+
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Point</th><th>Distance vector</th><th>Link state</th></tr></thead>
+    <tbody>
+      <tr><td>Who gets my message</td><td>Neighbours only</td><td>Every router (by flooding)</td></tr>
+      <tr><td>What I send</td><td>My cost to every destination</td><td>The cost of my own links only</td></tr>
+      <tr><td>What each router knows</td><td>Only costs and next hops</td><td>The whole map</td></tr>
+      <tr><td>Algorithm</td><td>Bellman-Ford, run by all together</td><td>Dijkstra, run by each router alone</td></tr>
+      <tr><td>Speed after a change</td><td>Slow; count to infinity possible</td><td>Fast; no count to infinity</td></tr>
+      <tr><td>Cost</td><td>Little memory and CPU</td><td>More memory and CPU for the map</td></tr>
+      <tr><td>Example protocol</td><td>RIP</td><td>OSPF, IS-IS</td></tr>
+    </tbody></table></div>
+
+  <div class="plain"><span class="who">Path vector routing</span>
+    <p>Between organisations (autonomous systems), cost alone is not enough: each company has its own rules, called <b>policy</b>. <b>Path vector</b> routing advertises the <b>whole path</b> (the list of autonomous systems) to each destination, not just a cost. A router that sees its own name in a path rejects it, so loops are avoided at once. BGP is a path vector protocol.</p>
+  </div>
+
+  <div class="plain"><span class="who">Hierarchical routing</span>
+    <p>When a network grows, every router keeping one entry for every other router becomes too much. <b>Hierarchical routing</b> splits routers into <b>regions</b>. A router knows every router in its own region, but only one entry for each other region.</p>
+    <p>Tanenbaum's example: 720 routers. Flat: 720 entries. Two levels, 24 regions of 30 routers: <span class="math">30 + 23 = 53</span> entries. Three levels, 8 clusters of 9 regions of 10 routers: <span class="math">10 + 8 + 7 = 25</span> entries. The price: some paths become a little longer than the true best path.</p>
+  </div>
+
+</section>
+
+<!-- 7. MULTICAST -->
+<section class="part tp" id="s-multi" data-label="Multicast" data-goal="Unicast, multicast, broadcast; group addresses, IGMP; source-based and group-shared trees; RPF.">
+  <div class="part-head"><span class="part-num">Stage 7 · 6 min</span><span class="part-tag">Watch it happen · 4</span></div>
+  <h2>One message to many branches</h2>
+  <p>On Diwali, Meera sends the same sale video to her Vadodara, Ahmedabad and Mumbai branches. There are three ways to do it:</p>
+  <ul>
+    <li><b>Multiple unicast</b>: send three separate copies. Links near Surat carry the same bytes again and again.</li>
+    <li><b>Broadcast</b>: send to every router, members or not. Branches that did not ask still get it.</li>
+    <li><b>Multicast</b>: send <b>one copy</b>; a router makes a new copy only where the tree splits towards group members.</li>
+  </ul>
+
+  <div class="plain guess" id="g-mcast"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>In the tree below, with three member branches, how many link transmissions does <b>multicast</b> need, compared with 6 for multiple unicast?</p>
+    <div class="gopts"><button>6</button><button>5</button><button data-right="1">4</button><button>3</button></div>
+    <div class="gfb">Now pick Multicast in the lab and count the lit links.</div>
+  </div>
+
+  <div class="lab" id="lab-mc">
+    <div class="lab-title"><span class="pill">Explore</span> Copies on each link</div>
+    <p class="lab-sub">Pick a way of sending. Tap a router (or a button) to make its branch join or leave the group. The number on each link is how many copies it carries.</p>
+    <div class="seg" id="mc-mode" role="group" aria-label="Way of sending"><button data-v="uni">Multiple unicast</button><button data-v="multi">Multicast</button><button data-v="broad">Broadcast</button></div>
+    <div class="togs" id="mc-members" role="group" aria-label="Group members">
+      <button data-r="R1" aria-pressed="false">Bharuch</button>
+      <button data-r="R2" aria-pressed="true">Vadodara</button>
+      <button data-r="R3" aria-pressed="true">Ahmedabad</button>
+      <button data-r="R4" aria-pressed="true">Mumbai</button>
+      <button data-r="R5" aria-pressed="false">Pune</button>
+    </div>
+    <div class="stage"><svg id="mc-svg" viewBox="0 0 360 210" role="img" aria-label="Source S in Surat and five routers in a tree"></svg></div>
+    <div class="wkey" id="mc-key"></div>
+    <dl class="readout">
+      <div><dt>Link transmissions</dt><dd id="mc-total">4</dd></div>
+      <div><dt>Most copies on one link</dt><dd id="mc-max">1</dd></div>
+      <div><dt>Routers reached, not members</dt><dd id="mc-waste">0</dd></div>
+    </dl>
+    <div class="insight" id="mc-insight"></div>
+  </div>
+
+  <div class="plain"><span class="who">How multicast routing works</span>
+    <p><b>Group address.</b> A multicast group has one IPv4 address from class D: <span class="math">224.0.0.0 to 239.255.255.255</span> (224.0.0.0/4). A sender writes the group address as the destination.</p>
+    <p><b>Membership.</b> Hosts tell their local router which groups they want using <b>IGMP</b>. Routers then know which of their networks have members.</p>
+    <p><b>Source-based tree.</b> One tree for each (source, group) pair, rooted at the source: each member is reached by its shortest path from the source. Used by DVMRP, MOSPF and PIM-DM. Best paths, but a router may hold many trees.</p>
+    <p><b>Group-shared tree.</b> One tree for the whole group, rooted at a chosen <b>core</b> or <b>rendezvous point</b> router. Senders first send to the core, which sends down the tree. Used by CBT and PIM-SM. Fewer trees, but paths may be longer.</p>
+    <p><b>Reverse path forwarding (RPF).</b> A router forwards a multicast packet only if it arrived on the link the router itself would use to send unicast packets <b>back to the source</b>. Copies arriving any other way are dropped, so loops cannot form. <b>Pruning</b> cuts branches with no members; <b>grafting</b> adds them back.</p>
+  </div>
+
+</section>
+
+<!-- 8. PLAY WITH IT -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Explorable: change link costs and the source, step Dijkstra; run count to infinity with and without split horizon.">
+  <div class="part-head"><span class="part-num">Stage 8 · 6 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Change the roads, watch the tree change</h2>
+
+  <div class="plain guess" id="g-bc"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>Road works on the B-C link: its cost rises from 1 to 4. What is A's new least cost to E?</p>
+    <div class="gopts"><button>5</button><button>6</button><button data-right="1">7</button><button>8</button></div>
+    <div class="gfb">Now set B-C to 4 in the lab and check.</div>
+  </div>
+
+  <div class="lab" id="lab-dij">
+    <div class="lab-title"><span class="pill">Explore</span> Dijkstra stepper</div>
+    <p class="lab-sub">Type a cost from 1 to 9 on any link and pick the source router. Then step through the rounds, or press Play.</p>
+    <div class="costgrid" id="dl-costs"></div>
+    <div class="field"><label>Source router</label>
+      <div class="seg" id="dl-src" role="group" aria-label="Source router"><button data-v="A">A</button><button data-v="B">B</button><button data-v="C">C</button><button data-v="D">D</button><button data-v="E">E</button></div></div>
+    <div class="stage" style="margin-top:10px"><svg id="dl-svg" viewBox="0 0 370 250" role="img" aria-label="The map with the current Dijkstra round"></svg></div>
+    <div id="dl-tab" aria-live="polite"></div>
+    <div class="wkey" id="dl-key"></div>
+    <div class="caption" id="dl-cap"></div>
+    <div class="controls"></div>
+    <div class="insight" id="dl-insight"></div>
+  </div>
+
+  <div class="lab" id="lab-cti">
+    <div class="lab-title"><span class="pill">Explore</span> Count to infinity</div>
+    <p class="lab-sub">Routers A-B-C-D-E in a line, cost 1 per link. The link A-B has just broken. Press Next exchange and watch each router's cost to A.</p>
+    <div class="row">
+      <div class="field"><label>Rule</label><div class="seg" id="ct-mode" role="group" aria-label="Rule"><button data-v="plain">Plain distance vector</button><button data-v="split">Split horizon</button></div></div>
+      <div class="field" style="max-width:150px"><label for="ct-inf">Infinity value</label><input type="text" id="ct-inf" value="16" inputmode="numeric"></div>
+    </div>
+    <div class="controls"><button class="btn" id="ct-next" type="button">Next exchange</button><button class="btn alt" id="ct-all" type="button">Run to the end</button><button class="btn alt" id="ct-reset" type="button">Reset</button></div>
+    <div id="ct-tab" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>Exchanges so far</dt><dd id="ct-n">0</dd></div>
+      <div><dt>Exchanges until all show ∞</dt><dd id="ct-end">15</dd></div>
+    </dl>
+    <div class="insight" id="ct-insight"></div>
+  </div>
+
+</section>
+
+<!-- 9. SOLVE IT -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Watch Dijkstra, finish a distance vector update, do a Dijkstra and a hierarchical routing count alone.">
+  <div class="part-head"><span class="part-num">Stage 9 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Graph A-B 2, A-C 5, B-C 1, B-D 4, C-D 1, C-E 3, D-E 1. Run Dijkstra from A.</h3>
+    <ol>
+      <li>Start: A = 0; B, C, D, E = ∞. Fixed set is empty.</li>
+      <li>Fix A (0). Update B = 2 via A, C = 5 via A.</li>
+      <li>Fix B (2). C: 2 + 1 = 3 &lt; 5, so C = 3 via B. D: 2 + 4 = 6 via B.</li>
+      <li>Fix C (3). D: 3 + 1 = 4 &lt; 6, so D = 4 via C. E: 3 + 3 = 6 via C.</li>
+      <li>Fix D (4). E: 4 + 1 = 5 &lt; 6, so E = 5 via D. Fix E (5).</li>
+      <li>Answer: <b>B 2, C 3 (via B), D 4 (via C), E 5 (via D)</b>. Tree: A-B, B-C, C-D, D-E. Next hop from A to every router is B.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Router X has three neighbours: A (link cost 2), B (link cost 5) and C (link cost 1). Their vectors arrive:</h3>
+    <div class="tablewrap"><table class="t" style="min-width:300px">
+      <thead><tr><th>Vector from</th><th>to P</th><th>to Q</th><th>to R</th></tr></thead>
+      <tbody><tr><td>A</td><td>4</td><td>7</td><td>3</td></tr><tr><td>B</td><td>2</td><td>1</td><td>6</td></tr><tr><td>C</td><td>6</td><td>8</td><td>2</td></tr></tbody></table></div>
+    <ol>
+      <li>To P: via A <span class="math">2 + 4 = 6</span>, via B <span class="math">5 + 2 = 7</span>, via C <span class="math">1 + 6 = 7</span>. So P costs <b>6 via A</b>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>X's new cost to Q?
+        <div class="ans-in" data-ans="6" data-why="Via A 2 + 7 = 9, via B 5 + 1 = 6, via C 1 + 8 = 9. Smallest is 6."><input inputmode="numeric" aria-label="Cost to Q"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h13-2a">Show a hint</button><div class="hint" id="h13-2a">Add each link cost to that neighbour's cost to Q, then take the smallest.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Which neighbour is the next hop for Q? (type A, B or C)
+        <div class="ans-in" data-ans="B" data-why="The smallest sum, 6, came through B."><input aria-label="Next hop for Q"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>X's new cost to R?
+        <div class="ans-in" data-ans="3" data-why="Via A 2 + 3 = 5, via B 5 + 6 = 11, via C 1 + 2 = 3. Smallest is 3, via C."><input inputmode="numeric" aria-label="Cost to R"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Same map as Example 1, but now run Dijkstra from E. Then a hierarchical routing count.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Dijkstra</span><br>Least cost from E to B?
+        <div class="ans-in" data-ans="3" data-why="E-D 1, D-C 1, C-B 1: 3."><input inputmode="numeric" aria-label="Cost E to B"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Dijkstra</span><br>Least cost from E to A?
+        <div class="ans-in" data-ans="5" data-why="E-D-C-B-A = 1 + 1 + 1 + 2 = 5. The direct-looking E-C-A costs 3 + 5 = 8."><input inputmode="numeric" aria-label="Cost E to A"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Hierarchy</span><br>600 routers are split into 20 regions of 30 routers each. How many entries does each router's table need?
+        <div class="ans-in" data-ans="49" data-why="30 for its own region (counting itself) + 19 for the other regions = 49, against 600 for a flat table."><input inputmode="numeric" aria-label="Table entries"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h13-3a">Show a hint</button><div class="hint" id="h13-3a">Routers in its own region, plus one entry for each of the other regions.</div></li>
+    </ol>
+  </div>
+
+</section>
+
+<!-- 10. CHECK YOURSELF -->
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every term in the syllabus line, recall questions, exam traps.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+
+  <div class="defn" id="d-unicast" data-term="Unicast routing" data-short="Finding least-cost paths from one source to one destination and filling forwarding tables.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Unicast routing</span><span class="defn-src">Forouzan 5e ch 20 · Tanenbaum 4e ch 5</span></div>
+    <p class="defn-body"><b>Unicast routing</b> is the part of the network layer that decides, for packets with <b>one source and one destination</b>, which output line each router should use. The routing algorithm builds the routing table; forwarding then uses it for each packet. The internet is modelled as a <b>weighted graph</b>: routers are nodes, links are edges, and the best route is the <b>least-cost path</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the difference between routing and forwarding?</p><button class="reveal">Show answer</button><div class="ans">Routing builds the table (decides the paths); forwarding looks up the table for each arriving packet and sends it out of the chosen line.</div></div>
+      <div class="check"><p class="q">2. Name two properties a routing algorithm should have (Tanenbaum).</p><button class="reveal">Show answer</button><div class="ans">Any two of: correctness, simplicity, robustness, stability, fairness, optimality (efficiency).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-optimal" data-term="Optimality principle" data-short="If J is on the best path from I to K, the best path from J to K follows the same route.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Optimality principle and sink tree</span><span class="defn-src">Tanenbaum 4e ch 5 (5.2.1)</span></div>
+    <p class="defn-body">If router J is on the optimal path from router I to router K, then the optimal path from J to K falls along the same route. As a result, the set of best routes from all sources to one destination forms a tree rooted at that destination, called the <b>sink tree</b>. It has no loops.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why can a sink tree not contain a loop?</p><button class="reveal">Show answer</button><div class="ans">Each part of a best path is itself a best path; a loop would add cost and could be cut out, giving a cheaper path. So best paths never loop, and their union is a tree.</div></div>
+      <div class="check"><p class="q">2. In our map, which routers lie on the best path from A to E?</p><button class="reveal">Show answer</button><div class="ans">A, B, C, D, E: the path A-B-C-D-E with cost 5.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-flood" data-term="Flooding" data-short="Every incoming packet is sent out on every line except the one it arrived on.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Flooding</span><span class="defn-src">Tanenbaum 4e ch 5 (5.2.3) · Forouzan 5e ch 20</span></div>
+    <p class="defn-body">In <b>flooding</b>, every incoming packet is sent out on every outgoing line except the one it arrived on. It creates very many duplicates, so it is controlled with a <b>hop counter</b>, with <b>sequence numbers</b> (each router forwards a given packet only once), or by <b>selective flooding</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give two uses of flooding.</p><button class="reveal">Show answer</button><div class="ans">Military or emergency networks that must survive damaged routers; distributing link state packets; updating distributed databases; as a benchmark, since it always finds the shortest path.</div></div>
+      <div class="check"><p class="q">2. What value should the hop counter start at?</p><button class="reveal">Show answer</button><div class="ans">The length of the path from source to destination, or, if that is unknown, the diameter of the network (the longest shortest path).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-dv" data-term="Distance vector routing" data-short="Each router sends its cost to every destination to its neighbours; Bellman-Ford update.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Distance vector routing</span><span class="defn-src">Tanenbaum 4e ch 5 (5.2.4) · Forouzan 5e ch 20</span></div>
+    <p class="defn-body">In <b>distance vector routing</b> each router keeps a table (vector) giving the best known cost to each destination and the line to use. Routers exchange their vectors with their <b>neighbours</b> periodically and update using the <b>Bellman-Ford equation</b> D<sub>x</sub>(y) = min<sub>v</sub>{c(x,v) + D<sub>v</sub>(y)}. RIP is an example.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. To whom does a distance vector router send its table?</p><button class="reveal">Show answer</button><div class="ans">Only to its directly connected neighbours.</div></div>
+      <div class="check"><p class="q">2. A router's link to neighbour N costs 3, and N says its cost to Z is 4. What does this route to Z cost?</p><button class="reveal">Show answer</button><div class="ans">3 + 4 = 7. The router compares this with what its other neighbours offer and keeps the smallest.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-cti" data-term="Count-to-infinity problem" data-short="After a failure, distance vector routers raise costs slowly, looping until infinity.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Count-to-infinity problem</span><span class="defn-src">Tanenbaum 4e ch 5 (5.2.4) · Forouzan 5e ch 20</span></div>
+    <p class="defn-body">In distance vector routing, good news spreads quickly but bad news spreads slowly. When a link fails, neighbours keep advertising old costs to each other, so their costs rise a little at each exchange until they reach the value used for <b>infinity</b>. Meanwhile packets loop. Remedies: a small infinity (16 in RIP), <b>split horizon</b>, and <b>poison reverse</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What does split horizon do?</p><button class="reveal">Show answer</button><div class="ans">A router does not advertise a route back to the neighbour from which it learned that route. (With poison reverse it advertises it as infinity.)</div></div>
+      <div class="check"><p class="q">2. Why does RIP limit paths to 15 hops?</p><button class="reveal">Show answer</button><div class="ans">It uses 16 as infinity so that counting to infinity ends quickly; the price is that no path may be longer than 15 hops.</div></div>
+      <div class="check"><p class="q">3. When does split horizon fail?</p><button class="reveal">Show answer</button><div class="ans">When three or more routers form a loop: each can learn the bad route from a different neighbour.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-ls" data-term="Link state routing" data-short="Each router floods its own link costs to all; each builds the full map and runs Dijkstra.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Link state routing and Dijkstra</span><span class="defn-src">Tanenbaum 4e ch 5 (5.2.2, 5.2.5) · Forouzan 5e ch 20</span></div>
+    <p class="defn-body">In <b>link state routing</b> each router discovers its neighbours, measures the cost to each, puts this in a <b>link state packet</b> (LSP) with a sequence number and age, and <b>floods</b> it to all routers. Every router then holds the same map (the link state database) and runs <b>Dijkstra's algorithm</b> to build its own shortest path tree. OSPF and IS-IS are examples.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. List the five steps of link state routing.</p><button class="reveal">Show answer</button><div class="ans">Discover neighbours (HELLO); measure cost (ECHO); build the LSP; distribute (flood) the LSP; compute paths with Dijkstra.</div></div>
+      <div class="check"><p class="q">2. In Dijkstra, which router is made permanent in each round?</p><button class="reveal">Show answer</button><div class="ans">The not-yet-fixed router with the smallest tentative cost.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-pv" data-term="Path vector routing" data-short="Advertise the whole path of autonomous systems; loops and policy are easy to check. BGP.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Path vector and hierarchical routing</span><span class="defn-src">Forouzan 5e ch 20 · Tanenbaum 4e ch 5 (5.2.6)</span></div>
+    <p class="defn-body"><b>Path vector routing</b> advertises, for each destination, the <b>complete path</b> of autonomous systems. A router rejects any path containing itself (no loops) and chooses paths by <b>policy</b>. BGP uses it between autonomous systems. <b>Hierarchical routing</b> divides routers into regions so each router keeps full detail only for its own region.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is least cost not enough between two companies' networks?</p><button class="reveal">Show answer</button><div class="ans">Each company has its own policy (who it will carry traffic for, which partner it trusts), so the route is chosen by rules, not only by cost.</div></div>
+      <div class="check"><p class="q">2. What does hierarchical routing give up?</p><button class="reveal">Show answer</button><div class="ans">Some routes become longer than the true best path, because a router sees other regions only as single entries.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-mc" data-term="Multicast routing" data-short="Delivering one packet to a group along a tree; source-based or group-shared trees.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Multicast routing</span><span class="defn-src">Forouzan 5e ch 21 · Tanenbaum 4e ch 5 (5.2.8)</span></div>
+    <p class="defn-body"><b>Multicast routing</b> delivers a packet from one source to a <b>group</b> of receivers identified by a class D group address, sending only one copy on each link of a tree. In a <b>source-based tree</b> each source has its own shortest path tree; in a <b>group-shared tree</b> all sources use one tree rooted at a core (rendezvous) router.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. What is the range of IPv4 multicast addresses?</p><button class="reveal">Show answer</button><div class="ans">224.0.0.0 to 239.255.255.255 (class D, 224.0.0.0/4).</div></div>
+      <div class="check"><p class="q">2. What is reverse path forwarding?</p><button class="reveal">Show answer</button><div class="ans">A router forwards a multicast packet only if it arrived on the interface that the router would use to reach the source by unicast; others are dropped, which stops loops and duplicates.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Least cost is <b>not</b> fewest hops. Always add the link costs.</li>
+    <li>In Dijkstra, a router is fixed only when it has the <b>smallest tentative</b> cost, not as soon as it gets a cost.</li>
+    <li>Distance vector routers send to <b>neighbours</b>; link state routers send to <b>everyone</b>. Do not swap them.</li>
+    <li>In a distance vector update, you add the <b>link cost to the neighbour</b> to that neighbour's advertised cost. Do not take the neighbour's number alone.</li>
+    <li>Multicast is not broadcast: broadcast reaches everyone, multicast only group members.</li>
+  </ol></div>
+</section>
+
+<!-- 11. EXAM CORNER -->
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including Dijkstra and distance vector numericals.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is the count-to-infinity problem?</p><button class="reveal">Model answer</button><div class="ans">In distance vector routing, after a link or router fails, neighbouring routers keep advertising stale costs to each other, so the costs increase slowly, step by step, until they reach the value used for infinity. Packets loop meanwhile.</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>State the optimality principle.</p><button class="reveal">Model answer</button><div class="ans">If router J is on the optimal path from router I to router K, then the optimal path from J to K also falls along the same route.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Differentiate distance vector and link state routing.</p><button class="reveal">Model answer</button><div class="ans">Distance vector: each router sends its whole table (cost to every destination) to its neighbours only; Bellman-Ford; slow convergence, count to infinity; e.g. RIP. Link state: each router floods only its own link costs to all routers; each builds the full map and runs Dijkstra; fast convergence; more memory and CPU; e.g. OSPF.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>What is flooding? Give two ways to limit its duplicates.</p><button class="reveal">Model answer</button><div class="ans">Flooding sends every incoming packet on every line except the one it arrived on. Limits: a hop counter decremented at each hop (packet dropped at zero); sequence numbers so each router forwards a given packet only once; selective flooding on chosen lines only.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Router Y has neighbours J (link cost 4), K (link cost 1) and L (link cost 3). For destination Z, J reports 3, K reports 9 and L reports 5. Find Y's cost to Z and the next hop. In the next exchange K's report for Z falls to 4. What changes?</p><button class="reveal">Model answer</button><div class="ans">Via J: 4 + 3 = 7. Via K: 1 + 9 = 10. Via L: 3 + 5 = 8. So D<sub>Y</sub>(Z) = <b>7, next hop J</b>. If K reports 4: via K = 1 + 4 = 5, which is now the smallest, so Y's cost becomes <b>5 with next hop K</b>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A network of 720 routers uses three-level hierarchical routing with 8 clusters, each of 9 regions of 10 routers. How many table entries does each router need? Compare with flat routing.</p><button class="reveal">Model answer</button><div class="ans">10 entries for routers in its own region, 8 for the other regions in its own cluster, and 7 for the other clusters: <b>10 + 8 + 7 = 25</b> entries, against <b>720</b> for flat routing. (A two-level split of 24 regions × 30 routers would need 30 + 23 = 53.)</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Compare source-based trees and group-shared trees in multicast routing.</p><button class="reveal">Model answer</button><div class="ans">Source-based: one tree per (source, group), rooted at the source; every member gets a shortest path; routers keep many trees; e.g. DVMRP, MOSPF, PIM-DM. Group-shared: one tree per group rooted at a core or rendezvous point; senders send to the core first; fewer trees, but paths may be longer and the core can be a bottleneck; e.g. CBT, PIM-SM.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain link state routing in five steps.</p><button class="reveal">Answer outline</button><div class="ans">1. Discover neighbours: send HELLO on each line, learn their names. 2. Measure cost: send ECHO packets, time the reply (delay as cost). 3. Build a link state packet: sender's identity, sequence number, age, list of neighbours with costs. 4. Distribute: flood the LSP; sequence numbers discard old copies; age removes stale LSPs. 5. Compute: each router runs Dijkstra on the full map and fills its forwarding table. Mention OSPF and that no count-to-infinity occurs.</div></div>
+    <div class="eq"><span class="mk long">7 marks</span><p>Find the shortest paths from P using Dijkstra's algorithm and draw the shortest path tree. Links: P-Q 2, P-S 1, P-R 5, Q-S 2, Q-R 3, S-R 3, S-T 1, R-T 1, R-U 5, T-U 2.</p><button class="reveal">Answer outline</button><div class="ans">Fix P (0): Q 2, S 1, R 5. Fix S (1): Q stays 2 (1 + 2 = 3 is not smaller), R = min(5, 1 + 3 = 4) = 4 via S, T = 2 via S. Fix Q (2, chosen before T by name; T is also 2): R stays 4 (2 + 3 = 5). Fix T (2): R = 2 + 1 = 3 via T, U = 2 + 2 = 4 via T. Fix R (3): U stays 4 (3 + 5 = 8). Fix U (4). Result: <b>Q 2 (via P), S 1 (via P), T 2 (via S), R 3 (via T), U 4 (via T)</b>. Tree edges: P-Q, P-S, S-T, T-R, T-U. Show the table round by round and draw the tree.</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Explain distance vector routing. Show with an example why it suffers from count to infinity, and how split horizon helps.</p><button class="reveal">Answer outline</button><div class="ans">Table per router, sent to neighbours, Bellman-Ford update with a one-router example. Line A-B-C-D-E, unit costs: after A recovers, costs to A spread one hop per exchange (good news fast). After the A-B link fails: exchanges give 3 2 3 4, 3 4 3 4, 5 4 5 4, 5 6 5 6 and so on up to 16 (RIP's infinity), 15 exchanges in all, with packets looping between B and C. Split horizon: never advertise a route back to the neighbour it came from (poison reverse: advertise it as ∞); then the bad news moves one hop per exchange (16 2 3 4, 16 16 3 4, ...), 4 exchanges. Note that split horizon can fail for loops of three routers.</div></div>
+  </div>
+</section>
+
+<!-- 12. NEXT -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Books, free sources, matching practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 12</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Forouzan, Data Communications and Networking 5e: ch 20 Unicast Routing; ch 21 Multicast Routing.</li>
+      <li>Tanenbaum, Computer Networks 4e: ch 5 The Network Layer, section 5.2 Routing Algorithms.</li>
+      <li>Free and official: RFC 2453 (RIP version 2), RFC 2328 (OSPF version 2), RFC 4271 (BGP-4).</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-3/p09-shortest-path/index.html"><span class="tag">Practical 3.9</span><b>Shortest path protocol</b><span>Dijkstra on a graph you draw, with the table filled step by step, and the C program.</span></a>
+    <a href="../practicals/unit-4/p12-pt-communication/index.html"><span class="tag">Practical 4.12</span><b>Packet Tracer: two LANs and a router</b><span>Ping across a router and follow the packet hop by hop.</span></a>
+    <a href="lecture-14.html"><span class="tag">Next story beat · L14</span><b>The order must arrive once, in full</b><span>Routing gets packets to the right branch. The transport layer makes sure Meera's order app gets every byte, in order, once.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>DCN home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

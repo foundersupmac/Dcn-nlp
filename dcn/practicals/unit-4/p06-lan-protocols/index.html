@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 4.6 · Use of protocols in establishing a LAN · DCN</title>
+<meta name="description" content="DCN Unit 4 Practical 4.6: static IP versus DHCP, how DHCP hands out addresses (Discover, Offer, Request, Ack), leases and APIPA, file sharing with SMB on Windows and Samba on Linux, and the commands that show each protocol at work.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<link rel="stylesheet" href="../../../../assets/css/steps.css?v=2">
+<style>
+/* Unit 4 practical guides: small extras, theme variables only */
+.pmap{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius);padding:14px 14px 12px;box-shadow:var(--shadow);margin:16px 0}
+.pmap h3{margin:0 0 2px;font-size:1rem}
+.pmap .sub{margin:0 0 10px;color:var(--muted);font-size:.88rem}
+.pmap .unode .dot{font-size:.68rem}
+.kit{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:12px 0;padding:0;list-style:none}
+.kit li{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius-s);padding:8px 11px;font-size:.9rem;line-height:1.45}
+.kit li b{display:block;font-family:var(--display)}
+.chkbar{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:.78rem;color:var(--muted);margin:10px 0}
+.chkbar .track{flex:1;height:10px;background:var(--panel-2);border:1px solid var(--rule);border-radius:99px;overflow:hidden}
+.chkbar .fill{display:block;height:100%;width:0;background:var(--ok);transition:width .4s}
+.chk{list-style:none;margin:12px 0;padding:0}
+.chk>li{position:relative;background:var(--panel);border:1px solid var(--rule-hard);border-radius:var(--radius-s);padding:12px 14px 12px 50px;margin:10px 0;box-shadow:var(--shadow);transition:border-color .3s,background .3s}
+.chk>li>input.tick{position:absolute;left:14px;top:14px;width:22px;height:22px;accent-color:var(--ok);cursor:pointer;margin:0}
+.chk>li>b{font-family:var(--display);font-size:1.02rem}
+.chk>li p{margin:4px 0}
+.chk>li.done{border-color:var(--ok);background:var(--ok-soft)}
+.chk .exp{font-size:.92rem;border-left:3px solid var(--ok);padding-left:9px;margin-top:6px}
+.chk .exp b{color:var(--ok)}
+.chk pre.code{margin:8px 0}
+.cmdbar{display:flex;justify-content:flex-end;margin:6px 0 -8px}
+.cmdbar .tbtn{min-height:32px;padding:4px 12px}
+pre.code .ln{display:block;cursor:pointer;border-radius:4px;padding:0 6px;margin:0 -6px;white-space:pre}
+pre.code .ln:hover{background:color-mix(in srgb,var(--signal) 22%,transparent)}
+pre.code .ln.on{background:color-mix(in srgb,var(--signal) 42%,transparent)}
+.outx pre.code{margin-bottom:0;border-radius:var(--radius-s) var(--radius-s) 0 0}
+.xbox{padding:10px 13px;border-radius:0 0 12px 12px;background:var(--signal-soft);border:1px solid var(--rule);border-top:0;border-left:4px solid var(--signal);font-size:.94rem;min-height:2.8em;margin-bottom:14px}
+.xbox b{color:var(--signal)}
+.ostabs{margin:10px 0}
+.osp{display:none}
+.osp.on{display:block;animation:fade .3s ease}
+.rec{background:var(--panel);border:1px dashed var(--rule-hard);border-radius:var(--radius-s);padding:12px 16px;margin:12px 0}
+.rec h4{margin:12px 0 4px;font-family:var(--display);font-size:.98rem;color:var(--signal)}
+.rec h4:first-child{margin-top:0}
+.rec p,.rec li{font-size:.94rem}
+.math{font-family:var(--mono);font-size:.92em}
+.vtag{display:inline-block;font-family:var(--mono);font-size:.62rem;font-weight:700;letter-spacing:.08em;padding:2px 8px;border-radius:999px;background:var(--panel-2);border:1px solid var(--rule-hard);color:var(--muted)}
+.okt{color:var(--ok);font-weight:700}
+.badt{color:var(--bad);font-weight:700}
+.modebar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}
+.steps-gui{margin:8px 0 14px 18px}
+.steps-gui li{margin:4px 0}
+.n-bad .n-body{fill:var(--bad-soft);stroke:var(--bad);stroke-width:2.4}
+.hl .n-body{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.4}
+.msgline{fill:none;stroke-width:3;stroke-linecap:round}
+.ml1{stroke:var(--w1)} .ml2{stroke:var(--w2)} .ml3{stroke:var(--w3);stroke-dasharray:6 4} .ml4{stroke:var(--w4)} .ml5{stroke:var(--w5)}
+.iplab{font-family:var(--mono);font-size:8.5px;fill:var(--ink)}
+.iplab.badip{fill:var(--bad);font-weight:700}
+.iplab.goodip{fill:var(--ok);font-weight:700}
+.dfields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+@media(min-width:620px){.dfields{grid-template-columns:repeat(4,1fr)}}
+.leases{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:10px 0;padding:0;list-style:none}
+.leases li{font-family:var(--mono);font-size:.78rem;border:1px solid var(--rule-hard);border-left:5px solid var(--ok);border-radius:8px;padding:5px 8px;background:var(--panel)}
+.leases li.apipa{border-left-color:var(--bad);background:var(--bad-soft)}
+.leases li.decl{border-left-color:var(--bad)}
+.leases li b{display:block;font-family:var(--display);font-size:.82rem}
+.lay{display:inline-block;border-left:5px solid var(--c);padding-left:7px;font-weight:600}
+.pseq td,.pseq th{font-size:.86rem;vertical-align:top}
+.cols2{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0}
+@media(min-width:760px){.cols2{grid-template-columns:1fr 1fr}}
+</style>
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="../../../../assets/js/steps.js?v=1" defer></script>
+<script src="page.js?v=2" defer></script>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>DCN</a> / <a href='../../index.html'>Practicals</a> / <b>4.6 · LAN protocols</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · PG-C-DSC-422 · Unit 4 · Practical 4.6</div>
+  <h1>Let DHCP do the typing, then share a folder</h1>
+  <p class="lede">Use of protocols in establishing a LAN. Compare static addresses with DHCP, watch the four DHCP messages that give a PC its address, share a folder over SMB, and use commands to see ARP, DHCP, DNS and SMB at work. In Cisco Packet Tracer, make one server hand out addresses, answer names and serve a web page and files, watch DHCP and DNS one message at a time, then move DHCP to a router with ip dhcp pool.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To study and configure the protocols used in a LAN: static addressing, DHCP, ARP and DNS, and to share files and web pages from a server.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-1/lecture-03.html">L3</a> layers and protocols; <a href="../../../unit-2/lecture-12.html">L12</a> IPv4 addressing</dd></div>
+    <div><dt>Lab time</dt><dd>Two lab sessions of about 2 hours (Packet Tracer Parts A to H, then the router and the real PCs)</dd></div>
+    <div><dt>Submit</dt><dd>Record book: ipconfig /all (or ip addr) before and after DHCP, the shared folder path, and the output of arp -a and net share (or smbclient -L); the Packet Tracer DHCP and DNS observations and your file 4.6-name.pkt</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The path through this practical">
+    <li><a href="#s-aim">Aim</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-scene">DHCP in four messages</a></li>
+    <li><a href="#s-play">Try it</a></li>
+    <li><a href="#s-pt">Packet Tracer</a></li>
+    <li><a href="#s-lab">Real PCs</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-check">Check your work</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-aim" data-label="Aim" data-goal="Story hook, aim, kit, safety and what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 10 min</span><span class="part-tag">Story and aim</span></div>
+
+  <h2>Ten PCs, ten addresses typed by hand. There is a better way.</h2>
+  <div class="story beat"><span class="ep"><small>LAB</small>4.6</span>
+    <span class="who">Meera's saree shop, Surat</span>
+    <p>The LAN from Practical 4.5 works. Then Meera buys six more PCs, and Kabir spends an hour typing addresses, makes one typo, and gives two PCs the same address. Meera also wants the billing PC to keep its price list in one folder that every counter can open.</p>
+    <p class="ask">Today you let a DHCP server hand out the addresses, share a folder over the LAN, and use commands to see which protocol did what.</p>
+  </div>
+  <div class="pmap">
+    <h3>Unit 4: thirteen hands-on practicals</h3>
+    <p class="sub">Each one builds on the one before. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 4 practicals">
+      <button class="unode" data-n="4.1" data-topic="Identify connectors, cables, NIC, hub, switch, router" data-href="../p01-components/index.html"><span class="dot">4.1</span><span class="nm">Components</span></button>
+      <button class="unode" data-n="4.2" data-topic="Wiring diagram for a lab of 10 systems" data-href="../p02-wiring-diagram/index.html"><span class="dot">4.2</span><span class="nm">Wiring plan</span></button>
+      <button class="unode" data-n="4.3" data-topic="Interfacing with the Ethernet card" data-href="../p03-nic/index.html"><span class="dot">4.3</span><span class="nm">Network card</span></button>
+      <button class="unode" data-n="4.4" data-topic="Preparing straight and crossover cables" data-href="../p04-cables/index.html"><span class="dot">4.4</span><span class="nm">Cables</span></button>
+      <button class="unode" data-n="4.5" data-topic="Connect PCs to a switch, set IPs, ping" data-href="../p05-lan/index.html"><span class="dot">4.5</span><span class="nm">Build a LAN</span></button>
+      <button class="unode here" data-n="4.6" data-topic="Static IP, DHCP, ARP, file sharing" data-href="../p06-lan-protocols/index.html"><span class="dot">4.6</span><span class="nm">LAN protocols</span></button>
+      <button class="unode" data-n="4.7" data-topic="Layer-by-layer fault finding" data-href="../p07-troubleshooting/index.html"><span class="dot">4.7</span><span class="nm">Troubleshoot</span></button>
+      <button class="unode" data-n="4.8" data-topic="Installing network device drivers" data-href="../p08-drivers/index.html"><span class="dot">4.8</span><span class="nm">Drivers</span></button>
+      <button class="unode" data-n="4.9" data-topic="Peer-to-peer and client-server set-up" data-href="../p09-p2p-client-server/index.html"><span class="dot">4.9</span><span class="nm">P2P and servers</span></button>
+      <button class="unode" data-n="4.10" data-topic="Use and installation of a proxy server" data-href="../p10-proxy/index.html"><span class="dot">4.10</span><span class="nm">Proxy</span></button>
+      <button class="unode" data-n="4.11" data-topic="Configure devices in Packet Tracer" data-href="../p11-pt-config/index.html"><span class="dot">4.11</span><span class="nm">PT config</span></button>
+      <button class="unode" data-n="4.12" data-topic="Communication between devices in Packet Tracer" data-href="../p12-pt-communication/index.html"><span class="dot">4.12</span><span class="nm">PT comms</span></button>
+      <button class="unode" data-n="4.13" data-topic="Traffic monitoring with Wireshark" data-href="../p13-wireshark-monitoring/index.html"><span class="dot">4.13</span><span class="nm">Wireshark</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+
+  <h3>Aim</h3>
+  <p>To study and configure the protocols used in a LAN: static addressing, DHCP, ARP and DNS, and to share files and web pages from a server.</p>
+  <h3>What you need</h3>
+  <ul class="kit">
+    <li><b>Network</b>The bench LAN from Practical 4.5: PCs, switch, straight cables</li>
+    <li><b>DHCP server</b>A small router with DHCP on (LAN side 192.168.10.1), set up by your teacher</li>
+    <li><b>Software</b>Windows (Command Prompt, File Explorer) and / or Linux with Samba installed by your teacher</li>
+    <li><b>For you</b>Record book, the IP plan from 4.5</li>
+    <li><b>Packet Tracer</b>Cisco Packet Tracer 8.2 or newer (free, installed in practical 3.17)</li>
+  </ul>
+  <h3>What you submit</h3>
+  <p><code>ipconfig /all</code> or <code>ip addr</code> output before and after switching to DHCP, the path of your shared folder, the output of <code>net share</code> or <code>smbclient -L</code>, and your ARP table after opening a share.</p>
+  <div class="trap"><span class="who">Safety</span><ol>
+    <li>Only one DHCP server per LAN. Never switch on a second router or DHCP server, and never connect the bench switch to the college network: a second DHCP server hands out wrong addresses to the whole college.</li>
+    <li>Share only an empty practice folder, never a whole drive, your home folder or a folder with personal files.</li>
+    <li>Remove every share and put the PC back as you found it at the end. Other classes use these PCs.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words for LAN protocols.">
+  <div class="part-head"><span class="part-num">Stage 2 · 5 min</span><span class="part-tag">Key words first</span></div>
+
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Protocol</b><span>Tap to flip</span></span><span class="b">A set of <b>rules for messages</b>: their format, their order, and what to do with each.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>DHCP</b><span>Tap to flip</span></span><span class="b">Dynamic Host Configuration Protocol: a server <b>hands out</b> address, mask, gateway and DNS.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Lease</b><span>Tap to flip</span></span><span class="b">How long a PC may <b>keep</b> a DHCP address before it must renew it.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>APIPA</b><span>Tap to flip</span></span><span class="b">A <b>169.254.x.x</b> address a PC gives itself when no DHCP server answers.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Default gateway</b><span>Tap to flip</span></span><span class="b">The <b>router</b> a PC sends to for any address outside its own network.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>DNS</b><span>Tap to flip</span></span><span class="b">Turns a <b>name</b> like example.com into an IP address.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>SMB</b><span>Tap to flip</span></span><span class="b">Server Message Block: the protocol for <b>shared folders</b> and printers, on TCP port 445.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Port</b><span>Tap to flip</span></span><span class="b">A number that says <b>which program</b> on a PC a message is for: 67 DHCP server, 53 DNS, 445 SMB.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-theory" data-label="Theory" data-goal="Static and dynamic addressing, DHCP DORA, leases and APIPA, SMB file sharing, the protocol stack of a LAN.">
+  <div class="part-head"><span class="part-num">Stage 3 · 15 min</span><span class="part-tag">Theory you need</span></div>
+
+  <h2>The protocols that make a LAN useful</h2>
+  <p>A LAN that only pings is not much use. Hosts need addresses without typing (DHCP), names instead of numbers (DNS), and a way to share files (SMB). Each is a protocol at a layer of the model in <a href="../../../unit-1/lecture-03.html">Lecture 3</a>; addressing is in <a href="../../../unit-2/lecture-12.html">Lecture 12</a>.</p>
+
+  <div class="defn" id="d-static" data-term="Static and dynamic addressing" data-short="Static: typed by hand on each host. Dynamic: leased from a DHCP server.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Static and dynamic (DHCP) addressing</span><span class="defn-src">Forouzan 5e, ch 18 Introduction to Network Layer</span></div>
+    <p class="defn-body">A <b>static</b> address is typed into each host and never changes. It suits devices others must always find: servers, printers, routers. A <b>dynamic</b> address is <b>leased</b> from a DHCP server, which also gives the mask, the default gateway and the DNS server. It suits ordinary PCs, laptops and phones: no typing, no duplicates, and addresses come back to the pool when a device leaves.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Should the shop printer get a static or a DHCP address?</p><button class="reveal">Show answer</button><div class="ans"><b>Static</b> (or a DHCP reservation), so every PC always finds it at the same address. Keep it outside the DHCP pool.</div></div>
+      <div class="check"><p class="q">2. Name the four settings a DHCP server usually gives.</p><button class="reveal">Show answer</button><div class="ans">IP address, subnet mask, default gateway, DNS server (plus the lease time).</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-dora" data-term="DHCP: Discover, Offer, Request, Ack" data-short="Four messages over UDP: client port 68, server port 67; Discover and Request are broadcast.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">DHCP in four messages (DORA)</span><span class="defn-src">Forouzan 5e, ch 18; RFC 2131</span></div>
+    <p class="defn-body">A new PC has no address and does not know the server. So it <b>broadcasts</b> a <b>Discover</b> from 0.0.0.0 to 255.255.255.255, UDP port 67. Each server answers with an <b>Offer</b> of an address. The client broadcasts a <b>Request</b> naming the offer it takes, so other servers withdraw theirs. The chosen server confirms with an <b>Ack</b>. DHCP uses UDP: the server listens on port <b>67</b>, the client on port <b>68</b>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is the Discover a broadcast?</p><button class="reveal">Show answer</button><div class="ans">The client has no address yet and does not know the server's address, so it must ask everyone on the LAN.</div></div>
+      <div class="check"><p class="q">2. Why is the Request also broadcast, when the client already knows the server?</p><button class="reveal">Show answer</button><div class="ans">So that <b>every</b> server hears which offer was taken; the others put their offered addresses back in their pools.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="df-lease" data-term="Lease, renewal and APIPA" data-short="Renew at 50% of the lease (T1), rebind at 87.5% (T2); with no server a Windows PC takes 169.254.x.x.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Lease, renewal and APIPA</span><span class="defn-src">RFC 2131; RFC 3927</span></div>
+    <p class="defn-body">An address is lent for a <b>lease time</b>, for example 24 hours. At <b>T1 = 50%</b> of the lease the client asks its server to renew (unicast). If that fails, at <b>T2 = 87.5%</b> it asks any server (broadcast). If the lease runs out, it must stop using the address. If no server answers at all, Windows gives itself a <b>link-local</b> address from <b>169.254.0.0/16</b> (Windows calls this APIPA, Automatic Private IP Addressing). Linux desktops with NetworkManager usually leave the wired connection with no IPv4 address instead, unless link-local addressing is switched on. Such a PC can reach only other 169.254 hosts: a 169.254 address is a sign that DHCP failed.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. The lease is 24 hours. When does the client first try to renew?</p><button class="reveal">Show answer</button><div class="ans">At T1 = 50% of 24 h = <b>12 hours</b>. T2 is 87.5% of 24 h = 21 hours.</div></div>
+      <div class="check"><p class="q">2. ipconfig shows 169.254.37.8. What happened?</p><button class="reveal">Show answer</button><div class="ans">The PC is set to "obtain automatically" but <b>no DHCP server answered</b>: check the cable, the switch and the DHCP server.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-smb" data-term="SMB file sharing" data-short="Client-server protocol for shared folders and printers, over TCP port 445; Samba is its Linux implementation.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">SMB file sharing</span><span class="defn-src">Samba documentation (samba.org); Forouzan 5e, ch 25 Introduction to Application Layer (the client-server paradigm)</span></div>
+    <p class="defn-body"><b>SMB</b> (Server Message Block) lets one PC offer a folder as a <b>share</b> and others open it as if it were local. The path is written <code>\\192.168.10.12\shared</code> on Windows and <code>smb://192.168.10.12/shared</code> on Linux. SMB runs over <b>TCP port 445</b>. <b>Samba</b> is the free program that speaks SMB on Linux. The PC that shares acts as a server; the PC that opens it is the client.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which transport protocol and port does SMB use?</p><button class="reveal">Show answer</button><div class="ans"><b>TCP port 445</b>.</div></div>
+      <div class="check"><p class="q">2. Can a Linux PC open a folder shared by Windows?</p><button class="reveal">Show answer</button><div class="ans">Yes. Both speak SMB: Linux uses Samba's client (smbclient, or the file manager's smb:// address).</div></div>
+    </div>
+  </div>
+
+  <div class="plain guess" id="g-apipa"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>A PC is set to "Obtain an IP address automatically", but the DHCP router is switched off. What does ipconfig show a minute later?</p>
+    <div class="gopts"><button>No address at all</button><button>192.168.10.101, the address it had yesterday</button><button data-right="1">An address starting 169.254</button></div>
+    <div class="gfb">Windows gives itself a link-local address from 169.254.0.0/16 and keeps asking for a DHCP server in the background. (If an old lease is still valid and the gateway answers, Windows may keep the old address, so test with the router off for a while.)</div>
+  </div>
+  <div class="trap"><span class="who">Exam and lab traps</span><ol>
+    <li>DHCP is not a layer-2 protocol. It is an application-layer protocol over UDP, even though it sets up layer-3 addresses.</li>
+    <li>A 169.254 address does not mean "the LAN is fine". It means DHCP failed.</li>
+    <li>Two DHCP servers on one LAN is a fault, not a backup: PCs may get addresses and gateways from the wrong one.</li>
+    <li>Sharing a folder needs the SMB port open: the Windows network profile must be Private and file sharing turned on.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-scene" data-label="DHCP in four messages" data-goal="Scroll scene: Discover, Offer, Request, Ack, address check, renewal at T1, and APIPA when the server is gone.">
+  <div class="part-head"><span class="part-num">Stage 4 · 15 min</span><span class="part-tag">Watch it happen</span></div>
+
+  <h2>A new PC asks for an address</h2>
+  <p class="dim">Scroll slowly. Each DHCP message has its own colour; the key under the picture names it.</p>
+  <div class="scrolly" id="dhcp-scrolly">
+    <figure class="sfig" aria-label="A new PC, a switch, a DHCP server and another PC">
+      <svg id="dhsv" viewBox="0 0 360 260" role="img" aria-label="DHCP messages between a new PC and the server"></svg>
+      <div class="wkey" id="dh-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="dh-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">A new PC</span>
+        <p>Counter PC 5 is new. Its IPv4 setting is "Obtain an IP address automatically". When it starts, its address is <b>0.0.0.0</b>: it has none. The lab router at 192.168.10.1 runs the DHCP server.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>The new PC does not know the server's address. Where does it send its first DHCP message?</p>
+        <div class="gopts"><button>To 192.168.10.1</button><button data-right="1">To 255.255.255.255, everyone</button><button>It waits for the server to call</button></div>
+        <div class="gfb">It cannot address the server, so it asks everyone. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">1. Discover (broadcast)</span>
+        <p>From 0.0.0.0 port 68 to <b>255.255.255.255</b> port 67, in a frame to FF-FF-FF-FF-FF-FF. The switch floods it, so the server and every other PC receive it. Only the DHCP server answers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">2. Offer</span>
+        <p>The server picks a free address from its pool: "You may have <b>192.168.10.101</b>, mask 255.255.255.0, gateway and DNS 192.168.10.1, for 24 hours."</p></div></div>
+      <div class="step"><div class="scard"><span class="k">3. Request (broadcast)</span>
+        <p>The client answers "I take 192.168.10.101 from server 192.168.10.1". It is a broadcast again, so any other server would know its offer was not taken.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">4. Ack</span>
+        <p>The server records the lease and confirms. Now the PC configures itself: address, mask, gateway, DNS. ipconfig /all shows <b>DHCP Enabled: Yes</b> and the lease times.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Check the address with ARP</span>
+        <p>Before using it, the PC sends an ARP for its own new address. If any PC answers, the address is already in use: the client sends a <b>Decline</b> and starts again. No answer, so 192.168.10.101 is safe.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Renew at T1</span>
+        <p>Twelve hours later (T1 = 50% of 24 h) the PC sends a Request <b>straight to the server</b> (unicast) and gets an Ack: a fresh 24-hour lease, same address.</p></div></div>
+      <div class="step"><div class="scard guess"><span class="k">Guess first</span>
+        <p>Next morning the router is switched off. Another new PC starts and broadcasts Discover after Discover. What happens?</p>
+        <div class="gopts"><button>It copies PC 5's address</button><button data-right="1">It gives itself a 169.254 address</button><button>It takes 0.0.0.0 forever</button></div>
+        <div class="gfb">With no answer, it falls back to link-local addressing. Scroll on.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">No server: APIPA</span>
+        <p>No Offer comes, so the new PC picks an address in <b>169.254.0.0/16</b>, checks it with ARP, and keeps asking for DHCP every few minutes. It can reach no 192.168.10.x PC. The red address is the clue: DHCP failed.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-play" data-label="Try it" data-goal="DHCP pool simulator and a protocol explorer for everyday LAN actions.">
+  <div class="part-head"><span class="part-num">Stage 5 · 15 min</span><span class="part-tag">Play with it</span></div>
+
+  <h2>Run your own DHCP server</h2>
+  <div class="plain guess" id="g-pool"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The pool is 192.168.10.110 to 192.168.10.129. Twenty-four PCs switch on. How many get a 192.168.10.x address?</p>
+    <div class="gopts"><button>24</button><button data-right="1">20</button><button>19</button></div>
+    <div class="gfb">The pool holds 129 − 110 + 1 = 20 addresses. The other 4 PCs get no Offer and fall back to 169.254 addresses. Set the pool below to 110 and 129 and the slider to 24 to check.</div>
+  </div>
+  <div class="lab" id="lab-dhcp">
+    <div class="lab-title"><span class="pill">Explore</span> DHCP pool</div>
+    <p class="lab-sub">Set the pool on the router, then switch PCs on. Each tile is one PC and the address it ends up with. The printer has the static address 192.168.10.105: try leaving it in the pool.</p>
+    <div class="dfields">
+      <div class="field"><label for="d-start">Pool starts at 192.168.10.</label><input type="number" id="d-start" min="2" max="254" value="100"></div>
+      <div class="field"><label for="d-end">Pool ends at 192.168.10.</label><input type="number" id="d-end" min="2" max="254" value="199"></div>
+      <div class="field"><label for="d-lease">Lease (hours)</label><input type="number" id="d-lease" min="1" max="720" value="24"></div>
+      <div class="field"><label for="d-n">PCs switched on: <b id="d-nv">10</b></label><input type="range" id="d-n" min="1" max="40" value="10"></div>
+    </div>
+    <div class="modebar"><span class="dim" style="font-size:.85rem">DHCP server:</span><div class="seg" id="d-srv"><button data-v="on">On</button><button data-v="off">Off</button></div>
+      <span class="dim" style="font-size:.85rem">Printer's .105:</span><div class="seg" id="d-ex"><button data-v="ex">Excluded from pool</button><button data-v="in">Left in pool</button></div></div>
+    <dl class="readout" id="d-out"></dl>
+    <ul class="leases" id="d-list" aria-live="polite"></ul>
+    <div class="wkey" id="d-key"></div>
+    <div class="msg" id="d-msg" aria-live="polite"></div>
+  </div>
+
+  <h3>Which protocols does one click use?</h3>
+  <div class="lab" id="lab-proto">
+    <div class="lab-title"><span class="pill">Explore</span> Protocol explorer</div>
+    <p class="lab-sub">Pick something you do on the LAN. The table lists the protocols, in order, that make it happen, and the command that shows each one.</p>
+    <div class="seg" id="p-act"><button data-v="boot">Switch on a DHCP PC</button><button data-v="ping">ping 192.168.10.12</button><button data-v="share">Open \\192.168.10.12\shared</button><button data-v="name">ping example.com</button></div>
+    <div class="tablewrap"><table class="t pseq"><thead><tr><th>#</th><th>Protocol</th><th>Layer</th><th>Carried by</th><th>What it does here</th><th>See it with</th></tr></thead><tbody id="p-rows"></tbody></table></div>
+    <div class="wkey" id="p-key"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-pt" data-label="Packet Tracer" data-goal="In Packet Tracer: a server with DHCP, DNS, HTTP and FTP in its Services tab, PCs on DHCP, a web page by name, FTP login, Simulation mode showing Discover, Offer, Request, Ack and a DNS query; then a router with ip dhcp pool; and a no-DHCP fault.">
+  <div class="part-head"><span class="part-num">Stage 6 · 90 min</span><span class="part-tag">Build it in Packet Tracer</span></div>
+
+  <h2>DHCP, DNS, web and FTP in Packet Tracer</h2>
+  <p>In Packet Tracer one server can play every role of this practical. You will make it hand out addresses (DHCP), answer names (DNS), serve a web page (HTTP) and files (FTP), then watch the DHCP and DNS messages one hop at a time. Finally you move the DHCP job to a router with the ip dhcp pool commands, the way most offices do it.</p>
+  <figure class="shot"><script type="application/json">{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"},{"id":"Router0","type":"router","x":300,"y":60,"sub":"192.168.10.1"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"},{"a":"Router0","b":"Switch0","kind":"straight","state":"up","pa":"G0/0","pb":"G0/1"}],"kind":"topo"}</script><figcaption>The finished lab: Server0 (192.168.10.5) and three PCs on Switch0, and in Part I a router (192.168.10.1).</figcaption></figure>
+  <div class="plain"><span class="who">Before you start</span>
+  <ul><li>You need: Cisco Packet Tracer installed and signed in. If not, do <a href="../../unit-3/p17-packet-tracer/#s-install">3.17: get it and install it</a> first.</li><li>Finish first: <a href="../p05-lan/#s-pt">4.5 in Packet Tracer</a>, so cables and IP Configuration are familiar.</li><li>Time: about 90 minutes, or two sessions (Parts A to G, then H to J).</li><li>Router commands for the first time? Read the CLI steps in <a href="../../unit-3/p17-packet-tracer/#s-topo">3.17: topology lab</a> once.</li></ul></div>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Device</th><th>Port to Switch0</th><th>Address</th><th>How it gets it</th></tr></thead>
+    <tbody>
+      <tr><td>Server0</td><td>Fa0 to Fa0/1</td><td>192.168.10.5 / 255.255.255.0</td><td>Static (typed)</td></tr>
+      <tr><td>PC0, PC1, PC2</td><td>Fa0 to Fa0/2, Fa0/3, Fa0/4</td><td>From 192.168.10.100 up</td><td>DHCP from Server0</td></tr>
+      <tr><td>Router0 (Part I)</td><td>G0/0 to G0/1</td><td>192.168.10.1 / 255.255.255.0</td><td>Static (typed in the CLI)</td></tr>
+      <tr><td>PC2 (Part J)</td><td>Fa0 to Fa0/4</td><td>From 192.168.10.21 up</td><td>DHCP from Router0</td></tr>
+    </tbody>
+  </table></div>
+  <h3 class="howto-part">Part A · Build the LAN with a server</h3>
+  <ol class="howto" data-key="u46-build">
+    <li>
+      <p class="do">In the device box, open <b class="ui">Network Devices</b>, then <b class="ui">Switches</b>, and drag the <b>2960</b> to the top middle of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:0","tip":"Drag","cat":"Network Devices","sub":"Switches","models":["2960-24TT","3560-24PS","3650-24PS","Switch-PT"],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"}],"links":[]}}</script><figcaption>Switch0 placed.</figcaption></figure>
+      <p class="see">A switch labelled <b>Switch0</b>.</p>
+      <p class="fix">No white workspace: click <b class="ui">File</b>, then <b class="ui">New</b>.</p>
+      <p class="why">You have done this in 4.2 and 4.5. The switch joins the server and the PCs.</p>
+    </li>
+    <li>
+      <p class="do">Open <b class="ui">End Devices</b>, then the <b class="ui">End Devices</b> group, and drag the <b>Server</b> to the left of the switch.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","tip":"Drag","cat":"End Devices","sub":"End Devices","models":["PC","Laptop","Server","Printer"],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"}],"links":[]}}</script><figcaption>Server0 placed.</figcaption></figure>
+      <p class="see">A server labelled <b>Server0</b>.</p>
+      <p class="why">A server is a computer that offers services to others. In Packet Tracer one server can run DHCP, DNS, web and FTP at the same time.</p>
+    </li>
+    <li>
+      <p class="do">Hold <kbd>Ctrl</kbd>, click the <b>PC</b> model and let go of <kbd>Ctrl</kbd>.</p>
+      <p class="see">The PC model stays chosen.</p>
+      <p class="fix">Your version does not keep it: drag three PCs out one at a time.</p>
+      <p class="why">Ctrl keeps the device chosen for several clicks.</p>
+    </li>
+    <li>
+      <p class="do">Click three times along the bottom of the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"End Devices","sub":"End Devices","models":["PC","Laptop","Server","Printer"],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160},{"id":"PC1","type":"pc","x":180,"y":160},{"id":"PC2","type":"pc","x":260,"y":160}],"links":[]}}</script><figcaption>All five devices placed.</figcaption></figure>
+      <p class="see">Three PCs: <b>PC0</b>, <b>PC1</b>, <b>PC2</b>.</p>
+      <p class="why">Three clients are enough to see the server hand out three different addresses.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Esc</kbd>.</p>
+      <p class="see">Clicking the workspace no longer adds PCs.</p>
+      <p class="why">Esc stops placing devices.</p>
+    </li>
+    <li>
+      <p class="do">Open <b class="ui">Connections</b>, click <b class="ui">Copper Straight-Through</b>, then click <b>Server0</b> (choose <b class="ui">FastEthernet0</b>) and <b>Switch0</b> (choose <b class="ui">FastEthernet0/1</b>).</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160},{"id":"PC1","type":"pc","x":180,"y":160},{"id":"PC2","type":"pc","x":260,"y":160}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","la":"up","lb":"block","pb":"Fa0/1"}]}}</script><figcaption>The server's cable.</figcaption></figure>
+      <p class="see">A cable from Server0 to Switch0 port 1.</p>
+      <p class="why">A server is an end device, so it uses a straight-through cable like a PC.</p>
+    </li>
+    <li>
+      <p class="do">Lay three more Copper Straight-Through cables: PC0 to FastEthernet0/2, PC1 to FastEthernet0/3, PC2 to FastEthernet0/4.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","cat":"Connections","models":["Console","Copper Straight-Through","Copper Cross-Over","Fiber","Phone","Coaxial","Serial DCE","Serial DTE"],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160},{"id":"PC1","type":"pc","x":180,"y":160},{"id":"PC2","type":"pc","x":260,"y":160}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","pb":"Fa0/4"}]}}</script><figcaption>All four cables.</figcaption></figure>
+      <p class="see">Four cables in all.</p>
+      <p class="why">One cable per device, each to its own switch port.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Fast Forward Time</b> two or three times.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"fastforward","fastforward":true,"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160},{"id":"PC1","type":"pc","x":180,"y":160},{"id":"PC2","type":"pc","x":260,"y":160}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}]}}</script><figcaption>All lights green.</figcaption></figure>
+      <p class="see">All eight dots are <b>green</b>.</p>
+      <p class="fix">A red dot: wrong cable. Delete it and lay a Copper Straight-Through.</p>
+      <p class="why">The switch has finished checking its ports. Layer 1 is ready.</p>
+    </li>
+    <li>
+      <p class="do">Save the file: <b class="ui">File</b>, <b class="ui">Save As</b>, <code class="typ">4.6-yourname.pkt</code>.</p>
+      <p class="see">Your file name in the window title.</p>
+      <p class="why">This lab has many parts. Save after each one, so a mistake never costs you the whole lab.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part B · Give the server its own fixed address</h3>
+  <ol class="howto" data-key="u46-srvip">
+    <li>
+      <p class="do">Click <b>Server0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":0,"hi":3,"tip":"Next: Desktop"}]}</script><figcaption>The server's tabs.</figcaption></figure>
+      <p class="see">Server0's window, with tabs Physical, Config, <b>Services</b>, Desktop and more.</p>
+      <p class="why">A server has one tab a PC does not have: Services.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Desktop</b> tab.</p>
+      <p class="see">The program tiles, the same as on a PC.</p>
+      <p class="why">A Packet Tracer server has a desktop just like a PC.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">IP Configuration</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":3},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1,"hi":1},{"field":"IPv4 Address","v":""},{"field":"Subnet Mask","v":""},{"field":"Default Gateway","v":""},{"field":"DNS Server","v":""}]}</script><figcaption>The server's IP Configuration.</figcaption></figure>
+      <p class="see">The IP Configuration form.</p>
+      <p class="fix">DHCP is chosen: click <b class="ui">Static</b>.</p>
+      <p class="why">The server itself needs a fixed address before it can give addresses to others.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">192.168.10.5</code> in <b>IPv4 Address</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":3},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1},{"field":"IPv4 Address","v":"192.168.10.5","hi":true},{"field":"Subnet Mask","v":""},{"field":"Default Gateway","v":""},{"field":"DNS Server","v":""}]}</script><figcaption>The server's address.</figcaption></figure>
+      <p class="see">The address in the box.</p>
+      <p class="why">Servers get static addresses. If the server's address changed, no PC could find it.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b>Subnet Mask</b> box.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":3},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1},{"field":"IPv4 Address","v":"192.168.10.5"},{"field":"Subnet Mask","v":"255.255.255.0","hi":true},{"field":"Default Gateway","v":""},{"field":"DNS Server","v":""}]}</script><figcaption>The mask.</figcaption></figure>
+      <p class="see">255.255.255.0 fills in.</p>
+      <p class="why">Same network as the PCs will be on: 192.168.10.0/24.</p>
+    </li>
+    <li>
+      <p class="do">Leave the window open and click the <b class="ui">Services</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":0,"hi":1,"tip":"Next: DHCP"}],[{"h":"HTTP"},{"radio":["On","Off"],"on":0}]]}]}</script><figcaption>The Services tab.</figcaption></figure>
+      <p class="see">A list of services on the left: HTTP, DHCP, DHCPv6, TFTP, <b>DNS</b>, ..., <b>FTP</b> and more.</p>
+      <p class="why">Each service is one server program. We will switch on DHCP, DNS, HTTP and FTP.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part C · Switch on the DHCP service</h3>
+  <ol class="howto" data-key="u46-dhcp">
+    <li>
+      <p class="do">In the services list, click <b class="ui">DHCP</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":1,"hi":1,"tip":"Click"}],[{"h":"DHCP"},{"field":"Interface","v":"FastEthernet0"},{"radio":["On","Off"],"on":1},{"field":"Pool Name","v":"serverPool"},{"field":"Default Gateway","v":"0.0.0.0"},{"field":"DNS Server","v":"0.0.0.0"},{"field":"Start IP Address","v":"192.168.10.0"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Maximum Number of Users","v":""},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>The DHCP form. A real one has a few more boxes, such as TFTP Server.</figcaption></figure>
+      <p class="see">The DHCP form: Interface, Service On or Off, <b>Pool Name</b> (serverPool), Default Gateway, DNS Server, <b>Start IP Address</b>, Subnet Mask, <b>Maximum Number of Users</b>, and Add, Save, Remove buttons.</p>
+      <p class="why">A pool is the range of addresses the server may lend. Packet Tracer starts with one pool called serverPool; we change it.</p>
+    </li>
+    <li>
+      <p class="do">Next to Service, click <b class="ui">On</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":1}],[{"h":"DHCP"},{"field":"Interface","v":"FastEthernet0"},{"radio":["On","Off"],"on":0,"hi":0},{"field":"Pool Name","v":"serverPool"},{"field":"Default Gateway","v":"0.0.0.0"},{"field":"DNS Server","v":"0.0.0.0"},{"field":"Start IP Address","v":"192.168.10.0"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Maximum Number of Users","v":""},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>DHCP switched on.</figcaption></figure>
+      <p class="see">On is chosen.</p>
+      <p class="why">The DHCP server program is now running, but the pool still needs the right values.</p>
+    </li>
+    <li>
+      <p class="do">In <b>Default Gateway</b>, type <code class="typ">192.168.10.1</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":1}],[{"h":"DHCP"},{"field":"Interface","v":"FastEthernet0"},{"radio":["On","Off"],"on":0},{"field":"Pool Name","v":"serverPool"},{"field":"Default Gateway","v":"192.168.10.1","hi":true,"tip":"Type"},{"field":"DNS Server","v":"0.0.0.0"},{"field":"Start IP Address","v":"192.168.10.0"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Maximum Number of Users","v":""},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>The gateway box.</figcaption></figure>
+      <p class="see">The gateway box shows 192.168.10.1.</p>
+      <p class="why">Every PC that gets an address also learns where the way out of the LAN is. The router we add in Part I will use .1.</p>
+    </li>
+    <li>
+      <p class="do">In <b>DNS Server</b>, type <code class="typ">192.168.10.5</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":1}],[{"h":"DHCP"},{"field":"Interface","v":"FastEthernet0"},{"radio":["On","Off"],"on":0},{"field":"Pool Name","v":"serverPool"},{"field":"Default Gateway","v":"192.168.10.1"},{"field":"DNS Server","v":"192.168.10.5","hi":true,"tip":"Type"},{"field":"Start IP Address","v":"192.168.10.0"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Maximum Number of Users","v":""},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>Gateway and DNS server filled in.</figcaption></figure>
+      <p class="see">The DNS box shows 192.168.10.5.</p>
+      <p class="why">The PCs will ask this server to turn names into addresses. It is the same server: it will run DNS too (Part E).</p>
+    </li>
+    <li>
+      <p class="do">Change <b>Start IP Address</b> so that it reads <code class="typ">192.168.10.100</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":1}],[{"h":"DHCP"},{"field":"Interface","v":"FastEthernet0"},{"radio":["On","Off"],"on":0},{"field":"Pool Name","v":"serverPool"},{"field":"Default Gateway","v":"192.168.10.1"},{"field":"DNS Server","v":"192.168.10.5"},{"field":"Start IP Address","v":"192.168.10.100","hi":true,"tip":"Type"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Maximum Number of Users","v":""},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>The pool starts at .100.</figcaption></figure>
+      <p class="see">Start IP Address 192.168.10.100.</p>
+      <p class="fix">The box is split into four small boxes: change only the last one to 100.</p>
+      <p class="why">The first address the server lends. Addresses below .100 stay free for devices with fixed addresses: the router (.1), the server (.5), printers.</p>
+    </li>
+    <li>
+      <p class="do">In <b>Maximum Number of Users</b>, type <code class="typ">50</code> over the number that is there.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":1}],[{"h":"DHCP"},{"field":"Interface","v":"FastEthernet0"},{"radio":["On","Off"],"on":0},{"field":"Pool Name","v":"serverPool"},{"field":"Default Gateway","v":"192.168.10.1"},{"field":"DNS Server","v":"192.168.10.5"},{"field":"Start IP Address","v":"192.168.10.100"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Maximum Number of Users","v":"50","hi":true,"tip":"Type"},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>50 users.</figcaption></figure>
+      <p class="see">Maximum Number of Users 50.</p>
+      <p class="why">The pool runs from .100 for 50 addresses, so it ends at .149. Enough for a lab, and the server never lends an address it should not.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Save</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":1}],[{"h":"DHCP"},{"field":"Interface","v":"FastEthernet0"},{"radio":["On","Off"],"on":0},{"field":"Pool Name","v":"serverPool"},{"field":"Default Gateway","v":"192.168.10.1"},{"field":"DNS Server","v":"192.168.10.5"},{"field":"Start IP Address","v":"192.168.10.100"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Maximum Number of Users","v":"50"},{"btns":["Add","Save","Remove"],"end":false,"hi":1},{"note":"serverPool  192.168.10.1  192.168.10.5  192.168.10.100  255.255.255.0  50"}]]}]}</script><figcaption>The saved pool in the table.</figcaption></figure>
+      <p class="see">The table under the form shows serverPool with your values: 192.168.10.1, 192.168.10.5, 192.168.10.100, 255.255.255.0, 50.</p>
+      <p class="fix">You clicked Add by mistake: a second pool appears in the table. Click it, then click <b class="ui">Remove</b>.</p>
+      <p class="why">Save writes the changes into the pool. Without Save, the old values stay.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part D · Let the PCs ask for addresses</h3>
+  <ol class="howto" data-key="u46-client">
+    <li>
+      <p class="do">Close Server0. Open PC0's IP Configuration (click PC0, then <b class="ui">Desktop</b>, then <b class="ui">IP Configuration</b>).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":1,"hi":0,"tip":"Next: click DHCP"},{"field":"IPv4 Address","v":""},{"field":"Subnet Mask","v":""},{"field":"Default Gateway","v":""},{"field":"DNS Server","v":""}]}</script><figcaption>PC0 before DHCP.</figcaption></figure>
+      <p class="see">PC0's IP Configuration form, set to Static with empty boxes.</p>
+      <p class="why">Now a client asks for an address instead of being given one by hand.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">DHCP</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"h":"IP Configuration"},{"p":"DHCP request successful.","ok":true},{"radio":["DHCP","Static"],"on":0},{"field":"IPv4 Address","v":"192.168.10.100"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Default Gateway","v":"192.168.10.1"},{"field":"DNS Server","v":"192.168.10.5"}]}</script><figcaption>The address arrives by itself.</figcaption></figure>
+      <p class="see">For a moment it says <b>Requesting IP Address...</b>, then <b>DHCP request successful.</b> The boxes fill in: 192.168.10.100, 255.255.255.0, gateway 192.168.10.1, DNS server 192.168.10.5.</p>
+      <p class="fix"><b>DHCP failed. APIPA is being used.</b> and an address that starts 169.254: the server did not answer. Check that DHCP is On and that you clicked Save, and that the lights are green. Then click Static and DHCP again.</p>
+      <p class="fix">The address is not .100: that is fine if it is between .100 and .149. Packet Tracer may lend them in a different order.</p>
+      <p class="why">PC0 broadcast a request and Server0 lent it the first free address of the pool, with all the other settings. Nobody typed them.</p>
+    </li>
+    <li>
+      <p class="do">Do the same on PC1 and PC2: open IP Configuration and click <b class="ui">DHCP</b>.</p>
+      <figure class="shot"><script type="application/json">{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}],"kind":"topo"}</script><figcaption>Three addresses handed out by Server0.</figcaption></figure>
+      <p class="see">PC1 and PC2 get the next free addresses, such as 192.168.10.101 and 192.168.10.102.</p>
+      <p class="why">Each lease is recorded against the PC's MAC address, so no two PCs get the same address.</p>
+    </li>
+    <li>
+      <p class="do">On PC0, open <b class="ui">Command Prompt</b>, type <code class="typ">ipconfig /all</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ipconfig /all"},"","FastEthernet0 Connection:(default port)","","   Physical Address................: 0001.C7A3.1E02",{"v":"   IPv4 Address....................: 192.168.10.100","hi":true},"   Subnet Mask.....................: 255.255.255.0","   Default Gateway.................: 192.168.10.1","   (some lines skipped)","   DNS Servers.....................: 192.168.10.5"]}</script><figcaption>Sample output, shortened. Your MAC differs.</figcaption></figure>
+      <p class="see">The IPv4 Address, Subnet Mask and Default Gateway from the server, and DNS Servers 192.168.10.5.</p>
+      <p class="why">ipconfig /all shows every setting the PC got from DHCP, the same check you ran on a real PC in 4.3.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ping 192.168.10.101</code> (PC1's address) and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.10.101"},"","Pinging 192.168.10.101 with 32 bytes of data:","",{"v":"Request timed out.","bad":true},{"v":"Reply from 192.168.10.101: bytes=32 time<1ms TTL=128","ok":true},{"v":"Reply from 192.168.10.101: bytes=32 time<1ms TTL=128","ok":true},{"v":"Reply from 192.168.10.101: bytes=32 time<1ms TTL=128","ok":true},"","Ping statistics for 192.168.10.101:",{"v":"    Packets: Sent = 4, Received = 3, Lost = 1 (25% loss),","bad":true}]}</script><figcaption>Sample output. Use the address PC1 really got.</figcaption></figure>
+      <p class="see">Replies from 192.168.10.101.</p>
+      <p class="why">A leased address works exactly like a typed one.</p>
+    </li>
+  </ol>
+  <div class="checks"><span class="lbl">Question for the class</span>
+    <div class="check"><p class="q">Why does the server have a static address while the PCs use DHCP?</p><button class="reveal">Show answer</button><div class="ans">Clients must find the server at the same address every time, so it never changes. PCs come and go, so it is easier to lend them addresses automatically.</div></div>
+  </div>
+  <h3 class="howto-part">Part E · DNS: give the server a name</h3>
+  <ol class="howto" data-key="u46-dns">
+    <li>
+      <p class="do">Click <b>Server0</b>.</p>
+      <p class="see">Server0's window opens.</p>
+      <p class="why">DNS also runs on Server0.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Services</b> tab.</p>
+      <p class="see">The services list on the left.</p>
+      <p class="why">Each service is set on its own page.</p>
+    </li>
+    <li>
+      <p class="do">In the services list, click <b class="ui">DNS</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":4,"hi":4,"tip":"Click"}],[{"h":"DNS"},{"radio":["On","Off"],"on":1},{"field":"Name","v":""},{"field":"Type","v":"A Record"},{"field":"Address","v":""},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>The DNS form.</figcaption></figure>
+      <p class="see">The DNS form: DNS Service On or Off, then Name, Type and Address, with Add, Save and Remove buttons, and an empty table.</p>
+      <p class="why">DNS is the phone book of a network: it turns a name people remember into the address computers use.</p>
+    </li>
+    <li>
+      <p class="do">Next to DNS Service, click <b class="ui">On</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":4}],[{"h":"DNS"},{"radio":["On","Off"],"on":0,"hi":0},{"field":"Name","v":""},{"field":"Type","v":"A Record"},{"field":"Address","v":""},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>DNS switched on.</figcaption></figure>
+      <p class="see">On is chosen.</p>
+      <p class="why">The DNS server program is now running.</p>
+    </li>
+    <li>
+      <p class="do">In <b>Name</b>, type <code class="typ">meera.lab</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":4}],[{"h":"DNS"},{"radio":["On","Off"],"on":0},{"field":"Name","v":"meera.lab","hi":true,"tip":"Type"},{"field":"Type","v":"A Record"},{"field":"Address","v":""},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>The name.</figcaption></figure>
+      <p class="see">meera.lab in the Name box.</p>
+      <p class="why">This is the name the PCs will type in their web browser. Inside a lab you can choose any name.</p>
+    </li>
+    <li>
+      <p class="do">Leave Type as <b>A Record</b> and type <code class="typ">192.168.10.5</code> in <b>Address</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":4}],[{"h":"DNS"},{"radio":["On","Off"],"on":0},{"field":"Name","v":"meera.lab"},{"field":"Type","v":"A Record"},{"field":"Address","v":"192.168.10.5","hi":true,"tip":"Type"},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>The A record, ready to add.</figcaption></figure>
+      <p class="see">Address 192.168.10.5.</p>
+      <p class="why">An A record links a name to an IPv4 address. Here the name points at the server itself, which will also hold the web page.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Add</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":4}],[{"h":"DNS"},{"radio":["On","Off"],"on":0},{"field":"Name","v":""},{"field":"Type","v":"A Record"},{"field":"Address","v":""},{"btns":["Add","Save","Remove"],"end":false,"hi":0},{"p":"No.  Name       Type      Detail","ok":false},{"p":"0    meera.lab  A Record  192.168.10.5","ok":true}]]}]}</script><figcaption>The record in the table.</figcaption></figure>
+      <p class="see">A row in the table: <b>meera.lab</b>, A Record, 192.168.10.5.</p>
+      <p class="fix">The table is empty: you did not click Add. Type the name and address again and click Add.</p>
+      <p class="why">Add stores the record. Only records in the table are answered.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part F · HTTP: open the server's web page by name</h3>
+  <ol class="howto" data-key="u46-http">
+    <li>
+      <p class="do">In the services list, click <b class="ui">HTTP</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":0,"hi":0,"tip":"Click"}],[{"h":"HTTP"},{"radio":["On","Off"],"on":0},{"h":"File Manager"},{"list":["index.html   (edit) (delete)","helloworld.html","image.html"]}]]}]}</script><figcaption>The HTTP service and its files. Your file list may differ.</figcaption></figure>
+      <p class="see">HTTP On and HTTPS On, and a list of web files such as <b>index.html</b>.</p>
+      <p class="fix">HTTP is Off: click <b class="ui">On</b>.</p>
+      <p class="why">HTTP is the protocol of the web. The server already has a small web site.</p>
+    </li>
+    <li>
+      <p class="do">Close Server0. Click <b>PC0</b>, then <b class="ui">Desktop</b>, then <b class="ui">Web Browser</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC0","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"icons":["IP Configuration","Command Prompt","Web Browser","Terminal","Text Editor"],"hi":2}]}</script><figcaption>Web Browser is on the Desktop tab.</figcaption></figure>
+      <p class="see">A small web browser with a <b>URL</b> box and a <b>Go</b> button.</p>
+      <p class="why">This browser can only open web servers inside your Packet Tracer network.</p>
+    </li>
+    <li>
+      <p class="do">Click the URL box, type <code class="typ">http://meera.lab</code> and click <b class="ui">Go</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Web Browser","body":[{"field":"URL","v":"http://meera.lab","hi":true,"tip":"Type, then Go"},{"h":"Cisco Packet Tracer"},{"p":"(the server's welcome page)"}]}</script><figcaption>The server's page in PC0's browser.</figcaption></figure>
+      <p class="see">A web page appears. Its first line says Cisco Packet Tracer.</p>
+      <p class="fix"><b>Host Name Unresolved</b>: DNS did not answer. Check that DNS is On, that the meera.lab row is in the table, and that PC0's DNS Server is 192.168.10.5.</p>
+      <p class="fix"><b>Request Timeout</b>: the name worked but HTTP did not. Check that HTTP is On on Server0.</p>
+      <p class="why">First the PC asked DNS for the address of meera.lab, got 192.168.10.5, then fetched the page from that address with HTTP.</p>
+    </li>
+    <li>
+      <p class="do">In the URL box, type <code class="typ">http://192.168.10.5</code> and click <b class="ui">Go</b>.</p>
+      <p class="see">The same page.</p>
+      <p class="why">The name and the address lead to the same server. DNS is only the translator, a convenience for people.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part G · FTP: log in and list the files</h3>
+  <ol class="howto" data-key="u46-ftp">
+    <li>
+      <p class="do">Click <b>Server0</b>, <b class="ui">Services</b>, <b class="ui">FTP</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":9,"hi":9,"tip":"Click"}],[{"h":"FTP"},{"radio":["On","Off"],"on":0},{"field":"Username","v":""},{"field":"Password","v":""},{"p":"Username  Password  Permission"},{"p":"cisco     cisco     RWDNL"}]]}]}</script><figcaption>The FTP service with its practice user.</figcaption></figure>
+      <p class="see">FTP Service On, and a table of users. One user is <b>cisco</b> with password <b>cisco</b> and every permission.</p>
+      <p class="fix">No cisco user in your version: type a Username and Password, tick all the permission boxes and click Add. Use them in the steps below.</p>
+      <p class="why">FTP (File Transfer Protocol) lets a client log in to a server and copy files. Packet Tracer's server comes with this practice user.</p>
+    </li>
+    <li>
+      <p class="do">Close Server0. On PC0, open <b class="ui">Command Prompt</b> and type <code class="typ">ftp 192.168.10.5</code>, then press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ftp 192.168.10.5"},"Trying to connect...192.168.10.5","Connected to 192.168.10.5","220- Welcome to PT Ftp server",{"v":"Username:","hi":true}]}</script><figcaption>Sample output.</figcaption></figure>
+      <p class="see">Lines say <b>Trying to connect</b>, <b>Connected to 192.168.10.5</b>, a welcome line, and then <b>Username:</b>.</p>
+      <p class="why">The FTP client on PC0 opened a connection to the FTP server and asks who you are.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">cisco</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":["Username:cisco","331- Username ok, need password",{"v":"Password:","hi":true}]}</script><figcaption>Sample output.</figcaption></figure>
+      <p class="see">A line saying the user name is OK, then <b>Password:</b>.</p>
+      <p class="why">The server knows the user and now wants the password.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">cisco</code> and press <kbd>Enter</kbd> (the letters may not show as you type).</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":["Password:",{"v":"230- Logged in","ok":true},"(passive mode On)",{"c":"","p":"ftp>","hi":true}]}</script><figcaption>Sample output.</figcaption></figure>
+      <p class="see"><b>230- Logged in</b>, then the prompt <b>ftp&gt;</b>.</p>
+      <p class="why">You are logged in. This is a practice login inside the simulator only; never type a real password on a shared lab PC.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">dir</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"dir","p":"ftp>"},"Listing /ftp directory from 192.168.10.5:","0   : (file name)   (size)","1   : (file name)   (size)","..."]}</script><figcaption>Packet Tracer's server comes with some sample files; your list shows their real names.</figcaption></figure>
+      <p class="see">A list of the files stored on the server.</p>
+      <p class="why">dir asks the server for its file list. The answer travels back over the FTP connection.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">quit</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">A closing line, then the normal <b>C:\&gt;</b> prompt.</p>
+      <p class="why">quit ends the FTP session and closes the connection.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part H · Watch DHCP and DNS in Simulation mode</h3>
+  <ol class="howto" data-key="u46-sim">
+    <li>
+      <p class="do">At the bottom right, click the <b class="ui">Simulation</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"mode:simulation","mode":"simulation","topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}]}}</script><figcaption>Simulation mode.</figcaption></figure>
+      <p class="see">The Simulation Panel opens with an empty Event List.</p>
+      <p class="why">In Simulation mode the clock stops, so you can follow each message one hop at a time.</p>
+    </li>
+    <li>
+      <p class="do">In the Simulation Panel, click <b class="ui">Edit Filters</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:filters","mode":"simulation","topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}]}}</script><figcaption>Edit Filters.</figcaption></figure>
+      <p class="see">A list of protocol names with tick boxes.</p>
+      <p class="why">Filters choose which kinds of message appear in the Event List.</p>
+    </li>
+    <li>
+      <p class="do">Make sure only <b>DHCP</b> and <b>DNS</b> are ticked (look on each tab), then close the filter list.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Event List Filters","body":[{"tabs":["IPv4","IPv6","Misc"],"on":0},{"check":"DHCP","on":true,"hi":true,"tip":"Ticked"},{"check":"DNS","on":true,"hi":true,"tip":"Ticked"},{"check":"ARP","on":false},{"check":"ICMP","on":false},{"check":"HTTP","on":false}]}</script><figcaption>Only DHCP and DNS ticked. Layout varies by version.</figcaption></figure>
+      <p class="see">The panel says the visible events are DHCP and DNS.</p>
+      <p class="fix">There is a <b class="ui">Show All/None</b> button: click it until nothing is ticked, then tick DHCP and DNS.</p>
+      <p class="why">Only the two protocols we want to watch. Everything else (ARP, ICMP, HTTP) is hidden, so the list stays short.</p>
+    </li>
+    <li>
+      <p class="do">Open PC2's IP Configuration and click <b class="ui">Static</b>.</p>
+      <p class="see">PC2 is on Static. Its boxes still show the old address.</p>
+      <p class="why">Going to Static and back makes PC2 ask for an address again, so we can watch the whole exchange.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">DHCP</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","mode":"simulation","events":[["0.000","--","PC2","DHCP"]],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}],"pdus":[{"a":"PC2","b":"Switch0","at":0.1,"label":"DHCP"}]}}</script><figcaption>The first DHCP envelope waits at PC2.</figcaption></figure>
+      <p class="see">It says <b>Requesting IP Address...</b> and waits. A first DHCP row appears in the Event List.</p>
+      <p class="why">Time is frozen, so the request waits at PC2 until you move it.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> once.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:capture","mode":"simulation","events":[["0.000","--","PC2","DHCP"],["0.001","PC2","Switch0","DHCP"]],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}],"pdus":[{"a":"PC2","b":"Switch0","at":0.7,"label":"DHCP"}]}}</script><figcaption>One hop.</figcaption></figure>
+      <p class="see">The DHCP envelope moves from PC2 to Switch0, and a new row appears in the Event List.</p>
+      <p class="fix">Capture / Forward may be two separate buttons in your version: use the one that steps forward.</p>
+      <p class="why">One press moves every envelope one hop.</p>
+    </li>
+    <li>
+      <p class="do">Click the envelope on the workspace.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PDU Information at Device: Switch0","body":[{"tabs":["OSI Model","Inbound PDU Details","Outbound PDU Details"],"on":0},{"p":"Layer 7: DHCP (Discover)"},{"p":"Layer 4: UDP Src Port: 68, Dst Port: 67"},{"p":"Layer 3: IP Src: 0.0.0.0, Dest: 255.255.255.255"},{"p":"Layer 2: Ethernet II Dest: FFFF.FFFF.FFFF"}]}</script><figcaption>How the layers of a Discover read. The exact wording differs by version.</figcaption></figure>
+      <p class="see">The PDU Information window. The top layer names the message: it is a <b>DHCP Discover</b>, sent to the broadcast address 255.255.255.255.</p>
+      <p class="fix">The window does not name the message type: click the <b class="ui">Inbound PDU Details</b> or <b class="ui">Outbound PDU Details</b> tab and look in the DHCP part.</p>
+      <p class="why">Discover: "Is there a DHCP server here?" PC2 has no address yet, so it shouts to everyone.</p>
+    </li>
+    <li>
+      <p class="do">Close the PDU window.</p>
+      <p class="see">The workspace again.</p>
+      <p class="why">Close each PDU window before the next press.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> again.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:capture","mode":"simulation","events":[["0.000","--","PC2","DHCP"],["0.001","PC2","Switch0","DHCP"],["0.002","Switch0","Server0","DHCP"],["0.002","Switch0","PC0","DHCP"],["0.002","Switch0","PC1","DHCP"]],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}],"pdus":[{"a":"Switch0","b":"Server0","at":0.6,"label":"DHCP"},{"a":"Switch0","b":"PC0","at":0.6},{"a":"Switch0","b":"PC1","at":0.6}]}}</script><figcaption>The Discover flooded by the switch.</figcaption></figure>
+      <p class="see">The switch copies the Discover to every other port: envelopes go to Server0, PC0 and PC1.</p>
+      <p class="why">A broadcast is flooded out of every port. Only the DHCP server will answer; the PCs ignore it.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> until an envelope leaves Server0, then click it.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:capture","mode":"simulation","events":[["0.001","PC2","Switch0","DHCP"],["0.002","Switch0","Server0","DHCP"],["0.003","Server0","Switch0","DHCP"]],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}],"pdus":[{"a":"Server0","b":"Switch0","at":0.5,"label":"DHCP"}]}}</script><figcaption>The Offer leaves Server0.</figcaption></figure>
+      <p class="see">A <b>DHCP Offer</b> from Server0, holding an address for PC2.</p>
+      <p class="why">Offer: "You may have 192.168.10.102, mask 255.255.255.0, gateway .1, DNS .5." The server keeps that address aside for PC2.</p>
+    </li>
+    <li>
+      <p class="do">Keep clicking <b class="ui">Capture / Forward</b> and click each new DHCP envelope that leaves PC2 or Server0.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:capture","mode":"simulation","events":[["0.003","Server0","Switch0","DHCP"],["0.004","Switch0","PC2","DHCP"],["0.005","PC2","Switch0","DHCP"],["0.006","Switch0","Server0","DHCP"],["0.007","Server0","Switch0","DHCP"],["0.008","Switch0","PC2","DHCP"]],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}],"pdus":[{"a":"Switch0","b":"PC2","at":0.6,"label":"DHCP"}]}}</script><figcaption>Request and Ack. Your list may show extra copies of the broadcasts.</figcaption></figure>
+      <p class="see">Next a <b>DHCP Request</b> from PC2, then a <b>DHCP Ack</b> from Server0. PC2's window then says <b>DHCP request successful.</b></p>
+      <p class="why">Request: "I take the address you offered." Ack: "Agreed, it is yours for the lease time." Discover, Offer, Request, Ack: four messages, often remembered as DORA.</p>
+    </li>
+    <li>
+      <p class="do">On PC0, open <b class="ui">Web Browser</b>, type <code class="typ">http://meera.lab</code> and click <b class="ui">Go</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","mode":"simulation","events":[["0.000","--","PC0","DNS"]],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}],"pdus":[{"a":"PC0","b":"Switch0","at":0.1,"label":"DNS"}]}}</script><figcaption>The DNS query waits at PC0.</figcaption></figure>
+      <p class="see">A DNS envelope waits at PC0, and a DNS row appears in the Event List.</p>
+      <p class="why">Before PC0 can fetch the page it must learn the address of meera.lab. That question is a DNS query.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Capture / Forward</b> until the DNS envelope reaches Server0 and a reply comes back, clicking the envelopes to read them.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"sim:capture","mode":"simulation","events":[["0.000","--","PC0","DNS"],["0.001","PC0","Switch0","DNS"],["0.002","Switch0","Server0","DNS"],["0.003","Server0","Switch0","DNS"],["0.004","Switch0","PC0","DNS"]],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}],"pdus":[{"a":"Server0","b":"Switch0","at":0.5,"label":"DNS"}]}}</script><figcaption>Query out, reply back.</figcaption></figure>
+      <p class="see">A <b>DNS query</b> for meera.lab from PC0 to Server0, then a <b>DNS reply</b> carrying 192.168.10.5 back to PC0.</p>
+      <p class="why">This time the switch sends the query only to Server0: PC0 knows the server's address, so it is not a broadcast.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Realtime</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"mode:realtime","topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}]}}</script><figcaption>Back to Realtime.</figcaption></figure>
+      <p class="see">The Simulation Panel closes and the page loads in PC0's browser.</p>
+      <p class="why">Back to normal speed. Always return to Realtime before you build or change anything.</p>
+    </li>
+  </ol>
+  <div class="cols2">
+    <div class="plain"><span class="who" style="color:var(--ok)">What you should see</span><p>Four DHCP messages for PC2 (Discover and Request as broadcasts, Offer and Ack from the server), then one DNS query and one DNS reply for meera.lab.</p></div>
+    <div class="plain"><span class="who" style="color:var(--def)">Why</span><p>A PC without an address can only shout (broadcast) until the server lends it one. Once it has an address and a DNS server, it asks for names directly.</p></div>
+  </div>
+  <h3 class="howto-part">Part I · The second way: a router as the DHCP server</h3>
+  <ol class="howto" data-key="u46-router">
+    <li>
+      <p class="do">On Server0, open <b class="ui">Services</b>, <b class="ui">DHCP</b> and click <b class="ui">Off</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Server0","body":[{"tabs":["Physical","Config","Services","Desktop","Programming","Attributes"],"on":2},{"split":[[{"h":"SERVICES"},{"list":["HTTP","DHCP","DHCPv6","TFTP","DNS","SYSLOG","AAA","NTP","EMAIL","FTP","IoT","VM Management"],"sel":1}],[{"h":"DHCP"},{"field":"Interface","v":"FastEthernet0"},{"radio":["On","Off"],"on":1,"hi":1},{"field":"Pool Name","v":"serverPool"},{"field":"Default Gateway","v":"192.168.10.1"},{"field":"DNS Server","v":"192.168.10.5"},{"field":"Start IP Address","v":"192.168.10.100"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Maximum Number of Users","v":"50"},{"btns":["Add","Save","Remove"],"end":false}]]}]}</script><figcaption>Server0's DHCP switched off.</figcaption></figure>
+      <p class="see">Service Off on the server's DHCP page.</p>
+      <p class="fix">A <b class="ui">Save</b> button lights up in your version: click it too.</p>
+      <p class="why">Two DHCP servers on one LAN would both answer, and PCs could get settings from either. We switch one off before we start the other.</p>
+    </li>
+    <li>
+      <p class="do">From <b class="ui">Network Devices</b>, <b class="ui">Routers</b>, drag the <b>2911</b> to the right of the switch.</p>
+      <figure class="shot"><script type="application/json">{"kind":"pt","hi":"model:2","tip":"Drag","cat":"Network Devices","sub":"Routers","models":["1941","2901","2911","ISR4321"],"topo":{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"},{"id":"Router0","type":"router","x":300,"y":60,"sub":"192.168.10.1"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"}]}}</script><figcaption>Router0 placed.</figcaption></figure>
+      <p class="see">A router labelled <b>Router0</b>.</p>
+      <p class="fix">No 2911 in your list: use any router with a GigabitEthernet0/0 port, or the 1941, and change the port names below to match.</p>
+      <p class="why">Most offices get addresses from their router, not a separate server. The 2911 has three gigabit ports, GigabitEthernet0/0 to 0/2.</p>
+    </li>
+    <li>
+      <p class="do">Lay a <b class="ui">Copper Straight-Through</b> from Router0 <b class="ui">GigabitEthernet0/0</b> to Switch0 <b class="ui">GigabitEthernet0/1</b>.</p>
+      <figure class="shot"><script type="application/json">{"w":360,"h":210,"nodes":[{"id":"Switch0","type":"switch","x":180,"y":60,"sub":"2960","lpos":"up"},{"id":"Server0","type":"server","x":60,"y":60,"sub":"192.168.10.5"},{"id":"PC0","type":"pc","x":100,"y":160,"sub":"192.168.10.100"},{"id":"PC1","type":"pc","x":180,"y":160,"sub":"192.168.10.101"},{"id":"PC2","type":"pc","x":260,"y":160,"sub":"192.168.10.102"},{"id":"Router0","type":"router","x":300,"y":60,"sub":"192.168.10.1"}],"links":[{"a":"Server0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/1"},{"a":"PC0","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/2"},{"a":"PC1","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/3"},{"a":"PC2","b":"Switch0","kind":"straight","state":"up","pb":"Fa0/4"},{"a":"Router0","b":"Switch0","kind":"straight","state":"down","pa":"G0/0","pb":"G0/1"}],"kind":"topo"}</script><figcaption>Red: the router port is still shut down.</figcaption></figure>
+      <p class="see">A cable with <b>red</b> dots.</p>
+      <p class="why">A router is not the same kind of device as a switch, so straight-through is right. Router ports start switched off: red until we type no shutdown.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Router0</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Router0","body":[{"tabs":["Physical","Config","CLI","Attributes"],"on":0,"hi":2,"tip":"Next: CLI"}]}</script><figcaption>The router's tabs.</figcaption></figure>
+      <p class="see">Router0's window, with tabs Physical, Config, <b>CLI</b> and Attributes.</p>
+      <p class="why">A router has no Desktop. You talk to it by typing commands.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">CLI</b> tab.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":["(start-up messages)","",{"v":"Would you like to enter the initial configuration dialog? [yes/no]:","hi":true}]}</script><figcaption>Sample output.</figcaption></figure>
+      <p class="see">Text ending with <b>Would you like to enter the initial configuration dialog? [yes/no]:</b></p>
+      <p class="why">CLI is the command-line interface: you type commands to the router, as network engineers do.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">no</code> and press <kbd>Enter</kbd>.</p>
+      <p class="see">More messages, ending with <b>Press RETURN to get started!</b></p>
+      <p class="why">The dialog asks questions one by one. We type the commands ourselves, so we say no.</p>
+    </li>
+    <li>
+      <p class="do">Press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":[{"c":"no","p":"Would you like to enter the initial configuration dialog? [yes/no]: "},"","Press RETURN to get started!","",{"c":"","p":"Router>","hi":true}]}</script><figcaption>Sample output.</figcaption></figure>
+      <p class="see">The prompt <b>Router&gt;</b>.</p>
+      <p class="why">Router&gt; is user mode: you can look but not change settings.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Part J · Type the DHCP pool on the router</h3>
+  <ol class="howto" data-key="u46-pool">
+    <li>
+      <p class="do">Type <code class="typ">enable</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>enable</code></pre>
+      <p class="see">The prompt is <b>Router#</b>.</p>
+      <p class="why">enable moves you up to privileged mode, where you may change settings.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">configure terminal</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>configure terminal</code></pre>
+      <p class="see">The prompt is <b>Router(config)#</b>.</p>
+      <p class="why">"I will type settings now." The prompt shows how deep you are.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">interface GigabitEthernet0/0</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>interface GigabitEthernet0/0</code></pre>
+      <p class="see">The prompt is <b>Router(config-if)#</b>.</p>
+      <p class="why">The next commands apply to this one port, the one joined to the switch.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ip address 192.168.10.1 255.255.255.0</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>ip address 192.168.10.1 255.255.255.0</code></pre>
+      <p class="see">The prompt is <b>Router(config-if)#</b>. No message: silence means it worked.</p>
+      <p class="fix"><b>% Invalid input detected</b> with a ^ mark: a typing mistake at the mark. Type the line again.</p>
+      <p class="why">The router's address on the LAN. This is the default gateway every PC uses to leave the LAN.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">no shutdown</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>no shutdown</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":[{"c":"no shutdown","p":"Router(config-if)#"},{"v":"%LINK-5-CHANGED: Interface GigabitEthernet0/0, changed state to up","ok":true},{"v":"%LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/0, changed state to up","ok":true}]}</script><figcaption>Sample output.</figcaption></figure>
+      <p class="see">The prompt is <b>Router(config-if)#</b>. Messages say GigabitEthernet0/0 <b>changed state to up</b>, and the red light turns green.</p>
+      <p class="why">Router ports start shut down. no shutdown switches this one on.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">exit</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>exit</code></pre>
+      <p class="see">The prompt is <b>Router(config)#</b>.</p>
+      <p class="why">exit goes up one level, back to settings for the whole router.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ip dhcp excluded-address 192.168.10.1 192.168.10.20</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>ip dhcp excluded-address 192.168.10.1 192.168.10.20</code></pre>
+      <p class="see">The prompt is <b>Router(config)#</b>.</p>
+      <p class="why">The router must never lend .1 to .20: they are kept for the router, the server (.5) and printers.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ip dhcp pool LAB</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>ip dhcp pool LAB</code></pre>
+      <p class="see">The prompt is <b>Router(dhcp-config)#</b>.</p>
+      <p class="why">Creates a pool named LAB and enters its settings.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">network 192.168.10.0 255.255.255.0</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>network 192.168.10.0 255.255.255.0</code></pre>
+      <p class="see">The prompt is <b>Router(dhcp-config)#</b>.</p>
+      <p class="why">The pool lends addresses from this network, skipping the excluded ones.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">default-router 192.168.10.1</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>default-router 192.168.10.1</code></pre>
+      <p class="see">The prompt is <b>Router(dhcp-config)#</b>.</p>
+      <p class="why">Clients are told their default gateway is the router itself. This is the same as the Default Gateway box on the server's form.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">dns-server 192.168.10.5</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>dns-server 192.168.10.5</code></pre>
+      <p class="see">The prompt is <b>Router(dhcp-config)#</b>.</p>
+      <p class="why">Clients are told to ask Server0 for names, so meera.lab still works.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">end</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>end</code></pre>
+      <p class="see">The prompt is <b>Router#</b>.</p>
+      <p class="why">end jumps straight back to privileged mode.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">copy running-config startup-config</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>copy running-config startup-config</code></pre>
+      <p class="see">The prompt is <b>Router#</b>. It asks <b>Destination filename [startup-config]?</b>: press <kbd>Enter</kbd>. It says [OK].</p>
+      <p class="why">Saves the settings inside the router, so they survive a restart.</p>
+    </li>
+    <li>
+      <p class="do">Open PC2's IP Configuration (PC2, Desktop, IP Configuration) and click <b class="ui">Static</b>.</p>
+      <p class="see">PC2 is on Static for a moment.</p>
+      <p class="why">Going to Static and back makes PC2 ask again, now that the router is the DHCP server.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">DHCP</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC2","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"h":"IP Configuration"},{"p":"DHCP request successful.","ok":true},{"radio":["DHCP","Static"],"on":0},{"field":"IPv4 Address","v":"192.168.10.21"},{"field":"Subnet Mask","v":"255.255.255.0"},{"field":"Default Gateway","v":"192.168.10.1"},{"field":"DNS Server","v":"192.168.10.5"}]}</script><figcaption>An address from the router's pool.</figcaption></figure>
+      <p class="see"><b>DHCP request successful.</b> PC2 gets an address from .21 up, such as 192.168.10.21, with gateway 192.168.10.1 and DNS 192.168.10.5.</p>
+      <p class="fix">PC2 got a .100 address again: Server0's DHCP is still on. Switch it off and repeat this step.</p>
+      <p class="why">The router answered this time, because the server's DHCP is off. .1 to .20 are excluded, so .21 is the first address it may lend.</p>
+    </li>
+    <li>
+      <p class="do">In Router0's CLI, type <code class="typ">show ip dhcp binding</code> and press <kbd>Enter</kbd>.</p>
+      <pre class="type"><code>show ip dhcp binding</code></pre>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Router0 CLI","lines":[{"c":"show ip dhcp binding","p":"Router#"},"IP address       Client-ID/              Lease expiration        Type","                 Hardware address",{"v":"192.168.10.21    000A.F3B2.5C10           --                      Automatic","ok":true}]}</script><figcaption>Sample output. The columns differ a little by version.</figcaption></figure>
+      <p class="see">A table with one row: PC2's IP address and its MAC (hardware) address, and the lease.</p>
+      <p class="why">The binding table is the router's record of who has which address. Every lease is tied to a MAC address.</p>
+    </li>
+    <li>
+      <p class="do">From PC2, open <b class="ui">Web Browser</b> and go to <code class="typ">http://meera.lab</code>.</p>
+      <p class="see">The same page as before.</p>
+      <p class="why">Different DHCP server, same result: the router gave PC2 the DNS server, so names still work. Save your file now.</p>
+    </li>
+  </ol>
+  <h3 class="howto-part">Break it and fix it · no DHCP server at all</h3>
+  <ol class="howto" data-key="u46-break">
+    <li>
+      <p class="do">Click the <b class="ui">Delete</b> tool (the X in the tool bar).</p>
+      <p class="see">The Delete tool is highlighted.</p>
+      <p class="why">We are going to remove the only DHCP server from the LAN.</p>
+    </li>
+    <li>
+      <p class="do">Click the cable between Router0 and Switch0.</p>
+      <p class="see">The cable is gone. The LAN now has no working DHCP server.</p>
+      <p class="why">We take away the only DHCP server on purpose to see what a PC does when nobody answers.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Select</b> tool (the arrow).</p>
+      <p class="see">The normal pointer.</p>
+      <p class="why">So the next click does not delete anything.</p>
+    </li>
+    <li>
+      <p class="do">On PC1, open IP Configuration and click <b class="ui">Static</b>.</p>
+      <p class="see">PC1 is on Static for a moment.</p>
+      <p class="why">Going to Static and back makes PC1 ask for a new lease.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">DHCP</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"PC1","body":[{"tabs":["Physical","Config","Desktop","Programming","Attributes"],"on":2},{"h":"IP Configuration"},{"radio":["DHCP","Static"],"on":0},{"field":"IPv4 Address","v":"169.254.12.34","hi":true,"tip":"169.254: no DHCP answer"},{"field":"Subnet Mask","v":"255.255.0.0"},{"field":"Default Gateway","v":""},{"field":"DNS Server","v":""}]}</script><figcaption>An APIPA address. Your numbers after 169.254 differ.</figcaption></figure>
+      <p class="see">After a short wait: <b>DHCP failed. APIPA is being used.</b> The address starts <b>169.254</b>.</p>
+      <p class="why">With no answer to its Discover, the PC gives itself a link-local (APIPA) address. It can talk only to other APIPA PCs, not to the LAN plan.</p>
+    </li>
+    <li>
+      <p class="do">On PC1, open Command Prompt and ping <code class="typ">192.168.10.100</code>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"term","title":"Command Prompt","lines":[{"c":"ping 192.168.10.100"},"","Pinging 192.168.10.100 with 32 bytes of data:","",{"v":"Request timed out.","bad":true},{"v":"Request timed out.","bad":true},{"v":"Request timed out.","bad":true},{"v":"Request timed out.","bad":true},"","Ping statistics for 192.168.10.100:",{"v":"    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss),","bad":true}]}</script><figcaption>Sample output.</figcaption></figure>
+      <p class="see"><b>Request timed out</b> (or a similar failure).</p>
+      <p class="why">PC1 is now on 169.254.0.0/16, a different network from 192.168.10.0/24, so it cannot reach PC0. A 169.254 address always means: check DHCP.</p>
+    </li>
+    <li>
+      <p class="do">Lay a Copper Straight-Through again from Router0 GigabitEthernet0/0 to Switch0 GigabitEthernet0/1, and click <b class="ui">Fast Forward Time</b>.</p>
+      <p class="see">Both ends of the router cable turn green.</p>
+      <p class="why">The router kept its settings (we saved them), so only the cable was missing.</p>
+    </li>
+    <li>
+      <p class="do">On PC1, click <b class="ui">Static</b> and then <b class="ui">DHCP</b> once more.</p>
+      <p class="see"><b>DHCP request successful.</b> and a 192.168.10.x address from the router.</p>
+      <p class="why">The fix is proved the same way the fault was found: ask again and read the result.</p>
+    </li>
+  </ol>
+</section>
+
+<section class="part tp" id="s-lab" data-label="Real PCs" data-goal="Hands-on: switch to DHCP, read the lease, release and renew, share a folder, and check the protocols with commands.">
+  <div class="part-head"><span class="part-num">Stage 7 · 40 min</span><span class="part-tag">On real PCs</span></div>
+
+  <h2>Part A: from static to DHCP (real PCs)</h2>
+  <p>The same ideas on the lab PCs. You need a real DHCP server on the bench (usually a small router). If there is none, the Packet Tracer lab above is your practical.</p>
+  <div class="seg ostabs" data-group="os"><button data-v="win">Windows</button><button data-v="lx">Linux</button></div>
+  <div class="osp" data-group="os" data-os="win">
+    <ol class="howto" data-key="u46-win">
+    <li>
+      <p class="do">Press the <kbd>Windows</kbd> and <kbd>R</kbd> keys together.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Run","body":[{"field":"Open","v":"","hi":true,"tip":"Type"},{"btns":["OK","Cancel","Browse..."],"def":0}]}</script><figcaption>The Run box.</figcaption></figure>
+      <p class="see">The small <b>Run</b> window.</p>
+      <p class="why">Run opens a window by its short name.</p>
+    </li>
+    <li>
+      <p class="do">Type <code class="typ">ncpa.cpl</code> and press <kbd>Enter</kbd>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Network Connections","body":[{"icons":["Ethernet","Wi-Fi"],"hi":0,"tip":"Right-click"}]}</script><figcaption>Network Connections.</figcaption></figure>
+      <p class="see">The <b>Network Connections</b> window with an Ethernet icon.</p>
+      <p class="why">The same window you used in 4.5 to type a static address.</p>
+    </li>
+    <li>
+      <p class="do">Right-click <b>Ethernet</b>.</p>
+      <p class="see">A menu ending in <b>Properties</b>.</p>
+      <p class="why">Ethernet is the wired card.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Properties</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Ethernet Properties","body":[{"tabs":["Networking","Sharing"],"on":0},{"p":"This connection uses the following items:"},{"list":["Client for Microsoft Networks","File and Printer Sharing for Microsoft Networks","QoS Packet Scheduler","Internet Protocol Version 4 (TCP/IPv4)","Internet Protocol Version 6 (TCP/IPv6)"]},{"btns":["Install...","Uninstall","Properties"],"end":false}]}</script><figcaption>Ethernet Properties.</figcaption></figure>
+      <p class="see">The Ethernet Properties window with its list of items.</p>
+      <p class="fix">A box asks "Do you want to allow this app to make changes?": click <b class="ui">Yes</b> if you may (<a href="../../start-here/#yes-prompt">Start here: the Yes box</a>), or ask your teacher.</p>
+      <p class="why">The address settings live inside the IPv4 item of this list.</p>
+    </li>
+    <li>
+      <p class="do">Click the words <b>Internet Protocol Version 4 (TCP/IPv4)</b> (not its tick box).</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Ethernet Properties","body":[{"tabs":["Networking","Sharing"],"on":0},{"p":"This connection uses the following items:"},{"list":["Client for Microsoft Networks","File and Printer Sharing for Microsoft Networks","QoS Packet Scheduler","Internet Protocol Version 4 (TCP/IPv4)","Internet Protocol Version 6 (TCP/IPv6)"],"sel":3,"hi":3,"tip":"Click the words"},{"btns":["Install...","Uninstall","Properties"],"end":false}]}</script><figcaption>IPv4 selected.</figcaption></figure>
+      <p class="see">The line is highlighted; its box stays ticked.</p>
+      <p class="why">Unticking the box would switch IPv4 off. We only want to select it.</p>
+    </li>
+    <li>
+      <p class="do">Click the <b class="ui">Properties</b> button under the list.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Internet Protocol Version 4 (TCP/IPv4) Properties","body":[{"radio":["Obtain an IP address automatically","Use the following IP address:"],"on":1},{"field":"IP address","v":"192.168.10.11"},{"field":"Subnet mask","v":"255.255.255.0"},{"field":"Default gateway","v":""},{"btns":["OK","Cancel"],"def":0}]}</script><figcaption>The static address from 4.5.</figcaption></figure>
+      <p class="see">The IPv4 Properties window, still showing the static address from 4.5.</p>
+      <p class="why">This is where you choose between a typed address and DHCP.</p>
+    </li>
+    <li>
+      <p class="do">Click <b>Obtain an IP address automatically</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Internet Protocol Version 4 (TCP/IPv4) Properties","body":[{"radio":["Obtain an IP address automatically","Use the following IP address:"],"on":0,"hi":0},{"field":"IP address","v":""},{"field":"Subnet mask","v":""},{"field":"Default gateway","v":""},{"btns":["OK","Cancel"],"def":0}]}</script><figcaption>DHCP chosen.</figcaption></figure>
+      <p class="see">The address boxes go grey and empty.</p>
+      <p class="why">"Obtain automatically" is how Windows says DHCP. The PC will broadcast a Discover as soon as you finish.</p>
+    </li>
+    <li>
+      <p class="do">Lower in the same window, click <b>Obtain DNS server address automatically</b>.</p>
+      <figure class="shot"><script type="application/json">{"kind":"win","title":"Internet Protocol Version 4 (TCP/IPv4) Properties","body":[{"radio":["Obtain an IP address automatically","Use the following IP address:"],"on":0},{"radio":["Obtain DNS server address automatically","Use the following DNS server addresses:"],"on":0,"hi":0},{"btns":["OK","Cancel"],"def":0}]}</script><figcaption>DNS from DHCP too.</figcaption></figure>
+      <p class="see">The DNS boxes go grey too.</p>
+      <p class="why">The DHCP server also tells the PC which DNS server to use, as you saw in Packet Tracer.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">OK</b>.</p>
+      <p class="see">The IPv4 window closes.</p>
+      <p class="why">The choice is stored.</p>
+    </li>
+    <li>
+      <p class="do">Click <b class="ui">Close</b>.</p>
+      <p class="see">Ethernet Properties closes.</p>
+      <p class="why">Windows now asks the DHCP server for a lease. Check it with ipconfig /all below.</p>
+    </li>
+  </ol>
+    <p>Or in a Command Prompt opened with <b>Run as administrator</b>:</p>
+    <pre class="code cmd"><code>netsh interface ipv4 set address name="Ethernet" source=dhcp
+netsh interface ipv4 set dnsservers name="Ethernet" source=dhcp</code></pre>
+    <p>Read the lease, then give it back and ask again:</p>
+    <pre class="code cmd"><code>ipconfig /all
+ipconfig /release
+ipconfig /renew</code></pre>
+    <div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="/all adds the MAC address, the DHCP fields and the DNS servers to the plain ipconfig output.">C:\&gt; ipconfig /all</span>
+
+<span class="ln" data-h="Adapter" data-x="The wired NIC.">Ethernet adapter Ethernet:</span>
+
+<span class="ln" data-h="Description" data-x="The NIC model, as in Device Manager (Practical 4.3).">   Description . . . . . . . . . . . : Realtek PCIe GbE Family Controller</span>
+<span class="ln" data-h="Physical Address" data-x="The MAC address. The DHCP server records the lease against this.">   Physical Address. . . . . . . . . : 00-00-5E-00-53-21</span>
+<span class="ln" data-h="DHCP Enabled" data-x="&lt;b&gt;Yes&lt;/b&gt;: the address came from DHCP. A static address shows No.">   DHCP Enabled. . . . . . . . . . . : Yes</span>
+<span class="ln" data-h="Autoconfiguration" data-x="Yes: if DHCP fails, Windows may give itself a 169.254 address.">   Autoconfiguration Enabled . . . . : Yes</span>
+<span class="ln" data-h="IPv4 Address" data-x="The leased address, from the pool .100 to .199. (Preferred) means it is in use and not a duplicate.">   IPv4 Address. . . . . . . . . . . : 192.168.10.101(Preferred)</span>
+<span class="ln" data-h="Subnet Mask" data-x="Given by the server along with the address.">   Subnet Mask . . . . . . . . . . . : 255.255.255.0</span>
+<span class="ln" data-h="Lease Obtained" data-x="When the Ack arrived.">   Lease Obtained. . . . . . . . . . : Wednesday, 16 December 2026 10:02:11</span>
+<span class="ln" data-h="Lease Expires" data-x="Lease Obtained plus the lease time: 24 hours here. Renewal starts at half of it, about 22:02 today.">   Lease Expires . . . . . . . . . . : Thursday, 17 December 2026 10:02:11</span>
+<span class="ln" data-h="Default Gateway" data-x="The router. Also given by DHCP.">   Default Gateway . . . . . . . . . : 192.168.10.1</span>
+<span class="ln" data-h="DHCP Server" data-x="Who gave the lease. If this is not your bench router, a second DHCP server is on your LAN: tell your teacher.">   DHCP Server . . . . . . . . . . . : 192.168.10.1</span>
+<span class="ln" data-h="DNS Servers" data-x="Where name lookups go. Small routers usually give their own address and forward the questions.">   DNS Servers . . . . . . . . . . . : 192.168.10.1</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means. (Sample output: your model, MAC and times will differ.)</div></div>
+  </div>
+  <div class="osp" data-group="os" data-os="lx">
+    <ol class="steps-gui">
+      <li>Open <b>Settings</b>, then <b>Network</b>. Under <b>Wired</b>, click the gear icon.</li>
+      <li>On the <b>IPv4</b> tab choose <b>Automatic (DHCP)</b>. Click <b>Apply</b>.</li>
+      <li>Switch the wired connection off and on again.</li>
+    </ol>
+    <p>Or with NetworkManager (use your own connection name from <code>nmcli connection show</code>):</p>
+    <pre class="code cmd"><code>sudo nmcli connection modify "Wired connection 1" ipv4.method auto ipv4.addresses ""
+sudo nmcli connection down "Wired connection 1"
+sudo nmcli connection up "Wired connection 1"</code></pre>
+    <p>Check the lease:</p>
+    <pre class="code cmd"><code>ip addr show enp3s0
+nmcli device show enp3s0 | grep -i -E "ip4|dhcp"</code></pre>
+    <div class="outx"><pre class="code"><span class="ln" data-h="Command" data-x="Addresses on one interface.">$ ip addr show enp3s0</span>
+<span class="ln" data-h="Interface" data-x="UP and LOWER_UP: enabled, link present.">2: enp3s0: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500 qdisc fq_codel state UP group default qlen 1000</span>
+<span class="ln" data-h="MAC" data-x="The DHCP server records the lease against this MAC.">    link/ether 00:00:5e:00:53:22 brd ff:ff:ff:ff:ff:ff</span>
+<span class="ln" data-h="inet ... dynamic" data-x="&lt;b&gt;dynamic&lt;/b&gt;: this address is leased, not static. It came from the pool.">    inet 192.168.10.102/24 brd 192.168.10.255 scope global dynamic noprefixroute enp3s0</span>
+<span class="ln" data-h="Lifetimes" data-x="Seconds left on the lease. 86321 s is just under 24 h (86400 s): the lease began 79 s ago. A static address says forever.">       valid_lft 86321sec preferred_lft 86321sec</span></pre><div class="xbox" aria-live="polite">Tap any line of the output to see what it means. (Sample output.)</div></div>
+  </div>
+
+  <h2>Part B: share a folder</h2>
+  <div class="seg ostabs" data-group="os2"><button data-v="win">Windows</button><button data-v="lx">Linux (Samba)</button></div>
+  <div class="osp" data-group="os2" data-os="win">
+    <p><b>On the PC that shares</b> (say 192.168.10.12):</p>
+    <ol class="steps-gui">
+      <li>Settings, Network &amp; internet, Ethernet: set the network profile to <b>Private</b>.</li>
+      <li>Control Panel, Network and Sharing Center, <b>Change advanced sharing settings</b>: turn on <b>network discovery</b> and <b>file and printer sharing</b> for Private networks.</li>
+      <li>Make an empty folder <code>C:\shared</code>. Right-click it, Properties, <b>Sharing</b> tab, <b>Advanced Sharing</b>. Tick <b>Share this folder</b>, keep the share name <b>shared</b>, click <b>Permissions</b> and give the lab user Read (or Change, if your teacher says so).</li>
+    </ol>
+    <pre class="code cmd"><code>net share</code></pre>
+    <p><b>On another PC</b>: press Windows + R and type <code>\\192.168.10.12\shared</code>. Give the lab user name and password of the sharing PC if asked. Or map it to a drive letter:</p>
+    <pre class="code cmd"><code>net use Z: \\192.168.10.12\shared
+net use</code></pre>
+    <p class="dim" style="font-size:.88rem">At the end: <code>net use Z: /delete</code> on the client, and untick Share this folder on the server.</p>
+  </div>
+  <div class="osp" data-group="os2" data-os="lx">
+    <p><b>On the Linux PC that shares</b> (Samba installed by your teacher). Make the folder and add this block at the end of <code>/etc/samba/smb.conf</code> (edit with <code>sudo nano /etc/samba/smb.conf</code>):</p>
+    <pre class="code cmd"><code>[shared]
+   path = /home/student/shared
+   read only = no
+   browseable = yes</code></pre>
+    <p>Give the user a Samba password, restart Samba, and check:</p>
+    <pre class="code cmd"><code>mkdir -p /home/student/shared
+sudo smbpasswd -a student
+sudo systemctl restart smbd
+testparm -s
+smbclient -L //192.168.10.12 -U student</code></pre>
+    <p><b>On another PC</b>: Linux file manager, <b>Other Locations</b>, Connect to Server: <code>smb://192.168.10.12/shared</code>. Windows: <code>\\192.168.10.12\shared</code>. Or from a Linux terminal:</p>
+    <pre class="code cmd"><code>smbclient //192.168.10.12/shared -U student</code></pre>
+    <p class="dim" style="font-size:.88rem">At the end: delete the [shared] block and restart smbd.</p>
+  </div>
+
+  <h2>Part C: see the protocols with commands</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Protocol</th><th>Windows</th><th>Linux</th><th>What you should see</th></tr></thead>
+    <tbody>
+      <tr><td>DHCP</td><td><code>ipconfig /all</code></td><td><code>ip addr</code>, <code>nmcli device show</code></td><td>DHCP Enabled Yes, DHCP Server, lease times; "dynamic"</td></tr>
+      <tr><td>ARP</td><td><code>arp -a</code></td><td><code>ip neigh</code></td><td>The IP and MAC of every PC you talked to</td></tr>
+      <tr><td>ICMP</td><td><code>ping 192.168.10.12</code></td><td><code>ping -c 4 192.168.10.12</code></td><td>Replies</td></tr>
+      <tr><td>DNS</td><td><code>nslookup example.com</code></td><td><code>nslookup example.com</code> or <code>resolvectl query example.com</code></td><td>The server asked and the address returned (needs a DNS server that can answer)</td></tr>
+      <tr><td>SMB</td><td><code>netstat -an | findstr :445</code></td><td><code>ss -tn | grep :445</code></td><td>An ESTABLISHED TCP connection to port 445 while the share is open</td></tr>
+    </tbody></table></div>
+
+  <h3>Steps</h3>
+  <div class="chkbar" data-for="proc"><span class="track"><span class="fill"></span></span><span class="n"></span></div>
+  <ol class="chk" id="proc">
+    <li><input type="checkbox" class="tick" aria-label="Step 1 done"><b>1. Save the static view</b><p>Run <code>ipconfig /all</code> or <code>ip addr</code> with the static address from 4.5.</p><p class="exp"><b>Expected:</b> DHCP Enabled: No (Windows); no "dynamic" (Linux).</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 2 done"><b>2. Connect the DHCP router</b><p>Your teacher plugs the bench router's LAN port into the switch.</p><p class="exp"><b>Expected:</b> Link light on that switch port.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 3 done"><b>3. Switch to DHCP</b><p>Part A, on every PC of the bench.</p><p class="exp"><b>Expected:</b> An address from 192.168.10.100 to 192.168.10.199, gateway 192.168.10.1.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 4 done"><b>4. Read the lease</b><p>Note DHCP Server, Lease Obtained and Lease Expires.</p><p class="exp"><b>Expected:</b> Lease Expires minus Lease Obtained = the lease time set on the router.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 5 done"><b>5. Release and renew</b><p>Windows: <code>ipconfig /release</code> then <code>ipconfig /renew</code>. Linux: connection down, then up.</p><p class="exp"><b>Expected:</b> Usually the same address comes back: the server remembers your MAC.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 6 done"><b>6. See APIPA</b><p>With your teacher's permission, unplug the router's cable from the switch, then renew again and wait a minute.</p><p class="exp"><b>Expected:</b> Windows shows an address starting 169.254 (Autoconfiguration IPv4 Address). Plug the router back and renew.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 7 done"><b>7. Ping by the new addresses</b><p>Ping your neighbour's DHCP address.</p><p class="exp"><b>Expected:</b> Replies, as in 4.5.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 8 done"><b>8. Share a folder</b><p>Part B on one PC of the bench. Check with <code>net share</code> or <code>smbclient -L</code>.</p><p class="exp"><b>Expected:</b> The share "shared" is listed.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 9 done"><b>9. Open it from another PC</b><p>Open <code>\\address\shared</code> or <code>smb://address/shared</code>, and copy a small text file into it.</p><p class="exp"><b>Expected:</b> The file appears on the sharing PC.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 10 done"><b>10. See the protocols</b><p>While the share is open, run the commands of Part C.</p><p class="exp"><b>Expected:</b> An ARP entry for the sharing PC and an ESTABLISHED connection to port 445.</p></li>
+    <li><input type="checkbox" class="tick" aria-label="Step 11 done"><b>11. Clean up</b><p>Remove the share and any mapped drive. Leave the PC on DHCP or put back the settings you found at the start, as your teacher says.</p><p class="exp"><b>Expected:</b> net share lists only the built-in shares; no Z: drive.</p></li>
+  </ol>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Pool sizes, leases and renew times: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Plan a DHCP pool for a lab of 30 PCs on 192.168.10.0/24, with the router at .1 and two printers at .2 and .3.</h3>
+    <ol>
+      <li>Keep the low addresses for fixed devices: .1 router, .2 and .3 printers, up to .99 for future servers.</li>
+      <li>Pool from <b>.100 to .199</b>: <span class="math">199 − 100 + 1 = 100</span> addresses.</li>
+      <li>100 ≥ 30 PCs, with room for laptops and phones. No fixed address lies inside the pool, so no conflict is possible.</li>
+      <li>Lease 24 h: a PC renews at <span class="math">T1 = 0.5 × 24 = 12 h</span>, and rebinds at <span class="math">T2 = 0.875 × 24 = 21 h</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>A pool runs from 192.168.10.150 to 192.168.10.180 with a lease of 8 hours.</h3>
+    <ol>
+      <li>Pool size = end − start + 1.</li>
+      <li class="yours"><span class="tag">Your step</span><br>How many addresses are in the pool?
+        <div class="ans-in" data-ans="31" data-why="180 − 150 + 1 = 31."><input inputmode="numeric" aria-label="Pool size"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Count both ends: from 150 to 180 there are 30 steps, so 31 addresses.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>After how many hours does a PC first try to renew?
+        <div class="ans-in" data-ans="4" data-why="T1 = 50% of 8 h = 4 h."><input inputmode="decimal" aria-label="T1 in hours"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>Leases and ports.</h3>
+    <ol>
+      <li class="yours"><span class="tag">T2</span><br>Lease 8 hours. At how many hours does the PC rebind (T2)?
+        <div class="ans-in" data-ans="7" data-why="T2 = 87.5% of 8 h = 7 h."><input inputmode="decimal" aria-label="T2 in hours"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Pool</span><br>Pool .110 to .129 and 24 PCs switch on. How many get 169.254 addresses?
+        <div class="ans-in" data-ans="4" data-why="The pool has 20 addresses; 24 − 20 = 4 PCs get none."><input inputmode="numeric" aria-label="PCs left without a lease"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Port</span><br>Which UDP port does a DHCP server listen on?
+        <div class="ans-in" data-ans="67" data-why="Server 67, client 68."><input inputmode="numeric" aria-label="DHCP server port"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Linux</span><br>ip addr shows valid_lft 43200sec. How many hours are left on the lease?
+        <div class="ans-in" data-ans="12" data-why="43200 / 3600 = 12 hours."><input inputmode="numeric" aria-label="Hours left"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check your work" data-goal="Expected outputs and the common mistakes.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Expected output</span></div>
+
+  <h2>What you should see</h2>
+  <div class="tablewrap"><table class="t">
+    <thead><tr><th>Check</th><th>Expected</th><th>If not</th></tr></thead>
+    <tbody>
+      <tr><td>ipconfig /all after DHCP</td><td class="okt">DHCP Enabled Yes, address .100 to .199, DHCP Server 192.168.10.1</td><td>Still static: step 3 not saved</td></tr>
+      <tr><td>Address starts 169.254</td><td class="badt">DHCP failed</td><td>Router off or unplugged, cable, switch</td></tr>
+      <tr><td>DHCP Server is not 192.168.10.1</td><td class="badt">A second DHCP server</td><td>Find and remove it</td></tr>
+      <tr><td>net share / smbclient -L</td><td class="okt">The share "shared" listed</td><td>Sharing off, wrong path in smb.conf</td></tr>
+      <tr><td>Open \\address\shared</td><td class="okt">Folder opens</td><td>Profile Public, firewall, wrong user or password</td></tr>
+      <tr><td>netstat -an | findstr :445</td><td class="okt">ESTABLISHED to port 445</td><td>Share not open at the moment</td></tr>
+    </tbody></table></div>
+  <div class="trap"><span class="who">Common mistakes</span><ol>
+    <li>Leaving a static address on a PC after "switching to DHCP": the DNS setting was changed but the IP setting was not.</li>
+    <li>Giving the printer an address inside the DHCP pool.</li>
+    <li>Writing "DHCP gives the MAC address". The MAC is in the NIC; DHCP gives the IP settings.</li>
+    <li>Sharing the whole C: drive "to make it work".</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 10 · 10 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p class="dim">Say your answer aloud to your partner first, then open the model answer.</p>
+  <div class="exam">
+    <div class="eq"><span class="mk">Viva 1</span><p>What is a protocol?</p><button class="reveal">Model answer</button><div class="ans">A set of rules that fixes the <b>format</b> and <b>order</b> of messages between devices and the <b>action</b> taken on each.</div></div>
+    <div class="eq"><span class="mk">Viva 2</span><p>Compare static IP addressing with DHCP.</p><button class="reveal">Model answer</button><div class="ans">Static: typed on each host, never changes, suits servers and printers, risk of typing errors and duplicates. DHCP: leased automatically from a server with mask, gateway and DNS, no duplicates, addresses reused; suits ordinary PCs and mobiles.</div></div>
+    <div class="eq"><span class="mk">Viva 3</span><p>Name the four DHCP messages in order and say which are broadcast.</p><button class="reveal">Model answer</button><div class="ans"><b>Discover</b> (broadcast), <b>Offer</b>, <b>Request</b> (broadcast), <b>Ack</b>. Remembered as DORA.</div></div>
+    <div class="eq"><span class="mk">Viva 4</span><p>Which transport protocol and ports does DHCP use?</p><button class="reveal">Model answer</button><div class="ans"><b>UDP</b>: server port <b>67</b>, client port <b>68</b>.</div></div>
+    <div class="eq"><span class="mk">Viva 5</span><p>What is a DHCP lease, and when does a client renew it?</p><button class="reveal">Model answer</button><div class="ans">The time for which the address is lent. The client renews with its own server at T1 = 50% of the lease, and with any server at T2 = 87.5%. A 24-hour lease: 12 h and 21 h.</div></div>
+    <div class="eq"><span class="mk">Viva 6</span><p>A PC shows the address 169.254.37.8. What does it mean?</p><button class="reveal">Model answer</button><div class="ans">It is a <b>link-local (APIPA)</b> address the PC gave itself because <b>no DHCP server answered</b>. Check the cable, switch and DHCP server.</div></div>
+    <div class="eq"><span class="mk">Viva 7</span><p>What is the role of ARP in a LAN?</p><button class="reveal">Model answer</button><div class="ans">It finds the <b>MAC address</b> for an IP address on the same LAN, by a broadcast request and a unicast reply. Results are kept in the ARP cache, shown by arp -a or ip neigh.</div></div>
+    <div class="eq"><span class="mk">Viva 8</span><p>What is SMB, and which port does it use?</p><button class="reveal">Model answer</button><div class="ans">Server Message Block, the protocol for shared folders and printers. It runs over <b>TCP port 445</b>. Samba implements it on Linux.</div></div>
+    <div class="eq"><span class="mk">Viva 9</span><p>How do you open a folder shared by 192.168.10.12 from Windows and from Linux?</p><button class="reveal">Model answer</button><div class="ans">Windows: <code>\\192.168.10.12\shared</code> in Run or File Explorer, or <code>net use Z: \\192.168.10.12\shared</code>. Linux: <code>smb://192.168.10.12/shared</code> in the file manager, or <code>smbclient //192.168.10.12/shared -U user</code>.</div></div>
+    <div class="eq"><span class="mk">Viva 10</span><p>Why should a printer not get its address from the middle of the DHCP pool?</p><button class="reveal">Model answer</button><div class="ans">Its address must not change, or PCs lose it; and a static address inside the pool may be handed to a PC as well, causing a conflict. Give it a static address outside the pool, or a DHCP reservation.</div></div>
+    <div class="eq"><span class="mk">Viva 11</span><p>What does DNS do, and which port does it use?</p><button class="reveal">Model answer</button><div class="ans">It translates <b>names</b> such as example.com into IP addresses. Queries usually go over <b>UDP port 53</b>.</div></div>
+    <div class="eq"><span class="mk">Viva 12</span><p>Name two ways to run a DHCP server in Packet Tracer, and the main settings or commands for each.</p><button class="reveal">Model answer</button><div class="ans"><b>1. A Server-PT:</b> Services tab, DHCP, On; set Default Gateway, DNS Server, Start IP Address and Maximum Number of Users; click Save. <b>2. A router:</b> in the CLI, <code>ip dhcp excluded-address 192.168.10.1 192.168.10.20</code>, then <code>ip dhcp pool LAB</code> with <code>network 192.168.10.0 255.255.255.0</code>, <code>default-router 192.168.10.1</code> and <code>dns-server 192.168.10.5</code>. Check it with <code>show ip dhcp binding</code>. Only one should be on at a time.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template.">
+  <div class="part-head"><span class="part-num">Stage 11 · 5 min</span><span class="part-tag">Record book</span></div>
+
+  <h2>Record-book write-up</h2>
+  <div class="rec" id="rec-text">
+    <h4>Aim</h4><p>To study and configure the protocols used in a LAN: static addressing, DHCP, ARP and DNS, and to share files and web pages from a server.</p>
+    <h4>Apparatus and software</h4><p>The bench LAN (PCs, switch, straight cables), a router with a DHCP server, Windows (ipconfig, netsh, net share, net use, arp, netstat) and / or Linux (ip, nmcli, Samba, smbclient, ss); Cisco Packet Tracer 8.2 or newer (free).</p>
+    <h4>Theory (write in your own words, about one page)</h4><p>Explain protocols and layers, static versus dynamic addressing, the four DHCP messages with ports, lease renewal at T1 and T2, APIPA, ARP, DNS, and SMB file sharing. Draw the DORA exchange.</p>
+    <h4>Procedure</h4><ol><li>Recorded the static configuration.</li><li>Connected the DHCP router and set every PC to obtain an address automatically.</li><li>Read the lease with ipconfig /all or ip addr; released and renewed it.</li><li>Removed the DHCP server and observed the 169.254 address; restored it.</li><li>Shared a folder and opened it from another PC.</li><li>Observed ARP, DHCP and SMB with commands; cleaned up.</li><li>In Cisco Packet Tracer, gave Server0 the static address 192.168.10.5 and switched on DHCP (pool from 192.168.10.100, 50 users, gateway 192.168.10.1, DNS 192.168.10.5).</li><li>Set PC0 to PC2 to DHCP and noted the addresses they received.</li><li>Added the DNS record meera.lab to 192.168.10.5, opened http://meera.lab in a PC's Web Browser, and logged in to the FTP service.</li><li>In Simulation mode, watched DHCP Discover, Offer, Request and Ack, and a DNS query and reply.</li><li>Switched the server's DHCP off, set up a router pool with ip dhcp pool, and checked it with show ip dhcp binding.</li></ol>
+    <h4>Observations</h4><p>ipconfig /all before and after DHCP; lease times; the APIPA address; the share path; net share or smbclient -L output; arp -a; netstat or ss lines for port 445. Packet Tracer: the address each PC got from Server0 and from Router0, the four DHCP messages in order with who sent each, the DNS query and reply, and the show ip dhcp binding line.</p>
+    <h4>Result</h4><p>Hosts on the LAN were configured both statically and by DHCP; a folder was shared over SMB; ARP, DHCP and SMB were observed with commands.</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What's next" data-goal="Links onward and references.">
+  <div class="part-head"><span class="part-num">Stage 12 · 2 min</span><span class="part-tag">What's next</span></div>
+
+  <h2>Where this leads</h2>
+  <div class="ahead">
+    <a href="../p07-troubleshooting/index.html"><span class="tag">Next practical · 4.7</span><b>Troubleshooting</b><span>169.254 addresses, wrong gateways and DNS failures become clues.</span></a>
+    <a href="../p09-p2p-client-server/index.html"><span class="tag">Practical · 4.9</span><b>Peer-to-peer and client-server</b><span>Sharing between equals, then a real server.</span></a>
+    <a href="../../../unit-1/lecture-03.html"><span class="tag">Theory · Lecture 3</span><b>Layers and protocols</b><span>Where each protocol of this page lives.</span></a>
+    <a href="../../../unit-2/lecture-12.html"><span class="tag">Theory · Lecture 12</span><b>An address for every device</b><span>IPv4 addressing and masks.</span></a>
+  </div>
+  <h3>Read more</h3>
+  <ul>
+    <li>Forouzan, Data Communications and Networking 5e: ch 9 Introduction to Data-Link Layer (ARP), ch 18 Introduction to Network Layer (DHCP), ch 19 Network-Layer Protocols (ICMP), ch 25 Introduction to Application Layer, ch 26 Standard Client-Server Protocols (DNS).</li>
+    <li>Tanenbaum, Computer Networks 4e: ch 5 The Network Layer (DHCP, ARP), ch 7 The Application Layer (DNS).</li>
+    <li>RFC 2131 (DHCP), RFC 3927 (IPv4 link-local addresses), RFC 826 (ARP).</li>
+  </ul>
+</section>
+
+</main>
+<footer class="foot">DCN (PG-C-DSC-422) practical guide. Sample outputs are marked as samples and use private or documentation addresses. Check facts against Forouzan 5e and Tanenbaum 4e.</footer>
+</div>
+</body>
+</html>

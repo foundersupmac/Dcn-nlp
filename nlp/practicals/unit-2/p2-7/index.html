@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Practical 2.7 · Small language models locally: 8-bit and 4-bit inference · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484P Unit 2, Practical 2.7: load a small open language model in 16-bit, 8-bit and 4-bit with bitsandbytes, and compare memory, speed and perplexity against the formula parameters times bytes per parameter. CPU path with PyTorch dynamic quantization.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../../../assets/css/path.css?v=6">
+<script src="../../../../assets/js/core.js"></script>
+<script src="../../../../assets/js/path.js?v=2"></script>
+<script src="page.js?v=1" defer></script>
+<style>
+/* Practical 2.7 (own styles; theme variables only) */
+.math{font-family:var(--mono);white-space:nowrap}
+.codebar .cpy{border:1px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 14px;font-family:var(--mono);font-size:.72rem;font-weight:700;cursor:pointer;min-height:34px}
+.codebar .cpy:hover{border-color:var(--signal);color:var(--signal)}
+.codebar .cpy.done{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.anno pre.code{white-space:pre}
+.anno pre.code .al{display:block;padding:0 6px;margin:0 -6px;border-radius:5px;min-height:1.65em;cursor:pointer;border-left:3px solid color-mix(in srgb,var(--signal) 55%,transparent)}
+.anno pre.code .al.on{background:color-mix(in srgb,var(--signal) 34%,transparent);border-left-color:var(--signal)}
+.anote{margin:-6px 0 14px;padding:10px 13px;border-left:4px solid var(--signal);background:var(--signal-soft);border-radius:0 10px 10px 0;font-size:.94rem;min-height:2.6em}
+ol.proc{counter-reset:pr;list-style:none;padding:0;margin:12px 0}
+ol.proc>li{counter-increment:pr;position:relative;padding:10px 0 10px 40px;border-top:1px dashed var(--rule)}
+ol.proc>li::before{content:counter(pr);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--signal);color:var(--panel);font-family:var(--mono);font-size:.75rem;font-weight:700}
+li.ticked{opacity:.72}
+li.ticked::before{background:var(--ok)!important}
+label.tick{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;color:var(--muted);cursor:pointer;margin-top:4px}
+label.tick input{accent-color:var(--ok);width:18px;height:18px}
+.colab{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.colab a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.nbcell{fill:var(--panel-2);stroke:var(--wbase);stroke-width:1.2}
+.nbcell.now{fill:var(--signal-soft);stroke:var(--signal);stroke-width:2.2}
+.nbcell.done{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.4}
+.nbt{font-family:var(--mono);font-size:9px;fill:var(--ink)}
+.nbo{fill:var(--code-bg);stroke:var(--rule-hard);stroke-width:1}
+.nbot{font-family:var(--mono);font-size:9px;fill:var(--code-ink)}
+.nbh{font-family:var(--display);font-size:11px;font-weight:700;fill:var(--ink)}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.tags label{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--c);border-radius:999px;padding:4px 12px;font-size:.84rem;cursor:pointer;min-height:36px;background:var(--panel)}
+.tags label input{accent-color:var(--signal);width:17px;height:17px}
+.tags label.off{opacity:.55;border-style:dashed}
+.pblock{border-left:5px solid var(--c);background:var(--panel-2);border-radius:0 10px 10px 0;padding:6px 10px;margin:6px 0;font-family:var(--mono);font-size:.76rem;white-space:pre-wrap;word-break:break-word}
+.pblock .ptag{display:block;font-family:var(--body);font-weight:700;font-size:.74rem;color:var(--muted);margin-bottom:2px}
+.pblock .ptag b{color:var(--ink)}
+.simrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0}
+.simrow label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted);font-weight:600}
+.simrow select,.simrow input{min-height:42px;border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:11px;padding:6px 10px;font-family:var(--mono);font-size:.84rem;max-width:100%}
+.simrow input{width:110px}
+.small{font-size:.8rem;color:var(--muted);margin:0}
+.rec td.blank{border-bottom:1px dashed var(--rule-hard);min-width:140px}
+table.err td:first-child{font-family:var(--mono);font-size:.78rem;color:var(--bad)}
+/* 2.7 extras: device bars and the quantizer */
+.devs{display:grid;gap:8px;margin:12px 0}
+.dev{border:1.5px solid var(--rule-hard);border-radius:11px;padding:8px 10px;background:var(--panel)}
+.dev.ok{border-color:var(--ok);background:var(--ok-soft)}
+.dev.bad{border-color:var(--bad);background:var(--bad-soft)}
+.dev .top{display:flex;justify-content:space-between;gap:8px;font-size:.86rem;font-weight:600}
+.dev .top span:last-child{font-family:var(--mono)}
+.dev.ok .top span:last-child{color:var(--ok)}
+.dev.bad .top span:last-child{color:var(--bad)}
+.dbar{position:relative;height:12px;border-radius:6px;background:var(--panel-2);border:1px solid var(--rule);margin-top:6px;overflow:hidden}
+.dbar i{position:absolute;left:0;top:0;bottom:0;background:var(--signal)}
+.dbar b{position:absolute;top:0;bottom:0;background:var(--w2);opacity:.55}
+svg.qz{width:100%;height:auto;display:block;margin-top:8px;background:var(--panel-2);border:1px solid var(--rule);border-radius:12px}
+svg.qz .axis{stroke:var(--rule-hard);stroke-width:1}
+svg.qz .orig{fill:var(--w1)}
+svg.qz .back{fill:var(--w2)}
+svg.qz .err{stroke:var(--bad);stroke-width:2.5}
+svg.qz text{font-family:var(--mono);font-size:8.5px;fill:var(--ink)}
+table.qt td,table.qt th{font-family:var(--mono);font-size:.76rem;text-align:right}
+table.qt td.e{color:var(--bad)}
+.fieldrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.fieldrow input{flex:1 1 220px;min-height:42px;border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:11px;padding:6px 10px;font-family:var(--mono);font-size:.84rem}
+.fieldrow input.bad{border-color:var(--bad);background:var(--bad-soft)}
+</style>
+</head>
+<body data-home="../../../../" data-crumb="<a href='../../../index.html'>NLP</a> / <a href='../../index.html'>Practicals</a> / <b>2.7 · SLMs and quantization</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484P Unit 2 · Practical 2.7</div>
+  <h1>How small can the helper's model get?</h1>
+  <p class="lede">Small language models locally, 8-bit and 4-bit inference. Riya predicts the memory of a small open model with one formula, rounds a row of weights to 8 and 4 bits by hand, then loads the real model in fp16, 8-bit and 4-bit and measures memory, speed and quality.</p>
+  <dl class="facts">
+    <div><dt>Aim</dt><dd>To load a small language model at 16-bit, 8-bit and 4-bit precision and compare memory use, speed and output quality.</dd></div>
+    <div><dt>Theory link</dt><dd><a href="../../../unit-2/lecture-14.html">Lecture 14: SLMs and quantization</a>, <a href="../../../unit-2/lecture-15.html">Lecture 15: Local deployment</a>, <a href="../../../unit-2/lecture-13.html">Lecture 13: PEFT</a> (QLoRA uses the same 4-bit loading)</dd></div>
+    <div><dt>Lab time</dt><dd>2 hours</dd></div>
+    <div><dt>Notebook</dt><dd><a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.7-slm-quantization.ipynb">2.7-slm-quantization.ipynb</a> (Colab T4 for 8-bit and 4-bit; Codespaces runs a CPU path)</dd></div>
+    <div><dt>Submit</dt><dd>The run notebook, the Task 3 and Task 4 calculations by hand, and the comparison table of Stage 12</dd></div>
+  </dl>
+  <ol class="lpath" aria-label="The learning path of this page">
+    <li><a href="#s-story">Aim and story</a></li>
+    <li><a href="#s-map">Where we are</a></li>
+    <li><a href="#s-words">Key words</a></li>
+    <li><a href="#s-theory">Theory</a></li>
+    <li><a href="#s-run">Open and run</a></li>
+    <li><a href="#s-walk">Cell by cell</a></li>
+    <li><a href="#s-play">Play with it</a></li>
+    <li><a href="#s-output">Expected output</a></li>
+    <li><a href="#s-errors">Errors and fixes</a></li>
+    <li><a href="#s-solve">Solve it</a></li>
+    <li><a href="#s-viva">Viva</a></li>
+    <li><a href="#s-record">Record book</a></li>
+    <li><a href="#s-next">What's next</a></li>
+  </ol>
+</header>
+
+<main>
+
+<!-- 1 -->
+<section class="part tp" id="s-story" data-label="Aim and story" data-goal="Hook: the shop laptop and customer privacy. Aim, runtime, what to submit.">
+  <div class="part-head"><span class="part-num">Stage 1 · 5 min</span><span class="part-tag">Aim and story</span></div>
+  <h2>The helper must fit on the shop laptop</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>2.7</span>
+    <span class="who">Meera's shop, Surat</span>
+    <p>After Practical 2.6, Meera reads the API bill estimate and the line "customer messages are sent to the provider". She shakes her head: "Names, addresses, phone numbers. I want them to stay in my shop."</p>
+    <p>The shop laptop has 8 GB of memory and no big GPU. A 7-billion-parameter model needs 14 GB in fp16.</p>
+    <p class="ask">If each weight is stored in 8 bits, or 4, how much memory is saved, how much slower does it get, and how much worse are the answers?</p>
+  </div>
+  <div class="plain"><span class="who">Before you start</span>
+    <ul>
+      <li><b>Runtime:</b> Google Colab with a <b>T4 GPU</b>. The bitsandbytes 8-bit and 4-bit loads in this notebook need a CUDA GPU. In Codespaces (CPU) the notebook runs a CPU path instead: fp32 vs PyTorch dynamic int8.</li>
+      <li><b>Model:</b> <code>Qwen/Qwen2.5-0.5B-Instruct</code> (about 0.49 billion parameters, Apache-2.0). On a T4 you can also try <code>Qwen/Qwen2.5-1.5B-Instruct</code>.</li>
+      <li><b>Cost:</b> free. Nothing leaves your runtime except the model download.</li>
+      <li><b>Submit:</b> the notebook, the hand calculations of Tasks 3 and 4, and the Stage 12 table.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Place 2.7 after prompting: from a hosted API to a model the shop runs itself.">
+  <div class="part-head"><span class="part-num">Stage 2 · 2 min</span><span class="part-tag">Where we are</span></div>
+  <h2>Where this practical sits</h2>
+  <div class="umap pmap">
+    <h3>Unit 2: nine notebooks</h3>
+    <p class="sub">2.6 used prompts and an API. 2.7 shrinks a model to run locally; 2.8 puts a model behind a web app. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 2 practicals">
+      <button class="unode" data-n="2.1" data-story="Load, clean, split and tokenize a dataset" data-topic="Practical 2.1 · Dataset preparation" data-href="../p2-1/index.html"><span class="dot">1</span><span class="nm">Data prep</span></button>
+      <button class="unode" data-n="2.2" data-story="Fine-tune DistilBERT on store reviews" data-topic="Practical 2.2 · Trainer API" data-href="../p2-2/index.html"><span class="dot">2</span><span class="nm">Trainer</span></button>
+      <button class="unode" data-n="2.3" data-story="Accuracy, F1, ROUGE, BLEU, perplexity" data-topic="Practical 2.3 · Evaluation metrics" data-href="../p2-3/index.html"><span class="dot">3</span><span class="nm">Metrics</span></button>
+      <button class="unode" data-n="2.4" data-story="Train a small LoRA add-on" data-topic="Practical 2.4 · LoRA with PEFT" data-href="../p2-4/index.html"><span class="dot">4</span><span class="nm">LoRA</span></button>
+      <button class="unode" data-n="2.5" data-story="Same task, full fine-tuning and PEFT" data-topic="Practical 2.5 · Full vs PEFT" data-href="../p2-5/index.html"><span class="dot">5</span><span class="nm">Full vs PEFT</span></button>
+      <button class="unode" data-n="2.6" data-story="Zero-shot, few-shot and grounded prompts; a hosted API" data-topic="Practical 2.6 · Prompting and APIs" data-href="../p2-6/index.html"><span class="dot">6</span><span class="nm">Prompts, APIs</span></button>
+      <button class="unode here" data-n="2.7" data-story="Load a small model in 8-bit and 4-bit" data-topic="Practical 2.7 · SLMs and quantization" data-href="../p2-7/index.html"><span class="dot">7</span><span class="nm">Quantization</span></button>
+      <button class="unode" data-n="2.8" data-story="Put the classifier in a Gradio app" data-topic="Practical 2.8 · Deploy with Gradio" data-href="../p2-8/index.html"><span class="dot">8</span><span class="nm">Gradio</span></button>
+      <button class="unode" data-n="2.9" data-story="Chatbot, classifier or domain model, with a model card" data-topic="Practical 2.9 · Mini project" data-href="../p2-9/index.html"><span class="dot">9</span><span class="nm">Mini project</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+  <p><a href="../../../unit-2/lecture-14.html">Lecture 14</a> gave the memory formula and the idea of quantization; today you check both against a real model. <a href="../../../unit-2/lecture-15.html">Lecture 15</a> listed why a shop may run its own model; today shows what that costs. The same 4-bit loading is what QLoRA uses to fine-tune big models on one GPU (<a href="../p2-4/index.html">2.4</a> and <a href="../../../unit-2/lecture-13.html">Lecture 13</a>).</p>
+</section>
+
+<!-- 3 -->
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Eight words students need before loading the first model.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>SLM</b><span>Tap to flip</span></span><span class="b">Small language model: up to a few billion parameters, small enough for a laptop or phone.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Precision</b><span>Tap to flip</span></span><span class="b">Bits per stored number: fp32 (32), fp16 (16), int8 (8), 4-bit (4).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Memory footprint</b><span>Tap to flip</span></span><span class="b">Bytes the loaded weights take. Formula: parameters × bytes per parameter.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Quantization</b><span>Tap to flip</span></span><span class="b">Storing weights with fewer bits, as small integers times a scale.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Scale (absmax)</b><span>Tap to flip</span></span><span class="b">max |w| ÷ 127 for 8-bit: the size of one integer step.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>NF4</b><span>Tap to flip</span></span><span class="b">4-bit NormalFloat: 16 levels placed to suit bell-shaped weights, one scale per block of 64.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>bitsandbytes</b><span>Tap to flip</span></span><span class="b">The library that loads Hugging Face models in 8-bit or 4-bit on a CUDA GPU.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Perplexity</b><span>Tap to flip</span></span><span class="b">exp(average loss per token) on a fixed text. Lower is better.</span></span></button>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="part tp" id="s-theory" data-label="Theory you need" data-goal="Definitions: memory formula and SLMs, absmax quantization, bitsandbytes LLM.int8() and NF4, perplexity; traps.">
+  <div class="part-head"><span class="part-num">Stage 4 · 12 min</span><span class="part-tag">Theory you need</span></div>
+  <h2>Bytes, scales and what gets quantized</h2>
+
+  <div class="defn" id="d-mem" data-term="Weights memory and SLMs" data-short="Weights memory equals parameters times bytes per parameter; an SLM is small enough to fit everyday devices.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Weights memory, and SLM vs LLM</span><span class="defn-src">Lecture 14 · Raschka, Build a Large Language Model (From Scratch), on model size · Alammar and Grootendorst, Hands-On LLMs</span></div>
+    <p class="defn-body"><span class="math">memory (GB) = parameters × bytes per parameter ÷ 10⁹</span>, with fp32 = 4 bytes, fp16 or bf16 = 2, int8 = 1 and 4-bit = 0.5. This counts the <b>weights only</b>: running also needs activations and the KV cache, so leave headroom (this page uses 20%). A <b>small language model</b> (SLM), such as Qwen2.5-0.5B (about 0.49 billion parameters), trades some ability for the chance to run on a laptop or phone, with data kept local and no per-token bill. <b>Model compression</b> covers quantization (fewer bits per weight), pruning (removing weights) and distillation (training a smaller student, Lecture 15).</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Weights of a 7B model in fp16, int8 and 4-bit?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">7 × 10⁹ × 2 = 14 GB</span>, 7 GB and 3.5 GB.</div></div>
+      <div class="check"><p class="q">2. With 20% headroom, does that 7B model fit in 6 GB in 4-bit?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">3.5 × 1.2 = 4.2 GB ≤ 6 GB</span>: yes. In int8, <span class="math">7 × 1.2 = 8.4 GB</span>: no.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-quant" data-term="Absmax quantization" data-short="Store each weight as round(w divided by scale), with scale equal to the largest absolute weight divided by the top integer level.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Absmax quantization, scale and error</span><span class="defn-src">Dettmers et al. 2022, LLM.int8() · Lecture 14</span></div>
+    <p class="defn-body">For a row of weights, <span class="math">scale = max |w| ÷ L</span> with <span class="math">L = 127</span> for 8-bit (and <span class="math">L = 7</span> for the simple 4-bit used on this page). Each weight is stored as the integer <span class="math">q = round(w ÷ scale)</span> and used as <span class="math">ŵ = q × scale</span>. The <b>quantization error</b> is <span class="math">|w − ŵ|</span>, at most half a step, <span class="math">scale ÷ 2</span>. One large weight (an <b>outlier</b>) makes the scale big and the error of every other weight in its row bigger.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. A row has max |w| = 1.30. Find the 8-bit scale and the integer for 0.82.</p><button class="reveal">Show answer</button><div class="ans"><span class="math">1.30 ÷ 127 ≈ 0.010236</span>; <span class="math">0.82 ÷ 0.010236 ≈ 80.1 → 80</span>, used as <span class="math">80 × 0.010236 ≈ 0.8189</span>.</div></div>
+      <div class="check"><p class="q">2. The same row in 4-bit (L = 7): scale, and what happens to −0.08?</p><button class="reveal">Show answer</button><div class="ans"><span class="math">1.30 ÷ 7 ≈ 0.1857</span>; <span class="math">−0.08 ÷ 0.1857 ≈ −0.43 → 0</span>. The weight is lost (error 0.08).</div></div>
+      <div class="check"><p class="q">3. What is the largest possible error for a weight inside the range?</p><button class="reveal">Show answer</button><div class="ans">Half a step: <span class="math">scale ÷ 2</span>, because rounding moves a value at most half-way to the next level.</div></div>
+    </div>
+  </div>
+
+  <div class="defn" id="d-bnb" data-term="LLM.int8() and NF4" data-short="bitsandbytes' 8-bit method with outliers kept in 16-bit, and the 4-bit NormalFloat type with block-wise scales.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">bitsandbytes: LLM.int8() and NF4</span><span class="defn-src">Dettmers et al. 2022 (LLM.int8()) · Dettmers et al. 2023 (QLoRA) · Hugging Face Transformers docs, bitsandbytes quantization</span></div>
+    <p class="defn-body"><code>BitsAndBytesConfig(load_in_8bit=True)</code> uses <b>LLM.int8()</b>: int8 weights with a scale per row, and the few outlier feature columns multiplied in 16-bit, so quality stays close to fp16. <code>load_in_4bit=True, bnb_4bit_quant_type="nf4"</code> uses <b>NF4</b>: 16 levels spaced for normally distributed weights, a scale for each block of 64 weights, and with <code>bnb_4bit_use_double_quant=True</code> the scales are quantized too. <code>bnb_4bit_compute_dtype=torch.float16</code> sets the type used for the multiplications. Only <code>Linear</code> layers are converted: embeddings, the output head, norms and biases stay 16-bit, so for Qwen2.5-0.5B about 136 million of 494 million parameters are not quantized.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why does LLM.int8() keep some columns in 16-bit?</p><button class="reveal">Show answer</button><div class="ans">A few hidden features take very large values (outliers). Quantizing them with the rest would make the scale huge and the error of all other values large, which damages quality.</div></div>
+      <div class="check"><p class="q">2. Why is a 4-bit model on a T4 often not faster than fp16?</p><button class="reveal">Show answer</button><div class="ans">Weights must be unpacked to 16-bit before each multiplication. For a small model this extra work costs more time than the smaller memory traffic saves. The gain is memory.</div></div>
+    </div>
+  </div>
+
+  <div class="trap"><span class="who">Lab and viva traps</span><ol>
+    <li>Using 1 GB = 1024³ bytes in one place and 10⁹ in another. This practical uses 10⁹ everywhere, as the lecture does.</li>
+    <li>Expecting the measured 4-bit footprint to equal parameters × 0.5. The embedding and other non-Linear parts stay 16-bit.</li>
+    <li>Calling <code>model.to("cuda")</code> on a quantized model. Use <code>device_map</code> when loading instead.</li>
+    <li>Timing the first generation. The first call warms up the GPU; time later runs.</li>
+    <li>Comparing answers made with sampling. Use greedy decoding so only the precision changes.</li>
+  </ol></div>
+</section>
+
+<!-- 5 -->
+<section class="part tp" id="s-run" data-label="Open and run" data-goal="Open the notebook on a T4, or run the CPU path in Codespaces; the CONFIG cell.">
+  <div class="part-head"><span class="part-num">Stage 5 · 8 min</span><span class="part-tag">Open and run</span></div>
+  <h2>Open the notebook</h2>
+  <div class="colab">
+    <a class="btn sig" href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/2.7-slm-quantization.ipynb">Open in Colab</a>
+    <span class="small">Choose Runtime, Change runtime type, T4 GPU before you run anything.</span>
+  </div>
+  <div class="plain"><span class="who">Run in Codespaces</span>
+    <p>Open the repository in a Codespace and open <code>nlp/notebooks/2.7-slm-quantization.ipynb</code> with a Python 3 kernel. Install the CPU build of PyTorch first:</p>
+<div class="codebar"><span>Codespaces terminal, once</span><button class="cpy" type="button" data-copy="c-cpu">Copy</button></div>
+<pre class="code" id="c-cpu"><code>pip install torch --index-url https://download.pytorch.org/whl/cpu</code></pre>
+    <p>Without a GPU the notebook compares fp32 with PyTorch dynamic int8 quantization and skips the 4-bit load with a message. Tasks 3 and 4 (the arithmetic) are the same everywhere.</p>
+  </div>
+  <ol class="proc" data-count="run-count">
+    <li><b>Choose a T4 runtime</b> and run Task 1. bitsandbytes installs only when a GPU is found.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Run CONFIG</b> (Task 2) without changes the first time.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Do Tasks 3 and 4 by hand first</b> in your book, then run them and compare.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Run Tasks 5, 6 and 7</b> in order. Each load is deleted before the next.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+    <li><b>Run Tasks 8 to 10</b> and copy the table.
+      <label class="tick"><input type="checkbox"> Done</label></li>
+  </ol>
+  <p class="msg" id="run-count">0 of 5 steps done</p>
+<div class="codebar"><span>The 4-bit load (Task 7)</span><button class="cpy" type="button" data-copy="c-4bit">Copy</button></div>
+<pre class="code" id="c-4bit"><code>from transformers import BitsAndBytesConfig, AutoModelForCausalLM
+cfg4 = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                          bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=torch.float16)
+m4 = AutoModelForCausalLM.from_pretrained(MODEL_ID, quantization_config=cfg4, device_map={"": 0})
+print(m4.get_memory_footprint() / 1e6, "MB")</code></pre>
+</section>
+
+<!-- 6 -->
+<section class="part tp" id="s-walk" data-label="Cell by cell" data-goal="Scroll scene: the ten tasks, from the formula to peak memory, with a guess before the 4-bit load.">
+  <div class="part-head"><span class="part-num">Stage 6 · 15 min</span><span class="part-tag">Cell by cell</span></div>
+  <h2>The notebook, one task at a time</h2>
+  <p class="dim">Scroll slowly. Left: the ten tasks. Right: what each prints. Tasks 3 and 4 are exact; the rest are approximate.</p>
+  <div class="scrolly" id="walk-scrolly">
+    <figure class="sfig" aria-label="The notebook as a column of tasks with the output of the current task">
+      <svg id="walk-svg" viewBox="0 0 360 230" role="img" aria-label="Notebook tasks and the current output"></svg>
+      <div class="wkey" id="walk-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="walk-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Task 1 · Install</span><p>transformers and accelerate always; bitsandbytes only if <code>torch.cuda.is_available()</code>, through a normal pip call inside an <code>if</code>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 2 · CONFIG</span><p>The model id, the number of new tokens (64 on GPU, 32 on CPU), timing runs, three test prompts and a fixed policy text for perplexity.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 3 · Formula</span><p>A table of parameters × bytes ÷ 10⁹ for four model sizes and four precisions, before any download. A 7B model: 28, 14, 7 and 3.5 GB.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 4 · By hand</span><p>Eight weights, max |w| = 1.30. 8-bit scale 0.010236, largest error 0.0042. 4-bit scale 0.1857, largest error 0.0800: 0.05 and −0.08 both become 0.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 5 · fp16 baseline</span><p><code>measure()</code> records memory with <code>get_memory_footprint()</code>, tokens per second after a warm-up run, and perplexity on the policy text. Then the model is deleted and the cache cleared.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 6 · 8-bit</span><p><code>BitsAndBytesConfig(load_in_8bit=True)</code>. Memory falls to about 630 MB, not 494 MB, and generation is usually slower than fp16.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-4bit"><span class="k">Guess first</span>
+        <p>The formula gives 247 MB for Qwen2.5-0.5B in 4-bit. What will <code>get_memory_footprint()</code> report after the NF4 load?</p>
+        <div class="gopts"><button>About 247 MB</button><button data-right="1">About 450 MB</button><button>About 990 MB</button><button>About 2 GB</button></div>
+        <div class="gfb">Only the Linear layers become 4-bit: 357,826,560 × 0.5 bytes ≈ 179 MB. The other 136,206,208 parameters (mostly the embedding) stay 16-bit: ≈ 272 MB. Together ≈ 451 MB, plus a little for the block scales.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 7 · 4-bit NF4</span><p>NF4 levels, double quantization, fp16 compute. About 450 to 470 MB; speed near fp16; perplexity a little higher.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 8 · Table</span><p>One row per precision: MB, share of the base memory, tokens/s and perplexity, and the exact formula line for comparison.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 9 · Answers</span><p>The three prompts, answered at each precision with greedy decoding, and a count of how many different answers there were.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Task 10 · Peak memory</span><p><code>torch.cuda.max_memory_allocated()</code> during one generation is higher than the weights alone: activations and the KV cache need room too.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="part tp" id="s-play" data-label="Play with it" data-goal="Memory calculator against three devices, and a quantizer that rounds a row of weights to 8 or 4 bits.">
+  <div class="part-head"><span class="part-num">Stage 7 · 15 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Will it fit, and what does rounding cost?</h2>
+  <div class="plain guess" id="g-fit"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The shop laptop has 6 GB free. With 20% headroom, what is the largest precision at which a 7B model fits?</p>
+    <div class="gopts"><button>fp32</button><button>fp16</button><button>int8</button><button data-right="1">4-bit</button></div>
+    <div class="gfb">int8 needs 7 × 1.2 = 8.4 GB: too much. 4-bit needs 3.5 × 1.2 = 4.2 GB: it fits. Check it in the calculator below.</div>
+  </div>
+  <div class="lab">
+    <div class="lab-title"><span class="pill">Lab 1</span> Memory calculator</div>
+    <p class="lab-sub">Pick a model and a precision. The bar is the weights plus 20% headroom for activations and cache (a rule of thumb). Device budgets are examples.</p>
+    <div class="seg" id="mc-model" role="group" aria-label="Model"><button data-v="q05">Qwen2.5-0.5B</button><button data-v="tl">TinyLlama-1.1B</button><button data-v="q15">Qwen2.5-1.5B</button><button data-v="b7">7B model</button></div>
+    <div class="seg" id="mc-prec" role="group" aria-label="Precision" style="margin-top:8px"><button data-v="fp32">fp32</button><button data-v="fp16">fp16</button><button data-v="int8">int8</button><button data-v="q4">4-bit</button></div>
+    <dl class="readout">
+      <div><dt>Weights (formula)</dt><dd id="mc-w">?</dd></div>
+      <div><dt>With 20% headroom</dt><dd id="mc-need">?</dd></div>
+      <div><dt>bitsandbytes estimate</dt><dd id="mc-bnb">?</dd></div>
+    </dl>
+    <div class="devs" id="mc-devs"></div>
+    <div class="wkey" id="mc-key"><span><i style="--c:var(--signal)"></i>Blue: weights (formula)</span><span><i style="--c:var(--w2)"></i>Orange: the 20% headroom</span><span><i style="--c:var(--ok)"></i>Green box: fits this device</span><span><i style="--c:var(--bad)"></i>Red box: does not fit</span></div>
+    <div class="insight" id="mc-insight"></div>
+  </div>
+  <div class="lab">
+    <div class="lab-title"><span class="pill">Lab 2</span> Quantizer</div>
+    <p class="lab-sub">Type up to 12 weights separated by commas, choose 8-bit or 4-bit, and see the integers, the restored weights and the error. Same method as Task 4: scale = max |w| ÷ L, q = round(w ÷ scale), halves to even.</p>
+    <div class="fieldrow"><input id="qz-in" value="0.82, -0.41, 0.05, -1.30, 0.33, 0.97, -0.08, 0.61" aria-label="Weights" spellcheck="false"><div class="seg" id="qz-bits" role="group" aria-label="Bits"><button data-v="8">8-bit</button><button data-v="4">4-bit</button></div></div>
+    <div class="chips" style="display:flex;flex-wrap:wrap;gap:6px"><button class="btn alt" type="button" data-row="0.82, -0.41, 0.05, -1.30, 0.33, 0.97, -0.08, 0.61">Task 4 row</button><button class="btn alt" type="button" data-row="0.82, -0.41, 0.05, -1.30, 0.33, 5.00, -0.08, 0.61">With an outlier (5.00)</button></div>
+    <svg class="qz" id="qz-svg" viewBox="0 0 360 150" role="img" aria-label="Original and restored weights with the error of each"></svg>
+    <div class="wkey"><span><i style="--c:var(--w1)"></i>Blue: original weight</span><span><i style="--c:var(--w2)"></i>Orange: restored weight q × scale</span><span><i style="--c:var(--bad)"></i>Red: error |w − restored|</span></div>
+    <dl class="readout">
+      <div><dt>Scale</dt><dd id="qz-scale">?</dd></div>
+      <div><dt>Max error</dt><dd id="qz-max">?</dd></div>
+      <div><dt>Mean error</dt><dd id="qz-mean">?</dd></div>
+    </dl>
+    <div class="tablewrap"><table class="t qt" id="qz-table"></table></div>
+    <div class="msg" id="qz-msg" aria-live="polite"></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="part tp" id="s-output" data-label="Expected output" data-goal="Tasks 3 and 4 exactly; Task 8 approximately; what each line means.">
+  <div class="part-head"><span class="part-num">Stage 8 · 8 min</span><span class="part-tag">Expected output</span></div>
+  <h2>What you should see</h2>
+  <p>The first two outputs are arithmetic, so yours must match. The third depends on the GPU and library versions: the numbers are approximate and the pattern is what matters. Tap a marked line.</p>
+<div class="anno">
+<div class="codebar"><span>Task 3 · exact</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="Columns: bytes per parameter 4, 2, 1 and 0.5. Values in GB of 10⁹ bytes.">model               fp32     fp16     int8    4-bit</span><span class="al" tabindex="0" data-note="494,032,768 × 2 ÷ 10⁹ = 0.988 GB in fp16; × 0.5 = 0.247 GB in 4-bit.">Qwen2.5-0.5B       1.976    0.988    0.494    0.247</span><span class="al" tabindex="0" data-note="1.1 × 10⁹ × 2 ÷ 10⁹ = 2.2 GB in fp16.">TinyLlama-1.1B     4.400    2.200    1.100    0.550</span><span class="al" tabindex="0" data-note="1.54 × 10⁹ × 0.5 ÷ 10⁹ = 0.77 GB in 4-bit.">Qwen2.5-1.5B       6.160    3.080    1.540    0.770</span><span class="al" tabindex="0" data-note="The lecture's example: 14 GB in fp16, 7 GB in int8, 3.5 GB in 4-bit.">a 7B model        28.000   14.000    7.000    3.500</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 4 · exact (last digit may differ)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="1.30 ÷ 127 = 0.010236.">8-bit: scale = 0.010236</span><span class="al" tabindex="0" data-note="Each weight ÷ scale, rounded: 0.82 ÷ 0.010236 = 80.1 → 80; −1.30 → −127 exactly (the largest weight always maps to ±L).">  q    = [80, -40, 5, -127, 32, 95, -8, 60]</span><span class="al" tabindex="0" data-note="Restored = q × scale. Errors are at most half a step (0.0051); the largest here is 0.0042, for 0.61.">  back = [0.8189, -0.4094, 0.0512, -1.3, 0.3276, 0.9724, -0.0819, 0.6142]
+  max error = 0.0042, mean error = 0.0017</span><span class="al" tabindex="0" data-note="1.30 ÷ 7 = 0.185714. Only 15 levels from −7 to 7.">4-bit: scale = 0.185714</span><span class="al" tabindex="0" data-note="0.05 ÷ 0.1857 = 0.27 → 0 and −0.08 ÷ 0.1857 = −0.43 → 0: two weights are lost.">  q    = [4, -2, 0, -7, 2, 5, 0, 3]</span><span class="al" tabindex="0" data-note="Largest error 0.0800 (the −0.08 that became 0). The mean error is about 28 times the 8-bit mean. Python prints the second zero as −0.0.">  back = [0.7429, -0.3714, 0.0, -1.3, 0.3714, 0.9286, -0.0, 0.5571]
+  max error = 0.0800, mean error = 0.0477</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+<div class="anno">
+<div class="codebar"><span>Task 8 · approximate (T4, Qwen2.5-0.5B; written for this page, not copied from a run)</span><span class="dim">tap a line</span></div>
+<pre class="code"><code><span class="al" tabindex="0" data-note="The columns: memory, share of the fp16 memory, speed, quality.">precision           MB   x base    tok/s perplexity</span><span class="al" tabindex="0" data-note="Close to the formula: 494,032,768 × 2 bytes = 988 MB.">fp16             988.1     1.00     30.0       8.40</span><span class="al" tabindex="0" data-note="About 630 MB: Linear layers at 1 byte, the other 136 million parameters at 2 bytes. Slowest of the three, and nearly the same perplexity.">int8 (bnb)       631.0     0.64     11.0       8.45</span><span class="al" tabindex="0" data-note="About 450 to 470 MB, under half of fp16. Perplexity a little higher. Your tok/s and perplexity values will differ; the order of the MB column will not.">4-bit nf4        457.0     0.46     26.0       8.80</span><span class="al" tabindex="0" data-note="This line is exact.">Formula (weights only): fp16 988 MB, int8 494 MB, 4-bit 247 MB</span></code></pre>
+<div class="anote" aria-live="polite">Tap any marked line of the output to see what it means.</div>
+</div>
+</section>
+
+<!-- 9 -->
+<section class="part tp" id="s-errors" data-label="Errors and fixes" data-goal="The errors students meet with quantized loading, the cause and the fix.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Common errors</span></div>
+  <h2>Common errors and fixes</h2>
+  <p>Exact messages change between versions; look for the key words.</p>
+  <div class="tablewrap"><table class="t err">
+    <thead><tr><th>You see</th><th>Why</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>requires bitsandbytes / No module named bitsandbytes</td><td>Task 1 ran on a CPU runtime, so bitsandbytes was skipped</td><td>Switch to a T4, then run Task 1 again (restart the session if asked)</td></tr>
+      <tr><td>No GPU found / CUDA is required</td><td>A quantized load on a CPU runtime</td><td>Use a T4, or follow the CPU path that the notebook takes by itself</td></tr>
+      <tr><td>CUDA out of memory</td><td>Earlier models still in memory</td><td><code>del</code> the model, run <code>free()</code>; or Runtime, Restart session</td></tr>
+      <tr><td>.to is not supported for 4-bit or 8-bit models</td><td><code>model.to("cuda")</code> after a quantized load</td><td>Remove the call; <code>device_map</code> already placed the model</td></tr>
+      <tr><td>torch_dtype is deprecated (a warning)</td><td>Newer transformers renamed the argument to dtype</td><td>Harmless; the notebook picks the right name with <code>dtype_kw()</code></td></tr>
+      <tr><td>8-bit generation is very slow</td><td>LLM.int8() handles outliers with extra steps</td><td>Not an error: record it, it is a result</td></tr>
+      <tr><td>NotImplementedError ... quantized on CPU</td><td>The CPU build lacks the int8 kernels for this processor</td><td>Skip Task 6 on CPU and write down that it was skipped</td></tr>
+    </tbody></table></div>
+</section>
+
+<!-- 10 -->
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Memory at three precisions and fit, the measured 4-bit estimate, and absmax quantization: watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 10 · 8 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>A 7B model and a laptop with 6 GB free. Find the weights memory at fp16, int8 and 4-bit, and which fits with 20% headroom.</h3>
+    <ol>
+      <li>fp16: <span class="math">7 × 10⁹ × 2 ÷ 10⁹ = 14 GB</span>; with headroom <span class="math">14 × 1.2 = 16.8 GB</span>. Does not fit.</li>
+      <li>int8: <span class="math">7 GB</span>; with headroom <span class="math">8.4 GB</span>. Does not fit.</li>
+      <li>4-bit: <span class="math">3.5 GB</span>; with headroom <span class="math">4.2 GB ≤ 6 GB</span>. Fits.</li>
+      <li>So the laptop can run a 7B model only in 4-bit, and only if quality at 4-bit is good enough: measure it, as in Task 8.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Qwen2.5-0.5B has 494,032,768 parameters. Its Linear layers hold 357,826,560 of them; the other 136,206,208 (embedding, norms, biases) stay 16-bit in bitsandbytes.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>Weights memory in fp16, in GB (three decimal places)?
+        <div class="ans-in" data-ans="0.988" data-why="494,032,768 × 2 ÷ 10⁹ = 0.988 GB."><input inputmode="decimal" aria-label="fp16 GB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The plain 4-bit formula, in GB (three decimal places)?
+        <div class="ans-in" data-ans="0.247" data-why="494,032,768 × 0.5 ÷ 10⁹ = 0.247 GB."><input inputmode="decimal" aria-label="4-bit GB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The 4-bit estimate with the non-Linear part kept 16-bit, in GB (three decimal places)?
+        <div class="ans-in" data-ans="0.451" data-why="357,826,560 × 0.5 + 136,206,208 × 2 = 178,913,280 + 272,412,416 = 451,325,696 bytes ≈ 0.451 GB, close to what Task 7 measures."><input inputmode="decimal" aria-label="4-bit estimate GB"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-27a">Show a hint</button><div class="hint" id="h-27a">Linear parameters × 0.5 bytes, plus the other parameters × 2 bytes, then ÷ 10⁹.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>A row of weights has max |w| = 1.30. Quantize the weight 0.82.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Your step</span><br>The 8-bit scale (six decimal places)?
+        <div class="ans-in" data-ans="0.010236|0.0102|0.01024" data-why="1.30 ÷ 127 = 0.010236."><input inputmode="decimal" aria-label="Scale"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The 8-bit integer that stores 0.82?
+        <div class="ans-in" data-ans="80" data-why="0.82 ÷ 0.010236 ≈ 80.1, rounded to 80."><input inputmode="numeric" aria-label="8-bit integer"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The 4-bit integer (L = 7) that stores 0.82?
+        <div class="ans-in" data-ans="4" data-why="Scale 1.30 ÷ 7 ≈ 0.1857; 0.82 ÷ 0.1857 ≈ 4.42, rounded to 4. Restored: 4 × 0.1857 ≈ 0.7429."><input inputmode="numeric" aria-label="4-bit integer"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="part tp" id="s-viva" data-label="Viva" data-goal="Ten viva questions with model answers.">
+  <div class="part-head"><span class="part-num">Stage 11 · 8 min</span><span class="part-tag">Viva</span></div>
+  <h2>Viva questions</h2>
+  <p>Say your answer aloud before you open the model answer.</p>
+  <div class="exam viva">
+    <div class="eq"><span class="mk">Viva Q1</span><p>What is quantization of a language model?</p><button class="reveal">Model answer</button><div class="ans">Storing the weights (and sometimes activations) with fewer bits, for example 8-bit integers or 4-bit codes plus a scale, instead of 16 or 32-bit floats. It cuts memory, at the cost of a small rounding error.</div></div>
+    <div class="eq"><span class="mk">Viva Q2</span><p>How do you estimate the memory a model's weights need?</p><button class="reveal">Model answer</button><div class="ans">Parameters × bytes per parameter: fp32 4, fp16 2, int8 1, 4-bit 0.5. A 7B model needs 14 GB in fp16, 7 GB in int8, 3.5 GB in 4-bit. Running needs extra room for activations and the KV cache.</div></div>
+    <div class="eq"><span class="mk">Viva Q3</span><p>Explain absmax quantization with an example.</p><button class="reveal">Model answer</button><div class="ans">scale = max |w| ÷ 127 for 8-bit; q = round(w ÷ scale); restored w = q × scale. For a row with max |w| = 1.30: scale ≈ 0.010236, and 0.82 is stored as 80 and restored as about 0.8189 (error 0.0011).</div></div>
+    <div class="eq"><span class="mk">Viva Q4</span><p>Differentiate SLMs and LLMs.</p><button class="reveal">Model answer</button><div class="ans">SLMs have up to a few billion parameters and run on a laptop, phone or one small GPU, with lower cost and local data, but weaker reasoning and knowledge. LLMs have tens to hundreds of billions of parameters, need large GPUs or an API, and are more capable.</div></div>
+    <div class="eq"><span class="mk">Viva Q5</span><p>What does <code>BitsAndBytesConfig</code> do, and which options did you use?</p><button class="reveal">Model answer</button><div class="ans">It tells <code>from_pretrained</code> to load the Linear layers through bitsandbytes. We used <code>load_in_8bit=True</code>, and <code>load_in_4bit=True</code> with <code>bnb_4bit_quant_type="nf4"</code>, <code>bnb_4bit_use_double_quant=True</code> and <code>bnb_4bit_compute_dtype=torch.float16</code>.</div></div>
+    <div class="eq"><span class="mk">Viva Q6</span><p>What is NF4?</p><button class="reveal">Model answer</button><div class="ans">4-bit NormalFloat, from the QLoRA paper: 16 levels spaced to suit normally distributed weights (closer together near zero), with one absmax scale per block of 64 weights. Double quantization also compresses those scales.</div></div>
+    <div class="eq"><span class="mk">Viva Q7</span><p>Why was the measured 4-bit footprint about 0.45 GB and not 0.247 GB?</p><button class="reveal">Model answer</button><div class="ans">Only Linear layers are quantized. About 136 million parameters (mostly the 151,936 × 896 embedding table) stay 16-bit, about 0.272 GB, while the Linear weights take about 0.179 GB: 0.451 GB in all, plus the block scales.</div></div>
+    <div class="eq"><span class="mk">Viva Q8</span><p>Was the quantized model faster? Why or why not?</p><button class="reveal">Model answer</button><div class="ans">Usually not on a T4 for a 0.5B model: 8-bit was slowest and 4-bit close to fp16. Weights must be dequantized before each multiplication, and LLM.int8() handles outliers separately. Quantization mainly saves memory, which decides whether a model fits.</div></div>
+    <div class="eq"><span class="mk">Viva Q9</span><p>How did you measure the quality loss?</p><button class="reveal">Model answer</button><div class="ans">Perplexity on a fixed text (exp of the average loss per token; lower is better) at each precision, and the greedy answers to the same prompts side by side.</div></div>
+    <div class="eq"><span class="mk">Viva Q10</span><p>Name three model compression methods.</p><button class="reveal">Model answer</button><div class="ans">Quantization (fewer bits per weight), pruning (removing weights or whole structures) and knowledge distillation (training a smaller student model to copy a larger teacher).</div></div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="part tp" id="s-record" data-label="Record book" data-goal="Write-up template with the comparison table.">
+  <div class="part-head"><span class="part-num">Stage 12 · 5 min</span><span class="part-tag">Record book</span></div>
+  <h2>Record-book write-up</h2>
+  <div class="plain"><span class="who">Copy this structure into your record book</span>
+    <p><b>Aim:</b> To load a small language model at 16-bit, 8-bit and 4-bit precision and compare memory use, speed and output quality.</p>
+    <p><b>Apparatus:</b> Colab T4 GPU (or Codespaces CPU); transformers, accelerate, bitsandbytes; model Qwen/Qwen2.5-0.5B-Instruct.</p>
+    <p><b>Theory:</b> memory formula; absmax quantization with scale and error; LLM.int8() and NF4; perplexity.</p>
+    <p><b>Calculations:</b> Task 3 row for your model; Task 4 by hand (8-bit and 4-bit).</p>
+  </div>
+  <div class="tablewrap"><table class="t rec">
+    <thead><tr><th>Precision</th><th>Memory (MB)</th><th>× base</th><th>Tokens/s</th><th>Perplexity</th><th>Answers changed?</th></tr></thead>
+    <tbody>
+      <tr><td>fp16 (or fp32 on CPU)</td><td class="blank"></td><td>1.00</td><td class="blank"></td><td class="blank"></td><td>(reference)</td></tr>
+      <tr><td>int8</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+      <tr><td>4-bit NF4</td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td><td class="blank"></td></tr>
+    </tbody></table></div>
+  <div class="plain"><span class="who">Result and precautions</span>
+    <p><b>Result:</b> 4-bit loading reduced memory from ______ MB to ______ MB (______% of fp16), at ______ tokens/s and perplexity ______. The formula predicted ______ MB; the difference is because ______.</p>
+    <p><b>Precautions:</b> delete each model before loading the next; time after a warm-up; use greedy decoding for comparisons; use 1 GB = 10⁹ bytes throughout.</p>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="part tp" id="s-next" data-label="What's next" data-goal="References, linked lectures and practicals, next story beat.">
+  <div class="part-head"><span class="part-num">Stage 13 · 2 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Read more, and where this leads</h2>
+  <ul>
+    <li>Dettmers, Lewis, Belkada and Zettlemoyer 2022, LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale.</li>
+    <li>Dettmers, Pagnoni, Holtzman and Zettlemoyer 2023, QLoRA: Efficient Finetuning of Quantized LLMs (NF4 and double quantization).</li>
+    <li>Hugging Face Transformers documentation: Quantization, bitsandbytes.</li>
+    <li>Raschka, Build a Large Language Model (From Scratch); Alammar and Grootendorst, Hands-On Large Language Models (running models locally).</li>
+    <li>PyTorch documentation: dynamic quantization (<code>torch.ao.quantization.quantize_dynamic</code>).</li>
+  </ul>
+  <div class="ahead">
+    <a href="../../../unit-2/lecture-14.html"><span class="tag">Theory</span><b>Lecture 14 · SLMs and quantization</b><span>The formula, the quantizer and compression.</span></a>
+    <a href="../p2-6/index.html"><span class="tag">Earlier practical</span><b>2.6 Prompts and APIs</b><span>The hosted option this practical replaces.</span></a>
+    <a href="../p2-8/index.html"><span class="tag">Next practical</span><b>2.8 Deploy with Gradio</b><span>Put a model behind a web page.</span></a>
+  </div>
+  <div class="story beat"><span class="ep"><small>EP</small>2.7</span>
+    <span class="who">Next</span>
+    <p>The 0.5B helper runs in under half a gigabyte, and the 7B model would fit the laptop only in 4-bit. Meera is happy, but her staff will not open a notebook. "Give me a page where I paste a review and see if it is a complaint," she says.</p>
+  </div>
+</section>
+
+</main>
+</div>
+</body>
+</html>

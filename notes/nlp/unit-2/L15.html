@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L15 · Teacher, student, and where the model runs · NLP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../nlp/index.html&#x27;&gt;NLP&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L15&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">NLP · Unit 2 · Notes for lecture 15</div>
+  <div class="dl"><a class="pdf" href="L15.pdf">PDF</a><a class="word" href="L15.docx">Word (DOCX)</a><a class="alt" href="../../../nlp/unit-2/lecture-15.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l15-teacher-student-and-where-the-model-runs">L15 · Teacher, student, and where the model runs</h1>
+<p><em>Unit 2 · Syllabus: Distillation basics, API-based model usage vs local deployment</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>Riya’s fine-tuned 12-layer model sorts the store’s messages well but is slow on the shop laptop. In <strong>knowledge distillation</strong> a big trained <strong>teacher</strong> teaches a small <strong>student</strong>: the student learns from the teacher’s full probability list, softened with a <strong>temperature</strong> T, called <strong>soft targets</strong>. Logits [4, 1, 0] give [0.936, 0.047, 0.017] at T = 1 and [0.543, 0.257, 0.200] at T = 4. The loss mixes the ordinary loss on true labels with the soft loss multiplied by T². <strong>DistilBERT</strong> is the famous example: 6 layers instead of 12, about 40% smaller, 60% faster, about 97% of BERT’s GLUE score. Then the deployment choice: a hosted <strong>API</strong> bills <strong>tokens</strong> per message, adds network <strong>latency</strong> and sends customer data to another company; <strong>local deployment</strong> keeps data in the shop and has a mostly fixed cost, but the shop does the upkeep.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="teacher-and-student">Teacher and student</h3>
+<ul>
+<li>The <strong>teacher</strong> is a large, accurate, already trained model (or a group of models). It is frozen during distillation.</li>
+<li>The <strong>student</strong> is a smaller model, often with fewer layers, trained to imitate the teacher so that it runs faster and cheaper.</li>
+<li>Distillation is the Lecture 14 compression method that trains a new, smaller architecture.</li>
+</ul>
+<h3 id="hard-labels-and-soft-targets">Hard labels and soft targets</h3>
+<ul>
+<li>A <strong>hard label</strong> is one-hot. For the message “Ordered 5 days back, where is my parcel?” over (order status, return or exchange, size help) it is [1, 0, 0]. It says which class is right and nothing about the others.</li>
+<li>The teacher’s softmax over its logits [4, 1, 0] at T = 1 is [0.936, 0.047, 0.017]: almost one-hot.</li>
+<li>Softened at T = 4 it becomes [0.543, 0.257, 0.200]. Now the student sees that a late parcel is somewhat like a return and hardly like a size question. Hinton, Vinyals and Dean (2015) called this hidden similarity information <strong>dark knowledge</strong>.</li>
+<li>The softened list is the <strong>soft target</strong>. Each example carries a number for every class, so the student learns more per example.</li>
+</ul>
+<h3 id="softmax-with-temperature">Softmax with temperature</h3>
+<ul>
+<li>pᵢ = exp(zᵢ ÷ T) ÷ Σⱼ exp(zⱼ ÷ T).</li>
+<li>T = 1 is ordinary softmax. As T grows the list moves towards equal shares (1/3 each for three classes). As T falls towards 0 it moves towards one-hot.</li>
+<li>The order of the classes never changes.</li>
+<li><strong>Entropy</strong> measures how spread out the list is: H = −Σ p log₂ p. For [4, 1, 0] it rises from 0.396 bits at T = 1 to 1.446 bits at T = 4; the most possible for three classes is log₂ 3 = 1.585 bits.</li>
+<li>The “temperature” setting of a chat API is the same formula applied to next-token logits: low temperature gives safe, repetitive text; high temperature gives varied, riskier text.</li>
+</ul>
+<h3 id="the-distillation-loss">The distillation loss</h3>
+<ul>
+<li>L = α × CE(y, q) + (1 − α) × T² × KL(pᵀ ‖ qᵀ).</li>
+<li>The first term is the ordinary cross-entropy between the true label y and the student’s probabilities q at T = 1. It keeps the student tied to the truth and lets it fix some of the teacher’s mistakes.</li>
+<li>The second term is the KL divergence between the teacher’s and the student’s lists, both at the same temperature T. KL(p ‖ q) = Σ pᵢ ln(pᵢ ÷ qᵢ), zero only when the lists match.</li>
+<li>α between 0 and 1 balances the two terms.</li>
+<li>Dividing the logits by T makes the soft term’s push on the weights about 1/T² as large, so it is multiplied by T² to keep the two terms in balance (T² = 16 at T = 4).</li>
+<li>After training the student is used at T = 1.</li>
+</ul>
+<h3 id="the-transfer-set">The transfer set</h3>
+<ul>
+<li>The teacher can label text that no person has labelled. Riya runs it on 20,000 old messages and keeps its soft targets.</li>
+<li>The student trains on this <strong>transfer set</strong>, plus the 2,000 human-labelled messages for the hard-label term.</li>
+</ul>
+<h3 id="distilbert">DistilBERT</h3>
+<ul>
+<li>Sanh, Debut, Chaumond and Wolf (2019) distilled BERT-base during pre-training.</li>
+<li>6 Transformer layers instead of 12, about 66 M weights instead of about 110 M.</li>
+<li>The student was initialised from every other layer of the teacher.</li>
+<li>Triple loss: distillation on soft targets, masked language modelling, and a cosine loss between the student’s and teacher’s hidden states.</li>
+<li>Reported: about 40% smaller, 60% faster, keeping about 97% of BERT’s score on the GLUE benchmark.</li>
+</ul>
+<h3 id="api-based-use">API-based use</h3>
+<ul>
+<li>The program sends an <strong>access token</strong>, the model’s name and the messages over HTTPS to a provider; the provider runs the model on its GPUs and sends the reply back.</li>
+<li>No hardware, very large models available, pay only for use, scales easily.</li>
+<li>Data leaves your machine, each call has network delay, prices and models can change, outages are out of your hands, and there may be rate limits.</li>
+<li>The token is a secret: keep it in an environment variable or Colab secrets, never in code or a notebook cell.</li>
+</ul>
+<h3 id="tokens-billed">Tokens billed</h3>
+<ul>
+<li>Cost per message = (t_in × p_in + t_out × p_out) ÷ 10⁶, with prices per million tokens.</li>
+<li>Input tokens include the instructions and the chat history, on every call. Output tokens usually cost more per token.</li>
+<li>Example prices (practice numbers only): a large model at ₹250 and ₹1,000 per million input and output tokens; a small model at ₹25 and ₹100.</li>
+<li>With 400 input and 100 output tokens a message, the large model costs ₹0.20 a message and the small one ₹0.02.</li>
+</ul>
+<h3 id="local-deployment">Local deployment</h3>
+<ul>
+<li>The model runs on a machine the shop owns or controls: a laptop, an office desktop with a GPU, or a server it rents and controls.</li>
+<li>Personal data stays in the shop; it works offline; the cost is mostly a one-time machine plus power and upkeep, whatever the volume; the version is frozen by the shop.</li>
+<li>The shop installs, patches, monitors, backs up and replaces hardware itself, and is still responsible for security (Lecture 16).</li>
+</ul>
+<h3 id="latency">Latency</h3>
+<ul>
+<li>API latency ≈ network time + queueing + output tokens ÷ generation speed.</li>
+<li>Local latency ≈ output tokens ÷ local speed, steady, and available offline.</li>
+<li>Example: 100 output tokens. API at 60 tokens a second with 0.3 s of network: 1.97 s; with 2 s of network: 3.67 s. Local GPU at 40 tokens a second: 2.5 s.</li>
+</ul>
+<h3 id="privacy">Privacy</h3>
+<ul>
+<li>An API call sends customers’ names, phone numbers, addresses and order details to another company, possibly in another country.</li>
+<li>Read the provider’s terms on how long data is kept and whether it is used for training.</li>
+<li>India’s Digital Personal Data Protection Act, 2023 makes the shop answerable for the personal data it collects.</li>
+<li>With an API, mask personal details before sending ([NAME], [PHONE], [ADDRESS]). Health records, such as a clinic’s patient notes, should stay local or go only to a provider whose contract and location have been checked.</li>
+</ul>
+<h3 id="choosing-and-hybrids">Choosing, and hybrids</h3>
+<ul>
+<li>Four questions: cost at your volume, privacy, latency (and offline use), and who does the upkeep.</li>
+<li>API cost grows in step with volume; local cost is mostly fixed. Break-even months = one-time cost ÷ (API per month − local running cost per month).</li>
+<li>A <strong>hybrid</strong> is common: the distilled student runs locally for common, private, simple messages; rare hard ones go to a large API model with personal details masked.</li>
+</ul>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Knowledge distillation.</strong> Training a small student model to reproduce a large trained teacher’s behaviour, mainly by matching its temperature-softened output probabilities, usually together with the loss on true labels. (Source: Hinton, Vinyals and Dean 2015)</p>
+<p><strong>Teacher and student.</strong> The teacher is the large, trained, frozen model; the student is the smaller model trained on the teacher’s outputs. (Source: Hinton et al. 2015; Sanh et al. 2019)</p>
+<p><strong>Soft targets.</strong> The teacher’s probabilities over all classes, usually at a temperature above 1, used as training targets for the student; they carry the teacher’s view of how classes relate. (Source: Hinton et al. 2015)</p>
+<p><strong>Softmax with temperature.</strong> pᵢ = exp(zᵢ ÷ T) ÷ Σⱼ exp(zⱼ ÷ T); larger T gives a softer list, smaller T a sharper one, and the class order never changes. (Source: Hinton et al. 2015; SLP3)</p>
+<p><strong>DistilBERT.</strong> A 6-layer student of BERT-base made by distillation during pre-training with a triple loss; about 40% smaller and 60% faster, keeping about 97% of BERT’s GLUE score. (Source: Sanh et al. 2019)</p>
+<p><strong>API-based model usage.</strong> Sending input with an access token over HTTPS to a provider who runs the model and returns the output, billed per use. (Source: Hugging Face Hub documentation, InferenceClient)</p>
+<p><strong>Tokens billed.</strong> API cost = N × (t_in × p_in + t_out × p_out) ÷ 10⁶ for N calls at p_in and p_out per million tokens. (Source: Practical 2.6)</p>
+<p><strong>Latency.</strong> The time from sending a request to receiving the answer; for an API, network time plus generation time. (Source: Hugging Face course)</p>
+<p><strong>Local deployment.</strong> Running the model on hardware you own or control: data stays with you, cost is mostly fixed, upkeep and security are yours. (Source: Hugging Face Transformers documentation; Practical 2.7)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Softmax with temperature</td>
+<td>pᵢ = exp(zᵢ ÷ T) ÷ Σⱼ exp(zⱼ ÷ T)</td>
+<td>z: logits; T: temperature</td>
+</tr>
+<tr class="even">
+<td>Entropy</td>
+<td>H = −Σ pᵢ log₂ pᵢ</td>
+<td>in bits; at most log₂ of the number of classes</td>
+</tr>
+<tr class="odd">
+<td>KL divergence</td>
+<td>KL(p ‖ q) = Σ pᵢ ln(pᵢ ÷ qᵢ)</td>
+<td>p: teacher; q: student</td>
+</tr>
+<tr class="even">
+<td>Distillation loss</td>
+<td>L = α × CE(y, q) + (1 − α) × T² × KL(pᵀ ‖ qᵀ)</td>
+<td>α: weight between 0 and 1</td>
+</tr>
+<tr class="odd">
+<td>Cost per message</td>
+<td>(t_in × p_in + t_out × p_out) ÷ 10⁶</td>
+<td>prices per million tokens</td>
+</tr>
+<tr class="even">
+<td>Monthly API cost</td>
+<td>messages a day × 30 × cost per message</td>
+<td>30-day month</td>
+</tr>
+<tr class="odd">
+<td>Break-even months</td>
+<td>one-time cost ÷ (API per month − local per month)</td>
+<td>only if API per month is larger</td>
+</tr>
+<tr class="even">
+<td>API latency</td>
+<td>network time + output tokens ÷ API speed</td>
+<td>seconds</td>
+</tr>
+<tr class="odd">
+<td>Local latency</td>
+<td>output tokens ÷ local speed</td>
+<td>seconds</td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-softmax-at-t-1">Example 1 · Softmax at T = 1</h3>
+<p>Logits [4, 1, 0]. exp(4) = 54.598, exp(1) = 2.718, exp(0) = 1; sum 58.316. p = [0.936, 0.047, 0.017].</p>
+<h3 id="example-2-the-same-logits-at-t-4">Example 2 · The same logits at T = 4</h3>
+<p>z ÷ 4 = [1, 0.25, 0]. exp gives 2.718, 1.284, 1; sum 5.002. p = [0.543, 0.257, 0.200]. The top probability falls from 0.936 to 0.543; the order is unchanged.</p>
+<h3 id="example-3-t-2-the-soft-loss-and-the-weight">Example 3 · T = 2, the soft loss and the weight</h3>
+<p>At T = 2: z ÷ 2 = [2, 0.5, 0]; exp gives 7.389, 1.649, 1; sum 10.038; top probability 7.389 ÷ 10.038 = 0.736.</p>
+<p>The student’s list at T = 4 is q = [0.5, 0.3, 0.2]. Soft cross-entropy −Σ pᵢ ln qᵢ = 0.543 × 0.693 + 0.257 × 1.204 + 0.200 × 1.609 = 1.01. The teacher’s own entropy (in natural log units) is 1.00, so the KL divergence is only about 0.005. The soft term is multiplied by T² = 16.</p>
+<h3 id="example-4-a-monthly-api-bill">Example 4 · A monthly API bill</h3>
+<p>Large model at ₹250 and ₹1,000 per million tokens; 400 input and 100 output tokens a message: (400 × 250 + 100 × 1000) ÷ 10⁶ = ₹0.20. 300 messages a day for 30 days is 9,000 messages: ₹1,800. At small-model prices the same traffic costs 9,000 × 0.02 = ₹180.</p>
+<h3 id="example-5-the-diwali-month-and-break-even">Example 5 · The Diwali month and break-even</h3>
+<p>3,000 messages a day: 90,000 messages × ₹0.20 = ₹18,000. A local machine costs ₹90,000 plus ₹1,500 a month. Break-even: 90,000 ÷ (18,000 − 1,500) = 90,000 ÷ 16,500 = 5.45 months. At 300 messages a day the saving is only 1,800 − 1,500 = ₹300 a month, so break-even would take 300 months: the API stays cheaper.</p>
+<h3 id="example-6-latency">Example 6 · Latency</h3>
+<p>A 100-token reply. API at 60 tokens a second with 0.3 s of network: 0.3 + 100 ÷ 60 = 1.97 s. With 2 s of network: 3.67 s. Local GPU at 40 tokens a second: 100 ÷ 40 = 2.5 s.</p>
+<h3 id="example-7-exam-numericals">Example 7 · Exam numericals</h3>
+<p>Softmax of [2, 1, 0]: at T = 1, exp gives 7.389, 2.718, 1, sum 11.107, p = [0.665, 0.245, 0.090]; at T = 2, exp gives 2.718, 1.649, 1, sum 5.367, p = [0.506, 0.307, 0.186].</p>
+<p>API cost: 500 calls a day, 300 input and 150 output tokens, ₹250 and ₹1,000 per million: (300 × 250 + 150 × 1000) ÷ 10⁶ = ₹0.225 a call; 15,000 calls a month cost ₹3,375.</p>
+<h3 id="example-8-the-decision-board">Example 8 · The decision board</h3>
+<p>With the lecture’s example figures (local machine spread over 24 months: ₹90,000 ÷ 24 + ₹1,500 = ₹5,250 a month): - 300 a day, large model, good Internet, personal data: API ₹1,800; the API wins cost, latency and upkeep, local wins privacy. Use the API with masking. - 3,000 a day: API ₹18,000; local wins cost and privacy, the API wins latency and upkeep. A tie: consider a hybrid. - 3,000 a day with patchy Internet: local wins cost, privacy and latency. Run it locally. - Internet down: only local can answer.</p>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Teacher and student.</strong> A tall stack of 12 layers (teacher) and a short stack of 6 (student). The same input goes into both; the teacher’s softened output and the true label each feed a loss box; the two losses add up to L, which updates only the student.</li>
+<li><strong>Hard vs soft targets.</strong> Three bars for [1, 0, 0], three for [0.936, 0.047, 0.017] and three for [0.543, 0.257, 0.200], with T written under each.</li>
+<li><strong>Temperature curves.</strong> Probability (0 to 1) against T; the top class’s curve falls towards 1/3 and the other two rise towards 1/3.</li>
+<li><strong>API vs local.</strong> The shop in the middle; an arrow over the Internet to a provider’s server labelled “tokens billed, data leaves”; an arrow to a machine in the shop labelled “fixed cost, data stays”.</li>
+<li><strong>Break-even chart.</strong> Total cost against months: a steep line from zero (API) and a gentle line from ₹90,000 (local), crossing at the break-even month.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Soft target (1 mark): the teacher’s softened probability list used as the student’s target.</li>
+<li>Knowledge distillation (1 mark): training a small student to imitate a large teacher.</li>
+<li>Two reasons to run locally (2 marks): privacy, fixed cost at high volume, offline use, steady latency, version control.</li>
+<li>T² in the loss (2 marks): softening shrinks the soft term’s effect by about 1/T²; multiplying by T² keeps the balance.</li>
+<li>Softmax with temperature (3 marks, numerical): divide by T, exponentiate, normalise; comment that higher T is softer.</li>
+<li>API cost (3 marks, numerical): per-call cost, then calls a month.</li>
+<li>Distillation loss (3 marks): both terms, α, T², use at T = 1.</li>
+<li>Compare API and local (5 marks): define both; cost with a formula and a number, privacy, latency, model quality, upkeep; hybrid; conclusion.</li>
+<li>Distillation with DistilBERT (5 marks): teacher, student, soft targets, temperature with numbers, loss, DistilBERT facts, a diagram.</li>
+<li>Traps: higher T is softer, not sharper; the soft term is multiplied by T², not divided; soft targets come from the teacher; chat history counts as input tokens on every call; neither API nor local is always cheaper.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Hinton, Vinyals and Dean (2015), “Distilling the Knowledge in a Neural Network”.</li>
+<li>Sanh, Debut, Chaumond and Wolf (2019), “DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter”.</li>
+<li>Buciluǎ, Caruana and Niculescu-Mizil (2006), “Model Compression”, the earlier idea of training a small model on a big model’s outputs.</li>
+<li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft: softmax (logistic regression chapter) and sampling with temperature (large language models chapter).</li>
+<li>Hugging Face course, on pretrained models and pipelines.</li>
+<li>Hugging Face Hub documentation, Inference Providers and the InferenceClient.</li>
+<li>Practical 2.6: notebook 2.6-prompting-and-apis.ipynb, call a hosted model with your own token and work out the bill.</li>
+<li>Practical 2.7: notebook 2.7-slm-quantization.ipynb, run a small model locally and measure memory and speed.</li>
+<li>Practical 2.8: notebook 2.8-deploy-gradio.ipynb, wrap the classifier in a small Gradio app.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>

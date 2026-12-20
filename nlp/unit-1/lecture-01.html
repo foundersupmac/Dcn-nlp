@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L1 · Why counting words is not enough · Advanced NLP</title>
+<meta name="description" content="Advanced NLP 484T Unit 1, Lecture 1: limitations of bag-of-words and n-gram models: lost word order, sparse vectors, no meaning, zero counts, smoothing and perplexity.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../assets/css/theme.css?v=9">
+<link rel="stylesheet" href="../../assets/css/path.css?v=6">
+<style>
+.math{font-family:var(--mono);white-space:nowrap}
+.formula{font-family:var(--mono);background:var(--signal-soft);border-radius:10px;padding:8px 12px;margin:8px 0;display:block;overflow-x:auto;font-size:.95rem}
+.ok-t{color:var(--ok);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.n-tiny{font-family:var(--mono);font-size:8px;fill:var(--muted)}
+.cell{fill:var(--panel);stroke:var(--rule-hard);stroke-width:1}
+.cell.on{fill:var(--signal-soft);stroke:var(--signal)}
+.cell.same{fill:var(--story-soft);stroke:var(--story)}
+.cell.zero{fill:var(--bad-soft);stroke:var(--bad)}
+.cell.good{fill:var(--ok-soft);stroke:var(--ok)}
+.chip{fill:var(--panel-2);stroke:var(--rule-hard)}
+.arr{stroke:var(--w1);stroke-width:2;fill:none}
+.lab textarea{width:100%;min-height:88px;border:1.5px solid var(--rule-hard);background:var(--panel);border-radius:11px;padding:9px 11px;font-family:var(--mono);font-size:.95rem;color:var(--ink)}
+.lab .row{margin-bottom:6px}
+.vtab{border-collapse:collapse;font-family:var(--mono);font-size:.85rem;margin:8px 0}
+.vtab th,.vtab td{border:1px solid var(--rule-hard);padding:5px 8px;text-align:center;min-width:34px}
+.vtab th{background:var(--panel-2);font-weight:600}
+.vtab td.same{background:var(--story-soft);color:var(--story);font-weight:700}
+.vtab td.diff{background:var(--signal-soft);color:var(--signal);font-weight:700}
+.vtab td.zero{background:var(--bad-soft);color:var(--bad)}
+.vtab td.hit{outline:2px solid var(--signal);outline-offset:-2px;font-weight:700}
+.vtab td small{display:block;font-size:.65rem;color:var(--muted)}
+.terms{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;font-family:var(--mono);font-size:.85rem}
+.terms span{border:1px solid var(--rule-hard);border-radius:9px;padding:4px 8px;background:var(--panel-2)}
+.terms span.zero{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}
+.verdict{margin-top:10px;padding:9px 12px;border-radius:10px;font-weight:600}
+.verdict.ok{background:var(--ok-soft);color:var(--ok)}
+.verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.verdict.note{background:var(--story-soft);color:var(--story)}
+</style>
+<script src="../../assets/js/core.js"></script>
+<script src="../../assets/js/path.js?v=2"></script>
+<script src="lecture-01.js?v=2" defer></script>
+</head>
+<body data-home="../../" data-crumb="<a href='../index.html'>NLP</a> / Unit 1 / <b>Lecture 1</b>">
+
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DSC-M-AIML-484 · 484T Unit 1 · Lecture 1 of 16</div>
+  <h1>Why counting words is not enough</h1>
+  <p class="lede">Before Transformers, computers read text by counting words. Counting is fast and simple, and it fails in ways that every later idea in this course tries to fix. Today we find those failures and measure them.</p>
+  <dl class="facts"><div><dt>Syllabus line</dt><dd>Limitations of bag-of-words and n-gram models</dd></div><div><dt>Time</dt><dd>About 60 minutes, 11 stages</dd></div><div><dt>Read with</dt><dd>SLP3 ch 3, N-gram Language Models; SLP3, text classification (bag-of-words)</dd></div><div><dt>You will be able to</dt><dd>Build count vectors and bigram tables, smooth them, compute perplexity, and name four limits</dd></div></dl>
+  <ol class="lpath" aria-label="The learning path of this page"><li><a href="#s-story">Story</a></li><li><a href="#s-map">Where we are</a></li><li><a href="#s-words">Key words</a></li><li><a href="#s-bow">Bag of words</a></li><li><a href="#s-shaker">Shaker lab</a></li><li><a href="#s-ngram">n-gram models</a></li><li><a href="#s-bigram">Bigram lab</a></li><li><a href="#s-solve">Solve it</a></li><li><a href="#s-check">Check yourself</a></li><li><a href="#s-exam">Exam corner</a></li><li><a href="#s-next">What's next</a></li></ol>
+</header>
+
+<main>
+
+<section class="part tp" id="s-story" data-label="Story" data-goal="Hook: Riya's word counter scores a bad review as good.">
+  <div class="part-head"><span class="part-num">Stage 1 · 1 min</span><span class="part-tag">Story</span></div>
+  <h2>A counter that cannot read "not"</h2>
+  <div class="story beat"><span class="ep"><small>EP</small>1</span>
+    <span class="who">Meera's online saree store</span>
+    <p>Meera's store now gets hundreds of customer messages a day. Riya, a data science student, offers to sort them. Her first idea is simple: add 1 for every "good" in a review and take away 1 for every "bad".</p>
+    <p>Then two reviews arrive. One says "Not good, not at all". The other says just "good". Her counter gives both the same score: +1.</p>
+    <p class="ask">What exactly is lost when we only count words, and can counting pairs of words fix it?</p>
+  </div>
+</section>
+
+<section class="part tp" id="s-map" data-label="Where we are" data-goal="Concept map: Lecture 1 is the starting point of the road to the Transformer.">
+  <div class="part-head"><span class="part-num">Stage 2 · 1 min</span><span class="part-tag">Unit map</span></div>
+  <h2>Where we are in Unit 1</h2>
+  <div class="umap">
+    <h3>One story runs through the unit</h3>
+    <p class="sub">Riya builds a helper for Meera's store, one idea per lecture. Tap any stop.</p>
+    <div class="utrack" role="group" aria-label="Unit 1 lectures">
+      <button class="unode here" data-n="1" data-story="Riya's word counter scores &quot;Not good, not at all&quot; as positive" data-topic="Limitations of bag-of-words and n-gram models" data-href="lecture-01.html"><span class="dot">1</span><span class="nm">Counting words</span></button>
+      <button class="unode" data-n="2" data-story="&quot;saree&quot;, &quot;sari&quot; and &quot;lehenga&quot; should sit close together" data-topic="Word embeddings overview" data-href="lecture-02.html"><span class="dot">2</span><span class="nm">Embeddings</span></button>
+      <button class="unode" data-n="3" data-story="A long complaint: the key word was in the first line" data-topic="RNN, LSTM, GRU limitations; attention motivation" data-href="lecture-03.html"><span class="dot">3</span><span class="nm">RNN to attention</span></button>
+      <button class="unode" data-n="4" data-story="Which word should &quot;torn&quot; look at?" data-topic="Scaled dot-product attention" data-href="lecture-04.html"><span class="dot">4</span><span class="nm">Attention</span></button>
+      <button class="unode" data-n="5" data-story="Read a Gujarati message, write an English reply" data-topic="Self-attention, cross-attention, multi-head attention" data-href="lecture-05.html"><span class="dot">5</span><span class="nm">Many heads</span></button>
+      <button class="unode" data-n="6" data-story="&quot;Dog bites man&quot; or &quot;man bites dog&quot;?" data-topic="Transformer encoder-decoder, positional encoding" data-href="lecture-06.html"><span class="dot">6</span><span class="nm">Transformer</span></button>
+      <button class="unode" data-n="7" data-story="Twelve blocks stacked, and training breaks" data-topic="Feed-forward networks, residual connections, layer normalization" data-href="lecture-07.html"><span class="dot">7</span><span class="nm">Inside a block</span></button>
+      <button class="unode" data-n="8" data-story="&quot;sareeee&quot;, &quot;saari&quot; and Gujarati words" data-topic="Tokenization (BPE, WordPiece, SentencePiece), MLM and CLM" data-href="lecture-08.html"><span class="dot">8</span><span class="nm">Tokens</span></button>
+    </div>
+    <div class="ucard" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-words" data-label="Key words" data-goal="Pre-training: eight words needed before the scenes.">
+  <div class="part-head"><span class="part-num">Stage 3 · 3 min</span><span class="part-tag">Key words first</span></div>
+  <h2>Eight words you need first</h2>
+  <p class="kw-note">Say what you think each word means, then tap the card to check.</p>
+  <div class="kw">
+    <button class="kcard"><span class="in"><span class="f"><b>Bag-of-words</b><span>Tap to flip</span></span><span class="b">A text shown only by <b>how often</b> each word appears. The order of the words is thrown away, like shaking words in a bag.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Vocabulary</b><span>Tap to flip</span></span><span class="b">The fixed list of <b>all word types</b> the model knows. Its size is written V. Each word gets one position (one column).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Sparse vector</b><span>Tap to flip</span></span><span class="b">A long vector where <b>almost every entry is 0</b>. A review of 20 words in a 10,000-word vocabulary has 9,980 zeros.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>n-gram</b><span>Tap to flip</span></span><span class="b">A run of <b>n words</b> in a row. "like tea" is a bigram (n = 2); "I like tea" is a trigram (n = 3).</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Markov assumption</b><span>Tap to flip</span></span><span class="b">The next word depends only on the <b>last few words</b>, not on the whole history. A bigram model looks back just one word.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Sparsity</b><span>Tap to flip</span></span><span class="b">Most possible n-grams <b>never appear</b> in the training text, so their count is 0 and their probability becomes 0.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Smoothing</b><span>Tap to flip</span></span><span class="b">Moving a little probability from seen n-grams to <b>unseen</b> ones, so nothing gets probability 0. Add-one is the simplest kind.</span></span></button>
+    <button class="kcard"><span class="in"><span class="f"><b>Perplexity</b><span>Tap to flip</span></span><span class="b">How <b>surprised</b> a language model is by test text. Lower is better. It is the inverse probability, normalised by the number of words.</span></span></button>
+  </div>
+</section>
+
+<section class="part tp" id="s-bow" data-label="Bag of words" data-goal="Scroll scene: count vectors, lost order, sparsity, no meaning, bigram features.">
+  <div class="part-head"><span class="part-num">Stage 4 · 9 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Shake the words in a bag</h2>
+  <p class="dim">Scroll slowly. The picture stays on screen and changes with each card. The arrows on the picture also move you one step.</p>
+  <div class="scrolly" id="bow-scrolly">
+    <figure class="sfig" aria-label="Reviews turned into count vectors">
+      <svg id="bow" viewBox="0 0 360 240" role="img" aria-label="Reviews turned into count vectors"></svg>
+      <div class="wkey" id="bow-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="bow-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">Vocabulary</span>
+        <p>Review A says <b>"the saree is good not bad"</b>. Riya first lists every different word once. That list is the <b>vocabulary</b>.</p><p>Here it has 6 words, so each review will become a list of 6 numbers.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Count vector</span>
+        <p>Under each vocabulary word, write how many times it appears in the review. Review A gives <span class="math">[1, 1, 1, 1, 1, 1]</span>.</p><p>This list is a <b>bag-of-words vector</b>. A classifier then learns a weight for each column, for example a big plus for "good".</p></div></div>
+      <div class="step"><div class="scard guess" id="g-same"><span class="k">Guess first</span>
+        <p>Review B says <b>"the saree is bad not good"</b>. Same words, opposite meaning. Is its count vector the same as Review A's?</p>
+        <div class="gopts"><button data-right="1">Exactly the same</button><button>Slightly different</button><button>Completely different</button></div>
+        <div class="gfb">Scroll on and compare the two rows cell by cell.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Limit 1 · order is lost</span>
+        <p>Both rows are <span class="math">[1, 1, 1, 1, 1, 1]</span>. To a bag-of-words model the two reviews are <b>identical</b>, so it must give them the same label.</p><p>"Not bad" (mild praise) and "not good" (complaint) differ only in <b>order</b>, and order is exactly what the bag throws away.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Riya's two reviews</span>
+        <p>Now the story reviews. "not good not at all" gives <span class="math">[2, 1, 1, 1]</span> over the words not, good, at, all. "good" gives <span class="math">[0, 1, 0, 0]</span>.</p><p>Riya's counter only looks at the "good" column: <b>+1 for both</b>. A learned classifier could give "not" a negative weight, but it still cannot tell what "not" is attached to.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Limit 2 · sparse and huge</span>
+        <p>A real store needs a vocabulary of about <b>10,000</b> words. A review of 20 different words fills 20 columns and leaves <span class="math">9,980</span> zeros: <b>99.8%</b> of the vector is empty.</p><p>Long, mostly empty vectors waste memory, and the model needs lots of data to learn a weight for every rare column.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Limit 3 · no meaning</span>
+        <p>"good saree" gives <span class="math">[1, 1, 0, 0]</span> and "nice sari" gives <span class="math">[0, 0, 1, 1]</span>. They share no column, so their similarity is <b>0</b>.</p><p>To a counter, "saree" and "sari" are as different as "saree" and "invoice". Each word is an island. Lecture 2 fixes this with embeddings.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-bigcols"><span class="k">Guess first</span>
+        <p>Riya's fix: also count <b>pairs</b> of words, so "not good" becomes its own column. With a vocabulary of 10,000 words, how many possible pair columns are there?</p>
+        <div class="gopts"><button>20,000</button><button>10⁶</button><button data-right="1">10⁸</button><button>10¹²</button></div>
+        <div class="gfb">Every word can be followed by every word: 10,000 × 10,000.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Pairs help, and explode</span>
+        <p>A bigram column for "not good" lets the model learn that this pair is negative. But the number of possible columns jumps from <span class="math">V = 10⁴</span> to <span class="math">V² = 10⁸</span>.</p><p>Almost all of them are never seen in training. We traded one limit (order) for a worse case of another (sparsity).</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Four limits</span>
+        <p>1. <b>No order</b>: "not bad" = "bad not". 2. <b>Sparse and huge</b>: one column per word. 3. <b>No meaning</b>: "saree" and "sari" share nothing. 4. <b>Fixed vocabulary</b>: a new spelling like "sareeee" has no column at all (an out-of-vocabulary word).</p><p>Keep this list. Every lecture in this unit removes one of these limits.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-shaker" data-label="Shaker lab" data-goal="Explorable: type two sentences, see identical vectors when only the order differs.">
+  <div class="part-head"><span class="part-num">Stage 5 · 4 min</span><span class="part-tag">Play with it</span></div>
+  <h2>The bag-of-words shaker</h2>
+  <div class="plain guess" id="g-dog"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>"Meera paid the tailor" and "the tailor paid Meera" mean very different things. What cosine similarity will their count vectors have?</p>
+    <div class="gopts"><button>0</button><button>0.5</button><button data-right="1">1</button></div>
+    <div class="gfb">Same words, same counts, so the vectors are identical and the cosine is 1. Type them below to check.</div>
+  </div>
+  <div class="lab" id="lab-bow">
+    <div class="lab-title"><span class="pill">Explore</span> Bag-of-words shaker</div>
+    <p class="lab-sub">Type any two sentences. The table shows the shared vocabulary and each count vector. Press Shake to mix up the words of sentence A and put them in sentence B.</p>
+    <div class="row">
+      <div class="field"><label for="bw-a">Sentence A</label><input type="text" id="bw-a" value="the saree is good not bad" autocomplete="off"></div>
+      <div class="field"><label for="bw-b">Sentence B</label><input type="text" id="bw-b" value="the saree is bad not good" autocomplete="off"></div>
+    </div>
+    <div class="controls"><button class="btn sig" type="button" id="bw-shake">Shake A into B</button><button class="btn alt" type="button" id="bw-story">Riya's two reviews</button></div>
+    <div class="tablewrap" style="min-width:0"><table class="vtab" id="bw-tab" aria-live="polite"></table></div>
+    <div class="wkey"><span><i style="--c:var(--story)"></i>Orange cell: same count in A and B</span><span><i style="--c:var(--signal)"></i>Blue cell: counts differ</span></div>
+    <dl class="readout">
+      <div><dt>Vocabulary</dt><dd id="bw-v"></dd></div>
+      <div><dt>Cosine</dt><dd id="bw-cos"></dd></div>
+      <div><dt>Zeros in 10,000</dt><dd id="bw-z"></dd></div>
+    </dl>
+    <div class="verdict note" id="bw-verdict" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-ngram" data-label="n-gram models" data-goal="Scroll scene: chain rule, Markov assumption, bigram MLE, zeros, add-one smoothing, perplexity, long range.">
+  <div class="part-head"><span class="part-num">Stage 6 · 13 min</span><span class="part-tag">Watch it happen</span></div>
+  <h2>Guess the next word by counting pairs</h2>
+  <div class="scrolly" id="ng-scrolly">
+    <figure class="sfig" aria-label="A bigram table built from a tiny corpus">
+      <svg id="ng" viewBox="0 0 360 250" role="img" aria-label="A bigram table built from a tiny corpus"></svg>
+      <div class="wkey" id="ng-key" aria-live="polite"></div>
+      <div class="sbar">
+        <button class="mini" data-s="prev" aria-label="Previous step">‹</button>
+        <span class="count" id="ng-count" aria-live="polite"></span>
+        <button class="mini" data-s="next" aria-label="Next step">›</button>
+      </div>
+      <div class="sdots" aria-hidden="true"></div>
+    </figure>
+    <div class="steps">
+      <div class="step"><div class="scard"><span class="k">A language model</span>
+        <p>A <b>language model</b> gives a probability to a sentence, or to the next word. Phone keyboards use one to suggest your next word.</p><p>The <b>chain rule</b> splits a sentence into next-word steps: <span class="math">P(w₁ … wₙ) = P(w₁) × P(w₂ | w₁) × … × P(wₙ | w₁ … wₙ₋₁)</span>. The last factor looks at the whole history: far too many histories to count.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Markov assumption</span>
+        <p>The <b>Markov assumption</b> cuts the history short. A <b>bigram</b> model keeps only the previous word: <span class="math">P(wᵢ | w₁ … wᵢ₋₁) ≈ P(wᵢ | wᵢ₋₁)</span>.</p><p>A trigram model keeps two words, an n-gram model keeps n − 1. We add <span class="math">&lt;s&gt;</span> at the start and <span class="math">&lt;/s&gt;</span> at the end of each sentence.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Count the pairs</span>
+        <p>Riya's tiny corpus: <b>"I like tea"</b>, <b>"I like coffee"</b>, <b>"you like tea"</b>. Each cell of the table is <span class="math">C(previous, next)</span>, the number of times that pair occurs.</p><p>Rows are the previous word, columns the next word. Only 8 different pairs occur.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-tea"><span class="k">Guess first</span>
+        <p>"like" appears 3 times, and "like tea" appears 2 times. What is <span class="math">P(tea | like)</span>?</p>
+        <div class="gopts"><button>1/3</button><button>1/2</button><button data-right="1">2/3</button><button>1</button></div>
+        <div class="gfb">Divide the pair count by the count of the previous word.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">Maximum likelihood</span>
+        <p>The <b>maximum likelihood estimate</b> (MLE) is a relative count: <span class="math">P(wᵢ | wᵢ₋₁) = C(wᵢ₋₁ wᵢ) / C(wᵢ₋₁)</span>.</p><p><span class="math">P(tea | like) = 2/3</span>, <span class="math">P(coffee | like) = 1/3</span>, <span class="math">P(like | I) = 2/2 = 1</span>. Each row adds up to 1.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">A whole sentence</span>
+        <p>Multiply along the sentence: <span class="math">P(&lt;s&gt; I like tea &lt;/s&gt;) = P(I|&lt;s&gt;) × P(like|I) × P(tea|like) × P(&lt;/s&gt;|tea)</span></p><p><span class="math">= 2/3 × 1 × 2/3 × 1 = 4/9 ≈ 0.444</span>. Real systems add log probabilities instead, so that long sentences do not underflow to 0.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Limit 1 · sparsity</span>
+        <p>The red cells are pairs never seen: <b>28 of the 36</b> cells. With a vocabulary of 10,000 words there are <span class="math">10⁸</span> possible bigrams and <span class="math">10,000³ = 10¹²</span> possible trigrams. No corpus can show most of them.</p></div></div>
+      <div class="step"><div class="scard guess" id="g-you"><span class="k">Guess first</span>
+        <p>Every word in <b>"I like you"</b> is in the vocabulary. What probability does Riya's bigram model give it?</p>
+        <div class="gopts"><button data-right="1">0</button><button>1/9</button><button>2/9</button><button>4/9</button></div>
+        <div class="gfb">Look for a red cell along the sentence.</div></div></div>
+      <div class="step"><div class="scard"><span class="k">One zero kills all</span>
+        <p>"like you" never occurred, so <span class="math">P(you | like) = 0/3 = 0</span>, and the product is <b>0</b>. The model calls a normal sentence impossible.</p><p>On test text this is fatal: one zero makes the whole test set probability 0, and perplexity cannot even be computed.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Add-one smoothing</span>
+        <p><b>Laplace (add-one) smoothing</b> pretends every pair was seen once more: <span class="math">P(wᵢ | wᵢ₋₁) = (C(wᵢ₋₁ wᵢ) + 1) / (C(wᵢ₋₁) + V)</span>, where V = 6 word types (I, you, like, tea, coffee, &lt;/s&gt;).</p><p><span class="math">P(you | like) = 1/9</span> and <span class="math">P(tea | like)</span> falls from 2/3 to <span class="math">3/9</span>. "I like you" now gets <span class="math">3/9 × 3/8 × 1/9 × 1/7 ≈ 0.00198</span>.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Perplexity</span>
+        <p><b>Perplexity</b> measures how surprised the model is: <span class="math">PP(W) = P(w₁ … w_N)^(−1/N)</span>, with N counting the words and &lt;/s&gt;.</p><p>"I like tea": N = 4. MLE: <span class="math">(4/9)^(−1/4) ≈ 1.22</span>. Add-one: <span class="math">(1/64)^(−1/4) ≈ 2.83</span>. Lower is better on <i>test</i> text; add-one pays for its safety on seen text.</p></div></div>
+      <div class="step"><div class="scard"><span class="k">Limit 2 · short memory</span>
+        <p>"The saree that my aunt bought from the Surat shop last Diwali <b>was</b> ___". The right next word ("torn", "lovely") depends on "saree", with 11 words in between.</p><p>A trigram model sees only "Diwali was". Making n bigger makes sparsity worse. This is the wall that RNNs (Lecture 3) and attention (Lecture 4) climb over.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="part tp" id="s-bigram" data-label="Bigram lab" data-goal="Explorable: edit the corpus and a test sentence; see the table, zeros, smoothing and perplexity.">
+  <div class="part-head"><span class="part-num">Stage 7 · 5 min</span><span class="part-tag">Play with it</span></div>
+  <h2>Build your own bigram model</h2>
+  <div class="plain guess" id="g-coffee"><span class="who" style="color:var(--story)">Guess first</span>
+    <p>The corpus never contains the sentence "you like coffee". With plain counting (MLE), is its probability 0?</p>
+    <div class="gopts"><button>Yes, it was never seen</button><button data-right="1">No, every pair in it was seen</button></div>
+    <div class="gfb">A bigram model needs each <i>pair</i> to be seen, not the whole sentence: 1/3 × 1 × 1/3 × 1 = 1/9. Type it below.</div>
+  </div>
+  <div class="lab" id="lab-bg">
+    <div class="lab-title"><span class="pill">Explore</span> Bigram builder</div>
+    <p class="lab-sub">One training sentence per line. Edit them, type a test sentence and switch between plain counts and add-one smoothing.</p>
+    <div class="field"><label for="bg-corpus">Training corpus</label><textarea id="bg-corpus" spellcheck="false">I like tea
+I like coffee
+you like tea</textarea></div>
+    <div class="row" style="margin-top:8px">
+      <div class="field"><label for="bg-test">Test sentence</label><input type="text" id="bg-test" value="I like tea" autocomplete="off"></div>
+      <div class="field"><label>Estimate</label><div class="seg" id="bg-mode"><button data-v="mle">MLE counts</button><button data-v="add1">Add-one</button></div></div>
+    </div>
+    <div class="tablewrap" style="min-width:0"><table class="vtab" id="bg-tab"></table></div>
+    <div class="wkey"><span><i style="--c:var(--bad)"></i>Red cell: probability 0 (pair never seen)</span><span><i style="--c:var(--signal)"></i>Blue outline: a pair used by the test sentence</span></div>
+    <div class="terms" id="bg-terms" aria-live="polite"></div>
+    <dl class="readout">
+      <div><dt>V (types)</dt><dd id="bg-v"></dd></div>
+      <div><dt>P(sentence)</dt><dd id="bg-p"></dd></div>
+      <div><dt>N</dt><dd id="bg-n"></dd></div>
+      <div><dt>Perplexity</dt><dd id="bg-pp"></dd></div>
+    </dl>
+    <div class="verdict" id="bg-verdict" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-solve" data-label="Solve it" data-goal="Worked examples in three sets (count vectors; bigram probabilities; smoothing and perplexity): watch one, finish one, do one.">
+  <div class="part-head"><span class="part-num">Stage 8 · 10 min</span><span class="part-tag">Solve it</span></div>
+  <h2>Watch one, finish one, do one</h2>
+  <h3>Set A · count vectors</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 1 · watch me</span>
+    <h3>Find the count vectors and cosine similarity of "good saree good price" and "price good".</h3>
+    <ol>
+      <li>Vocabulary in order of first use: <span class="math">[good, saree, price]</span>.</li>
+      <li>Counts: A = <span class="math">[2, 1, 1]</span>, B = <span class="math">[1, 0, 1]</span>.</li>
+      <li>Dot product: <span class="math">A · B = 2×1 + 1×0 + 1×1 = 3</span>.</li>
+      <li>Lengths: <span class="math">|A| = √(4 + 1 + 1) = √6</span>, <span class="math">|B| = √2</span>.</li>
+      <li>Cosine: <span class="math">3 / (√6 × √2) = 3 / √12 ≈ 0.866</span>. The order of the words played no part.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 2 · you finish it</span>
+    <h3>Riya's reviews: A = "not good not at all", B = "good".</h3>
+    <ol>
+      <li>Vocabulary <span class="math">[not, good, at, all]</span>; A = <span class="math">[2, 1, 1, 1]</span>, B = <span class="math">[0, 1, 0, 0]</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>Dot product A · B?
+        <div class="ans-in" data-ans="1" data-why="Only the 'good' column is non-zero in both: 1 × 1 = 1."><input inputmode="decimal" aria-label="Dot product"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-1">Show a hint</button><div class="hint" id="h-1">Multiply column by column and add: 2×0 + 1×1 + 1×0 + 1×0.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Cosine similarity (two decimals)?
+        <div class="ans-in" data-ans="0.38|.38|0.378" data-why="|A| = √7 ≈ 2.646, |B| = 1, so 1 / 2.646 ≈ 0.38."><input inputmode="decimal" aria-label="Cosine similarity"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-2">Show a hint</button><div class="hint" id="h-2">|A| = √(4 + 1 + 1 + 1). Divide the dot product by |A| × |B|.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 3 · on your own</span>
+    <h3>The store vocabulary has 20,000 words. A review uses 25 different words.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Zeros</span><br>How many zeros in its count vector?
+        <div class="ans-in" data-ans="19975|19,975" data-why="20,000 − 25 = 19,975."><input inputmode="decimal" aria-label="Number of zeros"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Percent</span><br>What percent of the vector is zero (two decimals)?
+        <div class="ans-in" data-ans="99.88|99.875|99.9" data-why="19,975 / 20,000 = 0.99875, so 99.88%."><input inputmode="decimal" aria-label="Percent zeros"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+  <h3>Set B · bigram probabilities</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 4 · watch me</span>
+    <h3>Corpus: "I like tea", "I like coffee", "you like tea". Find P(like | I), P(tea | like) and P(&lt;s&gt; I like tea &lt;/s&gt;).</h3>
+    <ol>
+      <li>Add markers: <span class="math">&lt;s&gt; I like tea &lt;/s&gt;</span>, <span class="math">&lt;s&gt; I like coffee &lt;/s&gt;</span>, <span class="math">&lt;s&gt; you like tea &lt;/s&gt;</span>.</li>
+      <li>Unigram counts of the previous words: <span class="math">C(&lt;s&gt;) = 3, C(I) = 2, C(you) = 1, C(like) = 3, C(tea) = 2, C(coffee) = 1</span>.</li>
+      <li><span class="math">P(like | I) = C(I like) / C(I) = 2/2 = 1</span></li>
+      <li><span class="math">P(tea | like) = C(like tea) / C(like) = 2/3 ≈ 0.667</span></li>
+      <li><span class="math">P(I | &lt;s&gt;) = 2/3</span> and <span class="math">P(&lt;/s&gt; | tea) = 2/2 = 1</span>.</li>
+      <li>Sentence: <span class="math">2/3 × 1 × 2/3 × 1 = 4/9 ≈ 0.444</span>.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 5 · you finish it</span>
+    <h3>Same corpus. Find P(&lt;s&gt; you like tea &lt;/s&gt;).</h3>
+    <ol>
+      <li>Factors: <span class="math">P(you | &lt;s&gt;) × P(like | you) × P(tea | like) × P(&lt;/s&gt; | tea)</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>P(you | &lt;s&gt;) as a decimal (two places)?
+        <div class="ans-in" data-ans="0.33|1/3|0.333|.33" data-why="One of the three sentences starts with 'you': 1/3."><input inputmode="decimal" aria-label="P(you given start)"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-3">Show a hint</button><div class="hint" id="h-3">How many of the 3 sentences begin with "you"?</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>The sentence probability (two places)?
+        <div class="ans-in" data-ans="0.22|2/9|0.222|.22" data-why="1/3 × 1 × 2/3 × 1 = 2/9 ≈ 0.222."><input inputmode="decimal" aria-label="Sentence probability"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-4">Show a hint</button><div class="hint" id="h-4">P(like | you) = 1/1 and P(&lt;/s&gt; | tea) = 1.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 6 · on your own</span>
+    <h3>How many possible n-grams?</h3>
+    <ol>
+      <li class="yours"><span class="tag">Trigrams</span><br>Vocabulary of 10,000 words: how many possible trigrams? (write it as 10^k)
+        <div class="ans-in" data-ans="10^12|1e12|1000000000000|1,000,000,000,000|10¹²" data-why="10,000³ = (10⁴)³ = 10¹²."><input inputmode="decimal" aria-label="Possible trigrams"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Bigrams</span><br>Vocabulary of 5,000 words: how many possible bigrams?
+        <div class="ans-in" data-ans="25000000|25,000,000|2.5e7|2.5×10^7" data-why="5,000² = 25,000,000."><input inputmode="decimal" aria-label="Possible bigrams"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-5">Show a hint</button><div class="hint" id="h-5">Any of 5,000 words can follow any of 5,000 words.</div></li>
+    </ol>
+  </div>
+  <h3>Set C · smoothing and perplexity</h3>
+  <div class="wex" data-reveal>
+    <span class="lvl">Example 7 · watch me</span>
+    <h3>Use add-one smoothing (V = 6) to find P(&lt;s&gt; I like you &lt;/s&gt;).</h3>
+    <ol>
+      <li>Formula: <span class="math">P(wᵢ | wᵢ₋₁) = (C(wᵢ₋₁ wᵢ) + 1) / (C(wᵢ₋₁) + V)</span>, with V = 6 types: I, you, like, tea, coffee, &lt;/s&gt;.</li>
+      <li><span class="math">P(I | &lt;s&gt;) = (2 + 1) / (3 + 6) = 3/9</span></li>
+      <li><span class="math">P(like | I) = (2 + 1) / (2 + 6) = 3/8</span></li>
+      <li><span class="math">P(you | like) = (0 + 1) / (3 + 6) = 1/9</span>. This was 0 before.</li>
+      <li><span class="math">P(&lt;/s&gt; | you) = (0 + 1) / (1 + 6) = 1/7</span></li>
+      <li>Product: <span class="math">3/9 × 3/8 × 1/9 × 1/7 = 9/4536 ≈ 0.00198</span>. Small, but no longer impossible.</li>
+    </ol>
+    <button class="btn alt" type="button" style="margin-top:8px">Show step 2</button>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 8 · you finish it</span>
+    <h3>Perplexity of "I like tea" under the plain bigram model, where P = 4/9.</h3>
+    <ol>
+      <li>Formula: <span class="math">PP = P^(−1/N)</span>.</li>
+      <li class="yours"><span class="tag">Your step</span><br>N, the number of predicted tokens (words plus &lt;/s&gt;)?
+        <div class="ans-in" data-ans="4" data-why="I, like, tea and &lt;/s&gt; are predicted; &lt;s&gt; is only given."><input inputmode="decimal" aria-label="N"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-6">Show a hint</button><div class="hint" id="h-6">Count the factors in the product: one per predicted token.</div></li>
+      <li class="yours"><span class="tag">Your step</span><br>Perplexity (two decimals)?
+        <div class="ans-in" data-ans="1.22|1.225|1.2247" data-why="(9/4)^(1/4) = 2.25^0.25 ≈ 1.22."><input inputmode="decimal" aria-label="Perplexity"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div>
+        <button class="linkbtn" type="button" data-hint="h-7">Show a hint</button><div class="hint" id="h-7">(4/9)^(−1/4) is the fourth root of 9/4 = 2.25. √2.25 = 1.5, and √1.5 ≈ 1.22.</div></li>
+    </ol>
+  </div>
+  <div class="wex">
+    <span class="lvl">Example 9 · on your own</span>
+    <h3>Smoothing and a baseline.</h3>
+    <ol>
+      <li class="yours"><span class="tag">Add-one</span><br>With add-one (V = 6), P(tea | like) as a decimal (two places)?
+        <div class="ans-in" data-ans="0.33|1/3|3/9|0.333|.33" data-why="(2 + 1) / (3 + 6) = 3/9 ≈ 0.33, down from 0.67."><input inputmode="decimal" aria-label="Add-one P(tea given like)"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+      <li class="yours"><span class="tag">Baseline</span><br>A model picks each next token uniformly from 6 choices. Its perplexity on any text?
+        <div class="ans-in" data-ans="6" data-why="Every factor is 1/6, so P = (1/6)^N and PP = ((1/6)^N)^(−1/N) = 6."><input inputmode="decimal" aria-label="Uniform perplexity"><button class="btn sig check" type="button">Check</button><span class="fb" aria-live="polite"></span></div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part tp" id="s-check" data-label="Check yourself" data-goal="Definition boxes for every key term, with recall questions, then exam traps.">
+  <div class="part-head"><span class="part-num">Stage 9 · 5 min</span><span class="part-tag">Check yourself</span></div>
+  <h2>Say it before you see it</h2>
+  <div class="defn" id="d-bow" data-term="Bag-of-words" data-short="A text represented only by the counts of its words; order is ignored.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Bag-of-words model</span><span class="defn-src">SLP3, text classification chapter</span></div>
+    <p class="defn-body">A <b>bag-of-words</b> represents a text as an unordered set of words, keeping only how often each word occurs. Over a vocabulary of V words, a document becomes a count vector of length V.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Which property of text does a bag-of-words throw away?</p><button class="reveal">Show answer</button><div class="ans">The <b>order</b> of the words (and therefore which word modifies which).</div></div>
+      <div class="check"><p class="q">2. Name a task where bag-of-words still works well.</p><button class="reveal">Show answer</button><div class="ans">Spam filtering or topic classification, where the presence of certain words matters more than their order.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-sparse" data-term="Sparse vector" data-short="A long vector with almost all entries zero, typical of one column per word.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Sparse vector</span><span class="defn-src">SLP3, Embeddings</span></div>
+    <p class="defn-body">A <b>sparse vector</b> has a length equal to the vocabulary size (often 10,000 to 50,000) and is mostly zeros, because a text uses only a few of the words. Sparse vectors are long, wasteful and carry no notion of similar words.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. V = 10,000 and a review has 20 different words. What fraction is zero?</p><button class="reveal">Show answer</button><div class="ans">9,980 / 10,000 = <b>99.8%</b>.</div></div>
+      <div class="check"><p class="q">2. What is the opposite kind of vector, used from Lecture 2?</p><button class="reveal">Show answer</button><div class="ans">A <b>dense</b> vector (an embedding): short, for example 300 numbers, with most entries non-zero.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-lm" data-term="Language model" data-short="A model that assigns probabilities to sentences or to the next word.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Language model</span><span class="defn-src">SLP3, N-gram Language Models</span></div>
+    <p class="defn-body">A <b>language model</b> (LM) assigns a probability to each possible next word, or equivalently a probability to a whole sentence, using the chain rule <span class="math">P(w₁ … wₙ) = ∏ P(wᵢ | w₁ … wᵢ₋₁)</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Give two everyday uses of a language model.</p><button class="reveal">Show answer</button><div class="ans">Next-word suggestions on a phone keyboard; choosing the more likely sentence in speech recognition or spelling correction.</div></div>
+      <div class="check"><p class="q">2. Why can we not estimate P(wᵢ | w₁ … wᵢ₋₁) directly by counting?</p><button class="reveal">Show answer</button><div class="ans">Most long histories occur once or never in any corpus, so the counts are zero or meaningless.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-ngram" data-term="n-gram" data-short="A sequence of n words; an n-gram model predicts a word from the previous n − 1.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">n-gram model</span><span class="defn-src">SLP3, N-gram Language Models</span></div>
+    <p class="defn-body">An <b>n-gram</b> is a sequence of n words. An <b>n-gram language model</b> predicts each word from the previous n − 1 words only: a bigram model uses 1, a trigram model uses 2.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. How many previous words does a 4-gram model use?</p><button class="reveal">Show answer</button><div class="ans"><b>3</b> (n − 1).</div></div>
+      <div class="check"><p class="q">2. Why not just use n = 10?</p><button class="reveal">Show answer</button><div class="ans">V¹⁰ possible 10-grams: almost none would be seen, so nearly every count would be 0 (extreme sparsity).</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-markov" data-term="Markov assumption" data-short="The next word depends only on the last few words, not the whole history.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Markov assumption</span><span class="defn-src">SLP3, N-gram Language Models</span></div>
+    <p class="defn-body">The <b>Markov assumption</b> is that the probability of a word depends only on a short, fixed window of previous words: <span class="math">P(wᵢ | w₁ … wᵢ₋₁) ≈ P(wᵢ | wᵢ₋ₙ₊₁ … wᵢ₋₁)</span>. For a bigram model, <span class="math">≈ P(wᵢ | wᵢ₋₁)</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Write the bigram approximation of P(tea | I like).</p><button class="reveal">Show answer</button><div class="ans"><span class="math">P(tea | like)</span>: only the previous word is kept.</div></div>
+      <div class="check"><p class="q">2. Is the Markov assumption true for language?</p><button class="reveal">Show answer</button><div class="ans">No. It is a useful simplification. Agreement, negation and topic often depend on words far back.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-mle" data-term="Maximum likelihood estimate" data-short="Relative count: P(w | prev) = C(prev w) / C(prev).">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Maximum likelihood estimate (MLE)</span><span class="defn-src">SLP3, N-gram Language Models</span></div>
+    <p class="defn-body">The <b>MLE</b> of a bigram probability is the relative frequency <span class="math">P(wᵢ | wᵢ₋₁) = C(wᵢ₋₁ wᵢ) / C(wᵢ₋₁)</span>. It is the estimate that makes the training corpus most likely.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. "like" occurs 3 times, "like coffee" once. P(coffee | like)?</p><button class="reveal">Show answer</button><div class="ans"><b>1/3</b>.</div></div>
+      <div class="check"><p class="q">2. What is the main weakness of the MLE?</p><button class="reveal">Show answer</button><div class="ans">It gives probability <b>0</b> to every pair not in the training corpus.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-smooth" data-term="Smoothing" data-short="Taking some probability from seen n-grams to give to unseen ones; add-one is the simplest.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Smoothing (Laplace, add-one)</span><span class="defn-src">SLP3, N-gram Language Models</span></div>
+    <p class="defn-body"><b>Smoothing</b> moves some probability mass from seen events to unseen ones so that no n-gram gets 0. <b>Add-one</b> smoothing adds 1 to every count: <span class="math">P(wᵢ | wᵢ₋₁) = (C(wᵢ₋₁ wᵢ) + 1) / (C(wᵢ₋₁) + V)</span>.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Why is V added to the denominator?</p><button class="reveal">Show answer</button><div class="ans">We added 1 to each of V possible next words, so the row total grows by V. This keeps each row summing to 1.</div></div>
+      <div class="check"><p class="q">2. Why is add-one rarely used for language models in practice?</p><button class="reveal">Show answer</button><div class="ans">It moves too much probability to unseen pairs when V is large. Add-k, interpolation and Kneser-Ney work better.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-pp" data-term="Perplexity" data-short="PP(W) = P(w1 … wN)^(−1/N); lower is better.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Perplexity</span><span class="defn-src">SLP3, N-gram Language Models</span></div>
+    <p class="defn-body">The <b>perplexity</b> of a language model on a test set W of N tokens is the inverse probability normalised by length: <span class="math">PP(W) = P(w₁ … w_N)^(−1/N)</span>. It can be read as the average number of choices the model is unsure between. Lower is better.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Model A has perplexity 120 and model B 85 on the same test set. Which is better?</p><button class="reveal">Show answer</button><div class="ans"><b>B</b>: it is less surprised by real text.</div></div>
+      <div class="check"><p class="q">2. Why must the test set be different from the training set?</p><button class="reveal">Show answer</button><div class="ans">On training text the model has seen everything, so perplexity is unfairly low. We want to know how it does on new text.</div></div>
+      <div class="check"><p class="q">3. What happens to perplexity if one test bigram has probability 0?</p><button class="reveal">Show answer</button><div class="ans">The test probability is 0, so perplexity is infinite (undefined). This is why we smooth.</div></div>
+    </div>
+  </div>
+  <div class="defn" id="d-oov" data-term="Out-of-vocabulary word" data-short="A word not in the model's vocabulary, with no row or column.">
+    <div class="defn-head"><span class="stamp">Definition</span><span class="defn-term">Out-of-vocabulary (OOV) word</span><span class="defn-src">SLP3, N-gram Language Models</span></div>
+    <p class="defn-body">An <b>OOV word</b> is a word in the test text that is not in the model's fixed vocabulary, such as a new spelling "sareeee". Count-based models usually map such words to a special <span class="math">&lt;UNK&gt;</span> token.</p>
+    <div class="checks"><span class="lbl">Check yourself</span>
+      <div class="check"><p class="q">1. Can add-one smoothing fix an OOV word?</p><button class="reveal">Show answer</button><div class="ans">No. Add-one gives every <i>known</i> pair a count; an unknown word has no row or column at all.</div></div>
+      <div class="check"><p class="q">2. Which later lecture removes most OOV problems?</p><button class="reveal">Show answer</button><div class="ans">Lecture 8: subword tokenizers (BPE, WordPiece, SentencePiece) split unknown words into known pieces.</div></div>
+    </div>
+  </div>
+  <div class="trap"><span class="who">Exam traps</span><ol>
+    <li>Divide a bigram count by the count of the <b>previous</b> word, not by the total number of words.</li>
+    <li>Do not forget <span class="math">&lt;s&gt;</span> and <span class="math">&lt;/s&gt;</span>. P(I | &lt;s&gt;) and P(&lt;/s&gt; | tea) are real factors of the product.</li>
+    <li>In add-one, V is the number of word <b>types</b> (different words), not the number of tokens.</li>
+    <li>In perplexity, N counts &lt;/s&gt; but not &lt;s&gt;. The exponent is negative: lower perplexity is better.</li>
+    <li>Bag-of-words cosine is 1 for sentences with the same words in any order. That is the limit, not a bug in your arithmetic.</li>
+  </ol></div>
+</section>
+
+<section class="part tp" id="s-exam" data-label="Exam corner" data-goal="Marks-tagged questions with model answers, including 3-mark numericals.">
+  <div class="part-head"><span class="part-num">Stage 10 · 5 min</span><span class="part-tag">Exam corner</span></div>
+  <h2>How this comes in the exam</h2>
+  <div class="exam">
+    <div class="eq"><span class="mk">1 mark</span><p>What is the Markov assumption?</p><button class="reveal">Model answer</button><div class="ans">The assumption that the probability of a word depends only on the previous few words (n − 1 of them), not on the whole history: for a bigram, P(wᵢ | w₁ … wᵢ₋₁) ≈ P(wᵢ | wᵢ₋₁).</div></div>
+    <div class="eq"><span class="mk">1 mark</span><p>Define perplexity.</p><button class="reveal">Model answer</button><div class="ans">The inverse probability of a test set normalised by its length: PP(W) = P(w₁ … w_N)^(−1/N). Lower perplexity means a better language model.</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Give two limits of the bag-of-words representation.</p><button class="reveal">Model answer</button><div class="ans">(1) It ignores word order: "not bad" and "bad not" give the same vector. (2) Vectors are sparse and as long as the vocabulary, and they carry no meaning: "saree" and "sari" share nothing. (Also accepted: fixed vocabulary, OOV words.)</div></div>
+    <div class="eq"><span class="mk">2 marks</span><p>Why is smoothing needed in n-gram models? Name one method.</p><button class="reveal">Model answer</button><div class="ans">Unseen n-grams get probability 0 under MLE, which makes any sentence containing them impossible and makes perplexity infinite. Laplace (add-one) smoothing adds 1 to every count: (C + 1) / (C(prev) + V).</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>Corpus: "I like tea", "I like coffee", "you like tea". Using bigrams with &lt;s&gt; and &lt;/s&gt;, find P(like | I), P(tea | like) and P(&lt;s&gt; I like tea &lt;/s&gt;).</p><button class="reveal">Model answer</button><div class="ans"><span class="math">P(like | I) = 2/2 = 1</span>; <span class="math">P(tea | like) = 2/3 ≈ 0.667</span>; <span class="math">P(sentence) = P(I|&lt;s&gt;) × P(like|I) × P(tea|like) × P(&lt;/s&gt;|tea) = 2/3 × 1 × 2/3 × 1 = 4/9 ≈ 0.444</span>.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>For the same corpus, use add-one smoothing (V = 6) to find P(you | like) and P(&lt;s&gt; I like you &lt;/s&gt;). Why is the plain estimate a problem?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">P(you | like) = (0 + 1)/(3 + 6) = 1/9</span>. <span class="math">P = 3/9 × 3/8 × 1/9 × 1/7 ≈ 0.00198</span>. Without smoothing, P(you | like) = 0, so the whole sentence gets probability 0 although it is ordinary English.</div></div>
+    <div class="eq"><span class="mk num">3 marks · numerical</span><p>A bigram model gives a 4-token test sentence (including &lt;/s&gt;) the probability 4/9. Find its perplexity. How many possible trigrams are there for a 10,000-word vocabulary?</p><button class="reveal">Model answer</button><div class="ans"><span class="math">PP = (4/9)^(−1/4) = 2.25^(1/4) ≈ 1.22</span>. Trigrams: <span class="math">10,000³ = 10¹²</span>, so almost all will be unseen in any corpus.</div></div>
+    <div class="eq"><span class="mk">3 marks</span><p>Explain, with an example, why two sentences with opposite meanings can get identical bag-of-words vectors.</p><button class="reveal">Model answer</button><div class="ans">A bag-of-words keeps only word counts. "the saree is good not bad" and "the saree is bad not good" use the same six words once each, so both give [1, 1, 1, 1, 1, 1] and cosine similarity 1. The meaning comes from which word "not" attaches to, which is order information that the bag discards.</div></div>
+    <div class="eq"><span class="mk long">5 marks</span><p>Explain why n-gram models fail for long-range meaning, with examples.</p><button class="reveal">Answer outline</button><div class="ans">State the chain rule and the Markov assumption (bigram: one word of history). Example: "The saree that my aunt bought from the Surat shop last Diwali was ___": the deciding word "saree" has 11 words between it and the blank; a trigram sees only "Diwali was". Other examples: subject-verb agreement across a clause, negation far from the word it changes. Raising n does not help: V^n possible n-grams (10¹² trigrams for V = 10⁴), so counts become sparse and mostly zero; smoothing hides zeros but cannot invent the missing evidence. Conclude: we need models that carry information across any distance (RNNs, then attention).</div></div>
+    <div class="eq"><span class="mk long">6 marks</span><p>Compare bag-of-words and n-gram language models. List their limitations and say which later idea removes each one.</p><button class="reveal">Answer outline</button><div class="ans">Bag-of-words: count vector per document, used for classification, no order. n-gram LM: probability of the next word from the previous n − 1, keeps local order. Shared limits: sparse, vocabulary-sized representations with no similarity between words (fixed by dense embeddings, Lecture 2); fixed vocabulary and OOV words (fixed by subword tokenization, Lecture 8). Bag-of-words: no order (fixed by sequence models, Lecture 3). n-gram: short fixed window and zero counts, needing smoothing (fixed by RNNs and attention, Lectures 3 and 4). Include one small numerical, for example P(tea | like) = 2/3, and the sparsity figure 10¹² trigrams.</div></div>
+  </div>
+</section>
+
+<section class="part tp" id="s-next" data-label="What&#x27;s next" data-goal="Book chapters, the linked practical, the next story beat.">
+  <div class="part-head"><span class="part-num">Stage 11 · 1 min</span><span class="part-tag">Read more and what's next</span></div>
+  <h2>Where this leads</h2>
+  <div class="plain"><span class="who">Read more</span>
+    <ul>
+      <li>Jurafsky and Martin, Speech and Language Processing, 3rd ed. draft (SLP3): the chapter "N-gram Language Models" (MLE, smoothing, perplexity), and the text classification chapter for bag-of-words.</li>
+      <li>Tunstall, von Werra and Wolf, NLP with Transformers: chapter 1, for how the field moved from counts to Transformers.</li>
+      <li>Hugging Face LLM Course, chapter 2, the section on tokenizers: word-based vocabularies and the unknown token, which you meet again in Practical 1.2.</li>
+      <li>Original source, for the curious: Shannon, "A Mathematical Theory of Communication" (1948), which builds n-gram approximations of English by hand.</li>
+      <li>Free: the SLP3 draft is published by its authors on Stanford's website (search "Jurafsky Martin SLP3").</li>
+    </ul>
+  </div>
+  <div class="ahead">
+    <a href="../practicals/unit-1/p1-2/index.html"><span class="tag">Practical 1.2</span><b>Tokenization and encoding in practice</b><span>The explainer page: vocabularies, input IDs and the unknown token.</span></a>
+    <a href="https://colab.research.google.com/github/foundersupmac/Dcn-nlp/blob/main/nlp/notebooks/1.2-tokenization.ipynb"><span class="tag">Colab 1.2</span><b>Open the notebook in Colab</b><span>Run real tokenizers on store messages in English, Hindi and Gujarati.</span></a>
+    <a href="lecture-02.html"><span class="tag">Next story beat</span><b>Words as points in space</b><span>Riya wants "saree", "sari" and "lehenga" close together and "invoice" far away.</span></a>
+    <a href="../index.html"><span class="tag">Subject home</span><b>Advanced NLP home</b><span>All lectures and practicals.</span></a>
+  </div>
+</section>
+
+</main>
+<footer class="foot"><p>Advanced NLP · DSC-M-AIML-484 · 484T Unit 1. Built for teaching from a phone and a projector. Read with SLP3.</p></footer>
+</div>
+</body>
+</html>

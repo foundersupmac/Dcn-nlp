@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes · L11 · The network layer · DCN</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../../assets/css/theme.css?v=9">
+<style>
+.doc{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);padding:18px 18px 8px;margin:14px 0 28px;box-shadow:var(--shadow)}
+.doc h1{font-family:var(--display);font-size:1.6rem;line-height:1.2;margin:.2em 0 .4em}
+.doc h2{font-family:var(--display);font-size:1.25rem;margin:1.6em 0 .4em;padding-top:.6em;border-top:1px solid var(--rule)}
+.doc h3{font-size:1.05rem;margin:1.2em 0 .3em}
+.doc h4{font-size:1rem;margin:1em 0 .3em}
+.doc table{display:block;overflow-x:auto;border-collapse:collapse;margin:10px 0;font-size:.92rem;max-width:100%}
+.doc th,.doc td{border:1px solid var(--rule-hard);padding:6px 8px;vertical-align:top;text-align:left}
+.doc th{background:var(--signal-soft)}
+.doc pre{background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:.85rem}
+.doc code{font-family:var(--mono);font-size:.9em}
+.doc .answer{border-left:4px solid var(--ok);background:var(--ok-soft);border-radius:8px;padding:6px 12px;margin:6px 0 14px}
+.doc .answer > :first-child{margin-top:4px}
+.doc blockquote{border-left:4px solid var(--def);background:var(--def-soft);margin:10px 0;padding:6px 12px;border-radius:8px}
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.dl a{display:inline-block;border:1px solid var(--rule-hard);border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:600;background:var(--panel)}
+.dl a.pdf{color:var(--ink);border-color:var(--ink)}
+.dl a.word{color:var(--signal);border-color:var(--signal)}
+.dl a.alt{color:var(--muted)}
+.tag-teacher{display:inline-block;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script src="../../../assets/js/core.js?v=8" defer></script>
+</head>
+<body data-home="../../../" data-crumb="&lt;a href=&#x27;../../../dcn/index.html&#x27;&gt;DCN&lt;/a&gt; / &lt;a href=&#x27;../../index.html&#x27;&gt;Notes&lt;/a&gt; / &lt;b&gt;L11&lt;/b&gt;">
+<div class="wrap">
+<header class="hero">
+  <div class="eyebrow">DCN · Unit 2 · Notes for lecture 11</div>
+  <div class="dl"><a class="pdf" href="L11.pdf">PDF</a><a class="word" href="L11.docx">Word (DOCX)</a><a class="alt" href="../../../dcn/unit-2/lecture-11.html">Open the lecture</a></div>
+</header>
+<main>
+<article class="doc">
+<h1 id="l11-the-network-layer">L11 · The network layer</h1>
+<p><em>Unit 2 · Syllabus: Network layer: introduction, network layer services, packet switching, network layer performance</em></p>
+<h2 id="in-one-minute">In one minute</h2>
+<p>A customer in Surat wants a silk saree that only the Mumbai branch has. Meera’s billing PC sends the order to the Mumbai server, 280 km away, behind several routers owned by different companies. The shop switch of L10 can only pass frames inside the shop, so a new layer takes over: the network layer. It wraps the order in a packet with addresses (packetizing), decides the road (routing) and moves the packet one hop at a time (forwarding). It can do this with independent datagrams, as the Internet does, or along a virtual circuit set up in advance. We measure how well it works with delay, throughput, packet loss and congestion, and we look inside the IPv4 datagram, including fragmentation.</p>
+<h2 id="key-ideas">Key ideas</h2>
+<h3 id="where-the-network-layer-sits">Where the network layer sits</h3>
+<p>The network layer is responsible for host-to-host delivery: from the source computer to the destination computer, across many networks. The data link layer delivers only node to node on one link. At the source, the network layer takes a segment from the transport layer and puts it in a packet. Every router on the way runs the network layer (and the two layers below it) to decide where the packet goes next. At the destination, the network layer takes the payload out and hands it up.</p>
+<h3 id="network-layer-services">Network layer services</h3>
+<p><strong>Packetizing.</strong> The source encapsulates the payload from the upper layer in a network-layer packet and adds a header that carries the source and destination addresses and other information. The destination decapsulates it. Routers on the way must not change the payload and do not open it, unless the packet must be fragmented.</p>
+<p><strong>Routing.</strong> The network layer finds the best route from source to destination among the many possible routes. Routers run routing protocols (L13) to build and update their forwarding tables. This is done ahead of time, not per packet.</p>
+<p><strong>Forwarding.</strong> When a packet arrives at one of a router’s interfaces, the router reads a piece of header information (the destination address, or a label), looks it up in its forwarding table and sends the packet out of the interface the table gives. Routing is planning the roads; forwarding is the turn taken at each junction.</p>
+<p><strong>Other services:</strong></p>
+<ul>
+<li>Error control: IPv4 has a checksum on its header only, not on the data.</li>
+<li>Flow control: not provided by IPv4; the transport layer does it.</li>
+<li>Congestion control: keep the load below the capacity of the network.</li>
+<li>Quality of service: give some traffic, such as voice and video, better treatment.</li>
+<li>Security: IPv4 had none at first; IPsec was added later.</li>
+</ul>
+<h3 id="packet-switching">Packet switching</h3>
+<p>A router is a packet switch: it switches each packet from an input interface to an output interface. There are two ways to do this.</p>
+<p><strong>Datagram approach (connectionless service).</strong> Each packet is treated on its own, and the packets of one message may travel on different paths. A router forwards each packet using only its destination address and its forwarding table; it keeps no information about connections. Packets may arrive out of order, and some may be lost or delayed. The upper layer puts them back in order. The Internet uses this approach.</p>
+<ul>
+<li>Forwarding table: destination address → output interface.</li>
+<li>Example: packets 1, 2 and 3 leave Surat in order. Packet 2 takes a slower path and arrives last, so Mumbai receives them as 1, 3, 2.</li>
+</ul>
+<p><strong>Virtual-circuit approach (connection-oriented service).</strong> A logical connection is made before any data is sent, so all packets of a message follow the same path and arrive in order.</p>
+<ul>
+<li>Set-up: a request packet travels from source to destination; each router chooses an outgoing interface and a label and writes a row in its table; an acknowledgment comes back.</li>
+<li>Data transfer: each packet carries a label, the virtual-circuit identifier (VCI). A VCI has meaning only on one link. Each router looks up (incoming interface, incoming VCI) and writes the outgoing VCI before sending: this is label swapping.</li>
+<li>Teardown: when the data is sent, a teardown packet removes the rows.</li>
+</ul>
+<p>Example from the lecture: on the path Surat → R1 → R3 → R4 → Mumbai the labels are 14 → 66 → 22 → 41. R1’s row is (in 1, 14) → (out 3, 66); R3’s row is (in 1, 66) → (out 2, 22); R4’s row is (in 2, 22) → (out 3, 41).</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>Datagram</th>
+<th>Virtual circuit</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Connection</td>
+<td>None (connectionless)</td>
+<td>Set up first (connection-oriented)</td>
+</tr>
+<tr class="even">
+<td>Phases</td>
+<td>Data transfer only</td>
+<td>Set-up, data transfer, teardown</td>
+</tr>
+<tr class="odd">
+<td>Packet carries</td>
+<td>Full destination address</td>
+<td>Short label (VCI)</td>
+</tr>
+<tr class="even">
+<td>Path</td>
+<td>Each packet chooses</td>
+<td>All packets share one path</td>
+</tr>
+<tr class="odd">
+<td>Order</td>
+<td>May arrive out of order</td>
+<td>Arrive in order</td>
+</tr>
+<tr class="even">
+<td>Router state</td>
+<td>Forwarding table only</td>
+<td>One row per circuit</td>
+</tr>
+<tr class="odd">
+<td>Router failure</td>
+<td>Other packets go round it</td>
+<td>The circuit breaks</td>
+</tr>
+<tr class="even">
+<td>Example</td>
+<td>The Internet (IP)</td>
+<td>ATM, frame relay, MPLS</td>
+</tr>
+</tbody>
+</table>
+<h3 id="network-layer-performance">Network layer performance</h3>
+<p><strong>Delay.</strong> A packet meets four kinds of delay at each hop.</p>
+<ul>
+<li>Transmission delay: putting all the bits on the line, tr = L ÷ R.</li>
+<li>Propagation delay: a bit travelling along the link, pg = d ÷ s.</li>
+<li>Processing delay: the time to receive the packet, check the header and look up the table.</li>
+<li>Queuing delay: the time the packet waits in a router’s output queue. It depends on the load and changes from packet to packet.</li>
+</ul>
+<p>With n routers there are n + 1 links and n + 1 receiving nodes, but only n router queues, so the total is (n + 1)(tr + pg + pr) + n × qu.</p>
+<p><strong>Throughput.</strong> The number of bits passing a point in one second: the actual data rate, which may be less than the bandwidth. On a path of links in series, the throughput is the rate of the slowest link, the bottleneck: Throughput = min{TR₁, TR₂, …, TRₙ}. Making any other link faster changes nothing.</p>
+<p><strong>Packet loss.</strong> A router has buffers of limited size. A packet that arrives when the buffer is full is dropped and must be sent again, which adds more load.</p>
+<p><strong>Effect of congestion.</strong> Congestion is the state in which the load on the network is greater than its capacity. As the load comes near the capacity, the queuing delay grows without limit. Past the capacity, throughput falls instead of levelling off, because routers spend their time on packets that are later dropped and sent again. Congestion control tries to keep the load below the capacity. The delay × bandwidth product tells how many bits fill a link: 1 Mbps × 10 ms = 10,000 bits.</p>
+<h3 id="going-deeper-the-ipv4-datagram">Going deeper: the IPv4 datagram</h3>
+<p>The datagram is a header of 20 to 60 bytes followed by the payload. It is drawn 32 bits wide.</p>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Bits</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Version (VER)</td>
+<td>4</td>
+<td>4 for IPv4</td>
+</tr>
+<tr class="even">
+<td>Header length (HLEN)</td>
+<td>4</td>
+<td>Header length in 4-byte words: 5 means 20 bytes, 15 means 60 bytes</td>
+</tr>
+<tr class="odd">
+<td>Service type</td>
+<td>8</td>
+<td>Priority and type of service (now DiffServ)</td>
+</tr>
+<tr class="even">
+<td>Total length</td>
+<td>16</td>
+<td>Header plus data, in bytes; at most 65,535</td>
+</tr>
+<tr class="odd">
+<td>Identification</td>
+<td>16</td>
+<td>Same value in every fragment of one datagram</td>
+</tr>
+<tr class="even">
+<td>Flags</td>
+<td>3</td>
+<td>Reserved, D (do not fragment), M (more fragments)</td>
+</tr>
+<tr class="odd">
+<td>Fragmentation offset</td>
+<td>13</td>
+<td>Position of the fragment’s data in the original, in 8-byte units</td>
+</tr>
+<tr class="even">
+<td>Time to live (TTL)</td>
+<td>8</td>
+<td>Hops left; each router subtracts 1 and drops the packet at 0</td>
+</tr>
+<tr class="odd">
+<td>Protocol</td>
+<td>8</td>
+<td>The payload’s protocol: 1 ICMP, 6 TCP, 17 UDP</td>
+</tr>
+<tr class="even">
+<td>Header checksum</td>
+<td>16</td>
+<td>Covers the header only; recomputed at each router because TTL changes</td>
+</tr>
+<tr class="odd">
+<td>Source and destination address</td>
+<td>32 each</td>
+<td>IPv4 addresses (L12)</td>
+</tr>
+<tr class="even">
+<td>Options</td>
+<td>0 to 320</td>
+<td>Up to 40 bytes</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Fragmentation.</strong> The maximum transfer unit (MTU) is the largest payload a frame of a network can carry (1500 bytes for Ethernet). A datagram bigger than the MTU of the next network is split. The data is divided; every fragment gets its own header with the same identification. The data in each fragment except the last must be a multiple of 8 bytes, because the offset counts 8-byte units (13 bits × 8 = 2¹⁶ bytes, the whole range of total length). M = 1 on every fragment except the last. If D = 1, the router drops the datagram instead and reports an error with ICMP. Fragments are reassembled only at the final destination.</p>
+<h2 id="definitions">Definitions</h2>
+<p><strong>Packetizing.</strong> Encapsulating the payload from the upper layer in a network-layer packet at the source, and decapsulating it at the destination, without routers changing the payload. (Source: Forouzan 5e, ch 18)</p>
+<p><strong>Routing.</strong> Finding the best route for a packet from source to destination, done by routing protocols that build forwarding tables. (Source: Forouzan 5e, ch 18)</p>
+<p><strong>Forwarding.</strong> The action a router takes when a packet arrives: look up a header value in the forwarding table and send the packet out of the right interface. (Source: Forouzan 5e, ch 18)</p>
+<p><strong>Datagram approach.</strong> A connectionless packet-switching method in which each packet is routed independently using its destination address. (Source: Forouzan 5e, ch 18)</p>
+<p><strong>Virtual-circuit approach.</strong> A connection-oriented packet-switching method with set-up, data transfer and teardown phases, in which every packet carries a label that is swapped at each router. (Source: Forouzan 5e, ch 18; Tanenbaum 4e, ch 5)</p>
+<p><strong>Throughput.</strong> The number of bits passing a point in a network in one second; for a path, the rate of its slowest link. (Source: Forouzan 5e, ch 18)</p>
+<p><strong>Congestion.</strong> The state in which the load on the network is greater than its capacity. (Source: Forouzan 5e, ch 18)</p>
+<p><strong>Maximum transfer unit (MTU).</strong> The largest payload, in bytes, that a frame of a given link-layer network can carry. (Source: Forouzan 5e, ch 19)</p>
+<h2 id="formulas">Formulas</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Quantity</th>
+<th>Formula</th>
+<th>Symbols</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Transmission delay</td>
+<td>tr = L ÷ R</td>
+<td>L bits, R bits per second</td>
+</tr>
+<tr class="even">
+<td>Propagation delay</td>
+<td>pg = d ÷ s</td>
+<td>d metres, s metres per second</td>
+</tr>
+<tr class="odd">
+<td>Total delay</td>
+<td>(n + 1)(tr + pg + pr) + n × qu</td>
+<td>n routers, pr processing, qu queuing</td>
+</tr>
+<tr class="even">
+<td>Path throughput</td>
+<td>min{TR₁, TR₂, …, TRₙ}</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Transfer time</td>
+<td>file bits ÷ throughput</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Delay × bandwidth</td>
+<td>bits that fill a link</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Header bytes</td>
+<td>HLEN × 4</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Data bytes</td>
+<td>total length − HLEN × 4</td>
+<td></td>
+</tr>
+<tr class="odd">
+<td>Data per fragment</td>
+<td>(MTU − header) rounded down to a multiple of 8</td>
+<td></td>
+</tr>
+<tr class="even">
+<td>Offset</td>
+<td>first data byte ÷ 8</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="example-1-throughput-and-file-time">Example 1 · Throughput and file time</h3>
+<p>A path from Surat to Mumbai has links of 200 kbps, 100 kbps and 150 kbps. Send a 1 MB file (1 MB = 10⁶ bytes).</p>
+<ol type="1">
+<li>Throughput = min(200, 100, 150) = 100 kbps.</li>
+<li>File = 10⁶ × 8 = 8,000,000 bits.</li>
+<li>Time = 8,000,000 ÷ 100,000 = 80 s.</li>
+<li>If the 100 kbps link is upgraded to 300 kbps, the bottleneck becomes 150 kbps and the time is 8,000,000 ÷ 150,000 = 53.3 s.</li>
+<li><strong>Throughput 100 kbps; 80 s (53.3 s after the upgrade).</strong></li>
+</ol>
+<h3 id="example-2-end-to-end-delay">Example 2 · End-to-end delay</h3>
+<p>A 10,000-bit packet crosses 3 links of 1 Mbps, each 2,000 km long (2 × 10⁸ m/s), through 2 routers. Processing is 1 ms at each receiving node; queuing is 2 ms at each router.</p>
+<ol type="1">
+<li>tr = 10,000 ÷ 10⁶ = 0.01 s = 10 ms.</li>
+<li>pg = 2,000,000 ÷ (2 × 10⁸) = 0.01 s = 10 ms.</li>
+<li>One hop: 10 + 10 + 1 = 21 ms; with a 2 ms queue, a router hop takes 23 ms.</li>
+<li>Total = (2 + 1)(10 + 10 + 1) + 2 × 2 = 63 + 4 = 67 ms.</li>
+<li><strong>End-to-end delay 67 ms.</strong></li>
+</ol>
+<h3 id="example-3-which-delay-matters">Example 3 · Which delay matters?</h3>
+<p>A 12,000-bit packet goes over 300 km of fibre at 1 Gbps (2 × 10⁸ m/s).</p>
+<ol type="1">
+<li>tr = 12,000 ÷ 10⁹ = 12 µs.</li>
+<li>pg = 300,000 ÷ (2 × 10⁸) = 1.5 ms.</li>
+<li><strong>Propagation (1.5 ms) is over a hundred times the transmission delay (12 µs).</strong> On fast long links distance dominates; on slow short links the packet size does.</li>
+</ol>
+<h3 id="example-4-fragmenting-a-datagram">Example 4 · Fragmenting a datagram</h3>
+<p>A 4000-byte datagram (20-byte header) must cross a network with MTU 1420 bytes.</p>
+<ol type="1">
+<li>Data = 4000 − 20 = 3980 bytes.</li>
+<li>Most data per fragment = 1420 − 20 = 1400, a multiple of 8.</li>
+<li>Split: 1400 + 1400 + 1180 = 3980. Data bytes 0 to 1399, 1400 to 2799, 2800 to 3979.</li>
+<li>Offsets: 0 ÷ 8 = 0; 1400 ÷ 8 = 175; 2800 ÷ 8 = 350.</li>
+<li><strong>Fragments: (1420 bytes, offset 0, M = 1), (1420 bytes, offset 175, M = 1), (1200 bytes, offset 350, M = 0), all with the same identification.</strong></li>
+</ol>
+<p>With a 24-byte header (one option word) the data per fragment would be 1420 − 24 = 1396, rounded down to 1392.</p>
+<h3 id="example-5-reading-header-fields">Example 5 · Reading header fields</h3>
+<ol type="1">
+<li>A 2400-byte datagram with a 20-byte header enters an Ethernet (MTU 1500). Data = 2380. The first fragment carries 1480 bytes, the second 2380 − 1480 = 900 bytes, at offset 1480 ÷ 8 = 185. <strong>900 bytes, offset 185.</strong></li>
+<li>A fragment arrives with M = 0 and offset 100. Its first data byte is 100 × 8 = <strong>800</strong>. It is the last fragment.</li>
+<li>A datagram has HLEN = 5 and total length 0x0028 = 2 × 16 + 8 = 40. Header 5 × 4 = 20 bytes, so <strong>20 bytes of data</strong>.</li>
+<li>HLEN = 8 means a 32-byte header with 12 bytes of options.</li>
+</ol>
+<h2 id="diagrams-to-draw-in-the-exam">Diagrams to draw in the exam</h2>
+<ul>
+<li><strong>Network layer in a path:</strong> source and destination with five layers; routers in the middle with three layers; arrows showing packetizing at the source and forwarding at each router.</li>
+<li><strong>Datagram approach:</strong> a source, four routers and a destination; packets 1, 2, 3 on different paths, arriving as 1, 3, 2; a forwarding table (destination → interface) beside one router.</li>
+<li><strong>Virtual circuit:</strong> the same network with one path drawn thick; each router labelled with its table row (in interface, in VCI → out interface, out VCI) and the labels 14, 66, 22, 41 on the links; small ladders for set-up and teardown.</li>
+<li><strong>Delay:</strong> a time line of one hop with bars for transmission, propagation, processing and queuing.</li>
+<li><strong>Throughput:</strong> three pipes of different widths in series, the narrowest marked as the bottleneck.</li>
+<li><strong>Congestion graphs:</strong> delay against load rising steeply near capacity; throughput against load rising, then falling after capacity.</li>
+<li><strong>IPv4 header:</strong> a box 32 bits wide with five rows of fields and an options row, bit widths marked.</li>
+<li><strong>Fragmentation:</strong> one long datagram over a row of three fragments, each with its header, total length, offset and M flag.</li>
+</ul>
+<h2 id="exam-points">Exam points</h2>
+<ul>
+<li>Routing (planning, ahead of time) versus forwarding (per packet, table lookup): a favourite 1-mark question.</li>
+<li>Datagram versus virtual circuit (2 or 6 marks): use the table above and draw the VCI swap.</li>
+<li>Delay numerical: four delays; n + 1 links but n queues; convert km to m and ms carefully.</li>
+<li>Throughput is the minimum link rate, never the average or the sum.</li>
+<li>Congestion: explain both graphs and why throughput falls.</li>
+<li>IPv4 header: three units in one header: HLEN in 4-byte words, total length in bytes, offset in 8-byte units.</li>
+<li>Fragmentation: split the data, not the whole datagram; every fragment gets its own header; data a multiple of 8 except in the last; reassembly only at the destination.</li>
+<li>The checksum covers the header only.</li>
+</ul>
+<h2 id="read-more">Read more</h2>
+<ul>
+<li>Forouzan, Data Communications and Networking 5e, ch 18 Introduction to Network Layer (18.1 Network-layer services, 18.2 Packet switching, 18.3 Network-layer performance) and ch 19 Network-Layer Protocols (IPv4 datagram format and fragmentation).</li>
+<li>Tanenbaum, Computer Networks 4e, ch 5 The Network Layer (5.1 Network layer design issues, 5.6 The network layer in the Internet).</li>
+<li>RFC 791 (Internet Protocol).</li>
+<li>Next lecture: L12, IPv4 addressing and the forwarding of IP packets.</li>
+</ul>
+
+</article>
+</main>
+<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). The same text is in the PDF and Word files above.</footer>
+</div>
+</body>
+</html>
