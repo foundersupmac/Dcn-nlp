@@ -55,7 +55,7 @@
     });
     return { done, total, full, pages: rels.length };
   }
-  const pct = s => (s && s.total ? Math.round(100 * s.done / s.total) : 0);
+  const pct = s => (s && s.total ? Math.max(s.done ? 1 : 0, Math.floor(100 * s.done / s.total)) : 0);
   const subjectPages = slug => Object.keys(LIB.pages).filter(r => LIB.pages[r].s === slug);
 
   /* ---------- little bits of UI ---------- */

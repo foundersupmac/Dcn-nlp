@@ -20,7 +20,7 @@ REPO = SITE["repo"]
 COLAB = f"https://colab.research.google.com/github/{REPO}/blob/main/nlp/notebooks/"
 CODESPACES = f"https://codespaces.new/{REPO}"
 GH = f"https://github.com/{REPO}/blob/main/"
-FOOT = ('<footer class="foot">Teaching material for DCN (PG-C-DSC-422) and Advanced NLP (DSC-M-AIML-484). '
+FOOT = ('<footer class="foot">Free interactive study material. '
         'Built to be read on a phone. Facts follow the reference books named in the syllabus; '
         'check page numbers against your own edition.</footer>')
 E = html.escape
