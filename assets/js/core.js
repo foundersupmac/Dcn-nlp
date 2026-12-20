@@ -265,7 +265,7 @@
     const home = document.body.dataset.home || '';
     ['assets/js/library-data.js', 'assets/js/progress.js'].forEach(f => {
       const s = document.createElement('script');
-      s.src = home + f + '?v=1';
+      s.src = home + f + '?v=2';
       s.async = false; /* keep the order: the data first, then the ticks */
       document.head.appendChild(s);
     });
