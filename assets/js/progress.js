@@ -10,17 +10,29 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
-  /* ---------- storage ---------- */
+  /* ---------- storage: one store for guests, one per signed-in account ---------- */
+  const keyFor = uid => (uid ? KEY + ':u:' + uid : KEY);
+  const activeKey = () => keyFor(window.LibAuth && window.LibAuth.uid);
+  function read(k) {
+    try {
+      const d = JSON.parse(localStorage.getItem(k) || 'null');
+      if (d && d.v === 1 && d.pages) return d;
+    } catch (e) { /* broken data: start empty */ }
+    return { v: 1, pages: {} };
+  }
+  function write(k, d) {
+    try { localStorage.setItem(k, JSON.stringify(d)); } catch (e) { /* storage full or blocked */ }
+  }
   function load() {
     try {
-      const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+      const d = JSON.parse(localStorage.getItem(activeKey()) || 'null');
       if (d && d.v === 1 && d.pages) return d;
     } catch (e) { /* private mode or broken data: start empty */ }
     return { v: 1, pages: {} };
   }
   let data = load();
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* storage full or blocked */ }
+    write(activeKey(), data);
   }
 
   /* ---------- paths: every page is named by its path from the library root ---------- */
@@ -58,6 +70,8 @@
   const pct = s => (s && s.total ? Math.max(s.done ? 1 : 0, Math.floor(100 * s.done / s.total)) : 0);
   const subjectPages = slug => Object.keys(LIB.pages).filter(r => LIB.pages[r].s === slug);
 
+  const savedWhere = () => (window.LibAuth && window.LibAuth.uid ? 'Saved to your account.' : 'Saved on this device only.');
+
   /* ---------- little bits of UI ---------- */
   function bar(p) {
     return '<span class="lib-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + p +
@@ -94,7 +108,7 @@
     const draw = () => {
       const s = pageStat(here);
       box.innerHTML = '<b>Your progress on this page:</b> ' + s.done + ' of ' + s.total + ' parts done' +
-        bar(pct(s)) + '<small>Tap Mark done at the end of each part. Saved on this device only.</small>';
+        bar(pct(s)) + '<small>Tap Mark done at the end of each part. ' + savedWhere() + '</small>';
     };
     pg.p.forEach(id => {
       const sec = document.getElementById(id);
@@ -114,8 +128,10 @@
         data = load();
         const t = data.pages[here] || (data.pages[here] = {});
         if (t[id]) delete t[id]; else t[id] = Date.now();
+        const when = t[id] || 0;
         if (!Object.keys(t).length) delete data.pages[here];
         save(); paint(); draw();
+        if (window.LibAuth && window.LibAuth.push) window.LibAuth.push(here, id, when);
       });
       paint();
       row.appendChild(b);
@@ -180,7 +196,7 @@
     const box = document.createElement('div');
     box.className = 'lib-pbox';
     box.innerHTML = '<b>Your progress in ' + sub.short + ':</b> ' + s.full + ' of ' + s.pages + ' lectures and practicals finished' +
-      bar(pct(s)) + '<small>' + pct(s) + '% of all parts. Saved on this device only.</small>';
+      bar(pct(s)) + '<small>' + pct(s) + '% of all parts. ' + savedWhere() + '</small>';
     const hero = $('header.hero');
     if (hero) hero.after(box);
   }
@@ -203,8 +219,10 @@
     if (!last) return; // keep the plain how-to text until the first tick
     host.innerHTML = rows +
       '<p>Continue where you left off: <a href="' + home + last + '">' + LIB.pages[last].t + '</a></p>' +
-      '<p><small>Saved on this device only.</small><br><button type="button" class="lib-clear">Clear my progress</button></p>';
-    $('.lib-clear', host).addEventListener('click', () => {
+      (window.LibAuth && window.LibAuth.uid
+        ? '<p><small>Saved to your account. See <a href="' + home + 'account.html">your account</a>.</small></p>'
+        : '<p><small>Saved on this device only. <a href="' + home + 'account.html">Sign in</a> to keep it on every device.</small><br><button type="button" class="lib-clear">Clear my progress</button></p>');
+    if ($('.lib-clear', host)) $('.lib-clear', host).addEventListener('click', () => {
       if (!confirm('Clear every tick on this device? This cannot be undone.')) return;
       data = { v: 1, pages: {} }; save(); location.reload();
     });
@@ -223,6 +241,12 @@
   function start() {
     css(); wirePage(); wireSubject(); wireLinks(); wireHome(); footer();
   }
+  /* draw again after the account's ticks arrive from the server */
+  function redraw() {
+    $$('.lib-pbox, .lib-tick, .lib-mini, .lib-sum, .lib-badge').forEach(n => n.remove());
+    data = load();
+    wirePage(); wireSubject(); wireLinks(); wireHome();
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-  window.LibProgress = { load, relOf, pageStat, groupStat };
+  window.LibProgress = { load, relOf, pageStat, groupStat, redraw, read, write, keyFor, KEY, pct, subjectPages, home };
 })();

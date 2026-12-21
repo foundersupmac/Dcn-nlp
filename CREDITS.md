@@ -4,6 +4,10 @@
 
 - Bricolage Grotesque, Public Sans and JetBrains Mono, each under the SIL Open Font License 1.1.
 
+## Code from others
+
+- supabase-js 2.120.1 (`assets/vendor/supabase-2.120.1.js`), MIT licence, by Supabase. Used for optional sign-in.
+
 ## Sources the pages cite
 
 Each lecture and practical names the books and papers it follows, at chapter level, with the

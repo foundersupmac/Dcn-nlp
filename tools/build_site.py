@@ -438,7 +438,9 @@ def tracked_pages():
     return {k: v for k, v in pages.items() if v["p"]}
 
 def write_library_data():
+    sb = SITE.get("supabase", {})
     data = {"name": SITE["name"], "tagline": SITE["tagline"], "credit": SITE["credit"],
+            "supabase": {"url": sb.get("url", ""), "key": sb.get("key", "")},
             "subjects": [{"slug": s, "name": S["name"], "short": S.get("short", s.upper()), "code": S.get("code", ""),
                           "status": S.get("status", "live")} for s, S in SUBJ.items()],
             "pages": tracked_pages()}
@@ -506,6 +508,78 @@ def build_licence():
     s += tail()
     (ROOT / "licence.html").write_text(s, encoding="utf-8")
 
+# ------------------------------------------------------------------ account and privacy
+ACCT_CSS = """
+.acct-or{color:var(--muted);font-size:.9rem;margin:14px 0 4px}
+.field input[type=email]{border:1.5px solid var(--rule-hard);background:var(--panel);color:var(--ink);border-radius:11px;padding:9px 11px;font-size:1rem;min-height:44px;width:100%}
+.field input:focus{outline:none;border-color:var(--signal);box-shadow:0 0 0 4px var(--signal-soft)}
+.acct-msg{min-height:1.4em;font-weight:600}
+.acct-note{border-left:3px solid var(--ok);background:var(--ok-soft);padding:8px 12px;border-radius:8px}
+.acct-sub{border:1px solid var(--rule-hard);background:var(--panel);border-radius:var(--radius-s);padding:10px 14px;margin:10px 0}
+.acct-sub small{color:var(--muted)}
+.acct-card img{width:100%;max-width:420px;border:1px solid var(--rule-hard);border-radius:12px;display:block}
+.btn.danger{background:var(--panel);color:var(--bad);border:1.5px solid var(--bad)}
+#acct h2{margin-top:26px}
+.lib-bar{display:block;height:8px;border-radius:999px;background:var(--rule);overflow:hidden;margin:6px 0 2px}
+.lib-bar i{display:block;height:100%;background:var(--ok);border-radius:999px}
+"""
+
+def build_account():
+    name = SITE["name"]
+    s = head(f"Your account · {name}", f"Sign in to keep your {name} progress on every device.", "", "<b>Account</b>", ACCT_CSS)
+    s = s.replace("</head>", '<script src="assets/js/account-page.js?v=1" defer></script>\n</head>', 1)
+    s += f"""<header class="hero">
+  <div class="eyebrow">{E(name)} · your account</div>
+  <h1>Keep your progress on every device</h1>
+  <p class="lede">Signing in is free and optional. Your ticks and progress bars follow you to any phone or computer.</p>
+</header>
+<main>
+<section class="part" id="account" data-label="Account" data-goal="Sign in">
+  <div id="acct"><div class="plain"><p>Loading…</p></div></div>
+  <noscript><p class="plain">This page needs JavaScript.</p></noscript>
+</section>
+"""
+    s += tail()
+    (ROOT / "account.html").write_text(s, encoding="utf-8")
+
+def build_privacy():
+    name = SITE["name"]
+    s = head(f"Privacy · {name}", f"What {name} keeps about you, and how to delete it.", "", "<b>Privacy</b>")
+    s += f"""<header class="hero">
+  <div class="eyebrow">{E(name)} · privacy</div>
+  <h1>What we keep, and how to delete it</h1>
+  <p class="lede">You can use every page without signing in. Then nothing about you leaves your device.</p>
+</header>
+<main>
+<section class="part" id="guest" data-label="Without sign-in" data-goal="Guests">
+  <div class="part-head"><span class="part-num">Without sign-in</span><span class="part-tag">On your device</span></div>
+  <h2>If you don't sign in</h2>
+  <div class="plain"><p>Your ticks are saved in your browser on that device only. We never see them. Clearing your browser's data, or the Clear my progress button on the home page, removes them.</p></div>
+</section>
+<section class="part" id="account" data-label="With an account" data-goal="Signed in">
+  <div class="part-head"><span class="part-num">With an account</span><span class="part-tag">Stored safely</span></div>
+  <h2>If you sign in</h2>
+  <div class="plain">
+    <p>We keep only what the account needs:</p>
+    <ul>
+      <li><b>Your email address</b>, to sign you in. With Google sign-in, Google also shares your name, which we use as your display name.</li>
+      <li><b>A display name</b>, which you can change on your account page. It appears only on progress cards you choose to share.</li>
+      <li><b>Your ticks</b>: which parts of which pages you marked done, and when.</li>
+    </ul>
+    <p>We don't ask for your age, phone, college or roll number. We don't show ads, use trackers or sell anything.</p>
+    <p>Your data is stored with Supabase, our database provider, in its Mumbai region. Rules in the database let each person read only their own ticks. The library's admins can see names, emails and roles to run the library. If you join a teacher's class later, that teacher will see your ticks for their class.</p>
+  </div>
+</section>
+<section class="part" id="control" data-label="Your control" data-goal="Download and delete">
+  <div class="part-head"><span class="part-num">Your control</span><span class="part-tag">Any time</span></div>
+  <h2>Download or delete your data</h2>
+  <div class="plain"><p>On <a href="account.html">your account page</a>, <b>Download my data</b> gives you everything we keep about you as a file. <b>Delete my account</b> removes your account and all your ticks for good. <b>Sign out</b> removes your progress from that device and keeps it in your account.</p>
+  <p>If you are under 18, please sign in with a parent or guardian's knowledge, or use the library without signing in.</p></div>
+</section>
+"""
+    s += tail()
+    (ROOT / "privacy.html").write_text(s, encoding="utf-8")
+
 # ------------------------------------------------------------------ home
 def build_home(dl_, dp, nl, np_):
     name = SITE["name"]
@@ -557,7 +631,7 @@ def build_home(dl_, dp, nl, np_):
   <div class="part-head"><span class="part-num">How to use</span><span class="part-tag">Controls</span></div>
   <h2>How the pages work</h2>
   <div class="plain"><p><b>Next and Back</b> move a diagram one step. <b>Show answer</b> reveals an answer only after you have tried. <b>Parts</b> (top bar) jumps between sections. <b>Mark done</b> at the end of each part fills your progress bar. The Dark button switches to a dark screen for night study.</p>
-  <p>Everything here is free to use and share with credit. See the <a href="licence.html">licence page</a>.</p></div>
+  <p>Everything here is free to use and share with credit. See the <a href="licence.html">licence page</a> and the <a href="privacy.html">privacy page</a>.</p></div>
 </section>
 """
     s += tail()
@@ -571,4 +645,6 @@ if __name__ == "__main__":
             build_generic(slug)
     build_home(a[0], a[1], b[0], b[1])
     build_licence()
+    build_account()
+    build_privacy()
     print("DCN", a, "NLP", b, "tracked pages and parts", write_library_data())

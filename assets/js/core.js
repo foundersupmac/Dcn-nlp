@@ -263,10 +263,10 @@
   /* ---------- library data and progress ticks (assets/js/progress.js) ---------- */
   function loadLibrary() {
     const home = document.body.dataset.home || '';
-    ['assets/js/library-data.js', 'assets/js/progress.js'].forEach(f => {
+    ['assets/js/library-data.js', 'assets/js/account.js', 'assets/js/progress.js'].forEach(f => {
       const s = document.createElement('script');
-      s.src = home + f + '?v=2';
-      s.async = false; /* keep the order: the data first, then the ticks */
+      s.src = home + f + '?v=3';
+      s.async = false; /* keep the order: the data, then who is signed in, then the ticks */
       document.head.appendChild(s);
     });
   }

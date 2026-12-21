@@ -31,6 +31,14 @@ the subject page and the home page fill as you tick. Ticks are saved in the brow
 only (`localStorage`), with no sign-in. Code: `assets/js/progress.js`; the list of pages it tracks is
 `assets/js/library-data.js`, written by `tools/build_site.py`.
 
+## Accounts (optional)
+
+Readers can sign in with Google or an emailed code to keep their ticks on every device
+(`account.html`, `assets/js/account.js`, `assets/js/account-page.js`). Guests never load the
+sign-in code. The database is Supabase: `supabase/setup.sql` makes the tables and the access
+rules, and `supabase/README.md` lists the setup steps. `site.json` holds only the project URL
+and the publishable key, which are public by design. What is kept is described on `privacy.html`.
+
 ## Add a new subject
 
 ```
@@ -53,6 +61,9 @@ Write each lecture by following `tools/BUILD-GUIDE.md`.
 index.html                 library home
 site.json                  library name, tagline, credit line, subject list
 licence.html               the licence in plain words
+account.html, privacy.html sign-in and what is kept
+supabase/                  database script and setup steps
+assets/vendor/             supabase-js (sign-in library)
 dcn/, nlp/                 one folder per subject, each with subject.json
 assets/css/theme.css       shared design (light and dark)
 assets/js/core.js          top bar, step-through player, glossary
